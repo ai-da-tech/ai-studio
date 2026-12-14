@@ -41,16 +41,26 @@ struct SectionPage<Content: View, Accessory: View>: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The page's name is on a tab of the window's line, so its title shows only what it is for.
+    @Entry var titleInTabs = false
+}
+
 /// A page's name on the window's line, and what it is for in grey; the grey goes first when the window narrows.
 struct PageTitle: View {
     let title: LocalizedStringKey
     let subtitle: LocalizedStringKey
+    @Environment(\.titleInTabs) private var titleInTabs
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
-                .font(.headline)
-                .fixedSize()
+            // A page that is one of a group's tabs is named on its tab already: "Providers" twice on one line said
+            // nothing more (the user, 2026-12-13).
+            if !titleInTabs {
+                Text(title)
+                    .font(.headline)
+                    .fixedSize()
+            }
             Text(subtitle)
                 .font(.callout)
                 .foregroundStyle(.secondary)

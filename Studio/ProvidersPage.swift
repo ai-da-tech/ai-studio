@@ -10,16 +10,19 @@ import SwiftUI
 /// (2026-12-13). An agent's card picks from what is set up here.
 struct ProvidersPage: View {
     enum Part: String, CaseIterable {
-        case api, coding, mac
+        case defaults, api, coding, mac
     }
 
-    @AppStorage("providers.part") private var part = Part.api
+    @AppStorage("providers.part") private var part = Part.defaults
 
     var body: some View {
         SectionPage(title: "Providers", subtitle: "What agents run on") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
+                    // What is for every agent — the default model, the limits — on a tab of its own: it stood over the
+                    // API keys, so every tab looked the same (the user, 2026-12-13).
                     Picker("Section", selection: $part) {
+                        Text("Default Model").tag(Part.defaults)
                         Text("API Providers").tag(Part.api)
                         Text("Subscriptions & Coding Agents").tag(Part.coding)
                         Text("On This Mac").tag(Part.mac)
@@ -35,8 +38,10 @@ struct ProvidersPage: View {
                 .frame(height: 40)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 switch part {
+                case .defaults:
+                    APIProvidersForm(showsKeys: false)
                 case .api:
-                    APIProvidersForm()
+                    APIProvidersForm(showsKeys: true)
                 case .coding:
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
@@ -120,6 +125,8 @@ private struct OnThisMacForm: View {
 /// API providers: the default model, which agents without their own use, the limits every agent keeps, and each
 /// provider's key, saved in its row.
 private struct APIProvidersForm: View {
+    /// The API keys (the API Providers tab), or the default model and the limits every agent keeps (Default Model).
+    let showsKeys: Bool
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
     /// The model its agents' subagents read on; empty takes the provider's cheaper one.
@@ -135,61 +142,64 @@ private struct APIProvidersForm: View {
 
     var body: some View {
         Form {
-            Section {
-                Picker("Provider", selection: $providerID) {
-                    ForEach(ProviderKind.allCases) { kind in
-                        Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
+            if !showsKeys {
+                Section {
+                    Picker("Provider", selection: $providerID) {
+                        ForEach(ProviderKind.allCases) { kind in
+                            Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
+                        }
                     }
-                }
-                LabeledContent("Model") {
-                    HStack(spacing: 6) {
-                        TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
-                            .labelsHidden()
-                            .font(.code())
-                            .multilineTextAlignment(.trailing)
-                            .onSubmit(saveModel)
-                        ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
+                    LabeledContent("Model") {
+                        HStack(spacing: 6) {
+                            TextField("Model", text: $model, prompt: Text(verbatim: provider.defaultModel))
+                                .labelsHidden()
+                                .font(.code())
+                                .multilineTextAlignment(.trailing)
+                                .onSubmit(saveModel)
+                            ModelMenu(models: models, loading: loadingModels, problem: modelsProblem) { model = $0 }
+                        }
                     }
-                }
-                ModelOptionRows(provider: provider, model: chosenModel)
-                LabeledContent("Subagents") {
-                    HStack(spacing: 6) {
-                        TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
-                            .labelsHidden()
-                            .font(.code())
-                            .multilineTextAlignment(.trailing)
-                            .onSubmit(saveSubagentModel)
-                        ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
+                    ModelOptionRows(provider: provider, model: chosenModel)
+                    LabeledContent("Subagents") {
+                        HStack(spacing: 6) {
+                            TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
+                                .labelsHidden()
+                                .font(.code())
+                                .multilineTextAlignment(.trailing)
+                                .onSubmit(saveSubagentModel)
+                            ModelMenu(models: models, loading: loadingModels, problem: nil) { subagentModel = $0 }
+                        }
                     }
+                    .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
+                    if !Self.isReady(provider) {
+                        Text("\(provider.title) has no key yet: add it below, or pick another provider.")
+                            .font(.callout)
+                            .foregroundStyle(StudioColor.waiting)
+                    }
+                } header: {
+                    Text("Default model")
+                } footer: {
+                    Text("Chats, automations and agents set to “Default” use it; an agent can have its own on the Agents page or in a project’s team.")
                 }
-                .help("The cheaper model an agent's subagents run reading jobs on — searching, reading, gathering — as Claude Code's Explore runs on Haiku — and that sums a long conversation up. Writing jobs run on the agent's own model; the agent may choose otherwise for a job.")
-                if !Self.isReady(provider) {
-                    Text("\(provider.title) has no key yet: add it below, or pick another provider.")
-                        .font(.callout)
-                        .foregroundStyle(StudioColor.waiting)
+                Section {
+                    AgentLimitRows()
+                } header: {
+                    Text("Every agent")
+                } footer: {
+                    Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.")
                 }
-            } header: {
-                Text("Default model")
-            } footer: {
-                Text("Chats, automations and agents set to “Default” use it; an agent can have its own on the Agents page or in a project’s team.")
-            }
-            Section {
-                AgentLimitRows()
-            } header: {
-                Text("Every agent")
-            } footer: {
-                Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.")
-            }
-            Section {
-                ForEach(ProviderKind.allCases.filter(\.needsKey)) { kind in
-                    ProviderKeyRow(kind: kind) { keysVersion += 1 }
+            } else {
+                Section {
+                    ForEach(ProviderKind.allCases.filter(\.needsKey)) { kind in
+                        ProviderKeyRow(kind: kind) { keysVersion += 1 }
+                    }
+                } header: {
+                    Text("Keys")
+                } footer: {
+                    Text("Kept in the keychain. Subscriptions and coding agents sign in on their own tab, models on this Mac need no key.")
                 }
-            } header: {
-                Text("Keys")
-            } footer: {
-                Text("Kept in the keychain. Subscriptions and coding agents sign in on their own tab, models on this Mac need no key.")
+                .id(keysVersion)
             }
-            .id(keysVersion)
         }
         .formStyle(.grouped)
         .onAppear(perform: load)

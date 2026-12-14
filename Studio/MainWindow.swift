@@ -160,6 +160,10 @@ struct MainWindow: View {
             .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
         } detail: {
             detail
+                .environment(\.titleInTabs, {
+                    if case .section(let item) = selection, let group = item.setupGroup { return group.items.count > 1 }
+                    return false
+                }())
                 // Agents · Tools: first on the window's line, before the
                 // page's title. In the middle it was centred in what the page's title and buttons leave, and moved
                 // with every tab as they changed.

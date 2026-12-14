@@ -127,7 +127,6 @@ struct AgentsPage: View {
     let workspaces: TaskWorkspaces
     /// Opens a project's settings, for the rest of its team.
     var editProject: (Project) -> Void = { _ in }
-    @State private var shown = Shown.all
     @State private var search = ""
     /// The agent whose settings the panel on the right shows; the first built-in one until another is picked.
     @State private var picked: AgentPick?
@@ -155,10 +154,6 @@ struct AgentsPage: View {
         return AgentProfile.builtIn.first.map { .builtIn($0.id) }
     }
 
-    enum Shown: Hashable, CaseIterable {
-        case all, builtIn, teams
-    }
-
     private var builtIn: [AgentProfile] {
         StudioAgents.own.filter { matches($0.id, AgentsSection.modelSummary($0.id)) }
     }
@@ -175,35 +170,13 @@ struct AgentsPage: View {
         return query.isEmpty || handle.lowercased().contains(query) || words.lowercased().contains(query)
     }
 
-    private func count(_ kind: Shown) -> Int {
-        switch kind {
-        case .all: count(.builtIn) + count(.teams)
-        case .builtIn: StudioAgents.own.count
-        case .teams: projects.projects.reduce(0) { $0 + $1.team.count }
-        }
-    }
-
-    private func title(_ kind: Shown) -> LocalizedStringKey {
-        switch kind {
-        case .all: "All \(count(.all))"
-        case .builtIn: "Built-in \(count(.builtIn))"
-        case .teams: "Project Teams \(count(.teams))"
-        }
-    }
-
-    private func shows(_ kind: Shown) -> Bool { shown == .all || shown == kind }
-
     var body: some View {
         let _ = CustomAgents.shared.agents
         return SectionPage(title: "Agents", subtitle: "Who works on tasks: their models, modes, tools and limits") {
             VStack(spacing: 0) {
+                // No tabs: All, Built-in and Project Teams showed the same list while no project had a team (the user,
+                // 2026-12-13). Both kinds are sections of one page; the search finds in both.
                 HStack(spacing: 12) {
-                    Picker("Show", selection: $shown) {
-                        ForEach(Shown.allCases, id: \.self) { Text(title($0)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
                     Spacer()
                     TextField("Find an agent", text: $search, prompt: Text("Find an agent"))
                         .textFieldStyle(.roundedBorder)
@@ -215,8 +188,8 @@ struct AgentsPage: View {
                 HStack(spacing: 0) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
-                            if shows(.builtIn) { builtInSection }
-                            if shows(.teams) { teamsSection }
+                            builtInSection
+                            teamsSection
                         }
                         .pageWidth(.reading)
                         .padding(20)
@@ -238,7 +211,6 @@ struct AgentsPage: View {
             CustomAgentSheet(draft: draft) { agent in
                 CustomAgents.shared.save(agent, replacing: draft.original)
                 picked = .builtIn(agent.id)
-                if shown != .all { shown = .builtIn }
             }
         }
     }
@@ -266,7 +238,7 @@ struct AgentsPage: View {
     @ViewBuilder private var builtInSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
-                AgentsHeading(title: "Built-in", detail: "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the default one on Providers; a cheap model is enough for @review.")
+                AgentsHeading(title: "Shared Agents", detail: "AI Studio’s own agents and yours, in every chat and in the projects that pick them. One without a model of its own uses the default one on Providers; a cheap model is enough for @review.")
                 Spacer(minLength: 16)
                 Button {
                     making = CustomAgentDraft(agent: CustomAgent(), original: nil)
@@ -276,7 +248,7 @@ struct AgentsPage: View {
                 .help("Make an agent of your own: its handle, what it does, its instructions and tools")
             }
             if builtIn.isEmpty {
-                note("No built-in agent matches.")
+                note("No shared agent matches.")
             }
             if !builtIn.isEmpty {
                 AgentList {
@@ -459,14 +431,20 @@ enum AgentEngineText {
     private static func words(_ kind: ProviderKind, model: String, effort: String) -> String {
         let model = model.isEmpty ? ProviderSettings.model(for: kind) : model
         let effort = kind.efforts.isEmpty ? "" : effort.isEmpty ? ProviderSettings.effort(for: kind) ?? "" : effort
-        return [kind.title, model == "default" ? "" : model, effort].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [kind.title, model == "default" ? "" : modelName(model), effort].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// A model as the pickers name it — "Opus 5.5" for claude-opus-5-5, "Opus · newest" for opus — so the list says
+    /// what the agent's panel says (the user, 2026-12-13: "claude-opus-5-5" on some rows, "opus" on others).
+    static func modelName(_ model: String) -> String {
+        SubscriptionBackend.claudeModels.first { $0.id == model }?.name ?? model
     }
 
     /// "As @dev: Claude · opus" where the built-in agent of the member's handle has an engine of its own.
     static func inherited(_ handle: String) -> String? {
         let own = ProviderSettings.agentEngine(handle)
         guard let provider = ProviderKind(rawValue: own.provider) else { return nil }
-        return String(localized: "As @\(handle): \(provider.title) · \(own.model.isEmpty ? ProviderSettings.model(for: provider) : own.model)")
+        return String(localized: "As @\(handle): \(provider.title) · \(modelName(own.model.isEmpty ? ProviderSettings.model(for: provider) : own.model))")
     }
 }
 

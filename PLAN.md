@@ -60,12 +60,12 @@
   Рядом пользователь показал Servers → Hosts (host.home, administrator@host.local): там точка состояния зелёная и
   стоит сразу за именем, а не сбоку у края — «а тут нет!». Состояние подключения показано по-разному на разных
   страницах: должно быть одинаково.
-- [ ] **Setup → Agents → Agents: вкладки All 7 · Built-in 7 · Project Teams 0 непонятны.** Пользователь: «в чём разница
+- [x] **Setup → Agents → Agents** (2026-12-14: вкладок нет — одна страница, разделы «Shared Agents» / «Общие агенты» и Project Teams, поиск по обоим; модель везде по имени из меню — «Opus 5.5», «Opus · newest»): вкладки All 7 · Built-in 7 · Project Teams 0 непонятны.** Пользователь: «в чём разница
   между первой закладкой и второй и третьей». All — это Built-in и Project Teams вместе; пока команд нет, All и Built-in
   показывают одно и то же, а Project Teams пустая. «Built-in» ещё и неточно: по подписи там «агенты AI Studio и ваши»,
   то есть и созданные пользователем. Замечено там же (моё наблюдение): модель записана по-разному —
   «claude-opus-5-5» у @default, @lead и @dev, но «opus» у @architect и «sonnet» у @devops.
-- [ ] **Setup → Agents → Providers: вкладки API Providers · Subscriptions & Coding Agents · On This Mac не меняют
+- [x] **Setup → Agents → Providers** (2026-12-14: своя вкладка Default Model — модель по умолчанию и лимиты каждого агента, на API Providers — только ключи; у страниц-вкладок Setup заголовок не повторяет имя вкладки, остаётся пояснение): вкладки API Providers · Subscriptions & Coding Agents · On This Mac не меняют
   страницу.** Пользователь: «это тоже всё криво — я щёлкаю между API, Subscription и прочее, и что? И ничего — всё одно
   и то же». На снимке на вкладке API Providers сверху общие для всех настройки — Default model (провайдер там «On this
   Mac · llama.cpp»), Every agent (шаги, токены), — и только потом Keys; общее не относится ни к одной вкладке, а видно

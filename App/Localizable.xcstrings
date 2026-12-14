@@ -50015,6 +50015,36 @@
           }
         }
       }
+    },
+    "Shared Agents": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие агенты"
+          }
+        }
+      }
+    },
+    "No shared agent matches.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один общий агент не подходит."
+          }
+        }
+      }
+    },
+    "Default Model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель по умолчанию"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
