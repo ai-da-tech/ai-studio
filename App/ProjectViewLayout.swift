@@ -692,7 +692,6 @@ extension ProjectView {
                         Text(changedFiles == 0 ? "No changes" : "Changed files: \(changedFiles)")
                             .foregroundStyle(changedFiles == 0 ? .secondary : .primary)
                         Spacer()
-                        Text("Git").foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     .font(.callout)
