@@ -640,6 +640,25 @@ extension TaskWorkspace {
 
     /// How often the loop looks which sources are due: no source is read more often than this.
     static let syncInterval: Duration = .seconds(TaskSourceConfig.minimumRefresh)
+    /// Reading a tracker is tried this many times, a pause growing between, before its error shows: a network hiccup
+    /// or a busy server passes (the user, 2026-12-14: "can't be read" came up now and then).
+    static let readAttempts = 5
+
+    static func withRetries<T>(_ read: () async throws -> T) async throws -> T {
+        var attempt = 1
+        while true {
+            do {
+                return try await read()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard attempt < readAttempts, !Task.isCancelled else { throw error }
+                try await Task.sleep(for: .seconds(min(8, 1 << (attempt - 1))))
+                attempt += 1
+            }
+        }
+    }
+
     /// New items given to an agent in one sync at most; the rest wait in the queue.
     static let handOffLimit = 5
 
@@ -672,8 +691,10 @@ extension TaskWorkspace {
             for source in sources {
                 do {
                     let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
-                    let result = try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: project.mcpServers,
-                                                             attachmentsFolder: { TaskAttachments.folder(of: $0) })
+                    let result = try await Self.withRetries {
+                        try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: self.project.mcpServers,
+                                                     attachmentsFolder: { TaskAttachments.folder(of: $0) })
+                    }
                     sourceErrors[source.id] = nil
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
                     for task in result.created where handedOut < Self.handOffLimit {
