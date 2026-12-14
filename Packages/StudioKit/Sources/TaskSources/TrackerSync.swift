@@ -182,7 +182,12 @@ extension TaskSourceSync {
     /// Brings new comments of the source's open items into their tasks' histories, each once; AI Studio's own
     /// reports are left out.
     static func syncComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> Int {
-        var added = 0
+        try await newComments(with: reader, source: source, project: project, tasks: tasks).values.reduce(0, +)
+    }
+
+    /// The same, saying which tasks got new comments and how many.
+    static func newComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> [UUID: Int] {
+        var added: [UUID: Int] = [:]
         for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done {
             var known: [String: TaskEntry] = [:]
             for entry in try tasks.entries(of: task.id) {
@@ -199,7 +204,7 @@ extension TaskSourceSync {
                 }
                 try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body),
                                            at: comment.created ?? .now))
-                added += 1
+                added[task.id, default: 0] += 1
             }
         }
         return added

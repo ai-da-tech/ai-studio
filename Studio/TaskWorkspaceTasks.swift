@@ -705,6 +705,11 @@ extension TaskWorkspace {
                                                      attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     }
                     sourceErrors[source.id] = nil
+                    // New comments mark their tasks, unless open now; a source read the first time brings its
+                    // items' old comments, which are nothing new.
+                    if !isFirst {
+                        for (id, count) in result.commented where id != shownTask { trackerNews[id, default: 0] += count }
+                    }
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
                     for task in result.created where handedOut < Self.handOffLimit {
                         handOff(task, to: agent, note: String(localized: "A new issue came in as this task. Work on it."))

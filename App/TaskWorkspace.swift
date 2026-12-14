@@ -83,9 +83,27 @@ final class TaskWorkspace {
     var sessions: [ProjectTask.ID: AgentSession] = [:]
     /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
     var finishedUnseen: Set<ProjectTask.ID> = []
+    /// Tasks whose tracker items got comments since the user last opened them, with how many — kept across
+    /// launches (the user, 2026-12-14: a task commented on in Jira should stand out).
+    var trackerNews: [ProjectTask.ID: Int] = [:] {
+        didSet {
+            UserDefaults.standard.set(Dictionary(uniqueKeysWithValues: trackerNews.map { ($0.key.uuidString, $0.value) }), forKey: Self.newsKey(project.id))
+        }
+    }
+    /// One per project: each project's workspace keeps its own.
+    static func newsKey(_ project: Project.ID) -> String { "TaskTrackerNews.\(project.uuidString)" }
+    static func loadNews(_ project: Project.ID) -> [ProjectTask.ID: Int] {
+        let stored = UserDefaults.standard.dictionary(forKey: newsKey(project)) as? [String: Int] ?? [:]
+        return Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in UUID(uuidString: key).map { ($0, value) } })
+    }
     /// The task open on the Tasks page now; opening one takes its highlight off.
     var shownTask: ProjectTask.ID? {
-        didSet { if let shownTask { finishedUnseen.remove(shownTask) } }
+        didSet {
+            if let shownTask {
+                finishedUnseen.remove(shownTask)
+                if trackerNews[shownTask] != nil { trackerNews[shownTask] = nil }
+            }
+        }
     }
     var watched: Set<ProjectTask.ID> = []
     /// Reports for `@lead` that wait while it is busy, by goal.
@@ -103,6 +121,9 @@ final class TaskWorkspace {
 
     init(project: Project, store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {
         self.project = project
+        #if !EDITOR_ONLY
+        self.trackerNews = Self.loadNews(project.id)
+        #endif
         self.store = store
         self.usage = usage
         #if !EDITOR_ONLY
@@ -142,7 +163,15 @@ final class TaskWorkspace {
         }
         Task { [weak self, projectID = project.id] in
             do {
-                for try await tasks in store.changes(in: projectID) { self?.tasks = tasks }
+                for try await tasks in store.changes(in: projectID) {
+                    self?.tasks = tasks
+                    #if DEBUG
+                    // `-StudioTrackerNews YES` marks the tasks as commented on in their trackers, for screenshots.
+                    if UserDefaults.standard.bool(forKey: "StudioTrackerNews"), let self, self.trackerNews.isEmpty {
+                        for (index, task) in tasks.enumerated() where task.id != self.shownTask { self.trackerNews[task.id] = index % 3 + 1 }
+                    }
+                    #endif
+                }
             } catch {
                 self?.errorMessage = error.localizedDescription
             }

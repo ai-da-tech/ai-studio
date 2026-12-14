@@ -52525,6 +52525,26 @@
           }
         }
       }
+    },
+    "%lld new comments": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новых комментариев: %lld"
+          }
+        }
+      }
+    },
+    "New comments in the tracker since you last opened the task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые комментарии в трекере с тех пор, как вы открывали задачу"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

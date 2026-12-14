@@ -162,6 +162,8 @@ public struct SourceSyncResult: Sendable, Equatable {
     public var cancelled = 0
     /// Tracker comments brought into tasks' histories.
     public var comments = 0
+    /// The tasks that got them, with how many each: the user is shown something happened there.
+    public var commented: [UUID: Int] = [:]
 
     public init() {}
 }

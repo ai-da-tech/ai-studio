@@ -654,12 +654,14 @@ private struct ProjectTaskRows: View {
             }
             let working = workspace.isWorking(task.id)
             let finished = workspace.finishedUnseen(task.id)
+            let news = workspace.trackerNews[task.id] ?? 0
             TaskActivityDot(status: task.status, isWorking: working, finished: finished)
             Text(verbatim: task.title)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .font(row.depth > 0 ? .callout : .body)
-                .fontWeight(finished && !working ? .semibold : nil)
+                .fontWeight((finished && !working) || news > 0 ? .semibold : nil)
+            if news > 0 { TrackerNewsBadge(count: news, compact: true) }
             if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                 Spacer(minLength: 4)
                 // The number stays whole; the title is what gets shortened.

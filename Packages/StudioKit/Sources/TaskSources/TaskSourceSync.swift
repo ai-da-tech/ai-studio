@@ -70,7 +70,8 @@ public enum TaskSourceSync {
             var result = try await sync(with: reader, source: source, project: project, tasks: tasks)
             // Comments are only read, so they come whether or not the task's status goes back to the tracker; one
             // the tracker won't give doesn't undo the items just synced, and the next sync tries again.
-            result.comments = (try? await syncComments(with: reader, source: source, project: project, tasks: tasks)) ?? 0
+            result.commented = (try? await newComments(with: reader, source: source, project: project, tasks: tasks)) ?? [:]
+            result.comments = result.commented.values.reduce(0, +)
             if let attachmentsFolder {
                 await syncAttachments(with: reader, source: source, project: project, tasks: tasks, folder: attachmentsFolder)
             }

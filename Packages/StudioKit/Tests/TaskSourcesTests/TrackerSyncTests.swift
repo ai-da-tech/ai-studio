@@ -87,6 +87,25 @@ private final class Routes: Sendable {
         #expect(try database.tasks.entries(of: task.id).first { $0.id == entry.id }?.at == ISO8601DateFormatter().date(from: "2026-12-01T09:30:00Z"))
     }
 
+    @Test func newCommentsSayWhichTasksGotThem() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-news-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#3", title: "Crash", details: "", url: "", isOpen: true),
+                                     SourceItem(reference: "acme/app#4", title: "Quiet", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        let routes = Routes([
+            "GET /repos/acme/app/issues/3/comments": [
+                ["id": 100, "body": "Still crashes", "user": ["login": "ann"]],
+                ["id": 102, "body": "And on 26.2", "user": ["login": "bob"]],
+            ],
+            "GET /repos/acme/app/issues/4/comments": [],
+        ])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        let crash = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#3"])
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks) == [crash.id: 2])
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks).isEmpty)
+    }
+
     @Test func readsTrackersTimes() throws {
         let utc = { (text: String) in ISO8601DateFormatter().date(from: text) }
         let jira = try #require(TrackerComment.date("2026-12-11T10:15:30.123+0300"))

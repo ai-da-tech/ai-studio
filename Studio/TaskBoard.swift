@@ -73,7 +73,8 @@ private struct BoardColumn: View {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
                         BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources,
-                                  isWorking: workspace.isWorking(task.id), finished: workspace.finishedUnseen(task.id))
+                                  isWorking: workspace.isWorking(task.id), finished: workspace.finishedUnseen(task.id),
+                                  news: workspace.trackerNews[task.id] ?? 0)
                             .onTapGesture { open(task.id) }
                             .draggable(task.id.uuidString) {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
@@ -119,15 +120,23 @@ private struct BoardCard: View {
     var isWorking = false
     /// Its agent finished while it wasn't open: green until opened.
     var finished = false
+    /// New comments in its tracker since it was last opened.
+    var news = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isWorking || finished {
+            if isWorking || finished || news > 0 {
                 HStack(spacing: 5) {
-                    TaskActivityDot(status: task.status, isWorking: isWorking, finished: finished)
-                    Text(isWorking ? "Working…" : "Finished — open to see")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isWorking ? StudioColor.accent : StudioColor.success)
+                    if isWorking || finished {
+                        TaskActivityDot(status: task.status, isWorking: isWorking, finished: finished)
+                        Text(isWorking ? "Working…" : "Finished — open to see")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(isWorking ? StudioColor.accent : StudioColor.success)
+                    }
+                    if news > 0 {
+                        if isWorking || finished { Spacer(minLength: 4) }
+                        TrackerNewsBadge(count: news)
+                    }
                 }
             }
             Text(verbatim: task.title)
@@ -162,6 +171,8 @@ private struct BoardCard: View {
                     .phaseAnimator([false, true]) { border, bright in border.opacity(bright ? 1 : 0.3) } animation: { _ in .easeInOut(duration: 0.9) }
             } else if finished {
                 shape.strokeBorder(StudioColor.success.opacity(0.8), lineWidth: 1.5)
+            } else if news > 0 {
+                shape.strokeBorder(StudioColor.spark.opacity(0.8), lineWidth: 1.5)
             } else {
                 shape.strokeBorder(StudioColor.hairline)
             }
@@ -248,5 +259,25 @@ struct TaskSourcesSyncLine: View {
                     .disabled(workspace.isSyncing)
             }
         }
+    }
+}
+
+/// "2 new comments" from the task's tracker, until the task is opened.
+struct TrackerNewsBadge: View {
+    let count: Int
+    var compact = false
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "bubble.left.fill").imageScale(.small)
+            Text(verbatim: compact ? "\(count)" : String(localized: "\(count) new comments")).monospacedDigit()
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(StudioColor.spark)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 1)
+        .background(StudioColor.spark.opacity(0.14), in: Capsule())
+        .fixedSize()
+        .help(Text("New comments in the tracker since you last opened the task"))
     }
 }
