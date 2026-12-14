@@ -50055,6 +50055,126 @@
           }
         }
       }
+    },
+    "Split Right": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить вправо"
+          }
+        }
+      }
+    },
+    "Split Down": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить вниз"
+          }
+        }
+      }
+    },
+    "Open in the Other Half": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть во второй половине"
+          }
+        }
+      }
+    },
+    "Move to the Other Half": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести во вторую половину"
+          }
+        }
+      }
+    },
+    "Move to the Main Half": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перенести в основную половину"
+          }
+        }
+      }
+    },
+    "Close the Split": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть разделение"
+          }
+        }
+      }
+    },
+    "Close the split": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть разделение"
+          }
+        }
+      }
+    },
+    "Split down instead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить вниз"
+          }
+        }
+      }
+    },
+    "Split right instead": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить вправо"
+          }
+        }
+      }
+    },
+    "Change the split's direction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить направление разделения"
+          }
+        }
+      }
+    },
+    "Close the split: its files go back to the main half (⌘\\)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть разделение: его файлы вернутся в основную половину (⌘\\)"
+          }
+        }
+      }
+    },
+    "Split Editor": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разделить редактор"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

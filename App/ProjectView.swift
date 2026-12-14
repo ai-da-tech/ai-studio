@@ -47,6 +47,8 @@ struct ProjectView: View {
     /// Tabs waiting for the user to say what to do with their unsaved changes.
     @State var closing: [URL] = []
     @State var activeTab = Tab.tasks
+    /// The code's other half, when it is split right or down.
+    @State var split = EditorSplit()
     /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
     @State var mode = Self.home
     @State var modeBeforeGit = Self.home
@@ -127,12 +129,9 @@ struct ProjectView: View {
     /// The page itself, with its sheets.
     private var page: some View {
         VStack(spacing: 0) {
-            if showsTabBar {
-                TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab, close: close) {
-                    workspace.changes.closeDiff()
-                    if activeTab == .diff { activeTab = showsTasksTab ? .tasks : fallbackTab }
-                }
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            // Split, the tab bar is the main half's own, over it.
+            if showsTabBar, !showsSplit {
+                tabBar
             }
             Rectangle().fill(.clear).frame(height: 0)
                 .sheet(isPresented: $showsGoToFile) {
@@ -323,6 +322,15 @@ struct ProjectView: View {
             }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
                 treeSelection = root.appending(path: path)
+                // `-StudioSplit right|down` splits the code with it; `-StudioSplitFile <path>` shows that file in the
+                // other half.
+                if let way = UserDefaults.standard.string(forKey: "StudioSplit") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(1))
+                        split.split(way == "down" ? .vertical : .horizontal, showing: root.appending(path: path))
+                        if let other = UserDefaults.standard.string(forKey: "StudioSplitFile") { show(root.appending(path: other)) }
+                    }
+                }
                 // `-StudioCursor <line>:<column>` puts the cursor there (1-based); `-StudioNavigate definition|usages|
                 // implementations|symbols|project` then does what the Navigate menu does.
                 if let spec = UserDefaults.standard.string(forKey: "StudioCursor") {
@@ -435,8 +443,7 @@ struct ProjectView: View {
             #endif
             workspace.debugger.reveal = { path, _ in
                 let url = URL(filePath: path)
-                files.open(url)
-                activeTab = .file(url)
+                show(url)
             }
             let debugger = workspace.debugger
             workspace.languages.apply = { edits in
@@ -457,8 +464,7 @@ struct ProjectView: View {
             }
             workspace.languages.reveal = { location in
                 let url = URL(filePath: location.path)
-                files.open(url)
-                activeTab = .file(url)
+                show(url)
                 if layout == .modes, mode != .editor { mode = .editor }
                 debugger.marks(for: location.path).reveal(line: location.line + 1, character: location.character)
             }
@@ -476,6 +482,8 @@ struct ProjectView: View {
             await loadRoots()
         }
         .onChange(of: activeTab) { _, tab in
+            // A tab picked in the main half: files open there again.
+            split.isFocused = false
             // The tree follows the file in front — a tab picked, Go to File, a definition — as VS Code's does.
             if case .file(let url) = tab, treeSelection != url { treeSelection = url }
         }
@@ -484,8 +492,7 @@ struct ProjectView: View {
             if let url { followRepository(of: url.path(percentEncoded: false)) }
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
-            files.open(url)
-            activeTab = .file(url)
+            show(url)
             // A file opened while Git, a database or a cluster is shown goes back to the code.
             if mode.isResource { mode = .editor }
         }

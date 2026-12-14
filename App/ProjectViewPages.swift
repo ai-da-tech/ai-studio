@@ -89,11 +89,71 @@ extension ProjectView {
         return String(decoding: utf16[start..<end], as: UTF16.self)
     }
 
+    /// Opens `url` in the half clicked last: the other one when the code is split and it was, else the main one.
+    func show(_ url: URL) {
+        let isNew = !files.urls.contains(url)
+        files.open(url)
+        if split.isOn, split.isFocused {
+            split.open(url, isNew: isNew)
+        } else {
+            split.showInMain(url)
+            activeTab = .file(url)
+        }
+    }
+
+    /// The main half's file tabs: the open files but those moved to the other half.
+    var mainFiles: [URL] {
+        files.urls.filter { !split.hiddenInMain.contains($0) }
+    }
+
+    /// The main half's tab bar: the task, its files and the diff.
+    var tabBar: some View {
+        VStack(spacing: 0) {
+            TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab,
+                   hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, close: close) {
+                workspace.changes.closeDiff()
+                if activeTab == .diff { activeTab = showsTasksTab ? .tasks : fallbackTab }
+            }
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+        }
+    }
+
+    /// A main tab's Split Right, Split Down, Open in the Other Half or Move to the Other Half.
+    func splitAction(_ url: URL, _ action: EditorSplit.Action) {
+        switch action {
+        case .right: split.split(.horizontal, showing: url)
+        case .down: split.split(.vertical, showing: url)
+        case .open: split.add(url); split.isFocused = true
+        case .move:
+            split.moveHere(url)
+            if activeTab == .file(url) { activeTab = fallbackTab }
+            split.isFocused = true
+        }
+    }
+
+    /// ⌘\: splits the code to the right with the file in front, or closes the split.
+    func toggleSplit() {
+        if split.isOn {
+            split.unsplit()
+        } else if case .file(let url) = activeTab {
+            split.split(.horizontal, showing: url)
+        }
+    }
+
+    /// The split shows where the code does: not on the Tasks side of Tasks | Code, nor on a resource's page.
+    var showsSplit: Bool {
+        split.isOn && !mode.isResource && (layout != .modes || mode == .editor)
+    }
+
+    /// Closes a tab of the other half; the file closes too when the main half doesn't show it.
+    func closeInSplit(_ url: URL) {
+        if split.close(url) { close([url]) }
+    }
+
     /// Opens a file Go to File found, in the code.
     func openFound(_ file: IndexedFile) {
         let url = URL(filePath: file.root).appending(path: file.path)
-        files.open(url)
-        activeTab = .file(url)
+        show(url)
         if layout == .modes, mode != .editor { mode = .editor }
     }
 
@@ -111,6 +171,10 @@ extension ProjectView {
 
     /// Closes tabs; those with unsaved changes wait for one question about all of them.
     func close(_ urls: [URL]) {
+        // A file the other half shows only leaves the main half.
+        let kept = urls.filter { split.keepsOpen($0) }
+        if case .file(let url) = activeTab, kept.contains(url) { activeTab = fallbackTab }
+        let urls = urls.filter { !kept.contains($0) }
         let dirty = urls.filter(files.isDirty)
         for url in urls where !dirty.contains(url) { forceClose(url) }
         closing = dirty
@@ -168,8 +232,8 @@ extension ProjectView {
 
     /// The file the code shows when it comes back: the one shown last while it is open, else the first.
     var fileToShow: URL? {
-        if let lastFile, files.urls.contains(lastFile) { return lastFile }
-        return files.urls.first
+        if let lastFile, mainFiles.contains(lastFile) { return lastFile }
+        return mainFiles.first
     }
 
     /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff.
@@ -180,11 +244,13 @@ extension ProjectView {
     }
 
     func forceClose(_ url: URL) {
-        guard let index = files.urls.firstIndex(of: url) else { return }
+        guard let index = mainFiles.firstIndex(of: url) ?? files.urls.firstIndex(of: url) else { return }
         files.close(url)
+        split.forget(url)
         workspace.languages.closed(url)
         if activeTab == .file(url) {
-            activeTab = files.urls.isEmpty ? fallbackTab : .file(files.urls[min(index, files.urls.count - 1)])
+            let shown = mainFiles
+            activeTab = shown.isEmpty ? fallbackTab : .file(shown[min(index, shown.count - 1)])
         }
         if treeSelection == url { treeSelection = nil }
     }
@@ -227,8 +293,44 @@ extension ProjectView {
         }
     }
 
+    /// The code, split in two halves when it is: the main one with its tab bar, and the other.
+    @ViewBuilder var center: some View {
+        if showsSplit, let axis = split.axis {
+            RememberedSplit(storageKey: "EditorSplitFraction", minLeading: 180, minTrailing: 180, vertical: axis == .vertical) {
+                VStack(spacing: 0) {
+                    if showsTabBar { tabBar }
+                    centerPages
+                }
+            } trailing: {
+                VStack(spacing: 0) {
+                    SplitTabBar(split: split, files: files, close: closeInSplit)
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    if let url = split.active {
+                        fileViewer(url) { file in
+                            split.isFocused = true
+                            show(file)
+                        }
+                        .id(url)
+                    }
+                }
+            }
+        } else {
+            centerPages
+        }
+    }
+
+    /// An open file's page, opening the files it links to with `openFile`.
+    func fileViewer(_ url: URL, openFile: @escaping (URL) -> Void) -> some View {
+        FileViewer(
+            url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
+            editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
+            entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
+            openFile: openFile
+        )
+    }
+
     /// The chosen task, or the way to one; and the open file over it.
-    var center: some View {
+    var centerPages: some View {
         ZStack {
             Group {
                 if layout == .modes, mode == .editor {
@@ -242,15 +344,10 @@ extension ProjectView {
             // The open tab's page stays while the Tasks side is shown, hidden: coming back finds the file where it
             // was — scrolled, folded, selected — and the log or the diff as they were.
             if case .file(let url) = activeTab {
-                FileViewer(
-                    url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
-                    editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
-                    entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
-                    openFile: { file in
-                        files.open(file)
-                        activeTab = .file(file)
-                    }
-                )
+                fileViewer(url) { file in
+                    split.isFocused = false
+                    show(file)
+                }
                 .opacity(shownTab == activeTab ? 1 : 0)
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
@@ -271,8 +368,7 @@ extension ProjectView {
             line: shown.diff?.lines.first { $0.kind == .added }?.newNumber, environment: project.environment
         ), open: shown.file.kind == .deleted ? nil : {
             let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
-            files.open(url)
-            activeTab = .file(url)
+            show(url)
         }, changes: workspace.changes, sendBack: sendBack(for: shown))
     }
 

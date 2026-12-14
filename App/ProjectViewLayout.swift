@@ -570,6 +570,7 @@ extension ProjectView {
                     if hasGit {
                         Button("Git", action: toggleGit).keyboardShortcut("9", modifiers: .command)
                     }
+                    Button("Split Editor", action: toggleSplit).keyboardShortcut("\\", modifiers: .command)
                 }
                 .hidden()
             }

@@ -22,8 +22,16 @@ struct TabBar: View {
     var showsTasks = true
     let diff: ProjectChanges.Shown?
     @Binding var active: ProjectView.Tab
+    /// Files moved to the split's other half: open, but not tabs here.
+    var hidden: Set<URL> = []
+    /// Whether the code is split, so a tab's menu opens or moves its file to the other half rather than splitting.
+    var isSplit = false
+    var splitAction: ((URL, EditorSplit.Action) -> Void)?
     let close: ([URL]) -> Void
     let closeDiff: () -> Void
+
+    /// The files with tabs here.
+    private var shownFiles: [URL] { files.urls.filter { !hidden.contains($0) } }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -31,7 +39,7 @@ struct TabBar: View {
                 if showsTasks {
                     tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
                 }
-                ForEach(files.urls, id: \.self) { url in
+                ForEach(shownFiles, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
                 }
                 if let diff {
@@ -128,7 +136,7 @@ struct TabBar: View {
         .onTapGesture { active = tab }
         .contextMenu {
             if let closable {
-                let urls = files.urls
+                let urls = shownFiles
                 let index = urls.firstIndex(of: closable) ?? 0
                 Button("Close") { close([closable]) }
                 Button("Close Others") { close(urls.filter { $0 != closable }) }
@@ -138,6 +146,16 @@ struct TabBar: View {
                 Divider()
                 Button("Close All") { close(urls) }
                 Divider()
+                if let splitAction {
+                    if isSplit {
+                        Button("Open in the Other Half") { splitAction(closable, .open) }
+                        Button("Move to the Other Half") { splitAction(closable, .move) }
+                    } else {
+                        Button("Split Right") { splitAction(closable, .right) }
+                        Button("Split Down") { splitAction(closable, .down) }
+                    }
+                    Divider()
+                }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([closable]) }
             } else if !files.urls.isEmpty {
                 Button("Close All Files") { close(files.urls) }
