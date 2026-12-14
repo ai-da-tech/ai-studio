@@ -197,7 +197,7 @@ extension ProjectView {
             }
         case .kubernetes:
             KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts,
-                           allowChanges: allowKubeChanges)
+                           removeContext: removeKubeContext, allowChanges: allowKubeChanges)
                 // An ExternalSecret's keys open on the Vault page.
                 .environment(\.vaultLinks, VaultLinks(entries: workspace.mcp.vaultConnections()) { name, path in
                     mode = .databases
@@ -294,21 +294,46 @@ extension ProjectView {
 
     /// A cluster made or deleted on the Kubernetes page: when the project's first Kubernetes server lists the
     /// contexts it may use, the new one joins them and the deleted one leaves. With no list it sees them all already.
+    /// Contexts that joined the kubeconfig join the first server that lists its contexts; those that left it leave
+    /// every server that lists them. A server listing none allows every context but production ones already.
     func allowKubeContexts(added: [String], removed: [String]) {
         var edited = project
-        guard let index = edited.mcpServers.firstIndex(where: { server in
-            guard case .stdio(let command, _, let env) = server.transport else { return false }
-            return command.hasSuffix("k8s-mcp") || env.keys.contains { $0.hasPrefix("KUBE_") }
-        }), case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { return }
-        let allowed = (env["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
-        // None listed allows every context but production ones: new ones join by themselves, and taking one out
-        // lists the rest — `added` then carries them.
-        guard !allowed.isEmpty || !removed.isEmpty else { return }
-        let next = allowed.filter { !removed.contains($0) } + added.filter { !allowed.contains($0) && !removed.contains($0) }
-        guard next != allowed else { return }
-        env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
-        edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        var addedTo = false
+        for index in edited.mcpServers.indices {
+            guard case .stdio(let command, let args, var env) = edited.mcpServers[index].transport,
+                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { continue }
+            let allowed = Self.kubeList(env["KUBE_CONTEXTS_ALLOWED"])
+            guard !allowed.isEmpty else { continue }
+            var next = allowed.filter { !removed.contains($0) }
+            if !addedTo { next += added.filter { !next.contains($0) && !removed.contains($0) }; addedTo = true }
+            guard next != allowed, !next.isEmpty else { continue }
+            env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
+            edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        }
+        if edited != project { _ = projects.update(edited) }
+    }
+
+    /// Takes one context out of the server it came through, by the server's name — not the project's first
+    /// Kubernetes server, which moved contexts between servers (the user, 2026-12-14). A server listing none gets
+    /// the rest of those it showed; a server left with none goes, since none listed would allow them all.
+    func removeKubeContext(server name: String, context: String, shown: [String]) {
+        var edited = project
+        guard let index = edited.mcpServers.firstIndex(where: { $0.name == name }),
+              case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { return }
+        let listed = Self.kubeList(env["KUBE_CONTEXTS_ALLOWED"])
+        let next = (listed.isEmpty ? shown : listed).filter { $0 != context }
+        if next.isEmpty {
+            edited.mcpServers.remove(at: index)
+        } else {
+            env["KUBE_CONTEXTS_ALLOWED"] = next.joined(separator: ", ")
+            if env["KUBE_CONTEXT"] == context { env["KUBE_CONTEXT"] = nil }
+            edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
+        }
         _ = projects.update(edited)
+    }
+
+    static func kubeList(_ text: String?) -> [String] {
+        (text ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
     }
 
     /// Lets the project's Kubernetes servers change the cluster (`READ_ONLY_MODE=false`) — scale, restart, delete,

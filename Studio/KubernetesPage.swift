@@ -48,6 +48,7 @@ final class ProjectKubernetes {
                     let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
                     // Named as the user named its server; a server of several contexts adds the context's own.
                     cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
+                    cluster.server = target.name
                     found.append(cluster)
                 }
                 let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
@@ -91,6 +92,7 @@ final class ProjectKubernetes {
         old.close()
         clusters[index] = KubeCluster(old.context, namespaces: old.namespaceFilter, allowsChanges: old.allowsChanges, kubeconfig: old.kubeconfig)
         clusters[index].title = old.title
+        clusters[index].server = old.server
     }
 
     func connectAgain(_ name: String) async {
@@ -156,6 +158,8 @@ final class KubeCluster {
     let kubeconfig: String?
     /// The name it shows under: its MCP server's, as the user gave it; the context's until it is known.
     var title: String
+    /// The project's MCP server it comes through, by name.
+    var server = ""
     /// The cluster's Helm releases, once read.
     let helm = KubeHelmState()
     /// The cluster's last check-up.
@@ -425,6 +429,12 @@ struct KubernetesPage: View {
     let editProject: () -> Void
     /// Contexts that joined the kubeconfig and those that left it, for the project's allowed ones.
     var contextsChanged: (_ added: [String], _ removed: [String]) -> Void = { _, _ in }
+    /// Takes a context out of its server — the server's shown contexts given, for one that lists none — and the
+    /// server with it when it was its last.
+    var removeContext: (_ server: String, _ context: String, _ shown: [String]) -> Void = { _, _, _ in }
+    /// The cluster asked about in Remove from Project, while the question is open.
+    @State private var removing: KubeCluster?
+    @State private var removeNote: String?
     /// Makes the project's Kubernetes server allow changes, or read only again.
     var allowChanges: (Bool) -> Void = { _ in }
     /// The cluster whose changes are asked to be allowed, while the question is open.
@@ -507,10 +517,8 @@ struct KubernetesPage: View {
                 } navigator: {
                     VStack(spacing: 0) {
                         NavigatorPanel(title: "Clusters (\(model.clusters.count))", symbol: "helm") { sidebar }
-                        // Adding and removing at the list's foot, as on every page; the last cluster goes with the
-                        // Kubernetes server, in the project's settings.
-                        ListFoot(remove: model.clusters.count < 2 ? nil : model.selection.flatMap { model.cluster($0.context) }.map { cluster in { remove(cluster) } },
-                                 removeHelp: model.clusters.count < 2 ? "The last cluster goes with the Kubernetes server, in the project's settings" : "Remove the chosen cluster from the project") {
+                        // Adding and removing at the list's foot, as on every page; removing asks, as the menu's does.
+                        ListFoot(remove: chosenCluster.map { cluster in { removing = cluster } }, removeHelp: "Remove the chosen cluster from the project") {
                             ListFootAdd.button("Add clusters from a kubeconfig file or the clipboard, create a local one, connect a managed one or install k3s") { addingClusters = true }
                         }
                     }
@@ -553,6 +561,18 @@ struct KubernetesPage: View {
                 Task { await model.reload(mcp.kubeTargets()) }
             }) { addingClusters = false }
         }
+        .confirmationDialog(Text("Remove \(removing?.title ?? "") from the project?"),
+                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { cluster in
+            Button("Remove from the Project") { remove(cluster, fromKubeconfig: false) }
+            if !sharedWithAnother(cluster) {
+                Button("Remove from the Project and the Kubeconfig", role: .destructive) { remove(cluster, fromKubeconfig: true) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { cluster in
+            let last = model.clusters.filter { $0.server == cluster.server }.count < 2
+            Text(last ? "It is the last cluster of the server \(cluster.server): the server goes with it. The kubeconfig keeps the context unless it goes too; the old file is kept beside it."
+                      : "The server \(cluster.server) stops showing context \(cluster.context.name). The kubeconfig keeps it unless it goes too; the old file is kept beside it.")
+        }
         .sheet(item: $goingTo) { cluster in
             KubeGoToResource(cluster: cluster, open: { go(to: $0, in: cluster) }, close: { goingTo = nil })
         }
@@ -574,10 +594,33 @@ struct KubernetesPage: View {
     }
 
     /// Takes the cluster out of the project's allowed ones; the kubeconfig keeps it.
-    private func remove(_ cluster: KubeCluster) {
-        let name = cluster.context.name
-        contextsChanged(model.clusters.map(\.context.name).filter { $0 != name }, [name])
+    /// Takes the cluster out of its own server — the server goes with its last cluster — and, when asked and no
+    /// other server shows it, its context out of the kubeconfig too.
+    private func remove(_ cluster: KubeCluster, fromKubeconfig: Bool) {
+        let shown = model.clusters.filter { $0.server == cluster.server }.map(\.context.name)
+        removeContext(cluster.server, cluster.context.name, shown)
+        if fromKubeconfig {
+            let file = cluster.kubeconfig.flatMap { $0.split(separator: ":").first.map { URL(filePath: (String($0) as NSString).expandingTildeInPath) } }
+                ?? KubeConfigImport.defaultTarget
+            Task {
+                do {
+                    let gone = try await KubeConfigImport.remove(contexts: [cluster.context.name], from: file)
+                    removeNote = gone.isEmpty ? nil : String(localized: "Removed from \(file.path(percentEncoded: false)): \(gone.joined(separator: ", ")); a copy of the old file is beside it.")
+                } catch {
+                    removeNote = error.localizedDescription
+                }
+            }
+        }
         Task { await model.reload(mcp.kubeTargets()) }
+    }
+
+    private var chosenCluster: KubeCluster? {
+        model.selection.flatMap { model.cluster($0.context) }
+    }
+
+    /// Whether another server of the project shows the cluster's context too: then the kubeconfig keeps it.
+    private func sharedWithAnother(_ cluster: KubeCluster) -> Bool {
+        mcp.kubeTargets().contains { $0.name != cluster.server && $0.contexts.contains(cluster.context.name) }
     }
 
     /// The cluster picked in the navigator, once it answers.
@@ -678,13 +721,7 @@ struct KubernetesPage: View {
                         Button("Connect Again") { Task { await cluster.reconnect() } }
                         Button("Disconnect") { model.disconnect(cluster.context.name) }
                         Divider()
-                        // The last one goes with the Kubernetes server, in the project's settings: no contexts listed
-                        // would allow them all.
-                        Button("Remove from Project") { remove(cluster) }
-                            .disabled(model.clusters.count < 2)
-                        if model.clusters.count < 2 {
-                            Button("Remove Kubernetes in the Project’s Settings…", action: editProject)
-                        }
+                        Button("Remove from Project…") { removing = cluster }
                     }
                 }
                 }

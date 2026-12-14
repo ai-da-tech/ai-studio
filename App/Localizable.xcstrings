@@ -53565,6 +53565,46 @@
           }
         }
       }
+    },
+    "Remove from the Project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из проекта"
+          }
+        }
+      }
+    },
+    "Remove from the Project and the Kubeconfig": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать из проекта и из kubeconfig"
+          }
+        }
+      }
+    },
+    "It is the last cluster of the server %@: the server goes with it. The kubeconfig keeps the context unless it goes too; the old file is kept beside it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это последний кластер сервера %@: сервер уйдёт вместе с ним. Контекст останется в kubeconfig, если не убрать и его; старый файл сохранится рядом."
+          }
+        }
+      }
+    },
+    "The server %@ stops showing context %@. The kubeconfig keeps it unless it goes too; the old file is kept beside it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер %1$@ перестанет показывать контекст %2$@. В kubeconfig он останется, если не убрать и его; старый файл сохранится рядом."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
