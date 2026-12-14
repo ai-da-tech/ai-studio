@@ -21,6 +21,14 @@ import Store
 @MainActor
 @Observable
 final class TaskWorkspace {
+    /// The folders the project page last read for this project, and what they were read for: its folders and
+    /// environment. The page reads them again only when that changes.
+    struct LoadedRoots {
+        let key: String
+        let folders: [String]
+    }
+    var loadedRoots: LoadedRoots?
+
     /// Saves the project when one of its pages changes it (the chat's model for a team member).
     var saveProject: ((Project) -> Bool)?
     /// The other projects' workspaces, to pass a task on to one.
@@ -60,7 +68,19 @@ final class TaskWorkspace {
     let store: TaskStore?
     let usage: UsageStore?
     #if !EDITOR_ONLY
-    var tasks: [ProjectTask] = []
+    var tasks: [ProjectTask] = [] {
+        didSet { indexTasks() }
+    }
+    /// The tasks by id and by parent, built once each time the list changes: the board and the sidebar look tasks
+    /// and subtasks up for every row in every pass, and a scan of the list for each made switching projects crawl.
+    @ObservationIgnored var tasksByID: [ProjectTask.ID: ProjectTask] = [:]
+    @ObservationIgnored var tasksByParent: [ProjectTask.ID: [ProjectTask]] = [:]
+
+    private func indexTasks() {
+        tasksByID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        tasksByParent = Dictionary(grouping: tasks.filter { $0.parentID != nil }) { $0.parentID! }
+            .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
+    }
     /// The tracker the board and the sidebar show tasks of — "GitLab", "Jira", "" for AI Studio's own — or nil
     /// for all of them.
     var trackerFilter: String?

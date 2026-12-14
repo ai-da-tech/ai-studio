@@ -472,6 +472,7 @@ private struct Sidebar: View {
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
                             ProjectTaskRows(workspace: workspaces.workspace(for: project)) { selection = .project(project.id) }
+                                .equatable()
                         } label: {
                             ProjectLabel(project: project)
                                 // The same row clicked again changes no selection: the board comes back all the same.
@@ -587,12 +588,16 @@ private struct Sidebar: View {
 
 /// A project's tasks under it in the sidebar: the five newest, and any waiting for the user besides; the rest on the
 /// board. They keep their places — newest first — as their status changes; the dot says the status (docs/DESIGN.md).
-private struct ProjectTaskRows: View {
+private struct ProjectTaskRows: View, Equatable {
     let workspace: TaskWorkspace
     /// Opens the project's board, where every task is.
     let showAll: () -> Void
 
     static let shownCount = 5
+
+    /// The same project's rows: a new selection in the sidebar redraws the sidebar, not every project's tasks — they
+    /// redraw when their own tasks change.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.workspace === rhs.workspace }
 
     static func isFinishedRun(_ task: ProjectTask) -> Bool {
         if case .automation = task.source { task.status == .done } else { false }

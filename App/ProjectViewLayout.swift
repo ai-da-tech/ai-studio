@@ -41,6 +41,18 @@ extension ProjectView {
             rootsError = nil
             return
         }
+        // Back to a project whose folders were read already: its changes, Git, runs and debugger kept theirs in its
+        // workspace, so switching between projects doesn't read them all again.
+        let key = folders.joined(separator: "\n") + "\n" + String(describing: project.environment)
+        if let loaded = workspace.loadedRoots, loaded.key == key {
+            let roots = loaded.folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
+            if fileRoots != roots {
+                fileRoots = roots
+                fileIndex = []
+            }
+            if rootsError != nil { rootsError = nil }
+            return
+        }
         loadingRoots = true
         defer { loadingRoots = false }
         do {
@@ -74,6 +86,7 @@ extension ProjectView {
             #endif
             await workspace.runs.reload(host: host, folders: folders)
             await workspace.debugger.reload(host: host, folders: folders, runs: workspace.runs.configurations)
+            workspace.loadedRoots = TaskWorkspace.LoadedRoots(key: key, folders: folders)
             workspace.runs.afterSave = { [weak debugger = workspace.debugger, weak runs = workspace.runs] in
                 guard let debugger, let runs else { return }
                 await debugger.reload(host: host, folders: folders, runs: runs.configurations)
@@ -145,6 +158,7 @@ extension ProjectView {
         } catch {
             fileRoots = []
             rootsError = error.localizedDescription
+            workspace.loadedRoots = nil
         }
     }
 

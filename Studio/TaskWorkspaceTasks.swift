@@ -46,7 +46,9 @@ extension TaskWorkspace {
     }
 
     func task(_ id: ProjectTask.ID) -> ProjectTask? {
-        tasks.first { $0.id == id }
+        // Read through `tasks`, so a view asking is redrawn when the list changes.
+        _ = tasks.isEmpty
+        return tasksByID[id]
     }
 
     @discardableResult
@@ -59,7 +61,8 @@ extension TaskWorkspace {
 
     /// A task's subtasks, oldest first.
     func subtasks(of id: ProjectTask.ID) -> [ProjectTask] {
-        tasks.filter { $0.parentID == id }.sorted { $0.createdAt < $1.createdAt }
+        _ = tasks.isEmpty
+        return tasksByParent[id] ?? []
     }
 
     /// How a team member runs: its own provider and model (Settings' when it names none), its tools, its price;
