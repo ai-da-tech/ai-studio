@@ -500,12 +500,7 @@ struct MongoCollectionPage: View {
                 .truncationMode(.middle)
                 .help(Text(verbatim: state.namespace))
             if browser.connection.readOnly {
-                Text("Read only")
-                    .font(.caption)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-                    .help("The project's MongoDB server is set read-only, so nothing is changed here either.")
+                ReadOnlyBadge(help: "The project's MongoDB server is set read-only, so nothing is changed here either.")
             }
         }
     }

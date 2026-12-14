@@ -527,6 +527,28 @@ final class ProjectDatabases {
 
 /// The project's Databases page: its databases on the left — each MCP server that is one, with its tables or
 /// its databases and collections — and the chosen one on the right.
+/// The strip over a connection's page: the connection, then what of it is shown — so a page of numbers or rows
+/// says whose they are without the panel.
+struct DatabaseCrumb: View {
+    let icon: String
+    let connection: String
+    let part: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: icon).foregroundStyle(.secondary)
+            Text(verbatim: connection).fontWeight(.medium)
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+            Text(verbatim: part).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .frame(height: 28)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct DatabasesPage: View {
     let model: ProjectDatabases
     let mcp: ProjectMCP
@@ -541,6 +563,43 @@ struct DatabasesPage: View {
     /// catalog; Figma, Jira and the rest are added in the project's settings and on Servers.
     static let offered = MCPCatalog.presets.filter { [.databases, .storage, .streaming].contains($0.category) || $0.id == "vault" }
 
+    /// The connection's symbol, the one its header in the panel has.
+    private func icon(of name: String) -> String {
+        if model.browser(name) != nil { return "leaf" }
+        if model.sqlBrowser(name) != nil { return "cylinder.split.1x2" }
+        if model.redisBrowser(name) != nil { return "memorychip" }
+        if model.storageBrowser(name) != nil { return "externaldrive" }
+        if model.rabbitBrowser(name) != nil { return "tray.2" }
+        if model.kafkaBrowser(name) != nil { return "wave.3.right" }
+        if model.vaultBrowser(name) != nil { return "lock.shield" }
+        return "cylinder"
+    }
+
+    /// What of the connection the page shows, named as its row in the panel is.
+    private func part(_ item: DatabaseItem) -> String {
+        switch item {
+        case .console: String(localized: "Query")
+        case .sqlConsole: String(localized: "Console")
+        case .mongoShell: "mongosh"
+        case .table(_, let name): name
+        case .collection(_, let database, let name), .mongo(_, let database, let name): "\(database).\(name)"
+        case .sqlTable(_, let schema, let table): "\(schema).\(table)"
+        case .server: String(localized: "Overview")
+        case .mongoUsers, .sqlUsers: String(localized: "Users & Roles")
+        case .redisUsers: String(localized: "Users")
+        case .mongoOplog: String(localized: "Oplog")
+        case .mongoProfiler: String(localized: "Profiler")
+        case .mongoSharding: String(localized: "Sharding")
+        case .mongoReplicaSet: String(localized: "Replica Set")
+        case .sqlReplication: String(localized: "Replication")
+        case .redis(let name): model.redisBrowser(name)?.isSentinel == true ? String(localized: "Sentinel") : String(localized: "Keys")
+        case .s3(_, let bucket): bucket
+        case .rabbit(_, let part): part == .queues ? String(localized: "Queues") : String(localized: "Exchanges")
+        case .kafka(_, let part): part == .topics ? String(localized: "Topics") : String(localized: "Consumer Groups")
+        case .vault(_, let mount): mount.isEmpty ? String(localized: "Sign In…") : mount
+        }
+    }
+
     var body: some View {
         // A MongoDB the page reaches itself isn't listed again through its MCP server.
         let reached = model.reachedByHelpers
@@ -551,6 +610,12 @@ struct DatabasesPage: View {
         } else {
             // The connections are the project's navigator, placed as the file tree is in Code.
             ProjectNavigatorSplit {
+                VStack(spacing: 0) {
+                // Whose page this is, over every page alike: the connection, then the part of it shown.
+                if let item = model.selection {
+                    DatabaseCrumb(icon: icon(of: item.server), connection: item.server, part: part(item))
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                }
                 Group {
                     // A connection that didn't answer says so in the middle, as a cluster on the Kubernetes page does,
                     // rather than its page waiting.
@@ -639,6 +704,8 @@ struct DatabasesPage: View {
                         note("Choose a database in the panel.")
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .frame(minWidth: 400, maxWidth: .infinity, maxHeight: .infinity)
                 // The database programs AI Studio downloads, while they come.

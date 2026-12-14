@@ -36,7 +36,7 @@
   Tasks/Code и пункты меню Window вживую не нажимались. Заметка: превью README.md в снимках пустое — и до этой правки,
   похоже, превью не рисуется в окне, открытом в фоне; не разбиралось.
 
-**Проверка всех экранов 2026-12-14 (по просьбе пользователя; по снимкам демо-копии 0.4.21, ничего не исправлено — ждёт его решения):**
+**Проверка всех экранов 2026-12-14 (по просьбе пользователя; по снимкам демо-копии 0.4.21). Исправлено в тот же день по его «давай все исправлять», кроме помеченного «решено оставить»; что сделано — после стрелки:**
 Без замечаний: Inbox, Feed, Chats, Agents, Providers (4 вкладки), Tools, Servers, Containers, доска и страница задачи, Code,
 Git, New Project. Databases и Kubernetes досмотрены в тот же день на своих стендах (`scripts/test-databases`, тестовый k3s на
 движке AI Studio; Colima не трогалась): обзор, консоль, таблица, структура, пользователи PostgreSQL; обзор SQL Server;
@@ -44,43 +44,43 @@ Git, New Project. Databases и Kubernetes досмотрены в тот же д
 пода и деплоймента, Doctor, Topology, Helm в k3s — без поломок, замечания ниже. Не проверены: таблица MySQL и страница
 RabbitMQ (флаги снимка не попали), S3, настройки движка контейнеров (при Colima их нет, так и задумано), Apple Containers
 (служба не запущена, не запускалась), большинство листов, русский перевод, живые нажатия.
-- [ ] Sandboxes: вкладки (Docker Sandboxes | Apple Containers | For New Sandboxes) стоят в строке окна справа и последняя
-  обрезана краем; на остальных страницах вкладки — полосой под строкой окна слева.
-- [ ] Rules, Skills & Templates: три вкладки одной страницы устроены по-разному — Rules: список слева и широкий текст;
+- [x] Sandboxes: вкладки (Docker Sandboxes | Apple Containers | For New Sandboxes) стоят в строке окна справа и последняя
+  обрезана краем; на остальных страницах вкладки — полосой под строкой окна слева. → полоса вкладок под строкой окна слева, как на Local Models и в Library.
+- [x] Rules, Skills & Templates: три вкладки одной страницы устроены по-разному — Rules: список слева и широкий текст;
   Skills и Templates: список посередине и узкая панель справа. Инструкции навыка спрятаны за «Show Instructions…» в узкой
-  панели — та же жалоба, что была на правила.
-- [ ] Там же названия: на вкладке Rules кнопка «New Template…», хотя Templates — соседняя вкладка про команды и пресеты;
-  страница зовётся «Rules, Skills & Templates», а четвёртая вкладка — Memory.
-- [ ] Rules: левая колонка тесная — описание «Yours» сжато в столбик рядом с кнопкой, названия правил обрезаны.
-- [ ] Local Models → My Models: «Agents use by default» — та же настройка, что Providers → Default Model → Provider
-  (один ключ), показана в двух местах.
-- [ ] Local Models → Hugging Face: ищет «for mistral.rs» — движок выбран на другой вкладке (Engines), здесь его не сменить.
-- [ ] Settings: раскладка проекта в двух местах — Projects → Layout и Editor → Layout (код слева или справа).
-- [ ] Settings → Messengers: подключение лежит в Settings, хотя решено, что там только настройки приложения.
-- [ ] Settings: «AIStudio» (группа, путь, строка Updates) против «AI Studio» везде; «Hide from the Dock» без заголовка
-  раздела среди разделов с заголовками.
-- [ ] Chats: один агент назван по-разному — «@default» в переписке, «AI Studio» в выборе агента и в поле сообщения.
-- [ ] Git: Fetch, Update, Push, Commit и в меню ветки у имени проекта, и в полосе вкладки Git (как в JetBrains; дубль —
-  решить, оставлять ли).
-- [ ] Sandboxes → For New Sandboxes: «Processors Automatic» — значение стоит у названия, а стрелки в другом конце строки.
-- [ ] Edit Project: числа у разделов слева (General 2, Agents 4, Task Sources 5) без пояснения, что они считают.
-- [ ] Доска задач: кнопка «Read Now» не говорит, что читает (источники задач).
-- [ ] Automations: «Add Automation» в строке окна серая, выглядит выключенной.
+  панели — та же жалоба, что была на правила. → два вида страниц: читаемое (Rules, Skills) — список 380 слева и широкая панель, инструкции навыка прямо в ней, листа «Show Instructions…» нет; настройки (Templates) — список и панель 320, как у Agents.
+- [x] Там же названия: на вкладке Rules кнопка «New Template…», хотя Templates — соседняя вкладка про команды и пресеты;
+  страница зовётся «Rules, Skills & Templates», а четвёртая вкладка — Memory. → страница — «Library», кнопка — «New Rules…».
+- [x] Rules: левая колонка тесная — описание «Yours» сжато в столбик рядом с кнопкой, названия правил обрезаны. → колонка 380, описание во всю ширину, кнопки под ним.
+- [x] Local Models → My Models: «Agents use by default» — та же настройка, что Providers → Default Model → Provider
+  (один ключ), показана в двух местах. → здесь значение только показано, «Change in Providers…» ведёт к настройке.
+- [x] Local Models → Hugging Face: ищет «for mistral.rs» — движок выбран на другой вкладке (Engines), здесь его не сменить. → поиск для mistral.rs — так задумано (GGUF для llama.cpp добавляются в My Models); заголовок и подпись это теперь говорят.
+- [x] Settings: раскладка проекта в двух местах — Projects → Layout и Editor → Layout (код слева или справа). → «Code слева/справа» переехала в Projects; Editor → Layout остался только в AI Studio Code.
+- [x] Settings → Messengers: подключение лежит в Settings, хотя решено, что там только настройки приложения. → шестая вкладка Agents → Messengers; поиск Settings туда ведёт.
+- [x] Settings: «AIStudio» (группа, путь, строка Updates) против «AI Studio» везде; «Hide from the Dock» без заголовка
+  раздела среди разделов с заголовками. → везде «AI Studio» / «AI Studio Code»; раздел «Dock».
+- [x] Chats: один агент назван по-разному — «@default» в переписке, «AI Studio» в выборе агента и в поле сообщения. → везде «@default».
+- [x] Git: Fetch, Update, Push, Commit и в меню ветки у имени проекта, и в полосе вкладки Git (как в JetBrains; дубль —
+  решить, оставлять ли). → решено оставить: как в JetBrains, меню ветки доступно с любой вкладки.
+- [x] Sandboxes → For New Sandboxes: «Processors Automatic» — значение стоит у названия, а стрелки в другом конце строки. → значение и стрелки рядом, справа.
+- [x] Edit Project: числа у разделов слева (General 2, Agents 4, Task Sources 5) без пояснения, что они считают. → у General числа нет (оно считало поля, а не то, что добавлено); у остальных — сколько добавлено.
+- [x] Доска задач: кнопка «Read Now» не говорит, что читает (источники задач). → «Read Task Sources».
+- [x] Automations: «Add Automation» в строке окна серая, выглядит выключенной. → не ошибка: серая только в неактивном окне на снимке.
 - [x] **Падение (найдено при проверке, исправлено):** страница Containers могла уронить приложение — её `docker`
   отменялся раньше, чем запускался, а `interrupt()` у незапущенного процесса бросает исключение Objective-C
   (`ProcessCommandRunner`, отчёт о сбое 2026-12-14 10:43). Теперь отменённое до запуска не запускается, прерывается только
   запущенное; тесты `ProcessCommandRunnerTests`.
-- [ ] Databases: шапка страницы не называет подключение — «Overview · MongoDB 8.3.17», «public.orders · PostgreSQL»,
+- [x] Databases: шапка страницы не называет подключение — «Overview · MongoDB 8.3.17», «public.orders · PostgreSQL»,
   у Redis, Kafka и Vault имени нет вовсе; с двумя PostgreSQL не понять, чей это обзор. В Kubernetes списки кластер
-  называют («Pods · ai-studio-test»), а его Overview — нет (адрес и версия).
-- [ ] Databases: «только чтение» показано тремя способами — плашка «Read only» (коллекция, консоль ClickHouse), лиловый
-  текст «Read only server» (mongosh), замок с «Read only» справа (пользователи MongoDB, Vault).
-- [ ] Databases: консоли запросов (SQL, mongosh) нет строкой в дереве подключения — рядом с Overview, Users & Roles и
-  таблицами её не видно, она только в меню подключения.
-- [ ] Kubernetes → Pods: при «All namespaces» нет колонки Namespace (у Deployments она есть) — не видно, чей под.
-- [ ] Kubernetes → Topology: своё пространство имён («default») отдельно от выбранного в списках («All namespaces»).
-- [ ] Sandboxes → Apple Containers: причина сырым текстом службы («apiserver is not running and not registered with
-  launchd»), у Docker Sandboxes рядом — человеческим («Start it to see the sandboxes…»).
+  называют («Pods · ai-studio-test»), а его Overview — нет (адрес и версия). → над каждой страницей Databases строка «подключение › часть» со значком подключения; Overview кластера называет кластер.
+- [x] Databases: «только чтение» показано тремя способами — плашка «Read only» (коллекция, консоль ClickHouse), лиловый
+  текст «Read only server» (mongosh), замок с «Read only» справа (пользователи MongoDB, Vault). → один `ReadOnlyBadge` — замок и «Read only» — на всех страницах; у mongosh отдельное предупреждение «mongosh may still write» (он может писать, хотя сервер помечен только для чтения).
+- [x] Databases: консоли запросов (SQL, mongosh) нет строкой в дереве подключения — рядом с Overview, Users & Roles и
+  таблицами её не видно, она только в меню подключения. → строки «Console» (SQL) и «mongosh» в дереве после Overview.
+- [x] Kubernetes → Pods: при «All namespaces» нет колонки Namespace (у Deployments она есть) — не видно, чей под. → колонка была, но выпадала при нехватке ширины; теперь при «All namespaces» она идёт сразу за именем и остаётся.
+- [x] Kubernetes → Topology: своё пространство имён («default») отдельно от выбранного в списках («All namespaces»). → Topology берёт пространство имён кластера, то же, что списки, и её выбор меняет его; при «All namespaces» рисует одно своё.
+- [x] Sandboxes → Apple Containers: причина сырым текстом службы («apiserver is not running and not registered with
+  launchd»), у Docker Sandboxes рядом — человеческим («Start it to see the sandboxes…»). → первой строкой «Start them to see the containers and run agents in them.», текст службы — мелкой подписью под ней.
 
 **Известные ошибки — записано по просьбе пользователя 2026-12-13, ничего не чинить, пока не скажет:**
 пользователь: «по всему проекту ошибки — зафиксируй текущий статус и фиксируй ошибки, делать ничего не надо».

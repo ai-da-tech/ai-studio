@@ -58,8 +58,13 @@ struct KubeTopologyPage: View {
                 }
             }
         }
-        // Read again when the namespace changes, and once the cluster's namespaces are known.
-        .task(id: "\(state.namespace)|\(namespaces.count)|\(cluster.client != nil)") {
+        // Read again when the namespace changes, and once the cluster's namespaces are known. The namespace is the
+        // cluster's, the one its lists show; with all of them chosen there, the drawing keeps one of its own.
+        .task(id: "\(state.namespace)|\(cluster.namespace)|\(namespaces.count)|\(cluster.client != nil)") {
+            if !cluster.namespace.isEmpty, namespaces.contains(cluster.namespace), state.namespace != cluster.namespace {
+                state.namespace = cluster.namespace
+                return
+            }
             if state.namespace.isEmpty || !namespaces.contains(state.namespace) {
                 let wanted = [cluster.namespace, "default"].first { !$0.isEmpty && namespaces.contains($0) } ?? namespaces.first ?? ""
                 if wanted != state.namespace {
@@ -81,7 +86,7 @@ struct KubeTopologyPage: View {
             if let truncated = state.topology?.truncated {
                 Text("\(KubeTopology.podLimit) of \(truncated) pods").foregroundStyle(.orange)
             }
-            Picker("Namespace", selection: $state.namespace) {
+            Picker("Namespace", selection: Binding(get: { state.namespace }, set: { state.namespace = $0; cluster.namespace = $0 })) {
                 ForEach(namespaces, id: \.self) { Text(verbatim: $0).tag($0) }
             }
             .frame(maxWidth: 240)

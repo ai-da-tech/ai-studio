@@ -59,7 +59,8 @@ struct ProjectSettingsSheet: View {
     /// How many there are, in the list: repositories, agents, servers, sources.
     private func badge(for part: Part) -> Int {
         switch part {
-        case .general: draft.repositories.count
+        // No number by General: it counted the repositories, which the name doesn't say (the check of 2026-12-14).
+        case .general: 0
         case .environment: 0
         case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
         case .rules: 0

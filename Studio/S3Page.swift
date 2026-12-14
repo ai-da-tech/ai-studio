@@ -397,10 +397,7 @@ struct S3BucketPage: View {
                 .help("Read again")
                 .accessibilityLabel("Read again")
             if state.browser.readOnly {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's S3 server is kept to reading, so this page doesn't write either.")
+                ReadOnlyBadge(help: "The project's S3 server is kept to reading, so this page doesn't write either.")
             } else {
                 Divider().frame(height: 16)
                 Button { newFolder = "" } label: { Image(systemName: "folder.badge.plus") }

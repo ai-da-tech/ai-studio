@@ -50235,6 +50235,216 @@
           }
         }
       }
+    },
+    "A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository. Agents → Library makes them and gives them to several projects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон заполняет правила ниже; потом меняйте их под проект. Ваши шаблоны — Markdown-файлы в ~/.ai-studio/rules: их можно передать команде или хранить в репозитории. В Агенты → Библиотека их создают и раздают нескольким проектам."
+          }
+        }
+      }
+    },
+    "Agents → Library → Memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Библиотека → Память"
+          }
+        }
+      }
+    },
+    "Agents → Library → Skills": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Библиотека → Навыки"
+          }
+        }
+      }
+    },
+    "Agents → Messengers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты → Мессенджеры"
+          }
+        }
+      }
+    },
+    "Change in Providers…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить в «Провайдерах»…"
+          }
+        }
+      }
+    },
+    "Chosen on Providers → Default Model; an agent with a model of its own keeps it: that is set on the Agents page.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбирается в Провайдеры → Модель по умолчанию; агент со своей моделью остаётся с ней: она задаётся на странице «Агенты»."
+          }
+        }
+      }
+    },
+    "Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp’s GGUF models are added on My Models → Add a GGUF.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все найденные здесь модели — для mistral.rs: они генерируют текст и хранят веса в safetensors, которые mistral.rs квантует при загрузке — 16-битной модели на 8B параметров в 4 битах нужно около 6 ГБ. Уже квантованные модели (MLX, GGUF, AWQ, FP8…) не показываются; GGUF-модели для llama.cpp добавляются в «Мои модели» → «Добавить GGUF»."
+          }
+        }
+      }
+    },
+    "Models for mistral.rs on Hugging Face": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели для mistral.rs на Hugging Face"
+          }
+        }
+      }
+    },
+    "New Rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые правила"
+          }
+        }
+      }
+    },
+    "New Rules…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новые правила…"
+          }
+        }
+      }
+    },
+    "Read Task Sources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать источники задач"
+          }
+        }
+      }
+    },
+    "Run a script with mongosh on this server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выполнить скрипт через mongosh на этом сервере"
+          }
+        }
+      }
+    },
+    "Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone. Agents → Library shows which roles of every project have a skill.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие скиллы — это скиллы этого Mac (~/.claude/skills, папка AI Studio), репозиториев (.claude/skills, .ai-studio/skills) и самой AI Studio. ● отмечены роли, настроенные здесь. Claude Code и Codex получают скиллы роли через use_skill AI Studio, а свои прочие их просят не трогать. В Агенты → Библиотека видно, у каких ролей каждого проекта есть навык."
+          }
+        }
+      }
+    },
+    "Start them to see the containers and run agents in them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите их, чтобы увидеть контейнеры и запускать в них агентов."
+          }
+        }
+      }
+    },
+    "Write and run SQL on this server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Писать и выполнять SQL на этом сервере"
+          }
+        }
+      }
+    },
+    "mongosh may still write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mongosh всё равно может писать"
+          }
+        }
+      }
+    },
+    "Dock": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dock"
+          }
+        }
+      }
+    },
+    "Bots that pass a chat’s messages to the default agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Боты, которые передают сообщения чата агенту по умолчанию"
+          }
+        }
+      }
+    },
+    "Library": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Библиотека"
+          }
+        }
+      }
+    },
+    "Rules, skills, templates and memory: made once, given to projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила, навыки, шаблоны и память: создаются один раз, раздаются проектам"
+          }
+        }
+      }
+    },
+    "Console": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Консоль"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

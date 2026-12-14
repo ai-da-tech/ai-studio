@@ -117,7 +117,7 @@ struct ProjectRulesSection: View {
         } header: {
             Text("Template")
         } footer: {
-            Text("A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository. Agents → Rules, Skills & Templates makes them and gives them to several projects.")
+            Text("A template fills the rules below; change them after as this project needs. Your templates are Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository. Agents → Library makes them and gives them to several projects.")
         }
         .alert("Save as Template", isPresented: $naming) {
             TextField("Name", text: $templateName)
@@ -296,7 +296,7 @@ struct ProjectRulesSection: View {
 }
 
 /// A rules template as the lists offer it: AI Studio's own or one of the files in ~/.ai-studio/rules. Edit Project →
-/// Rules picks one for its project; Rules, Skills & Templates makes them and gives one to several projects.
+/// Rules picks one for its project; Library makes them and gives one to several projects.
 struct RulesTemplateChoice: Identifiable, Equatable {
     let name: String
     let rules: ProjectRules

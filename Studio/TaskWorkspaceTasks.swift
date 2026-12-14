@@ -101,7 +101,7 @@ extension TaskWorkspace {
     }
 
     /// The project changed outside Edit Project — a rules template, a role's skill or a team template given to it from
-    /// Rules, Skills & Templates — saved the way Edit Project saves it.
+    /// Library — saved the way Edit Project saves it.
     func changeProject(_ change: (inout Project) -> Void) {
         var changed = project
         change(&changed)

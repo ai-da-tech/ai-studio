@@ -287,7 +287,7 @@ struct AgentsPage: View {
 }
 
 /// Sets every built-in agent's engine in one go — Quality, Balanced, Economy — for every project or for one, and tells
-/// which preset is in use where. Rules, Skills & Templates → Templates offers them.
+/// which preset is in use where. Library → Templates offers them.
 @MainActor
 struct PresetUse {
     let workspaces: TaskWorkspaces

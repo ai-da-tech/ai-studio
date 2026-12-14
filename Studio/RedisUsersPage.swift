@@ -190,10 +190,7 @@ struct RedisUsersPage: View {
                         .help("Empties the log of refused commands (ACL LOG RESET)")
                 }
             } else {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's Redis server is read-only, so this page changes nothing either.")
+                ReadOnlyBadge(help: "The project's Redis server is read-only, so this page changes nothing either.")
             }
         }
         .font(.callout)

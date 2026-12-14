@@ -216,7 +216,9 @@ struct ComposerAgentLabel: View {
     var body: some View {
         HStack(spacing: 6) {
             AgentAvatar(agentID: agentID, size: 18)
-            Text(verbatim: agentID == "default" ? "AI Studio" : "@\(agentID)")
+            // One name for an agent everywhere — the Agents page's: the default one was "AI Studio" here and "@default"
+            // in the transcript (the check of 2026-12-14).
+            Text(verbatim: "@\(agentID)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
             if source == .chat || source == .project {

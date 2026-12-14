@@ -195,10 +195,7 @@ struct MongoUsersPage: View {
                     Button("Create Role…", systemImage: "plus") { sheet = .newRole }
                 }
             } else {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's MongoDB server is read-only, so this page changes nothing either.")
+                ReadOnlyBadge(help: "The project's MongoDB server is read-only, so this page changes nothing either.")
             }
         }
         .font(.callout)

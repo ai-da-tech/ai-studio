@@ -261,7 +261,7 @@ struct ChatView<History: View>: View {
                     .fileImporter(isPresented: $choosesFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                         if case .success(let files) = result { attach(files) }
                     }
-                    TextField(voice.isListening ? "Listening…" : "Message \(session.agent.id == "default" ? "AI Studio" : "@" + session.agent.id)…", text: $draft, axis: .vertical)
+                    TextField(voice.isListening ? "Listening…" : "Message \("@" + session.agent.id)…", text: $draft, axis: .vertical)
                         .textFieldStyle(.plain)
                         .lineLimit(1...8)
                         .focused($composerFocused)

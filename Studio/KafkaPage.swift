@@ -995,9 +995,6 @@ private struct KafkaProduceSheet: View {
 
 private struct KafkaReadOnlyLabel: View {
     var body: some View {
-        Label("Read only", systemImage: "lock")
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .help("The project's Kafka server isn't allowed to produce, so this page doesn't either.")
+        ReadOnlyBadge(help: "The project's Kafka server isn't allowed to produce, so this page doesn't either.")
     }
 }

@@ -201,10 +201,7 @@ struct SQLReplicationPage: View {
                 .help("Read again")
                 .accessibilityLabel("Read again")
             if !writes {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's database server is read-only, so this page changes nothing either.")
+                ReadOnlyBadge(help: "The project's database server is read-only, so this page changes nothing either.")
             }
         }
         .font(.callout)

@@ -41,7 +41,7 @@ struct RoleSkillsSection: View {
         } header: {
             Text("Skills for Each Role")
         } footer: {
-            Text("Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone. Agents → Rules, Skills & Templates shows which roles of every project have a skill.")
+            Text("Shared skills are this Mac’s (~/.claude/skills, AI Studio’s folder), the repositories’ (.claude/skills, .ai-studio/skills) and AI Studio’s own. ● marks the roles set here. Claude Code and Codex get the role’s skills through AI Studio’s use_skill and are told to leave their others alone. Agents → Library shows which roles of every project have a skill.")
         }
         if settings.wrappedValue.shared == .picked {
             Section("Shared Skills @\(shown) Has") {

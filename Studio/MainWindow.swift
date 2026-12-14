@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, automations, agents, providers, library, tools, models, servers, containers, sandboxes
+    case inbox, feed, chats, automations, agents, providers, library, tools, messengers, models, servers, containers, sandboxes
 
     var id: Self { self }
 
@@ -40,8 +40,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .providers: "Providers"
-        case .library: "Rules, Skills & Templates"
+        // One word for its four tabs: "Rules, Skills & Templates" left Memory out (the check of 2026-12-14).
+        case .library: "Library"
         case .tools: "Tools"
+        case .messengers: "Messengers"
         case .models: "Local Models"
         case .servers: "Servers"
         case .containers: "Containers"
@@ -58,8 +60,10 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .automations: "Automations"
         case .agents: "Agents"
         case .providers: "Providers"
-        case .library: "Rules, Skills & Templates"
+        // One word for its four tabs: "Rules, Skills & Templates" left Memory out (the check of 2026-12-14).
+        case .library: "Library"
         case .tools: "Tools"
+        case .messengers: "Messengers"
         case .models: "Local Models"
         case .servers: "Servers"
         case .containers: "Containers"
@@ -77,6 +81,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .providers: "key"
         case .library: "books.vertical"
         case .tools: "wrench.and.screwdriver"
+        case .messengers: "paperplane"
         case .models: "cpu"
         case .servers: "server.rack"
         case .containers: "shippingbox"
@@ -94,9 +99,9 @@ enum SetupGroup: CaseIterable {
     var items: [SidebarItem] {
         switch self {
         // Automations are back as scenarios on a schedule (the user, 2026-12-11).
-        // Providers and Rules, Skills & Templates came from Settings and Edit Project, so everything about agents is
+        // Providers and Library came from Settings and Edit Project, so everything about agents is
         // in one row (the user, 2026-12-13).
-        case .agents: [.agents, .providers, .library, .automations, .tools]
+        case .agents: [.agents, .providers, .library, .automations, .tools, .messengers]
         }
     }
 
@@ -346,6 +351,10 @@ struct MainWindow: View {
             LibraryPage(projects: projects, workspaces: workspaces)
         case .section(.tools):
             ToolsPage(projects: projects, workspaces: workspaces)
+        case .section(.messengers):
+            SectionPage(title: "Messengers", subtitle: "Bots that pass a chat’s messages to the default agent") {
+                MessengersSettings()
+            }
         case .section(.servers):
             ServersPage(projects: projects)
         case .section(.models):

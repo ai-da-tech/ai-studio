@@ -5,7 +5,7 @@ import StudioArt
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Agents → Rules, Skills & Templates: one place to make what agents work by and give it to projects — rules templates,
+/// Agents → Library: one place to make what agents work by and give it to projects — rules templates,
 /// skills, team templates and engine presets — and the notes they keep in memory, which were Settings → Memory. They were spread over Edit Project → Rules and Skills, Settings → Skills,
 /// the Agents page's Preset menu and Edit Project → Agents (the user, 2026-12-13). Edit Project keeps its own Rules and
 /// Skills for one project.
@@ -21,7 +21,7 @@ struct LibraryPage: View {
     @AppStorage(LibraryPage.partKey) private var part = Part.rules
 
     var body: some View {
-        SectionPage(title: "Rules, Skills & Templates", subtitle: "Made once, given to projects") {
+        SectionPage(title: "Library", subtitle: "Rules, skills, templates and memory: made once, given to projects") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Picker("Section", selection: $part) {
@@ -188,10 +188,11 @@ private struct RulesLibrary: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top) {
-                            LibraryHeading(title: "Yours", detail: "Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository: the branch and the commit in front matter, the team’s rules below.")
-                            Spacer(minLength: 16)
-                            Button { create(ProjectRules(), named: String(localized: "New Template")) } label: { Label("New Template…", systemImage: "plus") }
+                        // The words across the column, the buttons under them: beside the buttons they were a narrow
+                        // strip. And "rules", not "template": Templates is the next tab, about teams and presets.
+                        LibraryHeading(title: "Yours", detail: "Markdown files in ~/.ai-studio/rules — to share with the team or keep in a repository: the branch and the commit in front matter, the team’s rules below.")
+                        HStack {
+                            Button { create(ProjectRules(), named: String(localized: "New Rules")) } label: { Label("New Rules…", systemImage: "plus") }
                             Menu {
                                 Button("Import from File…", systemImage: "doc.badge.plus") { importFile() }
                                 Button("Show in Finder", systemImage: "folder") {

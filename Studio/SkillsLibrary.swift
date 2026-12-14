@@ -4,7 +4,7 @@ import Store
 import StudioArt
 import SwiftUI
 
-/// Rules, Skills & Templates → Skills: the skills agents have on this Mac — Claude Code's and AI Studio's own, and the
+/// Library → Skills: the skills agents have on this Mac — Claude Code's and AI Studio's own, and the
 /// built-in ones — and, for the one picked, which roles of each project have it, given or taken in place. It was
 /// Settings → Skills, which listed them but couldn't give one to a role (the user, 2026-12-13). A project's
 /// repositories add theirs (`.claude/skills`, `.ai-studio/skills`) in its tasks; Edit Project → Skills sets a role's
@@ -27,13 +27,14 @@ struct SkillsLibrary: View {
     }
 
     var body: some View {
+        // A skill is text to read, as rules are: the list is a column on the left and the chosen skill takes the page,
+        // its instructions on it — they were behind a button in a 320-point panel (the check of 2026-12-14).
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .top) {
-                            LibraryHeading(title: "On this Mac", detail: "A skill is a folder with a SKILL.md: a name and when to use it at the top, the instructions below — the format Claude Code uses. Agents see the list and load a skill when the work matches it. A project’s repositories add theirs in .claude/skills or .ai-studio/skills.")
-                            Spacer(minLength: 16)
+                        LibraryHeading(title: "On this Mac", detail: "A skill is a folder with a SKILL.md: a name and when to use it at the top, the instructions below — the format Claude Code uses. Agents see the list and load a skill when the work matches it. A project’s repositories add theirs in .claude/skills or .ai-studio/skills.")
+                        HStack {
                             Button("Open Skills Folder") {
                                 try? FileManager.default.createDirectory(at: Skills.studioFolder, withIntermediateDirectories: true)
                                 NSWorkspace.shared.open(Skills.studioFolder)
@@ -57,15 +58,15 @@ struct SkillsLibrary: View {
                         }
                     }
                 }
-                .pageWidth(.reading)
-                .padding(20)
+                .padding(16)
             }
+            .frame(width: 380)
             if let shown {
                 Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 SkillInspector(skill: shown, projects: projects, workspaces: workspaces, disabled: $disabled,
                                isReplaced: shown.isBuiltIn && mine.contains { $0.name == shown.name })
                     .id(Self.id(shown))
-                    .frame(width: 320)
+                    .frame(maxWidth: .infinity)
             }
         }
         .task { await load() }
@@ -94,7 +95,8 @@ private struct SkillInspector: View {
     let workspaces: TaskWorkspaces
     @Binding var disabled: Set<String>
     let isReplaced: Bool
-    @State private var showsInstructions = false
+    /// The skill's instructions: a built-in one's own, a folder's SKILL.md.
+    @State private var instructions: String?
     /// The project a role is being taken off while its shared skills are looked for.
     @State private var working: Project.ID?
 
@@ -118,13 +120,19 @@ private struct SkillInspector: View {
                         if isReplaced {
                             Text("A skill of yours of this name replaces it.").font(.caption).foregroundStyle(.secondary)
                         }
-                        Button("Show Instructions…") { showsInstructions = true }
                     } else {
                         HStack {
                             Button("Open in Editor") { NSWorkspace.shared.open(URL(filePath: skill.path).appending(path: "SKILL.md")) }
                             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: skill.path)]) }
                         }
                     }
+                }
+                Section("Instructions") {
+                    Text(verbatim: instructions ?? "")
+                        .font(.body)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if projects.projects.isEmpty {
                     Section("Projects") {
@@ -151,26 +159,14 @@ private struct SkillInspector: View {
             .formStyle(.grouped)
             .disabled(isOff)
         }
-        .sheet(isPresented: $showsInstructions) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: skill.name).font(.headline)
-                ScrollView {
-                    Text(verbatim: skill.content ?? "")
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                HStack {
-                    Spacer()
-                    Button("Done") { showsInstructions = false }.keyboardShortcut(.defaultAction)
-                }
+        .task {
+            if let content = skill.content {
+                instructions = content
+            } else {
+                let file = URL(filePath: skill.path).appending(path: "SKILL.md")
+                instructions = await Task.detached { try? String(contentsOf: file, encoding: .utf8) }.value
             }
-            .padding(18)
-            .frame(width: 560, height: 460)
         }
-        #if DEBUG
-        // `-StudioSheet builtInSkill` shows a built-in skill's instructions, for screenshots.
-        .onAppear { if skill.isBuiltIn, DebugSheet.wants("builtInSkill") { showsInstructions = true } }
-        #endif
     }
 
     private func roleToggle(_ role: String, in project: Project) -> some View {

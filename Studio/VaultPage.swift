@@ -629,10 +629,7 @@ struct VaultMountPage: View {
                     .help("New Secret…")
                     .accessibilityLabel("New Secret…")
             } else {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's Vault server doesn't allow writes (VAULT_ALLOW_WRITES), so this page doesn't write either.")
+                ReadOnlyBadge(help: "The project's Vault server doesn't allow writes (VAULT_ALLOW_WRITES), so this page doesn't write either.")
             }
             Divider().frame(height: 16)
             tokenMenu

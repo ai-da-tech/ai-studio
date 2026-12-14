@@ -19,33 +19,43 @@ struct SandboxesSection: View {
     @AppStorage(SandboxKind.key) private var kind = SandboxKind.docker
 
     var body: some View {
-        switch kind {
-        case .docker: SandboxesPage(projects: projects)
-        case .apple: AppleContainersPage(projects: projects)
-        case .defaults:
-            SectionPage(title: "Sandboxes", subtitle: "What new sandboxes and containers are made with") {
-                SandboxSettings()
-            } accessory: {
-                SandboxKindPicker()
+        VStack(spacing: 0) {
+            SandboxKindPicker()
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            switch kind {
+            case .docker: SandboxesPage(projects: projects)
+            case .apple: AppleContainersPage(projects: projects)
+            case .defaults:
+                SectionPage(title: "Sandboxes", subtitle: "What new sandboxes and containers are made with") {
+                    SandboxSettings()
+                }
             }
         }
     }
 }
 
-/// The two kinds, in the page's header.
+/// The page's tabs, in a strip under the window's line at the left, where Providers, Local Models and Containers have
+/// theirs: they stood in the window's line at its right end, cut by the window's edge (the check of 2026-12-14).
 struct SandboxKindPicker: View {
     @AppStorage(SandboxKind.key) private var kind = SandboxKind.docker
 
     var body: some View {
-        Picker("Sandboxes", selection: $kind) {
-            Text("Docker Sandboxes").tag(SandboxKind.docker)
-            Text("Apple Containers").tag(SandboxKind.apple)
-            // Named for what it is: what new ones are made with, not "Defaults" of nothing said (the user, 2026-12-13).
-            Text("For New Sandboxes").tag(SandboxKind.defaults)
+        HStack(spacing: 10) {
+            Picker("Sandboxes", selection: $kind) {
+                Text("Docker Sandboxes").tag(SandboxKind.docker)
+                Text("Apple Containers").tag(SandboxKind.apple)
+                // Named for what it is: what new ones are made with, not "Defaults" of nothing said (the user, 2026-12-13).
+                Text("For New Sandboxes").tag(SandboxKind.defaults)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            Spacer()
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        .font(.callout)
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
     }
 }
 
@@ -81,7 +91,11 @@ struct AppleContainersPage: View {
                 ContentUnavailableView {
                     Label("Apple’s container services aren’t running", systemImage: "shippingbox")
                 } description: {
-                    Text(verbatim: detail)
+                    // What to do first, in words; what the service itself said after it, small.
+                    VStack(spacing: 6) {
+                        Text("Start them to see the containers and run agents in them.")
+                        Text(verbatim: detail).font(.caption).foregroundStyle(.tertiary)
+                    }
                 } actions: {
                     Button("Start") { Task { await model.startSystem() } }
                         .buttonStyle(.borderedProminent)
@@ -101,7 +115,6 @@ struct AppleContainersPage: View {
                     .animation(.snappy, value: model.started == nil)
             }
         } accessory: {
-            SandboxKindPicker()
             if model.status == .running {
                 PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the disk and the gateway (⌥⌘0)")
             }

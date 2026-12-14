@@ -38,10 +38,13 @@ struct MongoSidebarSection: View {
                 case .failed:
                     EmptyView()
                 case .connected:
-                    // No Query row and no filter, to keep the list short: a script runs from a database's menu (Run Script).
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its cluster and what runs on it now")
+                    // The console has a row, as Overview has: found by looking, not only in a menu.
+                    Label("mongosh", systemImage: "terminal")
+                        .tag(DatabaseItem.mongoShell(connection: browser.name))
+                        .help("Run a script with mongosh on this server")
                     Label("Users & Roles", systemImage: "person.2")
                         .tag(DatabaseItem.mongoUsers(connection: browser.name))
                         .help("Who signs in to the server, and what each may do")

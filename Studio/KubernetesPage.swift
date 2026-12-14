@@ -913,7 +913,9 @@ private struct KubeTable: View {
     /// How much a column is needed: the name and state first, where it runs and its labels last.
     static func rank(_ column: KubeColumn) -> Int {
         switch column.id {
-        case "name": 0
+        case "name": -1
+        // Listed only with every namespace shown, where it tells two objects of one name apart.
+        case "namespace": 0
         case "status", "ready": 1
         case "containers", "pods": 2
         case "restarts": 3
@@ -921,7 +923,6 @@ private struct KubeTable: View {
         case "memory": 5
         case "age", "lastSeen": 6
         case "type", "reason", "message", "keys", "schedule", "version", "roles": 7
-        case "namespace": 8
         case "owner", "object": 10
         case "node", "ip", "clusterIP", "external", "address", "ports": 11
         case "qos": 13
@@ -949,7 +950,8 @@ private struct KubeTable: View {
     static func width(_ column: KubeColumn) -> (min: CGFloat, ideal: CGFloat) {
         switch column.id {
         case "name": (140, 260)
-        case "namespace", "owner", "node", "object", "message", "rules", "labels", "selector", "conditions": (80, 160)
+        case "namespace": (80, 120)
+        case "owner", "node", "object", "message", "rules", "labels", "selector", "conditions": (80, 160)
         case "cpu", "memory": (110, 140)
         case "containers": (44, 64)
         case "status": (70, 110)

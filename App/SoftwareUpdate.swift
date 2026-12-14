@@ -32,6 +32,15 @@ final class SoftwareUpdate {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "AIStudio"
     }
 
+    /// The product's name as texts write it: AI Studio or AI Studio Code.
+    static var shownName: String {
+        #if EDITOR_ONLY
+        "AI Studio Code"
+        #else
+        "AI Studio"
+        #endif
+    }
+
     static var current: AppVersion? {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap(AppVersion.init)
     }

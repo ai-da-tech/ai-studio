@@ -18,14 +18,18 @@ struct SandboxSettings: View {
             // Whether sbx and Apple's services run is on their own tabs, Docker Sandboxes and Apple Containers, with
             // Start: not again here (the user, 2026-12-13). This tab is only what new ones are made with.
             Section {
-                Stepper(value: $defaults.cpus, in: 0...Self.macCores) {
-                    LabeledContent("Processors") {
+                // The value beside its arrows at the row's end, as every other row has it: it stood by the name, the
+                // arrows a row's width away (the check of 2026-12-14).
+                LabeledContent("Processors") {
+                    HStack(spacing: 8) {
                         Text(defaults.cpus == 0 ? String(localized: "Automatic") : String(defaults.cpus)).monospacedDigit()
+                        Stepper("Processors", value: $defaults.cpus, in: 0...Self.macCores).labelsHidden()
                     }
                 }
-                Stepper(value: $defaults.memoryGiB, in: 0...max(2, Self.macMemory - 2)) {
-                    LabeledContent("Memory") {
+                LabeledContent("Memory") {
+                    HStack(spacing: 8) {
                         Text(defaults.memoryGiB == 0 ? String(localized: "Automatic") : "\(defaults.memoryGiB) GB").monospacedDigit()
+                        Stepper("Memory", value: $defaults.memoryGiB, in: 0...max(2, Self.macMemory - 2)).labelsHidden()
                     }
                 }
             } header: {

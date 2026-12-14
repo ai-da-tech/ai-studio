@@ -294,10 +294,7 @@ struct RabbitPage: View {
                 .help("Read again")
                 .accessibilityLabel("Read again")
             if browser.readOnly {
-                Label("Read only", systemImage: "lock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help("The project's RabbitMQ server isn't allowed changes, so this page doesn't publish or purge either.")
+                ReadOnlyBadge(help: "The project's RabbitMQ server isn't allowed changes, so this page doesn't publish or purge either.")
             } else {
                 Button { publishing = draft(to: browser.exchange?.name ?? "", key: browser.queue?.name ?? "", vhost: browser.queue?.vhost ?? browser.exchange?.vhost ?? "/") } label: {
                     Image(systemName: "paperplane")

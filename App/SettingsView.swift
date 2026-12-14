@@ -98,7 +98,6 @@ struct SettingsView: View {
                 default: EmptyView()
                 #else
                 case .projects: ProjectsSettings()
-                case .messengers: MessengersSettings()
                 #endif
                 }
             }
@@ -108,7 +107,8 @@ struct SettingsView: View {
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, projects, editor, languages, messengers
+    // Messengers went to Agents → Messengers: Settings keeps only the app's own preferences (the check of 2026-12-14).
+    case general, projects, editor, languages
 
     static let key = "SettingsPage"
     var id: String { rawValue }
@@ -123,13 +123,17 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
 
     enum Group: CaseIterable {
-        case app, code, connections
+        case app, code
 
         var title: LocalizedStringKey {
             switch self {
-            case .app: "AIStudio"
+            // The product's name as every text writes it, not the bundle's (the check of 2026-12-14).
+            #if EDITOR_ONLY
+            case .app: "AI Studio Code"
+            #else
+            case .app: "AI Studio"
+            #endif
             case .code: "Code"
-            case .connections: "Connections"
             }
         }
     }
@@ -138,7 +142,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general, .projects: .app
         case .editor, .languages: .code
-        case .messengers: .connections
         }
     }
 
@@ -148,7 +151,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .projects: "Projects"
         case .editor: "Editor"
         case .languages: "Languages"
-        case .messengers: "Messengers"
         }
     }
 
@@ -159,7 +161,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .projects: "Projects"
         case .editor: "Editor"
         case .languages: "Languages"
-        case .messengers: "Messengers"
         }
     }
 
@@ -169,7 +170,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .projects: "folder"
         case .editor: "character.cursor.ibeam"
         case .languages: "chevron.left.forwardslash.chevron.right"
-        case .messengers: "bubble.left.and.bubble.right"
         }
     }
 
@@ -183,7 +183,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
                        "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
                           "языки", "отладчик", "отладка"]
-        case .messengers: ["messengers", "telegram", "discord", "bot", "мессенджеры", "телеграм", "бот"]
         }
     }
 
@@ -206,15 +205,16 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 /// What Settings had and the main window has now, as Setup's pages manage it (the user, 2026-12-13: Settings keeps only
 /// the app's own preferences). The search still knows their words and sends the user there.
 enum MovedSetting: CaseIterable {
-    case providers, skills, memory, docker, sandboxes
+    case providers, skills, memory, docker, sandboxes, messengers
 
     var title: LocalizedStringKey {
         switch self {
         case .providers: "Agents → Providers"
-        case .skills: "Agents → Rules, Skills & Templates → Skills"
-        case .memory: "Agents → Rules, Skills & Templates → Memory"
+        case .skills: "Agents → Library → Skills"
+        case .memory: "Agents → Library → Memory"
         case .docker: "Containers → AI Studio’s Engine"
         case .sandboxes: "Sandboxes → For New Sandboxes"
+        case .messengers: "Agents → Messengers"
         }
     }
 
@@ -226,6 +226,7 @@ enum MovedSetting: CaseIterable {
         case .memory: ["memory", "notes", "remember", "память", "заметки"]
         case .docker: ["docker", "lima", "engine", "compose", "buildx", "qemu", "докер", "движок"]
         case .sandboxes: ["sandbox", "sbx", "hosts", "environment", "container", "песочниц", "хосты", "окружение", "контейнер"]
+        case .messengers: ["messengers", "telegram", "discord", "bot", "мессенджеры", "телеграм", "бот"]
         }
     }
 
@@ -244,6 +245,7 @@ enum MovedSetting: CaseIterable {
         case .memory: section = .library; defaults.set(LibraryPage.Part.memory.rawValue, forKey: LibraryPage.partKey)
         case .docker: section = .containers; defaults.set(true, forKey: ContainersPage.showsEngineKey)
         case .sandboxes: section = .sandboxes; defaults.set(SandboxKind.defaults.rawValue, forKey: SandboxKind.key)
+        case .messengers: section = .messengers
         }
         // The window clicked in is Settings; it steps aside for the main window's section, opened if it was closed.
         NSApp.keyWindow?.performClose(nil)
@@ -278,6 +280,8 @@ private struct GeneralSettings: View {
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
+            } header: {
+                Text("Dock")
             } footer: {
                 Text("AI Studio stays in the menu bar; open its window from there.")
             }
@@ -334,6 +338,7 @@ private struct DictationSettings: View {
 /// settings — repositories, environment, team, task sources, hooks — are in its Edit Project.
 private struct ProjectsSettings: View {
     @AppStorage(ProjectLayout.key) private var projectLayout = ProjectLayout.unified
+    @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
 
     var body: some View {
         Form {
@@ -342,6 +347,11 @@ private struct ProjectsSettings: View {
                     ForEach(ProjectLayout.offered) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                // The whole layout in one place: it was half here and half under Editor (the check of 2026-12-14).
+                Picker("Code", selection: $filesOnRight) {
+                    Text("Left, files on the right").tag(true)
+                    Text("Right, files on the left").tag(false)
+                }
             } header: {
                 Text("Project page")
             } footer: {
@@ -375,7 +385,7 @@ private struct UpdateRow: View {
                 Button("Check Now") { Task { await update.check() } }
             }
         } label: {
-            Text(verbatim: "\(SoftwareUpdate.appName) \(SoftwareUpdate.current?.description ?? "—")")
+            Text(verbatim: "\(SoftwareUpdate.shownName) \(SoftwareUpdate.current?.description ?? "—")")
             switch update.state {
             case .upToDate: Text("Up to date")
             case .available(let release): Text("\(release.version.description) is out")
@@ -514,6 +524,8 @@ private struct EditorSettingsView: View {
                     ForEach([80, 100, 120], id: \.self) { Text(verbatim: "\($0)").tag($0) }
                 }
             }
+            // AI Studio has the project page's layout in one place, Settings → Projects; the editor has no such page.
+            #if EDITOR_ONLY
             Section("Layout") {
                 Picker("Code", selection: $filesOnRight) {
                     Text("Left, files on the right").tag(true)
@@ -521,6 +533,7 @@ private struct EditorSettingsView: View {
                 }
                 .pickerStyle(.radioGroup)
             }
+            #endif
             Section("Beside the text") {
                 Toggle("Minimap", isOn: $showMinimap)
                 Toggle("Code folding", isOn: $showFolding)

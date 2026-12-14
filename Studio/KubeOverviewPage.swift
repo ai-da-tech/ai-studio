@@ -124,6 +124,7 @@ struct KubeOverviewPage: View {
     private var header: some View {
         HStack(spacing: 10) {
             Text("Overview").font(.headline)
+            Text(verbatim: cluster.context.name).foregroundStyle(.tertiary)
             if case .connected(let version) = cluster.state {
                 Text(verbatim: "\(cluster.context.server.host() ?? "") · \(version)").foregroundStyle(.secondary).lineLimit(1)
             }

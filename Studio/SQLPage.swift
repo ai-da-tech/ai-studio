@@ -248,6 +248,10 @@ struct SQLSidebarSection: View {
                     Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its replication or cluster and what runs on it now")
+                    // The console has a row, as Overview has: found by looking, not only in a menu.
+                    Label("Console", systemImage: "terminal")
+                        .tag(DatabaseItem.sqlConsole(connection: browser.name))
+                        .help("Write and run SQL on this server")
                     if [.postgres, .mysql, .clickhouse, .mssql].contains(browser.entry.connection.engine) {
                         Label("Users & Roles", systemImage: "person.2")
                             .tag(DatabaseItem.sqlUsers(connection: browser.name))
@@ -258,7 +262,6 @@ struct SQLSidebarSection: View {
                             .tag(DatabaseItem.sqlReplication(connection: browser.name))
                             .help("Standbys and slots, or the source followed and the binary logs")
                     }
-                    // No Query row, to keep the list short: a script runs from the menu of the connection or a table.
                     if browser.schemas.count == 1, let only = browser.schemas.first {
                         objects(of: only)
                     } else {
@@ -412,14 +415,15 @@ struct SQLPlanSheet: View {
     }
 }
 
+/// How every database page says its server is kept to reading: the same lock and words everywhere.
 struct ReadOnlyBadge: View {
+    var help: LocalizedStringKey = "The project's server for this database doesn't allow writes, so nothing is changed here either."
+
     var body: some View {
-        Text("Read only")
+        Label("Read only", systemImage: "lock")
             .font(.caption)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(.quaternary, in: Capsule())
-            .help("The project's server for this database doesn't allow writes, so nothing is changed here either.")
+            .foregroundStyle(.secondary)
+            .help(help)
     }
 }
 

@@ -192,7 +192,7 @@ struct MongoQueryPage: View {
                 .fixedSize()
                 .help("The database `db` is in")
                 if browser.connection.readOnly {
-                    Text("Read only server")
+                    Label("mongosh may still write", systemImage: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(StudioColor.waiting)
                         .help("The MCP server is set read-only; mongosh connects with the same user, which may still write")

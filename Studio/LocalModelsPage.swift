@@ -11,6 +11,7 @@ import Updates
 /// (an earlier two-tab version did, half a second each time); one long form was too much to find one's way in
 /// (the user, 2026-12-11).
 struct LocalModelsSettings: View {
+    @Environment(\.openWindow) private var openWindow
     /// The last search, kept while AI Studio runs, so coming back to the page doesn't search and lay it out again.
     @MainActor private static var kept: (key: String, results: [HubModel], next: URL?)?
 
@@ -283,16 +284,24 @@ struct LocalModelsSettings: View {
 
     /// Agents' engine: which of these, if any, every agent without a model of its own uses.
     private var agentsSection: some View {
+        // Said, not set: the default model is chosen in one place, Providers → Default Model. The same picker stood
+        // here too (the check of 2026-12-14).
         Section {
-            Picker("Agents use by default", selection: $providerID) {
-                if defaultEngine == nil {
-                    Text("A cloud model").tag(providerID)
+            LabeledContent("Agents use by default") {
+                HStack(spacing: 10) {
+                    switch defaultEngine {
+                    case .mistralrs: Text(verbatim: "\(EngineKind.mistralrs.name) · \(inUse)")
+                    case .llamacpp: Text(verbatim: "\(EngineKind.llamacpp.name) · \(llamaInUse)")
+                    case nil: Text("A cloud model")
+                    }
+                    Button("Change in Providers…") {
+                        UserDefaults.standard.set(ProvidersPage.Part.defaults.rawValue, forKey: "providers.part")
+                        SidebarItem.show(.providers, with: openWindow)
+                    }
                 }
-                Text(verbatim: "\(EngineKind.mistralrs.name) · \(inUse)").tag(ProviderKind.localEngine.rawValue)
-                Text(verbatim: "\(EngineKind.llamacpp.name) · \(llamaInUse)").tag(ProviderKind.llamaCpp.rawValue)
             }
         } footer: {
-            Text("An agent with a model of its own keeps it: that is set on the Agents page.")
+            Text("Chosen on Providers → Default Model; an agent with a model of its own keeps it: that is set on the Agents page.")
         }
     }
 
@@ -469,9 +478,9 @@ struct LocalModelsSettings: View {
                 Text(onlyFitting && !results.isEmpty ? "None of these fit this Mac." : "Nothing found.").foregroundStyle(.secondary)
             }
         } header: {
-            Text("Find on Hugging Face · for mistral.rs")
+            Text("Models for mistral.rs on Hugging Face")
         } footer: {
-            Text("Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp's GGUF models are chosen on Engines → llama.cpp.")
+            Text("Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp’s GGUF models are added on My Models → Add a GGUF.")
         }
     }
 
