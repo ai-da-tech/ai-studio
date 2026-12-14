@@ -350,6 +350,9 @@ final class AgentSession {
     var externalAgentID: String?
     /// Whether the external session has had a question yet.
     var externalAsked = false
+    /// How the external agent's last turn ended (`end_turn`, `cancelled`, `budget`…): only one that finished starts
+    /// the next in a new session when its conversation grew large.
+    var lastExternalFinish: String?
     /// Whether the external agent's turn is still going: the stream of its updates hasn't ended.
     var externalTurnOpen = false
     /// What the external agent lets the user choose for its session — model, mode, thinking — once it has started.

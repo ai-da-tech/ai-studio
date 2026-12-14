@@ -67,6 +67,23 @@ public struct ClaudeTranscriptMeter: Sendable {
         return spent
     }
 
+    /// The conversation's size at its last model call — what the next step would read again — from the
+    /// transcript's end; nil without one.
+    public static func lastContext(path: String) -> Int? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        let size = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: size > 1_000_000 ? size - 1_000_000 : 0)
+        guard let data = try? handle.readToEnd() else { return nil }
+        for line in data.split(separator: UInt8(ascii: "\n")).reversed() {
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  entry["type"] as? String == "assistant", let message = entry["message"] as? [String: Any],
+                  let usage = message["usage"] as? [String: Any] else { continue }
+            return ["input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"].reduce(0) { $0 + ((usage[$1] as? NSNumber)?.intValue ?? 0) }
+        }
+        return nil
+    }
+
     /// What `now` has over `before`, field by field, never below nothing.
     public static func growth(from before: TokenUsage, to now: TokenUsage) -> TokenUsage {
         TokenUsage(input: max(0, now.input - before.input), output: max(0, now.output - before.output),

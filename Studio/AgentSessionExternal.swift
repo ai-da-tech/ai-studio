@@ -95,6 +95,14 @@ extension AgentSession {
                 await started?.value
                 if externalAgentID != self.agent.id { closeExternal() }
                 await checkpoint()
+                if let size = await largeFinishedSession() {
+                    // A new session for this turn, the task's history going with its first message.
+                    closeExternal()
+                    keptSession = nil
+                    externalAsked = false
+                    let shown = "\(size / 1000)K"
+                    record(.text(String(localized: "A new session: the last one’s conversation had grown to \(shown) tokens, which every step would read again; the task’s history goes with the first message.") + "\n\n"), in: index)
+                }
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
                 let skillsNote = externalAsked ? nil : await engineSkills()
                 let session = try await start()
@@ -106,7 +114,8 @@ extension AgentSession {
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
                 let product = bridgeToken == nil ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
-                let opening = (externalAsked ? [] : [engineRole, product, skillsNote, briefing()].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
+                let map = externalAsked ? nil : await projectMap()
+                let opening = (externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
@@ -118,11 +127,19 @@ extension AgentSession {
                 // total brings only what that didn't count.
                 let meterCounted = MeterTally()
                 // Held only for the turn: the meter stops at its end.
+                let budget = ProviderSettings.turnBudget
                 let meter = claudeMeter(session) { [self] spent in
                     meterCounted.usage = meterCounted.usage + spent
                     turns[index].usage = turns[index].usage + spent
                     let spend = externalSpend
                     onUsage(agent.id, spend.provider, spend.model, spent)
+                    // Over the turn's budget it stops, to go on in the same session when asked.
+                    if budget > 0, !meterCounted.stopped, meterCounted.usage.input + meterCounted.usage.output >= budget {
+                        meterCounted.stopped = true
+                        let limit = "\(budget / 1_000_000)M"
+                        record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
+                        Task { try? await session.cancel() }
+                    }
                 }
                 defer { meter?.cancel() }
                 for await update in try await session.prompt(prompt) {
@@ -159,6 +176,7 @@ extension AgentSession {
                         let spend = externalSpend
                         onUsage(agent.id, spend.provider, spend.model, usage)
                     case .finished(let reason):
+                        lastExternalFinish = meterCounted.stopped ? "budget" : reason
                         turns[index].engine = externalEngine
                         if reason == "refusal" { record(.refused, in: index) }
                         record(.finished([]), in: index)
@@ -180,6 +198,24 @@ extension AgentSession {
             // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
             passOn(finished: !Task.isCancelled)
         }
+    }
+
+    /// The size of the Claude Code session's conversation when its last turn finished, if it is over the setting's
+    /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was.
+    private func largeFinishedSession() async -> Int? {
+        let limit = ProviderSettings.freshSessionAbove
+        guard limit > 0, lastExternalFinish == "end_turn", acpResume == nil, claudeResume == nil,
+              (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
+              let place = place(), place.host is LocalHost, let id = keptSession else { return nil }
+        let path = ClaudeTranscriptMeter.path(folder: place.folder, sessionID: id)
+        let size = await Task.detached { ClaudeTranscriptMeter.lastContext(path: path) }.value
+        return size.flatMap { $0 > limit ? $0 : nil }
+    }
+
+    /// The project's map for the first message: its folders and build files, so the agent needn't look around.
+    private func projectMap() async -> String? {
+        guard let place = place() else { return nil }
+        return await ProjectMap.make(folder: place.folder, host: place.host)
     }
 
     /// Reads Claude Code's transcript every 15 seconds while a turn runs on this Mac, handing on what was spent since;
@@ -566,4 +602,6 @@ extension AgentSession {
 @MainActor
 private final class MeterTally {
     var usage = TokenUsage(input: 0, output: 0)
+    /// Stopped over the turn's budget.
+    var stopped = false
 }

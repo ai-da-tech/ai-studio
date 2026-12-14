@@ -28,6 +28,16 @@ import Testing
         try handle.close()
     }
 
+    /// The conversation's size is its last call's input, the cache's reads and writes with it.
+    @Test func theLastCallTellsTheConversationsSize() throws {
+        let path = FileManager.default.temporaryDirectory.appending(path: "size-\(UUID().uuidString).jsonl").path(percentEncoded: false)
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        #expect(ClaudeTranscriptMeter.lastContext(path: path) == nil)
+        try (line("a", input: 1, cached: 50_000, written: 0, output: 9) + line("b", input: 3, cached: 120_000, written: 7_000, output: 40) + #"{"type":"user","message":{}}"# + "\n")
+            .write(toFile: path, atomically: true, encoding: .utf8)
+        #expect(ClaudeTranscriptMeter.lastContext(path: path) == 127_003)
+    }
+
     @Test func namesTheTranscriptAsClaudeCodeDoes() {
         #expect(ClaudeTranscriptMeter.path(folder: "/Users/me/Sources/t.project", sessionID: "61ca", home: "/h/.claude")
             == "/h/.claude/projects/-Users-me-Sources-t-project/61ca.jsonl")

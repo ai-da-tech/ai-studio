@@ -221,6 +221,21 @@ enum ProviderSettings {
         let chosen = UserDefaults.standard.object(forKey: compactWindowKey) as? Int ?? defaultCompactWindow
         return chosen >= ClaudeCodeSession.minimumCompactWindow ? chosen : nil
     }
+    /// A Claude Code session whose conversation ended a turn above this many tokens isn't taken up again for the
+    /// next one: a new session starts with the task's history in its first message. Going on, every step of the
+    /// next turn read the whole of it again — review fixes began at 100K (the user, 2026-12-14). 0 always goes on.
+    static let freshSessionKey = "claude.freshSessionAbove"
+    static let defaultFreshSession = 120_000
+    static var freshSessionAbove: Int {
+        UserDefaults.standard.object(forKey: freshSessionKey) as? Int ?? defaultFreshSession
+    }
+    /// The tokens a Claude Code turn may spend before it is stopped, to go on when asked; 0 for no limit. Turns
+    /// of 10–20M went by unnoticed (the user, 2026-12-14).
+    static let turnBudgetKey = "claude.turnBudget"
+    static let defaultTurnBudget = 10_000_000
+    static var turnBudget: Int {
+        UserDefaults.standard.object(forKey: turnBudgetKey) as? Int ?? defaultTurnBudget
+    }
     static func contextKey(for provider: ProviderKind) -> String { "context.\(provider.rawValue)" }
 
     /// The effort chosen for the provider's models; nil leaves each model's default.

@@ -74,9 +74,11 @@ private struct ProvidersPart: View {
     }
 }
 
-/// Where agents on Claude Code sum their conversation up, under its subscription's row.
+/// How agents on Claude Code keep their conversation small and their turns bounded, under its subscription's row.
 private struct CompactWindowRow: View {
     @AppStorage(ProviderSettings.compactWindowKey) private var compactWindow = ProviderSettings.defaultCompactWindow
+    @AppStorage(ProviderSettings.freshSessionKey) private var freshSession = ProviderSettings.defaultFreshSession
+    @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
 
     var body: some View {
         Picker("Sum the conversation up at", selection: $compactWindow) {
@@ -86,6 +88,21 @@ private struct CompactWindowRow: View {
             Text("Claude Code’s own (about 400K)").tag(0)
         }
         .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
+        Picker("New session for a turn after", selection: $freshSession) {
+            Text(verbatim: "80K").tag(80_000)
+            Text(verbatim: "120K").tag(120_000)
+            Text(verbatim: "200K").tag(200_000)
+            Text("Never").tag(0)
+        }
+        .help("When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.")
+        Picker("Stop a turn at", selection: $turnBudget) {
+            Text(verbatim: "3M").tag(3_000_000)
+            Text(verbatim: "5M").tag(5_000_000)
+            Text(verbatim: "10M").tag(10_000_000)
+            Text(verbatim: "20M").tag(20_000_000)
+            Text("No limit").tag(0)
+        }
+        .help("Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.")
     }
 }
 

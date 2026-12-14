@@ -53835,6 +53835,86 @@
           }
         }
       }
+    },
+    "A new session: the last one’s conversation had grown to %@ tokens, which every step would read again; the task’s history goes with the first message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая сессия: разговор прошлой дорос до %@ токенов, и каждый шаг перечитывал бы его заново; история задачи идёт с первым сообщением."
+          }
+        }
+      }
+    },
+    "Stopped at the turn’s budget of %@ tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановлено на бюджете хода в %@ токенов (Agents → Providers → Keys & Subscriptions). Напишите «продолжай», чтобы продолжить в той же сессии."
+          }
+        }
+      }
+    },
+    "New session for a turn after": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая сессия для хода после"
+          }
+        }
+      }
+    },
+    "Never": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никогда"
+          }
+        }
+      }
+    },
+    "When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если ход закончился с разговором больше этого, следующий ход агента начинает новую сессию с историей задачи, а не перечитывает весь разговор на каждом шаге. Остановленный ход продолжается в своей сессии."
+          }
+        }
+      }
+    },
+    "Stop a turn at": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливать ход на"
+          }
+        }
+      }
+    },
+    "No limit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без ограничения"
+          }
+        }
+      }
+    },
+    "Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько токенов (вместе с кэшем) может потратить ход Claude Code, прежде чем остановится; «продолжай» продолжает его в той же сессии."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
