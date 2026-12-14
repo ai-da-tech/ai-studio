@@ -38,8 +38,12 @@
 
 **Проверка всех экранов 2026-12-14 (по просьбе пользователя; по снимкам демо-копии 0.4.21, ничего не исправлено — ждёт его решения):**
 Без замечаний: Inbox, Feed, Chats, Agents, Providers (4 вкладки), Tools, Servers, Containers, доска и страница задачи, Code,
-Git, New Project. Не проверены: Databases и Kubernetes (в демо-проекте их нет, а флаги с настоящими адресами для снимков
-запрещены), вкладка Apple Containers, настройки движка контейнеров, большинство листов, русский перевод, живые нажатия.
+Git, New Project. Databases и Kubernetes досмотрены в тот же день на своих стендах (`scripts/test-databases`, тестовый k3s на
+движке AI Studio; Colima не трогалась): обзор, консоль, таблица, структура, пользователи PostgreSQL; обзор SQL Server;
+консоль ClickHouse; коллекция, mongosh, пользователи MongoDB; Redis; темы и группы Kafka; Vault; обзор, поды, карточки
+пода и деплоймента, Doctor, Topology, Helm в k3s — без поломок, замечания ниже. Не проверены: таблица MySQL и страница
+RabbitMQ (флаги снимка не попали), S3, настройки движка контейнеров (при Colima их нет, так и задумано), Apple Containers
+(служба не запущена, не запускалась), большинство листов, русский перевод, живые нажатия.
 - [ ] Sandboxes: вкладки (Docker Sandboxes | Apple Containers | For New Sandboxes) стоят в строке окна справа и последняя
   обрезана краем; на остальных страницах вкладки — полосой под строкой окна слева.
 - [ ] Rules, Skills & Templates: три вкладки одной страницы устроены по-разному — Rules: список слева и широкий текст;
@@ -62,6 +66,21 @@ Git, New Project. Не проверены: Databases и Kubernetes (в демо-
 - [ ] Edit Project: числа у разделов слева (General 2, Agents 4, Task Sources 5) без пояснения, что они считают.
 - [ ] Доска задач: кнопка «Read Now» не говорит, что читает (источники задач).
 - [ ] Automations: «Add Automation» в строке окна серая, выглядит выключенной.
+- [x] **Падение (найдено при проверке, исправлено):** страница Containers могла уронить приложение — её `docker`
+  отменялся раньше, чем запускался, а `interrupt()` у незапущенного процесса бросает исключение Objective-C
+  (`ProcessCommandRunner`, отчёт о сбое 2026-12-14 10:43). Теперь отменённое до запуска не запускается, прерывается только
+  запущенное; тесты `ProcessCommandRunnerTests`.
+- [ ] Databases: шапка страницы не называет подключение — «Overview · MongoDB 8.3.17», «public.orders · PostgreSQL»,
+  у Redis, Kafka и Vault имени нет вовсе; с двумя PostgreSQL не понять, чей это обзор. В Kubernetes списки кластер
+  называют («Pods · ai-studio-test»), а его Overview — нет (адрес и версия).
+- [ ] Databases: «только чтение» показано тремя способами — плашка «Read only» (коллекция, консоль ClickHouse), лиловый
+  текст «Read only server» (mongosh), замок с «Read only» справа (пользователи MongoDB, Vault).
+- [ ] Databases: консоли запросов (SQL, mongosh) нет строкой в дереве подключения — рядом с Overview, Users & Roles и
+  таблицами её не видно, она только в меню подключения.
+- [ ] Kubernetes → Pods: при «All namespaces» нет колонки Namespace (у Deployments она есть) — не видно, чей под.
+- [ ] Kubernetes → Topology: своё пространство имён («default») отдельно от выбранного в списках («All namespaces»).
+- [ ] Sandboxes → Apple Containers: причина сырым текстом службы («apiserver is not running and not registered with
+  launchd»), у Docker Sandboxes рядом — человеческим («Start it to see the sandboxes…»).
 
 **Известные ошибки — записано по просьбе пользователя 2026-12-13, ничего не чинить, пока не скажет:**
 пользователь: «по всему проекту ошибки — зафиксируй текущий статус и фиксируй ошибки, делать ничего не надо».

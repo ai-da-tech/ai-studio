@@ -81,13 +81,16 @@ public struct ProcessCommandRunner: CommandRunning {
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil } else { collected.add(data) }
         }
+        // Cancelled before it started: nothing is launched. `interrupt()` on a process not launched yet throws an
+        // Objective-C exception, which ended the app when a page went away while its `docker` was about to start.
+        try Task.checkCancellation()
         let status: Int32 = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
                 do { try process.run() } catch { continuation.resume(throwing: error) }
             }
         } onCancel: {
-            process.interrupt()
+            if process.isRunning { process.interrupt() }
         }
         pipe.fileHandleForReading.readabilityHandler = nil
         if let rest = try? pipe.fileHandleForReading.readToEnd() { collected.add(rest) }
