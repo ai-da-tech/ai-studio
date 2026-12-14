@@ -51185,6 +51185,66 @@
           }
         }
       }
+    },
+    "Mark Resolved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить решённым"
+          }
+        }
+      }
+    },
+    "Settled by hand in the editor: mark it resolved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решено вручную в редакторе — отметить решённым"
+          }
+        }
+      }
+    },
+    "%@ still has conflict markers (<<<<<<<): settle them first, or take one side.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ остались маркеры конфликта (<<<<<<<): сначала решите их или возьмите одну сторону."
+          }
+        }
+      }
+    },
+    "In conflict: settle it first — Merge…, Accept Yours or Accept Theirs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В конфликте: сначала решите его — Merge…, Accept Yours или Accept Theirs"
+          }
+        }
+      }
+    },
+    "Open the file to settle it by hand, then Mark Resolved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть файл и решить вручную, затем «Отметить решённым»"
+          }
+        }
+      }
+    },
+    "Settle each conflict: Yours, Theirs or both": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Решить каждый конфликт: своё, их или оба"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

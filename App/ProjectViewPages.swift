@@ -387,7 +387,14 @@ extension ProjectView {
         ), open: shown.file.kind == .deleted ? nil : {
             let url = URL(filePath: (shown.root as NSString).appendingPathComponent(shown.file.path))
             show(url)
-        }, changes: workspace.changes, sendBack: sendBack(for: shown))
+        }, changes: workspace.changes, sendBack: sendBack(for: shown), settle: settle(shown))
+    }
+
+    /// A conflicted file's Merge… window, from its diff.
+    func settle(_ shown: ProjectChanges.Shown) -> (() -> Void)? {
+        guard shown.file.kind == .conflicted else { return nil }
+        let git = workspace.git
+        return { git.settling = shown.file.path }
     }
 
     /// The chosen task, or the board; AI Studio Code shows its code instead.

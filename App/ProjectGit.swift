@@ -53,6 +53,8 @@ final class ProjectGit {
     /// log, a name to ask for, a base to rebase onto interactively, the Stash Changes window.
     var showsStashes = false
     var naming: GitNaming?
+    /// The conflicted file whose Merge… window is open: from the banner, or from the file's diff.
+    var settling: String?
     var interactiveBase: String?
     var showsStashSheet = false
 

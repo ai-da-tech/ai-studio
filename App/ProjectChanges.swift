@@ -148,8 +148,10 @@ final class ProjectChanges {
     /// What went wrong with the last stage, unstage or revert.
     private(set) var actionError: String?
 
-    /// Accepts the shown change into the index, or takes it back out.
+    /// Accepts the shown change into the index, or takes it back out. A file in conflict isn't put in: `git add`
+    /// would take it as settled, its conflict markers and all — it is settled on Git's page (Merge…, Yours, Theirs).
     func toggleStaged(_ file: ChangedFile, in root: String) {
+        guard file.kind != .conflicted else { return }
         perform(root) { host in
             if file.isStaged { try await GitChanges.unstage(file, in: root, on: host) } else { try await GitChanges.stage(file, in: root, on: host) }
         }
@@ -157,7 +159,7 @@ final class ProjectChanges {
 
     /// Accepts every change of a repository not accepted yet.
     func stageAll(in root: String) {
-        let pending = repositories.first { $0.root == root }?.files.filter { !$0.isStaged } ?? []
+        let pending = repositories.first { $0.root == root }?.files.filter { !$0.isStaged && $0.kind != .conflicted } ?? []
         perform(root) { host in
             for file in pending { try await GitChanges.stage(file, in: root, on: host) }
         }
@@ -173,7 +175,7 @@ final class ProjectChanges {
 
     /// Puts these files in the commit, or takes them out, one git call after another.
     func setStaged(_ staged: Bool, _ files: [ChangedFile], in root: String) {
-        let changing = files.filter { $0.isStaged != staged }
+        let changing = files.filter { $0.isStaged != staged && $0.kind != .conflicted }
         guard !changing.isEmpty else { return }
         perform(root) { host in
             for file in changing {
@@ -599,7 +601,8 @@ private struct ChangeRow: View {
             Toggle("", isOn: Binding(get: { file.isStaged }, set: { _ in toggle() }))
                 .toggleStyle(.checkbox)
                 .labelsHidden()
-                .help(file.isStaged ? "In the commit; untick to leave it out" : "Tick to put it in the commit")
+                .disabled(file.kind == .conflicted)
+                .help(file.kind == .conflicted ? "In conflict: settle it first — Merge…, Accept Yours or Accept Theirs" : file.isStaged ? "In the commit; untick to leave it out" : "Tick to put it in the commit")
             Text(verbatim: file.letter)
                 .font(.code(-2).weight(.bold))
                 .foregroundStyle(file.kind.color)
@@ -653,6 +656,8 @@ struct DiffView: View {
     var changes: ProjectChanges?
     /// Sends a note about the file to the task's agent; nil without a task to send it to, or while it works.
     var sendBack: ((String) -> Void)?
+    /// A file in conflict: its Merge… window. Accept would `git add` it markers and all, so it isn't offered.
+    var settle: (() -> Void)?
     @State private var editorProblem: String?
     @AppStorage("DiffSideBySide") private var sideBySide = false
     @State private var confirmsRevert = false
@@ -743,6 +748,43 @@ struct DiffView: View {
                         .foregroundStyle(StudioColor.waiting)
                         .lineLimit(1)
                 }
+                // Yours, Theirs and Mark Resolved are in the bar over the page, by each file in conflict: not twice.
+                if shown.file.kind == .conflicted, let settle {
+                    if let open {
+                        Button(action: open) { Image(systemName: "doc.text") }
+                            .buttonStyle(.borderless)
+                            .help("Open the file to settle it by hand, then Mark Resolved")
+                            .accessibilityLabel("Open File")
+                    }
+                    Button("Merge…", action: settle)
+                        .controlSize(.small)
+                        .buttonStyle(.borderedProminent)
+                        .help("Settle each conflict: Yours, Theirs or both")
+                        .fixedSize()
+                } else {
+                diffActions
+                }
+            }
+            .font(.callout.monospacedDigit())
+            .padding(.horizontal, 16)
+            .frame(height: 40)
+            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            ScrollViewReader { proxy in
+                content
+                    .onChange(of: target) { _, row in
+                        guard let row else { return }
+                        withAnimation(.snappy) { proxy.scrollTo(row, anchor: .topLeading) }
+                        target = nil
+                    }
+            }
+        }
+        // Another file, or the other layout, starts from its first change.
+        .onChange(of: shown.file.path) { hunk = 0 }
+        .onChange(of: sideBySide) { hunk = 0 }
+    }
+
+    /// Open, the editor, Send Back, Reject and Accept: what a changed file's diff offers.
+    @ViewBuilder private var diffActions: some View {
                 ControlGroupBox {
                     if let open {
                         Button(action: open) { Image(systemName: "doc.text") }
@@ -791,23 +833,6 @@ struct DiffView: View {
                         .tint(shown.file.isStaged ? .secondary : StudioColor.success)
                         .help(shown.file.isStaged ? "Take it out of the index" : "Keep it: add it to the index")
                 }
-            }
-            .font(.callout.monospacedDigit())
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            ScrollViewReader { proxy in
-                content
-                    .onChange(of: target) { _, row in
-                        guard let row else { return }
-                        withAnimation(.snappy) { proxy.scrollTo(row, anchor: .topLeading) }
-                        target = nil
-                    }
-            }
-        }
-        // Another file, or the other layout, starts from its first change.
-        .onChange(of: shown.file.path) { hunk = 0 }
-        .onChange(of: sideBySide) { hunk = 0 }
     }
 
     @ViewBuilder private var content: some View {

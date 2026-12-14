@@ -18,8 +18,10 @@ struct GitPanel: View {
     let diff: (ProjectChanges.Shown) -> AnyView
     @State private var search = ""
     @State private var showsCleanUp = false
-    @State private var conflictPath: String?
     @State private var showsBranchAcross = false
+    #if DEBUG
+    @State private var openedDebugSheets = false
+    #endif
 
 
     var body: some View {
@@ -51,8 +53,10 @@ struct GitPanel: View {
         }
         #if DEBUG
         // `-StudioGitPush YES` and `-StudioGitCommitWindow YES` open Push and Commit, for screenshots.
-        .onChange(of: git.log.isEmpty) {
-            guard !git.log.isEmpty else { return }
+        // Also when the page opens on a log already read.
+        .onChange(of: git.log.isEmpty, initial: true) {
+            guard !git.log.isEmpty, !openedDebugSheets else { return }
+            openedDebugSheets = true
             if UserDefaults.standard.bool(forKey: "StudioGitPush") { git.showsPush = true }
             if UserDefaults.standard.bool(forKey: "StudioGitCommitWindow") { git.showsCommit = true }
             // `-StudioBranchAcross <name>` opens Branch in Repositories with the name.
@@ -61,7 +65,7 @@ struct GitPanel: View {
             if DebugSheet.wants("stash") { git.showsStashSheet = true }
             if DebugSheet.wants("cleanUp") { showsCleanUp = true }
             if DebugSheet.wants("rebase") { git.interactiveBase = "HEAD~5" }
-            if DebugSheet.wants("conflict") { conflictPath = "README.md" }
+            if DebugSheet.wants("conflict") { git.settling = git.state.conflicts.last ?? "README.md" }
             if DebugSheet.wants("naming") { git.naming = GitNaming(kind: .rename(currentBranch?.name ?? "main")) }
         }
         #endif
@@ -71,8 +75,8 @@ struct GitPanel: View {
         .sheet(item: Binding(get: { git.interactiveBase.map(Identified.init) }, set: { git.interactiveBase = $0?.value })) { base in
             InteractiveRebaseSheet(git: git, base: base.value) { git.interactiveBase = nil }
         }
-        .sheet(item: Binding(get: { conflictPath.map(Identified.init) }, set: { conflictPath = $0?.value })) { path in
-            ConflictSheet(git: git, path: path.value) { conflictPath = nil }
+        .sheet(item: Binding(get: { git.settling.map(Identified.init) }, set: { git.settling = $0?.value })) { path in
+            ConflictSheet(git: git, path: path.value) { git.settling = nil }
         }
         .sheet(item: Binding(get: { git.naming }, set: { git.naming = $0 })) { naming in
             NameSheet(naming: naming) { name in
@@ -179,7 +183,7 @@ struct GitPanel: View {
         // pull that ended leave them: then Update failed with git's "unmerged files" and nothing said what to do.
         if git.state.operation != nil || !git.state.conflicts.isEmpty {
             let operation = git.state.operation
-            OperationBanner(git: git, operation: operation, open: { conflictPath = $0 }, askAgents: askAgents.map { askAgents in {
+            OperationBanner(git: git, operation: operation, open: { git.settling = $0 }, askAgents: askAgents.map { askAgents in {
                 let files = git.state.conflicts.map { "- `\($0)`" }.joined(separator: "\n")
                 let title = operation?.title ?? String(localized: "merge")
                 askAgents(String(localized: "Resolve the \(title) conflicts"),
@@ -385,6 +389,10 @@ private struct OperationBanner: View {
                     FileIcon(fileName: (path as NSString).lastPathComponent)
                     Text(verbatim: path).font(.callout).lineLimit(1)
                     Spacer()
+                    Button("Mark Resolved") {
+                        git.perform(String(localized: "Settling \(path)…")) { try await $0.markSettled([path]) }
+                    }
+                    .help("Settled by hand in the editor: mark it resolved")
                     Button("Accept Yours") { accept(.yours, path) }
                     Button("Accept Theirs") { accept(.theirs, path) }
                     Button("Merge…") { open(path) }.buttonStyle(.borderedProminent)

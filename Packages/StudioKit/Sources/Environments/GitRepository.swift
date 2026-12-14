@@ -321,9 +321,9 @@ public struct GitRepository: Sendable {
     /// The three versions of a conflicted file and the working copy, with Yours and Theirs as JetBrains names
     /// them: in a rebase git's `--theirs` is the user's commit being replayed.
     public func versions(of path: String, during operation: GitOperation?) async -> ConflictVersions {
+        // Through a file, read back whole: a command's own output is cut at 100 KB, and a large file's middle went.
         func stage(_ number: Int) async -> String? {
-            guard let result = try? await host.run("git show :\(number):\(Shell.quote(path))", in: root, timeout: .seconds(60)), result.status == 0 else { return nil }
-            return result.output
+            try? await large("git show :\(number):\(Shell.quote(path)) 2>/dev/null")
         }
         let base = await stage(1), ours = await stage(2), theirs = await stage(3)
         let working = (try? await host.read((root as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) }
@@ -347,13 +347,37 @@ public struct GitRepository: Sendable {
         try await markResolved([path])
     }
 
+    /// Marks files settled by hand — edited in the editor — refusing one that still has conflict markers: git would
+    /// take it as it is, markers and all.
+    public func markSettled(_ paths: [String]) async throws {
+        for path in paths {
+            let text = (try? await host.read((root as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) }
+            if let text, ConflictText(text) != nil {
+                throw HostFailure(String(localized: "\(path) still has conflict markers (<<<<<<<): settle them first, or take one side."))
+            }
+        }
+        try await markResolved(paths)
+    }
+
     public func markResolved(_ paths: [String]) async throws {
         _ = try await git("add -- \(paths.map(Shell.quote).joined(separator: " "))")
     }
 
     /// Goes on with the operation once its conflicts are settled, keeping the messages git proposes.
+    /// A cherry-pick, revert or rebase step whose commit would now change nothing — Yours taken for every
+    /// file — is left out, as git's own advice says: git refused to go on and the operation just waited.
     public func continueOperation(_ operation: GitOperation) async throws {
-        try await stoppable("-c core.editor=true \(operation.command) --continue")
+        if operation.canSkip, (try? await git("diff --cached --quiet HEAD")) != nil {
+            try await skip(operation)
+            return
+        }
+        let result = try await host.run("GIT_EDITOR=true git -c core.editor=true \(operation.command) --continue", in: root, timeout: .seconds(120))
+        guard result.status != 0 else { return }
+        // Stopped again on the next commit's conflicts: that is for the user to settle, not a failure.
+        let after = try? await state()
+        if let after, after.operation != nil, !after.conflicts.isEmpty { return }
+        if after?.operation == nil { return }
+        throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     public func skip(_ operation: GitOperation) async throws {
