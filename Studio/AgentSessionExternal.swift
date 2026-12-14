@@ -128,18 +128,23 @@ extension AgentSession {
                 let meterCounted = MeterTally()
                 // Held only for the turn: the meter stops at its end.
                 let budget = ProviderSettings.turnBudget
+                // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
+                // as its transcript is read, Codex's as it tells it during the turn; agents telling only at a
+                // turn's end aren't stopped.
+                let overBudget = { @MainActor [self] (spent: TokenUsage) in
+                    meterCounted.turn = meterCounted.turn + spent
+                    guard budget > 0, !meterCounted.stopped, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
+                    meterCounted.stopped = true
+                    let limit = "\(budget / 1_000_000)M"
+                    record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
+                    Task { try? await session.cancel() }
+                }
                 let meter = claudeMeter(session) { [self] spent in
                     meterCounted.usage = meterCounted.usage + spent
                     turns[index].usage = turns[index].usage + spent
                     let spend = externalSpend
                     onUsage(agent.id, spend.provider, spend.model, spent)
-                    // Over the turn's budget it stops, to go on in the same session when asked.
-                    if budget > 0, !meterCounted.stopped, meterCounted.usage.input + meterCounted.usage.output >= budget {
-                        meterCounted.stopped = true
-                        let limit = "\(budget / 1_000_000)M"
-                        record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
-                        Task { try? await session.cancel() }
-                    }
+                    overBudget(spent)
                 }
                 defer { meter?.cancel() }
                 for await update in try await session.prompt(prompt) {
@@ -175,6 +180,7 @@ extension AgentSession {
                         // tokens — most of a project's — were in no spend at all.
                         let spend = externalSpend
                         onUsage(agent.id, spend.provider, spend.model, usage)
+                        overBudget(usage)
                     case .finished(let reason):
                         lastExternalFinish = meterCounted.stopped ? "budget" : reason
                         turns[index].engine = externalEngine
@@ -630,6 +636,8 @@ extension AgentSession {
 @MainActor
 private final class MeterTally {
     var usage = TokenUsage(input: 0, output: 0)
+    /// All the turn has spent so far, whoever told it: held against the turn's budget.
+    var turn = TokenUsage(input: 0, output: 0)
     /// Stopped over the turn's budget.
     var stopped = false
 }
