@@ -51,6 +51,8 @@ struct ProjectView: View {
     @State var fileRoots: [URL] = []
     /// Why the host's files can't be shown, such as an SSH host that doesn't answer.
     @State var rootsError: String?
+    /// Apple's container services being started from the files' panel.
+    @State var startingContainers = false
     @State var loadingRoots = false
     /// Tabs waiting for the user to say what to do with their unsaved changes.
     @State var closing: [URL] = []

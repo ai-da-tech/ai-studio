@@ -294,7 +294,7 @@ struct MCPServerList: View {
     }
 
     /// As `KubeContext.looksLikeProduction` says by the context's name: the kubeconfig isn't read here.
-    private static func looksLikeProduction(_ context: String) -> Bool { context.range(of: "prod", options: .caseInsensitive) != nil }
+    private static func looksLikeProduction(_ context: String) -> Bool { KubeContext.namesProduction(context) }
 
     /// Removes a server; a Kubernetes one first asks whether its own contexts leave the kubeconfig too.
     private func remove(at index: Int) {

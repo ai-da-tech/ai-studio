@@ -261,6 +261,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppleContainers.executable != nil, !isDemo {
             Task { _ = try? await ContainerNetworking.prepareGateway() }
         }
+        // The Docker Sandboxes, started with AI Studio unless turned off on their page; not by a check copy.
+        if !isDemo, Bundle.main.bundleIdentifier?.hasSuffix(".check") != true, UserDefaults.standard.object(forKey: SandboxManager.startAtLaunchKey) as? Bool ?? true {
+            Task.detached(priority: .utility) {
+                await SandboxManager.startAll()
+                await SandboxesModel.shared.refresh()
+            }
+        }
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
         if AppTheme.current != .system { AppTheme.apply() }
         #if DEBUG

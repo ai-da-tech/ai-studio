@@ -109,6 +109,11 @@ import Testing
         #expect(try await GitChanges.files(in: path, on: host).first { $0.path == "a.txt" }?.isStaged == true)
         try await GitChanges.unstage(files[0], in: path, on: host)
         #expect(try await GitChanges.files(in: path, on: host).first { $0.path == "a.txt" }?.isStaged == false)
+        // Every file at once, in one call: the edit, the deletion and the new file go in, and come out again.
+        try await GitChanges.stage(files, in: path, on: host)
+        #expect(try await GitChanges.files(in: path, on: host).allSatisfy(\.isStaged))
+        try await GitChanges.unstage(try await GitChanges.files(in: path, on: host), in: path, on: host)
+        #expect(try await GitChanges.files(in: path, on: host).allSatisfy { !$0.isStaged })
         try await GitChanges.revert(files[0], in: path, on: host)
         try await GitChanges.revert(files[1], in: path, on: host)
         try await GitChanges.revert(files[2], in: path, on: host)

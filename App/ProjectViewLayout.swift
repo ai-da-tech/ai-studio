@@ -793,8 +793,25 @@ extension ProjectView {
                         .foregroundStyle(StudioColor.failure)
                         .lineLimit(6)
                         .textSelection(.enabled)
-                    Button("Try Again") { Task { await loadRoots() } }
-                        .controlSize(.small)
+                    HStack {
+                        // Apple's container services stopped (after a restart, or on their own): started here, rather
+                        // than told to run a command (the user, 2026-12-14).
+                        if case .container = project.environment, rootsError.contains("container system start") {
+                            Button(startingContainers ? "Starting Apple’s Container Services…" : "Start Apple’s Container Services") {
+                                startingContainers = true
+                                Task {
+                                    do { try await AppleContainers.startSystem() } catch { self.rootsError = error.localizedDescription }
+                                    startingContainers = false
+                                    await loadRoots()
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(startingContainers)
+                        }
+                        Button("Try Again") { Task { await loadRoots() } }
+                            .disabled(startingContainers)
+                    }
+                    .controlSize(.small)
                 } else {
                     note("The project has no repositories yet.")
                     HStack {

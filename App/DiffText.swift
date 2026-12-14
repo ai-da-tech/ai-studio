@@ -38,6 +38,8 @@ struct DiffText: NSViewRepresentable {
     var scroll: DiffScroll?
     /// The other column, whose scrolling follows this one's (side by side).
     var linked: DiffScrollLink?
+    /// Changes when the lines do: compared instead of every line on each redraw.
+    var version: String?
     @Environment(\.colorScheme) private var scheme
 
     enum Numbers { case both, old, new }
@@ -81,7 +83,7 @@ struct DiffText: NSViewRepresentable {
         let coordinator = context.coordinator
         let dark = scheme == .dark
         // The colours come a moment after the text: a line's runs count too.
-        let shown = lines.map { "\($0.runs?.count ?? -1)|\($0.text)" }
+        let shown = version.map { [$0, String(lines.count)] } ?? lines.map { "\($0.runs?.count ?? -1)|\($0.text)" }
         if coordinator.shown != shown || coordinator.dark != dark || coordinator.numbers != numbers {
             coordinator.shown = shown
             coordinator.dark = dark

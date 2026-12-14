@@ -105,11 +105,24 @@ final class ProjectChanges {
     /// Counts the asks to show a diff: the page brings the diff's tab forward on each, the same file's too.
     private(set) var asked = 0
 
+    /// Bumped when the shown diff or its colours change: the diff's text is laid out again on that, not on every
+    /// redraw of the page, which compared every line of it.
+    private(set) var diffRevision = 0
+    /// The file being read for the diff: a click and the list's change of selection both asked for the same one,
+    /// so it was read and laid out twice (the user, 2026-12-14: the diff lagged picking files).
+    private var reading: String?
+
     func show(_ file: ChangedFile, in root: String) {
+        let key = root + "\u{0}" + file.path
+        guard reading != key else { return }
         asked += 1
         // The same file again keeps what is read while it is read anew: no flash of an empty page.
         if shown?.root != root || shown?.file.path != file.path { shown = Shown(root: root, file: file) }
-        Task { await load(file, in: root) }
+        reading = key
+        Task {
+            await load(file, in: root)
+            if reading == key { reading = nil }
+        }
     }
 
     func closeDiff() {
@@ -174,7 +187,7 @@ final class ProjectChanges {
     func stageAll(in root: String) {
         let pending = repositories.first { $0.root == root }?.files.filter { !$0.isStaged && $0.kind != .conflicted } ?? []
         perform(root) { host in
-            for file in pending { try await GitChanges.stage(file, in: root, on: host) }
+            try await GitChanges.stage(pending, in: root, on: host)
         }
     }
 
@@ -182,18 +195,16 @@ final class ProjectChanges {
     func unstageAll(in root: String) {
         let staged = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
         perform(root) { host in
-            for file in staged { try await GitChanges.unstage(file, in: root, on: host) }
+            try await GitChanges.unstage(staged, in: root, on: host)
         }
     }
 
-    /// Puts these files in the commit, or takes them out, one git call after another.
+    /// Puts these files in the commit, or takes them out, in one git call.
     func setStaged(_ staged: Bool, _ files: [ChangedFile], in root: String) {
         let changing = files.filter { $0.isStaged != staged && $0.kind != .conflicted }
         guard !changing.isEmpty else { return }
         perform(root) { host in
-            for file in changing {
-                if staged { try await GitChanges.stage(file, in: root, on: host) } else { try await GitChanges.unstage(file, in: root, on: host) }
-            }
+            if staged { try await GitChanges.stage(changing, in: root, on: host) } else { try await GitChanges.unstage(changing, in: root, on: host) }
         }
     }
 
@@ -231,7 +242,16 @@ final class ProjectChanges {
         do {
             let diff = try await GitChanges.diff(of: current, in: root, on: host)
             guard shown?.root == root, shown?.file.path == file.path else { return }
+            // The periodic read finding the same diff keeps what is drawn and its colours.
+            if let before = shown, before.diff == diff, before.oldColours != nil || before.newColours != nil {
+                var same = Shown(root: root, file: current, diff: diff)
+                same.oldColours = before.oldColours
+                same.newColours = before.newColours
+                shown = same
+                return
+            }
             shown = Shown(root: root, file: current, diff: diff)
+            diffRevision += 1
             guard !diff.isBinary else { return }
             // Colours come a moment later: both versions are read and parsed off the main actor.
             let versions = await GitChanges.versions(of: current, in: root, on: host)
@@ -242,6 +262,7 @@ final class ProjectChanges {
             if shown?.root == root, shown?.file.path == file.path, shown?.diff == diff {
                 shown?.oldColours = old
                 shown?.newColours = new
+                diffRevision += 1
             }
         } catch {
             if shown?.root == root, shown?.file.path == file.path { shown?.error = error.localizedDescription }
@@ -660,7 +681,11 @@ private struct ChangeRow: View {
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { show() })
+            // ⌘- and ⇧-clicks pick rows for their menu: no diff is read for each (the user, 2026-12-14: lag picking files).
+            .simultaneousGesture(TapGesture().onEnded {
+                guard NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty else { return }
+                show()
+            })
             Button { confirms = true } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(.borderless)
                 .opacity(hovering ? 1 : 0)
@@ -889,13 +914,13 @@ struct DiffView: View {
                     let rows = SideBySide.rows(diff)
                     HStack(spacing: 0) {
                         DiffText(lines: rows.map { row in row.hunk.map { DiffTextLine($0, runs: nil) } ?? row.left.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) } ?? DiffTextLine() },
-                                 numbers: .old, scroll: scrollRequest, linked: scrollLink)
+                                 numbers: .old, scroll: scrollRequest, linked: scrollLink, version: changes.map { "\($0.diffRevision)" })
                         Rectangle().fill(StudioColor.hairline).frame(width: 1)
                         DiffText(lines: rows.map { row in row.hunk.map { DiffTextLine($0, runs: nil) } ?? row.right.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) } ?? DiffTextLine() },
-                                 numbers: .new, scroll: scrollRequest, linked: scrollLink)
+                                 numbers: .new, scroll: scrollRequest, linked: scrollLink, version: changes.map { "\($0.diffRevision)" })
                     }
                 } else {
-                    DiffText(lines: diff.lines.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) }, scroll: scrollRequest)
+                    DiffText(lines: diff.lines.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) }, scroll: scrollRequest, version: changes.map { "\($0.diffRevision)" })
                 }
             }
         } else {

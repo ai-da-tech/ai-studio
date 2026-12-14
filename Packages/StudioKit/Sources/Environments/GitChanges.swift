@@ -121,15 +121,44 @@ public enum GitChanges {
 
     /// Accepts the change: it goes into the index, a deletion too.
     public static func stage(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
-        let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
-        try await run("git add -A -- \(paths)", in: repository, on: host)
+        try await stage([file], in: repository, on: host)
+    }
+
+    /// Accepts these changes in as few git calls as their paths allow: one a file, after one another, made
+    /// "accept everything" slow on a big change (the user, 2026-12-14).
+    public static func stage(_ files: [ChangedFile], in repository: String, on host: any ProjectHost) async throws {
+        for paths in batches(files) {
+            try await run("git add -A -- \(paths)", in: repository, on: host)
+        }
     }
 
     /// Takes the change out of the index; the working copy keeps it.
     public static func unstage(_ file: ChangedFile, in repository: String, on host: any ProjectHost) async throws {
-        let paths = ([file.oldPath].compactMap { $0 } + [file.path]).map(Shell.quote).joined(separator: " ")
-        // Without a commit there is no HEAD to restore the index from.
-        try await run("if git rev-parse -q --verify HEAD >/dev/null; then git restore --staged -- \(paths); else git rm -q --cached -- \(paths); fi", in: repository, on: host)
+        try await unstage([file], in: repository, on: host)
+    }
+
+    /// Takes these changes out of the index in as few git calls as their paths allow.
+    public static func unstage(_ files: [ChangedFile], in repository: String, on host: any ProjectHost) async throws {
+        for paths in batches(files) {
+            // Without a commit there is no HEAD to restore the index from.
+            try await run("if git rev-parse -q --verify HEAD >/dev/null; then git restore --staged -- \(paths); else git rm -q --cached -- \(paths); fi", in: repository, on: host)
+        }
+    }
+
+    /// The files' paths, a renamed one's old path too, quoted for a shell, in pieces short enough for a command line.
+    static func batches(_ files: [ChangedFile]) -> [String] {
+        var pieces: [String] = [], current: [String] = [], length = 0
+        for path in files.flatMap({ [$0.oldPath].compactMap { $0 } + [$0.path] }).map(Shell.quote) {
+            if length + path.count > 60_000, !current.isEmpty {
+                pieces.append(current.joined(separator: " "))
+                current = []
+                length = 0
+            }
+            current.append(path)
+            length += path.count + 1
+        }
+        if !current.isEmpty { pieces.append(current.joined(separator: " ")) }
+        return pieces
     }
 
     /// Throws the change away: the file goes back to HEAD, or away when HEAD hasn't it.

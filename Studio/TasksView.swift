@@ -436,6 +436,10 @@ private struct TaskTimeline: View, Equatable {
     var addSubtask: () -> Void = {}
     /// The task's files, read from disk when the task changes, not on every redraw.
     @State private var files: [URL] = []
+    /// How many of the last entries are drawn: a long task's whole history was laid out on every visit, the
+    /// conversation drawn from its start to show its end (the user, 2026-12-14). Earlier ones come on asking.
+    @State private var shown = Self.page
+    private static let page = 12
 
     /// Drawn again when the task or its history changes, not for each word an agent streams in the conversation
     /// under it: its closures are new on every redraw.
@@ -535,7 +539,17 @@ private struct TaskTimeline: View, Equatable {
                 }
             }
             .padding(.bottom, 4)
-            ForEach(entries) { entry in
+            if entries.count > shown {
+                Button {
+                    shown += Self.page * 2
+                } label: {
+                    Label("Show \(min(entries.count - shown, Self.page * 2)) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+                .frame(maxWidth: .infinity)
+            }
+            ForEach(entries.suffix(shown)) { entry in
                 switch entry.kind {
                 case .turn(let agent, let prompt, let answer, let steps, let error, let cost):
                     KeptTurn(agent: agent, prompt: prompt, answer: answer, steps: steps, error: error, cost: cost)
@@ -704,7 +718,7 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        Text(AnswerText.attributed(answer))
+                        Text(AnswerText.finished(answer))
                             .lineSpacing(3)
                             .textSelection(.enabled)
                     }

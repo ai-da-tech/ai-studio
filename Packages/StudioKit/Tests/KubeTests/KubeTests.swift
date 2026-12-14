@@ -268,3 +268,15 @@ func changesAreCheckedByTheAPIServer() async throws {
     guard case .fields(_, let overview) = sections[0] else { Issue.record("no overview"); return }
     #expect(overview[0].value == "Pod (v1)")
 }
+
+/// Production by its name, preprod and nonprod not: a project's preprod cluster was taken for production and left out.
+@Test func preprodIsNotProduction() {
+    #expect(KubeContext.namesProduction("lime-yc-prod"))
+    #expect(KubeContext.namesProduction("kubernetes-k2-managed-k8s-prod-samarin"))
+    #expect(KubeContext.namesProduction("Production"))
+    #expect(KubeContext.namesProduction("preprod-and-prod"))
+    #expect(!KubeContext.namesProduction("kubernetes-k2-managed-k8s-preprod-2"))
+    #expect(!KubeContext.namesProduction("pre-prod"))
+    #expect(!KubeContext.namesProduction("nonprod_eu"))
+    #expect(!KubeContext.namesProduction("lime-test-k2"))
+}

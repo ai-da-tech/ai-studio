@@ -506,6 +506,19 @@ enum AnswerText {
     /// read again for each word, not the whole of it.
     @MainActor private static var kept: [String: AttributedString] = [:]
 
+    /// Finished answers drawn before: a task's history parsed every answer's Markdown again on each visit and each
+    /// redraw, a good part of switching to a long task (the user, 2026-12-14).
+    @MainActor private static var finishedKept: [String: AttributedString] = [:]
+
+    /// A finished answer, parsed once.
+    @MainActor static func finished(_ text: String) -> AttributedString {
+        if let found = finishedKept[text] { return found }
+        let drawn = attributed(text)
+        if finishedKept.count > 400 { finishedKept.removeAll() }
+        finishedKept[text] = drawn
+        return drawn
+    }
+
     /// The answer as `attributed` makes it, its finished paragraphs taken from what was made before.
     @MainActor static func streaming(_ text: String) -> AttributedString {
         guard let split = boundary(text) else { return attributed(text) }

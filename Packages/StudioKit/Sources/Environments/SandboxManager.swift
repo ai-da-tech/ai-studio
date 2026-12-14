@@ -125,6 +125,26 @@ public enum SandboxManager {
         try await DockerSandboxes.checked(["exec", name, "true"], timeout: .seconds(120))
     }
 
+    /// Whether AI Studio starts the sandboxes when it opens (Sandboxes → Start at Launch); on unless turned off.
+    public static let startAtLaunchKey = "sandboxes.startAtLaunch"
+
+    /// Starts sbx's daemon when it doesn't run, then every stopped sandbox but the kit builder, one after another;
+    /// what didn't start is returned by name. Sandboxes stood stopped after every restart, and a task's agent had
+    /// to wait for its own (the user, 2026-12-14).
+    @discardableResult
+    public static func startAll() async -> [String: String] {
+        guard DockerSandboxes.executable != nil else { return [:] }
+        if case .stopped = await DockerSandboxes.status() {
+            do { try await DockerSandboxes.startDaemon() } catch { return ["sandboxd": error.localizedDescription] }
+        }
+        guard let listed = try? await overview().sandboxes else { return [:] }
+        var failed: [String: String] = [:]
+        for sandbox in listed where !sandbox.isRunning && sandbox.name != builder {
+            do { try await start(sandbox.name) } catch { failed[sandbox.name] = error.localizedDescription }
+        }
+        return failed
+    }
+
     public static func stop(_ name: String) async throws {
         try await DockerSandboxes.checked(["stop", name], timeout: .seconds(60))
     }

@@ -29,7 +29,21 @@ public struct KubeContext: Sendable, Hashable, Identifiable {
 
     /// A context whose name or cluster says production. AI Studio never connects to one.
     public var looksLikeProduction: Bool {
-        [name, cluster].contains { $0.range(of: "prod", options: .caseInsensitive) != nil }
+        [name, cluster].contains(where: Self.namesProduction)
+    }
+
+    /// "prod" in the name, but not as preprod or nonprod: a preprod cluster added to a project vanished from its
+    /// Kubernetes page, taken for production (the user, 2026-12-14).
+    public static func namesProduction(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        var rest = lower.startIndex..<lower.endIndex
+        while let found = lower.range(of: "prod", range: rest) {
+            let before = lower[..<found.lowerBound]
+            let qualified = ["pre", "non"].contains { word in [word, word + "-", word + "_", word + "."].contains { before.hasSuffix($0) } }
+            if !qualified { return true }
+            rest = found.upperBound..<lower.endIndex
+        }
+        return false
     }
 }
 

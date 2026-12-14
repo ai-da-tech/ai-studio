@@ -51,6 +51,10 @@ final class ProjectKubernetes {
                     cluster.server = target.name
                     found.append(cluster)
                 }
+                // A server whose contexts all look like production shows nothing: said, rather than left out quietly.
+                if chosen.isEmpty, target.contexts.isEmpty, !contexts.isEmpty {
+                    error = String(localized: "\(target.name): every context in its kubeconfig looks like production, and AI Studio doesn’t open those. Name the context in KUBE_CONTEXTS_ALLOWED if it isn’t.")
+                }
                 let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
                 if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
             } catch {

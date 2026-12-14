@@ -53775,6 +53775,66 @@
           }
         }
       }
+    },
+    "Start Apple’s Container Services": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить сервисы контейнеров Apple"
+          }
+        }
+      }
+    },
+    "Starting Apple’s Container Services…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск сервисов контейнеров Apple…"
+          }
+        }
+      }
+    },
+    "Show %lld Earlier of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать ещё %lld ранних из %lld"
+          }
+        }
+      }
+    },
+    "%@: every context in its kubeconfig looks like production, and AI Studio doesn’t open those. Name the context in KUBE_CONTEXTS_ALLOWED if it isn’t.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: все контексты в его kubeconfig похожи на продакшен, а такие AI Studio не открывает. Если это не так, укажите контекст в KUBE_CONTEXTS_ALLOWED."
+          }
+        }
+      }
+    },
+    "Start at Launch": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать при старте"
+          }
+        }
+      }
+    },
+    "Start sbx’s daemon and every stopped sandbox when AI Studio opens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать демон sbx и все остановленные песочницы при открытии AI Studio"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
