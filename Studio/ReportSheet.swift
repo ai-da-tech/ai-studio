@@ -274,6 +274,9 @@ struct ReportSheet: View {
                 done = [done, String(localized: "assigned to \(person.name)")].compactMap { $0 }.joined(separator: ", ")
             }
             workspace.record(TaskEntry(taskID: task.id, kind: .reported(tracker: writer.trackerName, outcome: done)))
+            // The item is where the report put it, or kept: a status change still waiting to reach the tracker
+            // would move it on after.
+            if outcome != nil { workspace.statusChanges[task.id, default: 0] += 1 }
             if marksDone { workspace.setStatus(.done, of: task, inTracker: false) }
             close()
         } catch {

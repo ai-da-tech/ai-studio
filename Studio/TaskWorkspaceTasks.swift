@@ -178,7 +178,9 @@ extension TaskWorkspace {
         #endif
         guard let origin = origin(of: task) else { return }
         let settings = TrackerSyncSettings.load(for: origin.source.id)
-        guard settings.isOn, TrackerSyncSettings.statuses.contains(status) else { return }
+        // Review is the user's own mark here — opened, looked at — not the tracker's code review: it moved Jira's
+        // item to review after a report had moved it back to work (the user, 2026-12-14).
+        guard settings.isOn, status != .review, TrackerSyncSettings.statuses.contains(status) else { return }
         let vault = vault
         let id = task.id
         let change = statusChanges[id]
