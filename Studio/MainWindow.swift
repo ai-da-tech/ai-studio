@@ -98,10 +98,10 @@ enum SetupGroup: CaseIterable {
     /// The group's sections in their tabs' order; the first is the row's own.
     var items: [SidebarItem] {
         switch self {
-        // Automations are back as scenarios on a schedule (the user, 2026-12-11).
+        // Automations are back as scenarios on a schedule (the user, 2026-12-11), in the sidebar's first rows.
         // Providers and Library came from Settings and Edit Project, so everything about agents is
         // in one row (the user, 2026-12-13).
-        case .agents: [.agents, .providers, .library, .automations, .tools, .messengers]
+        case .agents: [.agents, .providers, .library, .tools, .messengers]
         }
     }
 
@@ -455,6 +455,9 @@ private struct Sidebar: View {
                     row(.inbox)
                     row(.feed)
                     row(.chats)
+                    // Its own row beside Feed, where its results go: as a tab of Agents nobody found it (the user,
+                    // 2026-12-14: "I didn't find where to create a new automation").
+                    row(.automations)
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.

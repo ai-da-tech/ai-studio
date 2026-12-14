@@ -52175,6 +52175,76 @@
           }
         }
       }
+    },
+    "Paste Client Settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить настройки клиента"
+          }
+        }
+      }
+    },
+    "A Kafka client's settings: client.properties, consumer.properties…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки клиента Kafka: client.properties, consumer.properties…"
+          }
+        }
+      }
+    },
+    "Client settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки клиента"
+          }
+        }
+      }
+    },
+    "bootstrap.servers or a line of brokers, security.protocol, sasl.mechanism, sasl.jaas.config with the user and password, certificates and the schema registry.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bootstrap.servers или строка брокеров, security.protocol, sasl.mechanism, sasl.jaas.config с пользователем и паролем, сертификаты и schema registry."
+          }
+        }
+      }
+    },
+    "No Kafka settings found: brokers or properties such as security.protocol.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настроек Kafka не найдено: нужны брокеры или свойства вроде security.protocol."
+          }
+        }
+      }
+    },
+    "Filled: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполнено: %@."
+          }
+        }
+      }
+    },
+    "Not used: %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не используется: %@."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -173,7 +173,11 @@ struct AutomationsPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 8)
                 }
                 if automations.automations.isEmpty, jobs.jobs.isEmpty {
-                    EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.")
+                    EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.") {
+                        Button("New Automation…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
+                        Button("A Job for a Server…") { editingJob = .draft(for: nil) }
+                            .buttonStyle(.bordered)
+                    }
                 } else {
                     ScrollView {
                         // Under the project each belongs to — where Edit Project → Automations shows the same ones.
@@ -204,6 +208,8 @@ struct AutomationsPage: View {
             } label: {
                 Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
             }
+            .menuStyle(.button)
+            .buttonStyle(.borderedProminent)
             .fixedSize()
         }
         #if DEBUG

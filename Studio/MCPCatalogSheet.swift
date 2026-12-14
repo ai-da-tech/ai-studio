@@ -19,6 +19,8 @@ struct MCPCatalogSheet: View {
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
     @State private var name = ""
+    /// What the last pasted or opened Kafka client settings filled in, or why they filled nothing.
+    @State private var importNote: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,6 +75,9 @@ struct MCPCatalogSheet: View {
                     if chosen.id == "kubernetes" {
                         KubeClustersSection(kubeconfig: kubeconfigTarget, added: allow)
                     }
+                    if chosen.id == "kafka" {
+                        kafkaImport
+                    }
                     // Products of one server, such as Jira and Confluence, each in a section of its own that can
                     // be turned on alone.
                     // With AI Studio's own Figma app, the token and the user's app stay out of the way.
@@ -115,11 +120,55 @@ struct MCPCatalogSheet: View {
             // `-StudioMCPPreset atlassian` opens on that preset, for screenshots.
             if let id = UserDefaults.standard.string(forKey: "StudioMCPPreset"), let preset = MCPCatalog.presets.first(where: { $0.id == id }) {
                 choose(preset)
+                // `-StudioKafkaProperties <file>` fills the Kafka form from that file, as From a File… does.
+                if let path = UserDefaults.standard.string(forKey: "StudioKafkaProperties") {
+                    fillKafka((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
+                }
                 return
             }
             #endif
             choose(starting.flatMap { category in presets.first { $0.category == category } } ?? presets.first ?? chosen)
         }
+    }
+
+    /// Client settings as an admin sends them — `client.properties`, librdkafka's — fill the fields at once.
+    private var kafkaImport: some View {
+        Section {
+            HStack {
+                Button("Paste Client Settings", systemImage: "doc.on.clipboard") {
+                    fillKafka(NSPasteboard.general.string(forType: .string) ?? "")
+                }
+                Button("From a File…", systemImage: "doc") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = false
+                    panel.allowsMultipleSelection = false
+                    panel.message = String(localized: "A Kafka client's settings: client.properties, consumer.properties…")
+                    if panel.runModal() == .OK, let url = panel.url {
+                        fillKafka((try? String(contentsOf: url, encoding: .utf8)) ?? "")
+                    }
+                }
+                Spacer()
+            }
+            if let importNote {
+                Text(verbatim: importNote).font(.caption).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Client settings")
+        } footer: {
+            Text("bootstrap.servers or a line of brokers, security.protocol, sasl.mechanism, sasl.jaas.config with the user and password, certificates and the schema registry.")
+        }
+    }
+
+    private func fillKafka(_ text: String) {
+        guard let parsed = KafkaProperties.parse(text) else {
+            importNote = String(localized: "No Kafka settings found: brokers or properties such as security.protocol.")
+            return
+        }
+        values.merge(parsed.values) { _, new in new }
+        let labels = chosen.sections.flatMap(\.fields).filter { parsed.values[$0.id] != nil }.map { Self.local($0.label) }
+        var note = String(localized: "Filled: \(labels.joined(separator: ", ")).")
+        if !parsed.ignored.isEmpty { note += " " + String(localized: "Not used: \(parsed.ignored.joined(separator: ", ")).") }
+        importNote = note
     }
 
     @ViewBuilder private func fieldView(_ field: MCPPreset.Field) -> some View {
@@ -193,6 +242,7 @@ struct MCPCatalogSheet: View {
         chosen = preset
         values = prefill[preset.id] ?? [:]
         name = ""
+        importNote = nil
     }
 }
 
