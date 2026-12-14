@@ -51155,6 +51155,36 @@
           }
         }
       }
+    },
+    "Changed in other repositories": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменено в других репозиториях"
+          }
+        }
+      }
+    },
+    "Show %@’s changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать изменения %@"
+          }
+        }
+      }
+    },
+    "Nothing is changed in %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В %@ изменений нет"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

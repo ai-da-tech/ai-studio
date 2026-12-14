@@ -106,9 +106,20 @@ final class ProjectChanges {
         shown = nil
     }
 
-    /// Every changed file with its repository, in the list's order.
+    /// The repository Git works with, whose changes the Git page lists and steps through; nil for all of them.
+    /// Set by the page from Git's repository: the files and the branch beside the project's name are about one
+    /// repository, and its changes were shown with another's (the user, 2026-12-14).
+    var scope: String? {
+        didSet {
+            guard scope != oldValue else { return }
+            if let shown, let scope, shown.root != scope { self.shown = nil }
+            showFirst()
+        }
+    }
+
+    /// Every changed file with its repository, in the list's order, of the repository in scope.
     private var all: [(root: String, file: ChangedFile)] {
-        repositories.flatMap { repository in repository.files.map { (repository.root, $0) } }
+        repositories.filter { scope == nil || $0.root == scope }.flatMap { repository in repository.files.map { (repository.root, $0) } }
     }
 
     /// Where the shown file stands among the changed ones, from 0.
@@ -676,6 +687,8 @@ struct DiffView: View {
                 Text(verbatim: "\(position.index + 1) / \(position.count)")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 2)
                     .help("The file among the changed ones")
                 Button { changes.step(1) } label: { Image(systemName: "chevron.down") }

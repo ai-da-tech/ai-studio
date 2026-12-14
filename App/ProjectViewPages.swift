@@ -238,7 +238,9 @@ extension ProjectView {
             }
             // A diff asked for from anywhere — a task's changed file, the tree — is Git's, on its changes.
             .onChange(of: workspace.changes.asked) {
-                guard workspace.changes.shown != nil else { return }
+                guard let shown = workspace.changes.shown else { return }
+                // Git goes to the diff's repository, whose changes the page then lists.
+                followRepository(of: shown.root)
                 showGit(.changes)
             }
     }
@@ -367,6 +369,8 @@ extension ProjectView {
             }
             if hasGit, workspace.git.showsPage {
                 GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit) { AnyView(diffPage($0)) }
+                    // Another project's Git is another page: read anew, nothing kept from the last one.
+                    .id(ObjectIdentifier(workspace.git))
                     .background(.background)
                     .opacity(shownTab == .git ? 1 : 0)
                     .allowsHitTesting(shownTab == .git)

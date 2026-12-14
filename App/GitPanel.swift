@@ -90,20 +90,23 @@ struct GitPanel: View {
     /// What is changed now: the files with the commit on the left, the picked one's diff across the rest.
     private var changesSide: some View {
         RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 420, defaultFraction: 0.28, panel: .leading) {
-            ChangesPanel(changes: changes, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git)
-                .padding(.top, 8)
+            VStack(spacing: 0) {
+                ChangesPanel(changes: changes, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git, root: scope)
+                    .padding(.top, 8)
+                otherRepositories
+            }
         } trailing: {
             Group {
                 if let shown = changes.shown {
                     diff(shown)
                 } else {
                     VStack(spacing: 6) {
-                        Image(systemName: changes.count == 0 ? "checkmark.circle" : "plusminus")
+                        Image(systemName: changedHere == 0 ? "checkmark.circle" : "plusminus")
                             .font(.title)
                             .foregroundStyle(.tertiary)
-                        Text(changes.count == 0 ? "Nothing is changed" : "Pick a file to see its diff")
+                        Text(changedHere == 0 ? (scope.map { "Nothing is changed in \(($0 as NSString).lastPathComponent)" } ?? "Nothing is changed") : "Pick a file to see its diff")
                             .font(.callout.weight(.medium))
-                        if changes.count == 0 {
+                        if changedHere == 0 {
                             Button("Show the History") { git.part = .history }
                                 .buttonStyle(.link)
                         }
@@ -114,8 +117,50 @@ struct GitPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         // The diff is there at once: the first changed file's, until another is picked.
-        .onAppear { changes.showFirst() }
+        .onAppear {
+            changes.scope = scope
+            changes.showFirst()
+        }
+        .onChange(of: scope) { changes.scope = scope }
         .onChange(of: changes.count) { changes.showFirst() }
+    }
+
+    /// How many files are changed in the repository shown, or in all.
+    private var changedHere: Int {
+        changes.repositories.filter { scope == nil || $0.root == scope }.reduce(0) { $0 + $1.files.count }
+    }
+
+    /// The repository whose changes are shown: Git's, when the project has more than one.
+    private var scope: String? {
+        git.roots.count > 1 ? git.root : nil
+    }
+
+    /// The project's other repositories with changes, each a click away: the list keeps to Git's repository.
+    @ViewBuilder private var otherRepositories: some View {
+        let others = changes.repositories.filter { $0.root != scope && !$0.files.isEmpty }
+        if scope != nil, !others.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.horizontal, -12)
+                Text("Changed in other repositories").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                ForEach(others) { repository in
+                    Button { git.root = repository.root } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
+                            Text(verbatim: repository.name)
+                            Spacer()
+                            Text(verbatim: "\(repository.files.count)").font(.caption.monospacedDigit()).foregroundStyle(StudioColor.waiting)
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Show \(repository.name)’s changes")
+                }
+            }
+            .font(.callout)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 10)
+        }
     }
 
     @ViewBuilder private var banners: some View {
@@ -167,7 +212,7 @@ struct GitPanel: View {
     private var bar: some View {
         HStack(spacing: 10) {
             Picker("Git", selection: Binding(get: { git.part }, set: { git.part = $0 })) {
-                Text(changes.count > 0 ? "Changes · \(changes.count)" : "Changes").tag(ProjectGit.Part.changes)
+                Text(changedHere > 0 ? "Changes · \(changedHere)" : "Changes").tag(ProjectGit.Part.changes)
                 Text("History").tag(ProjectGit.Part.history)
             }
             .pickerStyle(.segmented)
