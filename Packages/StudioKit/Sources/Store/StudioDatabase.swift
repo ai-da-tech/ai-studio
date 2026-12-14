@@ -303,6 +303,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "cacheWriteTokens", .integer).notNull().defaults(to: 0)
             }
         }
+        migrator.registerMigration("v26: teams of people") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "peopleTeams", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

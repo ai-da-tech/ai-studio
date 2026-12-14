@@ -154,6 +154,12 @@ extension ProjectView {
         #if !EDITOR_ONLY
         case .databases:
             DatabasesPage(model: workspace.databases, mcp: workspace.mcp, addServer: addServer, removeServer: removeServer(named:))
+        case .team:
+            TeamPage(workspace: workspace, project: project, save: savePeopleTeams) { id in
+                taskID = id
+                mode = .agents
+                if layout != .ide { activeTab = .tasks }
+            }
         case .kubernetes:
             KubernetesPage(model: workspace.kubernetes, mcp: workspace.mcp, editProject: edit, contextsChanged: allowKubeContexts,
                            allowChanges: allowKubeChanges)
@@ -283,6 +289,13 @@ extension ProjectView {
         _ = projects.update(edited)
     }
 
+    /// The project's teams of people as the Team page left them.
+    func savePeopleTeams(_ teams: [PeopleTeam]) {
+        var edited = project
+        edited.peopleTeams = teams
+        _ = projects.update(edited)
+    }
+
     /// A server added on a resource page, as Edit Project → MCP servers adds it; the workspace connects it at once.
     func addServer(_ server: MCPServerConfig) {
         var edited = project
@@ -400,7 +413,15 @@ extension ProjectView {
     #if EDITOR_ONLY
     var hasDatabases: Bool { false }
     var hasKubernetes: Bool { false }
+    var hasTeam: Bool { false }
     #else
+    /// Teams of people are read through a Jira task source.
+    var hasTeam: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return true }
+        #endif
+        return project.taskSources.contains { if case .jira = $0.kind { true } else { false } }
+    }
     var hasDatabases: Bool { workspace.mcp.reachesDatabases() }
     var hasKubernetes: Bool { !workspace.mcp.kubeTargets().isEmpty }
     #endif
@@ -418,6 +439,7 @@ extension ProjectView {
         }
         if hasDatabases { items.append(.init(mode: .databases, symbol: "cylinder.split.1x2", title: "Databases", detail: "As the project’s MCP servers reach them")) }
         if hasKubernetes { items.append(.init(mode: .kubernetes, symbol: "helm", title: "Kubernetes", detail: "The project’s clusters")) }
+        if hasTeam { items.append(.init(mode: .team, symbol: "person.3", title: "Team", detail: "Your teams’ issues in Jira: who has what, what needs a look")) }
         return items
     }
 
@@ -442,8 +464,8 @@ extension ProjectView {
             workspace.git.showsPage = false
             if activeTab == .git { activeTab = fallbackTab }
         }
-        let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
-        if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
+        let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes) || (mode == .team && !hasTeam)
+        if missing { mode = modeBeforeGit.isResource ? Self.home : modeBeforeGit }
     }
 
     #if !EDITOR_ONLY

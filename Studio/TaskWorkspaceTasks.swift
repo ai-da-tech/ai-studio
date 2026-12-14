@@ -670,6 +670,15 @@ extension TaskWorkspace {
         }
     }
 
+    /// An issue from the Team page taken into the project's work: a task of the Jira source it was read through,
+    /// kept in step with the issue from then on as the source's own are. One already taken is the same task.
+    func takeIntoWork(_ item: SourceItem, from source: TaskSourceConfig) -> ProjectTask? {
+        perform { store in
+            if let known = try store.tasks(from: source.id, in: project.id)[item.reference] { return known }
+            return try store.sync([item], from: source, in: project.id).created.first
+        } ?? nil
+    }
+
     /// Gives `@lead` a fresh count of reports when the user hands the goal back to it.
     func resetReports(of goal: ProjectTask) {
         reportCounts[goal.id] = 0

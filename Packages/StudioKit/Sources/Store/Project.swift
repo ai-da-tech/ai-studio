@@ -29,6 +29,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     /// Whether each task works in its own git worktree, on its own branch, so tasks run side by side without
     /// touching each other's files or the main working copy.
     public var worktrees: Bool
+    /// The teams of people it follows in its tracker, for its Team page.
+    public var peopleTeams: [PeopleTeam]
     public var createdAt: Date
 
     public init(
@@ -45,6 +47,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         rules: ProjectRules = ProjectRules(),
         roleSkills: [String: RoleSkills] = [:],
         worktrees: Bool = false,
+        peopleTeams: [PeopleTeam] = [],
         createdAt: Date = .now
     ) {
         self.id = id
@@ -60,6 +63,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.rules = rules
         self.roleSkills = roleSkills
         self.worktrees = worktrees
+        self.peopleTeams = peopleTeams
         self.createdAt = createdAt
     }
 

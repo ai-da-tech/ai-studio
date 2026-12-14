@@ -197,7 +197,7 @@ extension ProjectView {
         if mode == page {
             mode = modeBeforeGit
         } else {
-            if ![.git, .databases, .kubernetes].contains(mode) { modeBeforeGit = mode }
+            if !mode.isResource { modeBeforeGit = mode }
             mode = page
         }
     }

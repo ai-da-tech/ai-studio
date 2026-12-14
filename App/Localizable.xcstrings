@@ -51475,6 +51475,706 @@
           }
         }
       }
+    },
+    "Your teams’ issues in Jira: who has what, what needs a look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи ваших команд в Jira: у кого что и что требует внимания"
+          }
+        }
+      }
+    },
+    "Teams (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды (%lld)"
+          }
+        }
+      }
+    },
+    "Remove Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить команду"
+          }
+        }
+      }
+    },
+    "Remove the chosen team from the project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать выбранную команду из проекта"
+          }
+        }
+      }
+    },
+    "Add a team: people, Jira groups, a team field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить команду: люди, группы Jira, поле Team"
+          }
+        }
+      }
+    },
+    "No teams yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команд пока нет"
+          }
+        }
+      }
+    },
+    "A team is read through the project's Jira task source: add one in Edit Project first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда читается через источник задач Jira в проекте — сначала добавьте его в настройках проекта."
+          }
+        }
+      }
+    },
+    "A team follows people's issues in Jira — picked by hand, from Jira groups or by the team field — and the unassigned ones in its projects.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда следит за задачами людей в Jira — выбранных вручную, из групп Jira или по полю Team — и за неназначенными задачами своих проектов."
+          }
+        }
+      }
+    },
+    "Add a Team…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить команду…"
+          }
+        }
+      }
+    },
+    "Check the Jira source's token in Edit Project.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте токен источника Jira в настройках проекта."
+          }
+        }
+      }
+    },
+    "Whose issues?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чьи задачи?"
+          }
+        }
+      }
+    },
+    "Add people, Jira groups, a team field or projects whose unassigned issues the team picks up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте людей, группы Jira, поле Team или проекты, неназначенные задачи которых разбирает команда."
+          }
+        }
+      }
+    },
+    "%lld open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "открыто: %lld"
+          }
+        }
+      }
+    },
+    "stuck": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "застряли"
+          }
+        }
+      }
+    },
+    "overdue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "просрочены"
+          }
+        }
+      }
+    },
+    "nobody's": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ничьи"
+          }
+        }
+      }
+    },
+    "over the limit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "перегружены"
+          }
+        }
+      }
+    },
+    "Needs a Look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требует внимания"
+          }
+        }
+      }
+    },
+    "Only what is stuck, overdue or nobody's": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только застрявшие, просроченные и ничьи"
+          }
+        }
+      }
+    },
+    "Key, summary, status": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ, название, статус"
+          }
+        }
+      }
+    },
+    "Read the team's issues again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перечитать задачи команды"
+          }
+        }
+      }
+    },
+    "Nothing open": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открытых задач нет"
+          }
+        }
+      }
+    },
+    "Nobody's": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничьи"
+          }
+        }
+      }
+    },
+    "%lld in progress · %lld to do": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в работе: %lld · к выполнению: %lld"
+          }
+        }
+      }
+    },
+    "over the limit of %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "больше лимита %lld"
+          }
+        }
+      }
+    },
+    "by the team field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по полю Team"
+          }
+        }
+      }
+    },
+    "%lld d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld дн."
+          }
+        }
+      }
+    },
+    "In progress for %lld days, the team's limit is %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В работе %lld дн., лимит команды — %lld"
+          }
+        }
+      }
+    },
+    "Past its due date": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Срок прошёл"
+          }
+        }
+      }
+    },
+    "Take %lld into Work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять в работу (%lld)"
+          }
+        }
+      }
+    },
+    "Take into Work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять в работу"
+          }
+        }
+      }
+    },
+    "Assign %lld to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить (%lld)"
+          }
+        }
+      }
+    },
+    "Assign to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить"
+          }
+        }
+      }
+    },
+    "Assign %lld issues to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назначить задачи (%lld) на %@?"
+          }
+        }
+      }
+    },
+    "Take %lld issues off whoever has them?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять исполнителя с задач (%lld)?"
+          }
+        }
+      }
+    },
+    "Move %lld to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевести (%lld)"
+          }
+        }
+      }
+    },
+    "Move to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевести"
+          }
+        }
+      }
+    },
+    "Reading the moves…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читаю переходы…"
+          }
+        }
+      }
+    },
+    "No move all of them offer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет перехода, общего для всех"
+          }
+        }
+      }
+    },
+    "Move %lld issues: %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перевести задачи (%lld): %@?"
+          }
+        }
+      }
+    },
+    "%@ no longer offers %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %@ больше нет перехода «%@»."
+          }
+        }
+      }
+    },
+    "Set the priority of %lld issues to %@?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить задачам (%lld) приоритет %@?"
+          }
+        }
+      }
+    },
+    "Comment…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий…"
+          }
+        }
+      }
+    },
+    "Open %lld in Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в Jira (%lld)"
+          }
+        }
+      }
+    },
+    "Open in Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в Jira"
+          }
+        }
+      }
+    },
+    "Copy Keys": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать ключи"
+          }
+        }
+      }
+    },
+    "Change in Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить в Jira"
+          }
+        }
+      }
+    },
+    "Changing %lld of %lld…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Меняю %lld из %lld…"
+          }
+        }
+      }
+    },
+    "Taking %@ into work…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Беру в работу %@…"
+          }
+        }
+      }
+    },
+    "Comment on %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Комментарий к %@"
+          }
+        }
+      }
+    },
+    "Markdown: **bold**, `code`, lists and links go to Jira as such.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown: **жирный**, `код`, списки и ссылки уйдут в Jira оформленными."
+          }
+        }
+      }
+    },
+    "Comment on %lld issues in Jira?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прокомментировать задачи (%lld) в Jira?"
+          }
+        }
+      }
+    },
+    "New Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новая команда"
+          }
+        }
+      }
+    },
+    "Developers, Analysts, QA…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разработка, Аналитика, QA…"
+          }
+        }
+      }
+    },
+    "Read through": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Читать через"
+          }
+        }
+      }
+    },
+    "People": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Люди"
+          }
+        }
+      }
+    },
+    "Find in Jira": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти в Jira"
+          }
+        }
+      }
+    },
+    "Jira groups": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группы Jira"
+          }
+        }
+      }
+    },
+    "Find a group": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найти группу"
+          }
+        }
+      }
+    },
+    "Part of its name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть названия"
+          }
+        }
+      }
+    },
+    "The team's id, or the option chosen in a custom field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Id команды или вариант в своём поле"
+          }
+        }
+      }
+    },
+    "Team field": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поле Team"
+          }
+        }
+      }
+    },
+    "Issues whose field has this value are the team's, whoever has them. Leave the value empty to not use it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи с этим значением поля — задачи команды, у кого бы они ни были. Оставьте значение пустым, чтобы не использовать."
+          }
+        }
+      }
+    },
+    "Unassigned issues of the projects": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неназначенные задачи проектов"
+          }
+        }
+      }
+    },
+    "Their issues nobody has show in the team's Nobody's row, to be given out.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их задачи без исполнителя попадают в строку «Ничьи» — чтобы раздать."
+          }
+        }
+      }
+    },
+    "Needs a look": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требует внимания"
+          }
+        }
+      }
+    },
+    "Stuck after %lld days in progress": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Застряла после %lld дн. в работе"
+          }
+        }
+      }
+    },
+    "Too much: more than %lld in progress on one person": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перегрузка: больше %lld задач в работе на человека"
+          }
+        }
+      }
+    },
+    "Add a Jira task source in Edit Project: the team is read through it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте источник задач Jira в настройках проекта: команда читается через него."
+          }
+        }
+      }
+    },
+    "A team is read through a Jira source.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда читается через источник Jira."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

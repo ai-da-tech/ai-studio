@@ -31,6 +31,16 @@ import Testing
     #expect(try projects.addLocal(folder: URL(filePath: "/tmp/other")).id != project.id)
 }
 
+@Test func teamsOfPeopleAreKeptWithTheProject() throws {
+    let projects = try StudioDatabase().projects
+    var project = try projects.addLocal(folder: URL(filePath: "/tmp/teams"))
+    #expect(project.peopleTeams.isEmpty)
+    project.peopleTeams = [PeopleTeam(name: "Analysts", members: [TeamMember(id: "a1", name: "Ann")], groups: ["analysts"],
+                                      teamField: TeamFieldMatch(value: "42"), projects: ["RD"], stuckDays: 3, workLimit: 2)]
+    try projects.update(project)
+    #expect(try projects.all().first?.peopleTeams == project.peopleTeams)
+}
+
 @Test func projectsAreListedByNameIgnoringCase() throws {
     let projects = try StudioDatabase().projects
     for name in ["beta", "Alpha", "gamma"] {

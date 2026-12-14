@@ -62,9 +62,9 @@ struct ProjectView: View {
     @State var codeTask: ProjectTask.ID?
 
     enum Mode: String, CaseIterable {
-        case agents, editor, git, databases, kubernetes
-        /// Git, Databases, Kubernetes: shown in Code's place with their own panel, picked at the project's bottom.
-        var isResource: Bool { [.git, .databases, .kubernetes].contains(self) }
+        case agents, editor, git, databases, kubernetes, team
+        /// Git, Databases, Kubernetes, Team: shown in Code's place with their own panel, picked at the project's bottom.
+        var isResource: Bool { [.git, .databases, .kubernetes, .team].contains(self) }
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State var treeSelection: URL?
@@ -426,7 +426,7 @@ struct ProjectView: View {
         .focusedSceneValue(\.codeNavigation, codeNavigation)
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
-            if mode == .git || mode == .databases || mode == .kubernetes, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
+            if mode.isResource, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
             if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
         }
         // Git in the side panel brings Git's tab beside the code: the log and branches shouldn't have to be found
