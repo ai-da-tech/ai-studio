@@ -436,11 +436,20 @@ struct LiveSandboxAgentTests {
 
     @Test func codexComesAsOpenAIBuildsIt() throws {
         let codex = AgentCatalog.codex
-        #expect(codex.command(platform: "darwin-aarch64") == "\"$HOME/.ai-studio/agents/codex/0.174.0/codex-aarch64-apple-darwin\" app-server")
+        #expect(codex.command(platform: "darwin-aarch64") == "env PATH=\"$HOME/.ai-studio/agents/codex/0.174.0:$PATH\" \"$HOME/.ai-studio/agents/codex/0.174.0/codex-aarch64-apple-darwin\" app-server")
         #expect(codex.command(platform: "linux-x86_64")?.contains("codex-x86_64-unknown-linux-musl") == true)
         let script = try #require(codex.installScript(platform: "linux-aarch64"))
         #expect(script.contains("https://github.com/openai/codex/releases/download/rust-v0.174.0/codex-aarch64-unknown-linux-musl.tar.gz"))
         #expect(script.contains("0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"))
+        // Its code-mode host comes too, checked, under the name Codex looks for; a folder without it isn't installed.
+        #expect(script.contains("rust-v0.174.0/codex-code-mode-host-aarch64-unknown-linux-musl.tar.gz"))
+        #expect(script.contains("3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198"))
+        #expect(script.contains("mv -f 'codex-code-mode-host-aarch64-unknown-linux-musl' 'codex-code-mode-host'"))
+        #expect(codex.checkScript(platform: "darwin-aarch64").contains("/codex-code-mode-host\""))
+        // A Codex found elsewhere gets it beside it on start.
+        let started = CLIAgent.codex.found(running: "codex app-server")
+        #expect(started.contains("codex-code-mode-host-aarch64-apple-darwin.tar.gz") && started.contains("d4d09c74f279325169f886aff4d0e0640a2131ce23d6d473be8fc9ea5409f058"))
+        #expect(!CLIAgent.claude.found(running: "claude -p").contains("code-mode"))
         #expect(codex.checkScript(platform: "windows-x86_64") == "echo unsupported")
         #expect(codex.apiKeyVariable == "OPENAI_API_KEY")
     }

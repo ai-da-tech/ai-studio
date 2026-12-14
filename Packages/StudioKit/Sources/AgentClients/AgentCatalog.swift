@@ -18,6 +18,28 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         public let command: String
         public let args: [String]
         public let sha256: String?
+        /// Programs the agent runs beside its own, from archives of their own, unpacked into the same folder.
+        public var companions: [Companion] = []
+
+        public init(archive: String, command: String, args: [String], sha256: String?, companions: [Companion] = []) {
+            self.archive = archive
+            self.command = command
+            self.args = args
+            self.sha256 = sha256
+            self.companions = companions
+        }
+
+        /// The command's file in the install folder.
+        var file: String { command.hasPrefix("./") ? String(command.dropFirst(2)) : command }
+    }
+
+    /// A program shipped beside an agent's own: Codex runs its tools through `codex-code-mode-host`.
+    public struct Companion: Hashable, Sendable {
+        public let archive: String
+        public let sha256: String
+        /// The file the archive holds, and the name it gets beside the agent.
+        public let file: String
+        public let name: String
     }
 
     public let id: String
@@ -100,8 +122,10 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
             return (env.isEmpty ? "" : "env ") + exports(env) + line(["uvx", package] + args)
         case .binary(let platforms):
             guard let binary = platforms[platform] else { return nil }
-            let path = "\(installFolder)/\(binary.command.hasPrefix("./") ? String(binary.command.dropFirst(2)) : binary.command)"
-            return "\"\(path)\"" + (binary.args.isEmpty ? "" : " " + line(binary.args))
+            let path = "\(installFolder)/\(binary.file)"
+            // Its companions are looked up on PATH as well as beside it.
+            let companions = binary.companions.isEmpty ? "" : "env PATH=\"\(installFolder):$PATH\" "
+            return companions + "\"\(path)\"" + (binary.args.isEmpty ? "" : " " + line(binary.args))
         }
     }
 
@@ -157,7 +181,17 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
             case binary.archive.hasSuffix(".tar.xz"): "tar -xJf download"
             default: "tar -xzf download"
             }
-            steps += [unpack, "rm -f download", "cd ..", "rm -rf \(folder)", "mv \(partial) \(folder)", "echo ready"]
+            steps += [unpack, "rm -f download"]
+            for companion in binary.companions {
+                steps += [
+                    "curl -fsSL -o download '\(companion.archive)'",
+                    "echo '\(companion.sha256)  download' | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -) >/dev/null || { echo 'The download does not match its checksum.' >&2; exit 4; }",
+                    "tar -xzf download", "rm -f download",
+                ]
+                if companion.file != companion.name { steps.append("mv -f '\(companion.file)' '\(companion.name)'") }
+                steps.append("chmod +x '\(companion.name)'")
+            }
+            steps += ["cd ..", "rm -rf \(folder)", "mv \(partial) \(folder)", "echo ready"]
             return steps.joined(separator: " && ")
         }
     }
@@ -190,7 +224,8 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         case .uvx: "command -v uvx >/dev/null && echo yes || echo no"
         case .binary(let platforms):
             if let binary = platforms[platform] {
-                "test -x \"\(installFolder)/\(binary.command.hasPrefix("./") ? String(binary.command.dropFirst(2)) : binary.command)\" && echo yes || echo no"
+                // A folder unpacked before a companion was needed lacks it, and is installed again.
+                ([binary.file] + binary.companions.map(\.name)).map { "test -x \"\(installFolder)/\($0)\"" }.joined(separator: " && ") + " && echo yes || echo no"
             } else {
                 "echo unsupported"
             }
@@ -239,16 +274,21 @@ public enum AgentCatalog {
     /// codex-acp adapter, so without Node. Used where the host has no `codex` of its own.
     public static let codex: ExternalAgent = {
         let release = "https://github.com/openai/codex/releases/download/rust-v0.174.0"
+        // Codex's own build, then its code-mode host: since 0.174 Codex runs its tools — the shell, reading files —
+        // through `codex-code-mode-host`, a release asset of its own; without it an agent can't touch the repository.
         let builds = [
-            ("darwin-aarch64", "aarch64-apple-darwin", "129aec211a2fcaffc7292fca4b7d9a413daa87b1cb562b83b31ed3058bb222d0"),
-            ("darwin-x86_64", "x86_64-apple-darwin", "aa52912c59d71e6bfd61ec8af2b5da193a36a333fb54bb81cc2a51da45d5957c"),
-            ("linux-aarch64", "aarch64-unknown-linux-musl", "0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f"),
-            ("linux-x86_64", "x86_64-unknown-linux-musl", "f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1"),
+            ("darwin-aarch64", "aarch64-apple-darwin", "129aec211a2fcaffc7292fca4b7d9a413daa87b1cb562b83b31ed3058bb222d0", "d4d09c74f279325169f886aff4d0e0640a2131ce23d6d473be8fc9ea5409f058"),
+            ("darwin-x86_64", "x86_64-apple-darwin", "aa52912c59d71e6bfd61ec8af2b5da193a36a333fb54bb81cc2a51da45d5957c", "782174065dfcc0f995354207a3c2f164071754d9550f2ff83277bd9a01c9d7d6"),
+            ("linux-aarch64", "aarch64-unknown-linux-musl", "0e9d1672dababe7ff0acdb78126d44faefaba7481805e7f1adad6f96e371275f", "3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198"),
+            ("linux-x86_64", "x86_64-unknown-linux-musl", "f724403204e9c42ce4d4f7d4a3de15b1d7aadb267cd0dd86e1f8d6e6da54aca1", "9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74"),
         ]
         var platforms: [String: ExternalAgent.Binary] = [:]
-        for (platform, target, sha) in builds {
+        for (platform, target, sha, hostSHA) in builds {
             // Each archive holds one file named for its target.
-            platforms[platform] = ExternalAgent.Binary(archive: "\(release)/codex-\(target).tar.gz", command: "./codex-\(target)", args: ["app-server"], sha256: sha)
+            let host = ExternalAgent.Companion(archive: "\(release)/codex-code-mode-host-\(target).tar.gz", sha256: hostSHA,
+                                               file: "codex-code-mode-host-\(target)", name: "codex-code-mode-host")
+            platforms[platform] = ExternalAgent.Binary(archive: "\(release)/codex-\(target).tar.gz", command: "./codex-\(target)", args: ["app-server"], sha256: sha,
+                                                       companions: [host])
         }
         return ExternalAgent(id: "codex", name: "Codex", version: "0.174.0", description: "OpenAI's Codex, through its own app-server.",
                              website: "https://github.com/openai/codex", distribution: .binary(platforms))

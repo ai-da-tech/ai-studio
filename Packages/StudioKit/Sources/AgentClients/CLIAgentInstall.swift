@@ -34,10 +34,28 @@ extension CLIAgent {
     }
 
     /// `command`, which starts with the program's name, run with the program `locate` finds. A host starts a
-    /// command with `exec`, so this is one `sh -c`.
+    /// command with `exec`, so this is one `sh -c`; the program's folder goes on PATH, for what it runs beside it.
     public func found(running command: String) -> String {
         let arguments = command.hasPrefix(program) ? String(command.dropFirst(program.count)) : " " + command
-        return "/bin/sh -c " + Self.quote(locate + #"; exec "$program""# + arguments)
+        return "/bin/sh -c " + Self.quote(locate + "; " + companions + #"export PATH="$(dirname "$program"):$PATH"; exec "$program""# + arguments)
+    }
+
+    /// Codex since 0.174 runs its tools — the shell, reading files — through `codex-code-mode-host`, a release asset
+    /// of its own: a copy without it beside it, in a folder the user can write, gets it once, checked against its
+    /// SHA-256. Without it an agent on Codex can't touch the repository.
+    var companions: String {
+        guard self == .codex, case .binary(let builds) = AgentCatalog.codex.distribution else { return "" }
+        let cases = [("Darwin arm64", "darwin-aarch64"), ("Darwin x86_64", "darwin-x86_64"), ("Linux aarch64", "linux-aarch64"), ("Linux arm64", "linux-aarch64"), ("Linux x86_64", "linux-x86_64")]
+            .compactMap { uname, platform -> String? in
+                guard let host = builds[platform]?.companions.first else { return nil }
+                return "\"\(uname)\") url='\(host.archive)'; sha='\(host.sha256)'; file='\(host.file)';;"
+            }.joined(separator: " ")
+        return #"dir="$(dirname "$program")"; "#
+            + #"if [ ! -x "$dir/codex-code-mode-host" ] && ! command -v codex-code-mode-host >/dev/null 2>&1 && [ -w "$dir" ]; then "#
+            + #"case "$(uname -sm)" in \#(cases) *) url='';; esac; "#
+            + #"if [ -n "$url" ]; then tmp="$(mktemp -d)" && curl -fsSL -o "$tmp/download" "$url" "#
+            + #"&& echo "$sha  $tmp/download" | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -) >/dev/null "#
+            + #"&& tar -xzf "$tmp/download" -C "$tmp" && chmod +x "$tmp/$file" && mv -f "$tmp/$file" "$dir/codex-code-mode-host"; rm -rf "$tmp"; fi; fi; "#
     }
 
     /// A shell line that prints `yes` where the program is found, `no` where it isn't.
