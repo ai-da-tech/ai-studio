@@ -494,8 +494,11 @@ private struct TrackerSyncControls: View {
             if settings.isOn, namesStates {
                 DisclosureGroup("States in the tracker") {
                     ForEach(TrackerSyncSettings.statuses, id: \.self) { status in
-                        TextField(status.title, text: state(for: status), prompt: Text("Picked by its name"))
+                        TextField(status.title, text: state(for: status), prompt: Text("Not moved"))
                     }
+                    Text("The item moves only to a state named here; a status left empty doesn’t move it. Coming back, an empty one is recognised by the state’s name.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .font(.callout)
             }

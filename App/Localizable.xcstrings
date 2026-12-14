@@ -52505,6 +52505,26 @@
           }
         }
       }
+    },
+    "Not moved": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не переводить"
+          }
+        }
+      }
+    },
+    "The item moves only to a state named here; a status left empty doesn’t move it. Coming back, an empty one is recognised by the state’s name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача в трекере переводится только в состояние, указанное здесь; пустой статус её не двигает. В обратную сторону пустой распознаётся по названию состояния."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

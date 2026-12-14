@@ -181,6 +181,13 @@ extension TaskWorkspace {
         // Review is the user's own mark here — opened, looked at — not the tracker's code review: it moved Jira's
         // item to review after a report had moved it back to work (the user, 2026-12-14).
         guard settings.isOn, status != .review, TrackerSyncSettings.statuses.contains(status) else { return }
+        // Jira and Linear have states of their own: the item moves only to a state named for this status in the
+        // source's settings, never to one guessed by its name (the user, 2026-12-14).
+        switch origin.source.kind {
+        case .jira, .linear:
+            guard let state = settings.states[status], !state.isEmpty else { return }
+        default: break
+        }
         let vault = vault
         let id = task.id
         let change = statusChanges[id]
