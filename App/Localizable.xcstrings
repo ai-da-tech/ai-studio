@@ -52765,6 +52765,36 @@
           }
         }
       }
+    },
+    "Suggest code as I type": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсказывать код при наборе"
+          }
+        }
+      }
+    },
+    "AI Suggestions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI-подсказки"
+          }
+        }
+      }
+    },
+    "After a pause at the end of a line, the model suggests what follows, in grey: Tab takes it, Esc or moving on drops it. Each suggestion is a request to the model, paid as any other; a small, fast model suits it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После паузы в конце строки модель серым предлагает продолжение: Tab принимает его, Esc или дальнейший набор — убирает. Каждая подсказка — запрос к модели, оплачиваемый как любой другой; лучше подходит небольшая быстрая модель."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

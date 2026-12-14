@@ -71,6 +71,7 @@ final class ProjectLanguages {
         if let existing = editors[path] { return existing }
         guard let (spec, languageID) = main(for: path) else { return nil }
         let language = EditorLanguage()
+        language.fileName = url.lastPathComponent
         editors[path] = language
         language.problems = problems[path] ?? []
         let server = self.server(spec, for: path)

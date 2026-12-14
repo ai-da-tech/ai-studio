@@ -301,6 +301,31 @@ private struct GeneralSettings: View {
 }
 
 #if !EDITOR_ONLY
+/// AI suggestions in grey as you type: on or off, and the provider and model that make them — chosen here, by hand.
+private struct InlineSuggestionSettings: View {
+    @AppStorage(EditorLanguage.inlineKey) private var isOn = false
+    @AppStorage(InlineSuggestions.providerKey) private var provider = ProviderSettings.provider.rawValue
+    @AppStorage(InlineSuggestions.modelKey) private var model = ""
+
+    var body: some View {
+        Section {
+            Toggle("Suggest code as I type", isOn: $isOn)
+            if isOn {
+                Picker("Provider", selection: $provider) {
+                    ForEach(ProviderKind.allCases) { kind in
+                        Text(verbatim: kind.title).tag(kind.rawValue)
+                    }
+                }
+                TextField("Model", text: $model, prompt: Text(verbatim: ProviderKind(rawValue: provider).map(ProviderSettings.model(for:)) ?? ""))
+            }
+        } header: {
+            Text("AI Suggestions")
+        } footer: {
+            Text("After a pause at the end of a line, the model suggests what follows, in grey: Tab takes it, Esc or moving on drops it. Each suggestion is a request to the model, paid as any other; a small, fast model suits it.")
+        }
+    }
+}
+
 /// Which notifications AI Studio posts: an agent done or asking, news from trackers. A click opens the task.
 private struct NotificationSettings: View {
     @AppStorage("NotifyAgents") private var agents = true
@@ -528,6 +553,9 @@ private struct EditorSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            #if !EDITOR_ONLY
+            InlineSuggestionSettings()
+            #endif
             Section("Text") {
                 Toggle("Wrap long lines", isOn: $wrapLines)
                 Toggle("Show spaces and tabs", isOn: $showInvisibles)

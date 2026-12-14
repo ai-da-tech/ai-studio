@@ -149,6 +149,16 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     /// cursor moves inside the call.
     public var signature: (Int, Int, String?) async -> EditorSignature? = { _, _, _ in nil }
     public var signatureTriggers: Set<String> = []
+    /// The file's name, for the AI suggestions' question.
+    public var fileName = ""
+    /// AI suggestions as you type: set by AI Studio, nil in the editor alone. Asked with the file around the cursor,
+    /// answers what to put in there.
+    nonisolated(unsafe) public static var suggestInline: (@Sendable (InlineRequest) async -> String?)?
+    /// The user default that turns them on.
+    public static let inlineKey = "InlineAISuggestions"
+    let ghost = InlineGhost()
+    /// The completion list is open.
+    var isListOpen: Bool { anchor != nil }
     public var define: (Int, Int) async -> [EditorLocation] = { _, _ in [] }
     /// What the server says about the code at a position: its type, signature, documentation.
     public var hover: (Int, Int) async -> String? = { _, _ in nil }
@@ -181,7 +191,10 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     private var keyMonitor: Any?
 
 
-    public init() { SuggestionHighlight.install() }
+    public init() {
+        SuggestionHighlight.install()
+        ghost.language = self
+    }
 
     /// The cursor's 0-based line and UTF-16 column, for renaming the symbol there.
     public var cursor: (line: Int, character: Int)? {
@@ -373,6 +386,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     // MARK: Snippet places
 
     private func startSnippet(_ stops: [NSRange], in textView: TextViewController) {
+        ghost.stop()
         snippetStops = stops
         snippetIndex = 0
         snippetLength = (textView.text as NSString).length
@@ -431,6 +445,8 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         // The last place is where the cursor ends: the snippet is done.
         if next == snippetStops.count - 1 { endSnippet() }
     }
+
+    var isInSnippet: Bool { !snippetStops.isEmpty }
 
     func endSnippet() {
         snippetStops = []
@@ -797,11 +813,18 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
         language.showProblems()
         language.snippetTextChanged()
         language.textChanged()
+        // No AI suggestion while a snippet's places are being filled in or the list is open.
+        if language.isInSnippet || language.isListOpen { language.ghost.stop() } else { language.ghost.textChanged(controller) }
+    }
+
+    func textViewDidChangeSelection(controller: TextViewController, newPositions: [CursorPosition]) {
+        language.ghost.selectionChanged(controller)
     }
 
     func destroy() {
         language.closeSignature()
         language.endSnippet()
+        language.ghost.stop()
     }
 }
 
