@@ -78,7 +78,13 @@ final class ProjectChanges {
             let marks = GitDecorations(repositories.map { (root: $0.root, files: $0.files) }, ignored: ignored)
             if marks != decorations { decorations = marks }
             isLoading = false
-            if let shown, !quietly || repositories.map(\.files) != before { await load(shown.file, in: shown.root) }
+            if let shown, !all.contains(where: { $0.root == shown.root && $0.file.path == shown.file.path }) {
+                // Committed or rolled back: the diff goes on to a file that is still changed, or goes.
+                self.shown = nil
+                showFirst()
+            } else if let shown, !quietly || repositories.map(\.files) != before {
+                await load(shown.file, in: shown.root)
+            }
             if let again = readAgain {
                 readAgain = nil
                 refresh(quietly: !again)
@@ -86,13 +92,46 @@ final class ProjectChanges {
         }
     }
 
+    /// Counts the asks to show a diff: the page brings the diff's tab forward on each, the same file's too.
+    private(set) var asked = 0
+
     func show(_ file: ChangedFile, in root: String) {
-        shown = Shown(root: root, file: file)
+        asked += 1
+        // The same file again keeps what is read while it is read anew: no flash of an empty page.
+        if shown?.root != root || shown?.file.path != file.path { shown = Shown(root: root, file: file) }
         Task { await load(file, in: root) }
     }
 
     func closeDiff() {
         shown = nil
+    }
+
+    /// Every changed file with its repository, in the list's order.
+    private var all: [(root: String, file: ChangedFile)] {
+        repositories.flatMap { repository in repository.files.map { (repository.root, $0) } }
+    }
+
+    /// Where the shown file stands among the changed ones, from 0.
+    var position: (index: Int, count: Int)? {
+        let all = all
+        guard let shown, let index = all.firstIndex(where: { $0.root == shown.root && $0.file.path == shown.file.path }) else { return nil }
+        return (index, all.count)
+    }
+
+    /// The next changed file's diff, or the one before; round from the last to the first.
+    func step(_ by: Int) {
+        let all = all
+        guard let position, all.count > 1 else { return }
+        let next = all[(position.index + by + all.count) % all.count]
+        shown = Shown(root: next.root, file: next.file)
+        Task { await load(next.file, in: next.root) }
+    }
+
+    /// With no diff shown, the first changed file's: the Changes side never stands empty while something is changed.
+    func showFirst() {
+        guard shown == nil, let first = all.first else { return }
+        shown = Shown(root: first.root, file: first.file)
+        Task { await load(first.file, in: first.root) }
     }
 
     /// What went wrong with the last stage, unstage or revert.
@@ -554,19 +593,26 @@ private struct ChangeRow: View {
                 .font(.code(-2).weight(.bold))
                 .foregroundStyle(file.kind.color)
                 .frame(width: 12)
-            FileIcon(fileName: (file.path as NSString).lastPathComponent, size: 14)
-            Text(verbatim: (file.path as NSString).lastPathComponent)
-                .lineLimit(1)
-                .strikethrough(file.kind == .deleted)
-            let folder = (file.path as NSString).deletingLastPathComponent
-            if !folder.isEmpty {
-                Text(verbatim: folder)
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
+            // The name is the way to the diff: a click shows it — again too, with the row already picked, when the
+            // list has no change of selection to tell (the user, 2026-12-14: "I can't look at a diff").
+            HStack(spacing: 6) {
+                FileIcon(fileName: (file.path as NSString).lastPathComponent, size: 14)
+                Text(verbatim: (file.path as NSString).lastPathComponent)
                     .lineLimit(1)
-                    .truncationMode(.head)
+                    .strikethrough(file.kind == .deleted)
+                    .fontWeight(isShown ? .semibold : .regular)
+                let folder = (file.path as NSString).deletingLastPathComponent
+                if !folder.isEmpty {
+                    Text(verbatim: folder)
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { show() })
             Button { confirms = true } label: { Image(systemName: "arrow.uturn.backward") }
                 .buttonStyle(.borderless)
                 .opacity(hovering ? 1 : 0)
@@ -601,6 +647,59 @@ struct DiffView: View {
     @State private var confirmsRevert = false
     @State private var writesNote = false
     @State private var note = ""
+    /// The change the view scrolled to last, among the diff's hunks; and the row asked for, which the lines scroll to.
+    @State private var hunk = 0
+    @State private var target: Int?
+
+    /// The rows the changes start at, in the layout shown.
+    private var hunkRows: [Int] {
+        guard let diff = shown.diff, !diff.isBinary else { return [] }
+        if sideBySide { return SideBySide.rows(diff).enumerated().filter { $0.element.hunk != nil }.map(\.offset) }
+        return diff.lines.enumerated().filter { $0.element.kind == .hunk }.map(\.offset)
+    }
+
+    private func jump(_ by: Int) {
+        let rows = hunkRows
+        guard !rows.isEmpty else { return }
+        hunk = min(max(hunk + by, 0), rows.count - 1)
+        target = rows[hunk]
+    }
+
+    /// From file to file and from change to change, without going back to the list.
+    @ViewBuilder private var navigation: some View {
+        if let changes, let position = changes.position, position.count > 1 {
+            ControlGroupBox {
+                Button { changes.step(-1) } label: { Image(systemName: "chevron.up") }
+                    .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                    .help("Previous file (⌥⌘↑)")
+                    .accessibilityLabel("Previous file")
+                Text(verbatim: "\(position.index + 1) / \(position.count)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 2)
+                    .help("The file among the changed ones")
+                Button { changes.step(1) } label: { Image(systemName: "chevron.down") }
+                    .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                    .help("Next file (⌥⌘↓)")
+                    .accessibilityLabel("Next file")
+            }
+        }
+        let count = hunkRows.count
+        if count > 1 {
+            ControlGroupBox {
+                Button { jump(-1) } label: { Image(systemName: "arrow.up.to.line") }
+                    .keyboardShortcut(.upArrow, modifiers: [.option])
+                    .disabled(hunk == 0)
+                    .help("Previous change in the file (⌥↑)")
+                    .accessibilityLabel("Previous change")
+                Button { jump(1) } label: { Image(systemName: "arrow.down.to.line") }
+                    .keyboardShortcut(.downArrow, modifiers: [.option])
+                    .disabled(hunk >= count - 1)
+                    .help("Next change in the file (⌥↓)")
+                    .accessibilityLabel("Next change")
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -617,6 +716,7 @@ struct DiffView: View {
                     Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                 }
                 Spacer()
+                navigation
                 Picker("Layout", selection: $sideBySide) {
                     Image(systemName: "rectangle").tag(false).help("Unified")
                     Image(systemName: "rectangle.split.2x1").tag(true).help("Side by Side")
@@ -683,8 +783,18 @@ struct DiffView: View {
             .padding(.horizontal, 16)
             .frame(height: 40)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            content
+            ScrollViewReader { proxy in
+                content
+                    .onChange(of: target) { _, row in
+                        guard let row else { return }
+                        withAnimation(.snappy) { proxy.scrollTo(row, anchor: .topLeading) }
+                        target = nil
+                    }
+            }
         }
+        // Another file, or the other layout, starts from its first change.
+        .onChange(of: shown.file.path) { hunk = 0 }
+        .onChange(of: sideBySide) { hunk = 0 }
     }
 
     @ViewBuilder private var content: some View {
@@ -703,8 +813,8 @@ struct DiffView: View {
                 if sideBySide {
                     ScrollView(.vertical) {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(SideBySide.rows(diff).enumerated()), id: \.offset) { _, row in
-                                SideBySideRow(row: row, shown: shown)
+                            ForEach(Array(SideBySide.rows(diff).enumerated()), id: \.offset) { index, row in
+                                SideBySideRow(row: row, shown: shown).id(index)
                             }
                         }
                         .padding(.vertical, 6)
@@ -715,8 +825,8 @@ struct DiffView: View {
                         let width = max(proxy.size.width, DiffRow.contentWidth(of: diff.lines))
                         ScrollView([.vertical, .horizontal]) {
                             LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { _, line in
-                                    DiffRow(line: line, runs: runs(for: line, in: shown), width: width)
+                                ForEach(Array(diff.lines.enumerated()), id: \.offset) { index, line in
+                                    DiffRow(line: line, runs: runs(for: line, in: shown), width: width).id(index)
                                 }
                             }
                             .padding(.vertical, 6)

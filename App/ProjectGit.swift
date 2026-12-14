@@ -33,6 +33,12 @@ final class ProjectGit {
     private(set) var loadingLog = false
     /// The Commit and Push windows, shown over the project page so the Changes panel and the Git page both open them.
     var showsCommit = false
+    /// The Git page's two sides: what is changed now, with the commit, and the history with the branches. One page
+    /// (the user, 2026-12-14: "the diff apart from Git again — they are the same thing").
+    enum Part: String { case changes, history }
+    var part = Part.changes
+    /// Whether Git's tab is among the code's tabs.
+    var showsPage = false
     var showsPush = false
     /// What the Git tab shows and asks, set from the branches in the side panel too: the stashes instead of the
     /// log, a name to ask for, a base to rebase onto interactively, the Stash Changes window.

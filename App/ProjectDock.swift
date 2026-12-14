@@ -34,9 +34,9 @@ struct EditorHome: View {
 
     private var hint: Text {
         #if EDITOR_ONLY
-        Text("Run, debug and profile from the bar over a file; history and branches are in Git, the terminal under ⌃`.")
+        Text("Git — the changes with their diffs, the commit, history and branches — opens from the line under the files (⌘9); the terminal is under ⌃`.")
         #else
-        Text("Run, debug and profile from the bar over a file; tasks and their agents are in Tasks, history and branches in Git.")
+        Text("Git — the changes with their diffs, the commit, history and branches — opens from the line under the files (⌘9); tasks and their agents are in Tasks.")
         #endif
     }
 }

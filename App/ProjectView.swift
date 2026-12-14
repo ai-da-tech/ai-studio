@@ -106,11 +106,12 @@ struct ProjectView: View {
     }
     /// The task's chat beside the code in IDE, shown unless turned off.
     @AppStorage("ShowsProjectChat") var showsIDEChat = true
-    /// …and on Code of Tasks | Code, where tasks have a side of their own: hidden until the chat button shows it.
-    @AppStorage("ShowsTaskChatOnCode") var showsCodeChat = false
+    /// Only in IDE. Code of Tasks | Code is the code alone: tasks have a side of their own there, and their chat
+    /// beside the code squeezed both (the user, 2026-12-14: "why are the tasks in the code again — I didn't want
+    /// that"). The button that showed it there is gone with it.
     var showsChat: Bool {
-        get { layout == .ide ? showsIDEChat : showsCodeChat }
-        nonmutating set { if layout == .ide { showsIDEChat = newValue } else { showsCodeChat = newValue } }
+        get { layout == .ide && showsIDEChat }
+        nonmutating set { if layout == .ide { showsIDEChat = newValue } }
     }
 
     /// The project's summary — where it runs, its repositories, agents, servers, spend — under its title.
@@ -119,8 +120,8 @@ struct ProjectView: View {
     enum Tab: Hashable {
         case tasks
         case file(URL)
-        /// The diff of a changed file, one tab at a time.
-        case diff
+        /// Git: the changes with their diffs, the history, the branches — one tab.
+        case git
 
         var isFile: Bool { if case .file = self { true } else { false } }
     }
@@ -189,12 +190,12 @@ struct ProjectView: View {
                 } message: {
                     Text("Your changes are lost if you don’t save them.")
                 }
-            layoutBody
+            followingGit(layoutBody)
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
             if dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                // Git is no page of its own (the user, 2026-12-13): it is the code's — the changes and the commit
-                // under the files, the history a tab beside them — so the code and Git are one screen.
+                // Git has no button here (the user, 2026-12-14): it is a tab of the code's, opened from the branch
+                // beside the project's name, the line under the files, or ⌘9.
                 ProjectDock(items: dockItems, chosen: mode, openInWindow: openInWindow) { page in
                     // Tasks and Code are switched between, never toggled: Code picked while shown stays Code.
                     // Databases or Kubernetes picked again goes back home.
@@ -214,12 +215,12 @@ struct ProjectView: View {
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
             if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
-            // `-StudioGit YES` opens Git's tab in the bottom panel.
+            // `-StudioGit YES` opens Git on its changes, `-StudioGit history` on the history.
             // The repositories are read after the page appears, so it waits for them.
-            if UserDefaults.standard.bool(forKey: "StudioGit") {
+            if let which = UserDefaults.standard.string(forKey: "StudioGit") {
                 Task {
                     try? await Task.sleep(for: .seconds(4))
-                    showGit()
+                    showGit(which == "history" ? .history : .changes)
                 }
             }
             // `-StudioProjectWindow code|tasks` opens the project's Code or Tasks in a window of its own.
@@ -256,7 +257,7 @@ struct ProjectView: View {
         .onChange(of: project.id) { mode = startMode ?? Self.home }
         .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
-            // Git is no page of its own now: its log is the bottom panel's Git tab, under the code.
+            // Git is no mode: it is a tab of the code's.
             if mode == .git {
                 showGit()
                 return
@@ -441,13 +442,9 @@ struct ProjectView: View {
             // Git follows the repository being worked in: the file in front's, the diff's.
             switch tab {
             case .file(let url): followRepository(of: url.path(percentEncoded: false))
-            case .diff: if let root = workspace.changes.shown?.root { followRepository(of: root) }
+            case .git: if workspace.git.part == .changes, let root = workspace.changes.shown?.root { followRepository(of: root) }
             default: break
             }
-        }
-        // A changed file's diff is a tab of its own beside the files and the log.
-        .onChange(of: workspace.changes.shown?.file.path) { _, path in
-            if path != nil { activeTab = .diff }
         }
         // The middle never stands empty while there are tabs: in Code the Tasks tab isn't there, so a tab that
         // closes or a page that resets to it lands on one that is open.

@@ -134,7 +134,7 @@ extension ProjectView {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || workspace.changes.shown != nil)
+        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || (hasGit && workspace.git.showsPage))
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -422,7 +422,10 @@ extension ProjectView {
 
     /// A page the project no longer has (its server removed) goes back to where the project was.
     func leaveMissingPage() {
-        if !hasGit, workspace.runs.panelTab == .git { workspace.runs.panelTab = .run }
+        if !hasGit, workspace.git.showsPage {
+            workspace.git.showsPage = false
+            if activeTab == .git { activeTab = fallbackTab }
+        }
         let missing = mode == .git || (mode == .databases && !hasDatabases) || (mode == .kubernetes && !hasKubernetes)
         if missing { mode = [.git, .databases, .kubernetes].contains(modeBeforeGit) ? Self.home : modeBeforeGit }
     }
@@ -494,7 +497,7 @@ extension ProjectView {
         // The repository and branch Git works on, beside the project, wherever the code shows.
         if hasGit, !mode.isResource, layout != .modes || mode == .editor {
             ToolbarItem(placement: .navigation) {
-                GitBranchMenu(git: workspace.git, showLog: showGit)
+                GitBranchMenu(git: workspace.git, showLog: { showGit(.history) })
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -531,7 +534,7 @@ extension ProjectView {
                     .keyboardShortcut("j")
                     .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
                     .accessibilityLabel("Bottom panel")
-                    if chosenTask != nil, layout == .ide || (layout == .modes && mode == .editor) {
+                    if chosenTask != nil, layout == .ide {
                         Button {
                             withAnimation(.snappy) { showsChat.toggle() }
                         } label: {
@@ -617,21 +620,29 @@ extension ProjectView {
     /// The project's uncommitted files, across its repositories.
     var changedFiles: Int { changeCounts.values.reduce(0, +) }
 
-    /// The side panel: the files, and under them — on one screen, nothing to switch (the user, 2026-12-13) — what
-    /// is changed with the commit. The branch is beside the project's name, the log in the bottom panel's Git tab.
+    /// The side panel: the files, and under them one line of Git — how many files are changed — that opens Git on
+    /// them. The list itself, the commit, the diffs, the history are Git's one page (the user, 2026-12-14).
     var sidePanel: some View {
         VStack(spacing: 0) {
+            filesPanel
             if hasGit {
-                RememberedVSplit(storageKey: "ProjectChangesShare", minTop: 160, minBottom: 150, defaultFraction: 0.42) {
-                    filesPanel
-                } bottom: {
-                    if changedFiles > 0 {
-                        ChangesPanel(changes: workspace.changes, commit: { workspace.git.showCommit(in: $0) }, summaries: workspace.git.summaries, git: workspace.git)
-                            .padding(.top, 6)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                Button { showGit(.changes) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                        Text(changedFiles == 0 ? "No changes" : "Changed files: \(changedFiles)")
+                            .foregroundStyle(changedFiles == 0 ? .secondary : .primary)
+                        Spacer()
+                        Text("Git").foregroundStyle(.secondary)
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                     }
+                    .font(.callout)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .contentShape(Rectangle())
                 }
-            } else {
-                filesPanel
+                .buttonStyle(.plain)
+                .help("Git: the changes with their diffs and the commit, the history and the branches (⌘9)")
             }
         }
         .frame(maxHeight: .infinity)
@@ -647,7 +658,7 @@ extension ProjectView {
                      decorations: workspace.changes.decorations,
                      showInGit: { root in
                          workspace.git.root = root
-                         showGit()
+                         showGit(.history)
                      },
                      addFolder: folderAdding,
                      editProject: edit,

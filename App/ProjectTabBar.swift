@@ -20,7 +20,8 @@ struct TabBar: View {
     let task: ProjectTask?
     /// The tasks tab is the Agents mode's; the Editor mode shows files only.
     var showsTasks = true
-    let diff: ProjectChanges.Shown?
+    /// Git's tab with how many files are changed; nil while Git isn't open.
+    let git: Int?
     @Binding var active: ProjectView.Tab
     /// Files moved to the split's other half: open, but not tabs here.
     var hidden: Set<URL> = []
@@ -28,7 +29,7 @@ struct TabBar: View {
     var isSplit = false
     var splitAction: ((URL, EditorSplit.Action) -> Void)?
     let close: ([URL]) -> Void
-    let closeDiff: () -> Void
+    let closeGit: () -> Void
 
     /// The files with tabs here.
     private var shownFiles: [URL] { files.urls.filter { !hidden.contains($0) } }
@@ -42,8 +43,8 @@ struct TabBar: View {
                 ForEach(shownFiles, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
                 }
-                if let diff {
-                    diffTab(diff)
+                if let git {
+                    gitTab(git)
                 }
             }
         }
@@ -57,25 +58,33 @@ struct TabBar: View {
         }
     }
 
-    /// The diff's tab, in italics as a preview.
-    private func diffTab(_ diff: ProjectChanges.Shown) -> some View {
-        let isActive = active == .diff
+    /// Git's tab: the changes with their diffs, the history and the branches behind one tab.
+    private func gitTab(_ changed: Int) -> some View {
+        let isActive = active == .git
         return HStack(spacing: 6) {
-            Image(systemName: "plusminus")
+            Image(systemName: "arrow.triangle.branch")
                 .font(.caption)
                 .foregroundStyle(isActive ? StudioColor.accent : .secondary)
-            Text(verbatim: (diff.file.path as NSString).lastPathComponent)
-                .font(.callout.italic())
+            Text("Git")
+                .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
-            Button(action: closeDiff) {
+            if changed > 0 {
+                Text(verbatim: "\(changed)")
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
+                    .foregroundStyle(StudioColor.waiting)
+            }
+            Button(action: closeGit) {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.tertiary)
                     .frame(width: 12, height: 12)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Close the diff")
+            .accessibilityLabel("Close Git")
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
@@ -86,8 +95,8 @@ struct TabBar: View {
             Rectangle().fill(StudioColor.hairline).frame(width: 1)
         }
         .contentShape(Rectangle())
-        .onTapGesture { active = .diff }
-        .help(Text(verbatim: diff.file.path))
+        .onTapGesture { active = .git }
+        .help("Changes and their diffs, history and branches (⌘9)")
     }
 
     /// A tab; a file's tab shows the file's own icon, others `symbol`.

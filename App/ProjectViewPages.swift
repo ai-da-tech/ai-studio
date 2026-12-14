@@ -109,10 +109,10 @@ extension ProjectView {
     /// The main half's tab bar: the task, its files and the diff.
     var tabBar: some View {
         VStack(spacing: 0) {
-            TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, diff: workspace.changes.shown, active: $activeTab,
+            TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, git: hasGit && workspace.git.showsPage ? changedFiles : nil, active: $activeTab,
                    hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, close: close) {
-                workspace.changes.closeDiff()
-                if activeTab == .diff { activeTab = showsTasksTab ? .tasks : fallbackTab }
+                workspace.git.showsPage = false
+                if activeTab == .git { activeTab = showsTasksTab ? .tasks : fallbackTab }
             }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
         }
@@ -202,12 +202,10 @@ extension ProjectView {
         }
     }
 
-    /// ⌘9: Git's tab in the bottom panel — branches and the log under the code, as JetBrains has them; again, the
-    /// panel hides.
+    /// ⌘9: Git's tab among the code's; again, back to the file it was opened over.
     func toggleGit() {
-        let runs = workspace.runs
-        if runs.showsPanel, runs.panelTab == .git, mode == .editor || layout != .modes {
-            withAnimation(.snappy) { runs.showsPanel = false }
+        if workspace.git.showsPage, shownTab == .git {
+            activeTab = fileToShow.map(Tab.file) ?? .tasks
         } else {
             showGit()
         }
@@ -221,13 +219,28 @@ extension ProjectView {
         git.root = root
     }
 
-    /// Shows Git's tab in the bottom panel, under the code.
-    func showGit() {
+    /// Shows Git — a tab among the code's — on its changes or its history; on the side it showed last, unsaid.
+    func showGit(_ part: ProjectGit.Part? = nil) {
         guard hasGit else { return }
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
-        workspace.runs.panelTab = .git
-        withAnimation(.snappy) { workspace.runs.showsPanel = true }
+        if let part { workspace.git.part = part }
+        workspace.git.showsPage = true
+        activeTab = .git
+    }
+
+    /// What keeps Git and the diff with what the user looks at.
+    func followingGit(_ content: some View) -> some View {
+        content
+            // A repository shown alone in the files is the one Git is about: its branch by the project's name, its log.
+            .onChange(of: focusedRoot) { _, root in
+                if let root { followRepository(of: root.path(percentEncoded: false)) }
+            }
+            // A diff asked for from anywhere — a task's changed file, the tree — is Git's, on its changes.
+            .onChange(of: workspace.changes.asked) {
+                guard workspace.changes.shown != nil else { return }
+                showGit(.changes)
+            }
     }
 
     /// The file the code shows when it comes back: the one shown last while it is open, else the first.
@@ -239,7 +252,7 @@ extension ProjectView {
     /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff.
     var fallbackTab: Tab {
         if let fileToShow { return .file(fileToShow) }
-        if workspace.changes.shown != nil { return .diff }
+        if hasGit, workspace.git.showsPage { return .git }
         return .tasks
     }
 
@@ -279,7 +292,7 @@ extension ProjectView {
                     if !maximized {
                         BottomPanelHandle(height: Binding(get: { height }, set: { runPanelShare = total > 0 ? $0 / total : runPanelShare }))
                     }
-                    RunPanel(runs: workspace.runs, debugger: workspace.debugger, git: hasGit ? { AnyView(GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit)) } : nil)
+                    RunPanel(runs: workspace.runs, debugger: workspace.debugger)
                         .frame(maxHeight: maximized ? .infinity : height)
                         .frame(height: maximized ? nil : height)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -352,16 +365,17 @@ extension ProjectView {
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
             }
-            if let shown = workspace.changes.shown {
-                diffPage(shown)
-                    .opacity(shownTab == .diff ? 1 : 0)
-                    .allowsHitTesting(shownTab == .diff)
-                    .disabled(shownTab != .diff)
+            if hasGit, workspace.git.showsPage {
+                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit) { AnyView(diffPage($0)) }
+                    .background(.background)
+                    .opacity(shownTab == .git ? 1 : 0)
+                    .allowsHitTesting(shownTab == .git)
+                    .disabled(shownTab != .git)
             }
         }
     }
 
-    /// A changed file's diff, on its own tab beside the files.
+    /// A changed file's diff, on Git's Changes.
     func diffPage(_ shown: ProjectChanges.Shown) -> some View {
         DiffView(shown: shown, editorTarget: shown.file.kind == .deleted ? nil : EditorTarget(
             path: (shown.root as NSString).appendingPathComponent(shown.file.path),

@@ -3,16 +3,19 @@ import Environments
 import StudioArt
 import SwiftUI
 
-/// Git's tab in the bottom panel, beside Run, Debug and Terminal, after JetBrains' Git tool window: the branches on
-/// the left, the log of what is chosen there with its graph, the chosen commit beside it; Fetch, Update, Push and
-/// Commit in the bar above. The changes with the commit are under the files in the side panel, the repository and
-/// branch beside the project's name (GitBranchMenu).
+/// Git, one page among the code's tabs (the user, 2026-12-14: the diff and Git are the same thing): Changes — the
+/// changed files with their boxes and the commit, and the picked file's diff beside them across the page — and
+/// History — the branches on the left, the log of what is chosen there with its graph, the chosen commit and its
+/// diff, after JetBrains' Git tool window. Fetch, Update, Push and Commit are in the bar above both; the repository
+/// and branch are beside the project's name (GitBranchMenu).
 struct GitPanel: View {
     let git: ProjectGit
     /// The working copy's changes, read again after what Git does here.
     let changes: ProjectChanges
     /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
     let askAgents: ((String, String) -> Void)?
+    /// A changed file's diff, as the project page builds it: with its editor, Accept, Reject and Send Back.
+    let diff: (ProjectChanges.Shown) -> AnyView
     @State private var search = ""
     @State private var showsCleanUp = false
     @State private var conflictPath: String?
@@ -21,15 +24,17 @@ struct GitPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // The History tab beside the code's files: its own bar — branch, search, actions — over the branches
-            // and the log, as JetBrains' Log has them; the changes and the commit are under the files.
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             banners
-            RememberedSplit(storageKey: "GitHistoryBranches", minLeading: 200, minTrailing: 520, defaultFraction: 0.22, panel: .leading) {
-                GitBranchesView(git: git, changes: changeCounts, open: {})
-            } trailing: {
-                log
+            if git.part == .changes {
+                changesSide
+            } else {
+                RememberedSplit(storageKey: "GitHistoryBranches", minLeading: 200, minTrailing: 520, defaultFraction: 0.22, panel: .leading) {
+                    GitBranchesView(git: git, changes: changeCounts, open: {})
+                } trailing: {
+                    log
+                }
             }
         }
         .task {
@@ -82,6 +87,37 @@ struct GitPanel: View {
         }
     }
 
+    /// What is changed now: the files with the commit on the left, the picked one's diff across the rest.
+    private var changesSide: some View {
+        RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 420, defaultFraction: 0.28, panel: .leading) {
+            ChangesPanel(changes: changes, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git)
+                .padding(.top, 8)
+        } trailing: {
+            Group {
+                if let shown = changes.shown {
+                    diff(shown)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: changes.count == 0 ? "checkmark.circle" : "plusminus")
+                            .font(.title)
+                            .foregroundStyle(.tertiary)
+                        Text(changes.count == 0 ? "Nothing is changed" : "Pick a file to see its diff")
+                            .font(.callout.weight(.medium))
+                        if changes.count == 0 {
+                            Button("Show the History") { git.part = .history }
+                                .buttonStyle(.link)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // The diff is there at once: the first changed file's, until another is picked.
+        .onAppear { changes.showFirst() }
+        .onChange(of: changes.count) { changes.showFirst() }
+    }
+
     @ViewBuilder private var banners: some View {
         if let error = git.error {
             HStack(alignment: .top, spacing: 8) {
@@ -130,6 +166,14 @@ struct GitPanel: View {
     /// (GitBranchMenu): one place for each.
     private var bar: some View {
         HStack(spacing: 10) {
+            Picker("Git", selection: Binding(get: { git.part }, set: { git.part = $0 })) {
+                Text(changes.count > 0 ? "Changes · \(changes.count)" : "Changes").tag(ProjectGit.Part.changes)
+                Text("History").tag(ProjectGit.Part.history)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            if git.part == .history {
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
                 TextField(git.showsStashes ? "Stash message" : "Message, author, hash", text: $search)
@@ -145,6 +189,7 @@ struct GitPanel: View {
             // The search gives way on a narrow page; the actions keep their words.
             .frame(minWidth: 110, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+            }
             Spacer(minLength: 8)
             actions
         }

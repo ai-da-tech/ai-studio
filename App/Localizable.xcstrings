@@ -51005,6 +51005,156 @@
           }
         }
       }
+    },
+    "Changes · %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения · %lld"
+          }
+        }
+      }
+    },
+    "Nothing is changed": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменений нет"
+          }
+        }
+      }
+    },
+    "Pick a file to see its diff": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите файл, чтобы увидеть его дифф"
+          }
+        }
+      }
+    },
+    "Show the History": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать историю"
+          }
+        }
+      }
+    },
+    "Changes and their diffs, history and branches (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменения с диффами, история и ветки (⌘9)"
+          }
+        }
+      }
+    },
+    "Previous file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущий файл"
+          }
+        }
+      }
+    },
+    "Next file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующий файл"
+          }
+        }
+      }
+    },
+    "The file among the changed ones": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Номер файла среди изменённых"
+          }
+        }
+      }
+    },
+    "Previous change in the file (⌥↑)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущее изменение в файле (⌥↑)"
+          }
+        }
+      }
+    },
+    "Next change in the file (⌥↓)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее изменение в файле (⌥↓)"
+          }
+        }
+      }
+    },
+    "Previous change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предыдущее изменение"
+          }
+        }
+      }
+    },
+    "Next change": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее изменение"
+          }
+        }
+      }
+    },
+    "Git: the changes with their diffs and the commit, the history and the branches (⌘9)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git: изменения с диффами и коммит, история и ветки (⌘9)"
+          }
+        }
+      }
+    },
+    "Git — the changes with their diffs, the commit, history and branches — opens from the line under the files (⌘9); the terminal is under ⌃`.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git — изменения с диффами, коммит, история и ветки — открывается строкой под файлами (⌘9); терминал — по ⌃`."
+          }
+        }
+      }
+    },
+    "Git — the changes with their diffs, the commit, history and branches — opens from the line under the files (⌘9); tasks and their agents are in Tasks.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git — изменения с диффами, коммит, история и ветки — открывается строкой под файлами (⌘9); задачи и их агенты — в «Задачах»."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

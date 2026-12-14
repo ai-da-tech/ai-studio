@@ -129,8 +129,6 @@ func symbol(_ source: RunConfiguration.Source?) -> String {
 struct RunPanel: View {
     let runs: ProjectRuns
     let debugger: ProjectDebugger
-    /// Git's tab — branches, the log, the chosen commit — as JetBrains has it beside Run and Debug; nil without git.
-    var git: (() -> AnyView)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -139,14 +137,13 @@ struct RunPanel: View {
                     Text("Runs").tag(ProjectRuns.PanelTab.run)
                     Text("Debug").tag(ProjectRuns.PanelTab.debug)
                     Text("Terminal").tag(ProjectRuns.PanelTab.terminal)
-                    if git != nil { Text("Git").tag(ProjectRuns.PanelTab.git) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
                 .fixedSize()
                 .padding(.horizontal, 8)
-                if runs.panelTab == .debug || runs.panelTab == .git {
+                if runs.panelTab == .debug {
                     Spacer()
                 } else if runs.panelTab == .terminal {
                     TerminalControls(list: runs.terminals, profiles: runs.terminalProfiles)
@@ -200,9 +197,7 @@ struct RunPanel: View {
             .buttonStyle(.borderless)
             .frame(height: 30)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            if runs.panelTab == .git, let git {
-                git()
-            } else if runs.panelTab == .debug {
+            if runs.panelTab == .debug {
                 DebugPanel(debugger: debugger)
             } else if runs.panelTab == .terminal {
                 if !runs.terminals.sessions.isEmpty {
