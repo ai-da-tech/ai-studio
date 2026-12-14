@@ -192,6 +192,9 @@ final class AgentSession {
     var briefing: () -> String? = { nil }
     /// Tools an agent gets besides the built-in ones, such as `@lead`'s task tools.
     var extraTools: (AgentProfile) -> [any Tool] = { _ in [] }
+    /// Waits for what `extraTools` gives to be there — the project's MCP servers connected — before an agent's own
+    /// program starts and reads its tools.
+    var prepareTools: () async -> Void = {}
     /// The project's host and main folder, where an external agent runs; nil outside projects.
     var place: () -> (host: any ProjectHost, folder: String)? = { nil }
     /// Where a command-line agent runs: its own sandbox in a sandbox project (made if missing), or the

@@ -88,6 +88,19 @@ final class ProjectMCP {
         reconnect()
     }
 
+    /// Connects if it hasn't and waits — at most `limit` — for the servers to be up: an agent's program started
+    /// before them saw none of their tools (Codex without Figma, 2026-12-14), and it reads its list once.
+    func ready(within limit: Duration = .seconds(20)) async {
+        connectIfNeeded()
+        guard let connecting else { return }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await connecting.value }
+            group.addTask { try? await Task.sleep(for: limit) }
+            await group.next()
+            group.cancelAll()
+        }
+    }
+
     /// Stops the servers and connects them again, as now configured.
     func reconnect() {
         connecting?.cancel()
@@ -129,7 +142,10 @@ final class ProjectMCP {
                 Task { @MainActor in self?.apply(status, to: name, from: hub) }
             }
             await old?.stop()
-            let tools = await hub.connect(report: report)
+            let arrived: @Sendable ([any AgentKit.Tool]) -> Void = { [weak self] tools in
+                Task { @MainActor in self?.take(tools, from: hub) }
+            }
+            let tools = await hub.connect(report: report, arrived: arrived)
             guard !Task.isCancelled else { return }
             take(tools, from: hub)
         }

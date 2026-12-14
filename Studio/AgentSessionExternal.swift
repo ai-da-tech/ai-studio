@@ -300,6 +300,7 @@ extension AgentSession {
     func externalSession(_ agent: ExternalAgent, turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
+        await prepareTools()
         let handle = self.agent.id
         // Downloading and starting it shows in the turn, not as thinking.
         let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder, progress: { [weak self] note in

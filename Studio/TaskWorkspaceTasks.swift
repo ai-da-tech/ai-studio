@@ -349,6 +349,10 @@ extension TaskWorkspace {
             guard let self, let task = self.task(taskID) else { return }
             self.approvalChanged(waiting, for: task)
         }
+        // The project's MCP servers start with the task's conversation, not only with the project's page: a task
+        // opened in the Tasks window had none, and an agent there no Figma.
+        mcp.connectIfNeeded()
+        session.prepareTools = { [weak self] in await self?.mcp.ready() }
         session.extraTools = { [weak self] agent in
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
