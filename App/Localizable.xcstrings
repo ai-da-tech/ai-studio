@@ -49915,6 +49915,16 @@
           }
         }
       }
+    },
+    "The engine whose version, state and defaults are shown": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движок, чьи версия, состояние и умолчания показаны"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

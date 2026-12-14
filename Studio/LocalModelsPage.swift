@@ -66,6 +66,9 @@ struct LocalModelsSettings: View {
 
     enum Tab: String, CaseIterable { case mine, engines, discover }
     @AppStorage("localModels.tab") private var tab = Tab.mine
+    /// The engine Engines shows: one at a time, picked in the strip (the user, 2026-12-13: both one under the other
+    /// made a long page where neither could be told apart).
+    @AppStorage("localModels.engine") private var shownEngine = EngineKind.mistralrs
     /// The model whose sampling is being changed, in its sheet.
     @State private var sampling: SamplingTarget?
     /// A GGUF repository or file typed in, added to the list on Return.
@@ -95,12 +98,11 @@ struct LocalModelsSettings: View {
                             }
                         }
                     }
-                    // Both engines, one under the other: their versions, whether they run, and what they load models with.
+                    // The engine picked in the strip: its version, whether it runs, and what it loads models with.
                     page(.engines) {
-                        ForEach(EngineKind.allCases, id: \.self) { kind in
-                            LocalEngineSection(kind: kind, model: kind == .llamacpp ? "" : inUse,
-                                               isDefault: providerID == (kind == .llamacpp ? ProviderKind.llamaCpp : ProviderKind.localEngine).rawValue)
-                        }
+                        LocalEngineSection(kind: shownEngine, model: shownEngine == .llamacpp ? "" : inUse,
+                                           isDefault: providerID == (shownEngine == .llamacpp ? ProviderKind.llamaCpp : ProviderKind.localEngine).rawValue)
+                            .id(shownEngine)
                     }
                     page(.discover) {
                         searchSection
@@ -158,6 +160,18 @@ struct LocalModelsSettings: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            if tab == .engines {
+                Rectangle().fill(StudioColor.hairline).frame(width: 1, height: 16)
+                Picker("Engine", selection: $shownEngine) {
+                    ForEach(EngineKind.allCases, id: \.self) { kind in
+                        Text(verbatim: kind.name).tag(kind)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help("The engine whose version, state and defaults are shown")
+            }
             Spacer()
             if tab == .mine, !jobs.isEmpty {
                 Text("Downloading \(jobs.count)").foregroundStyle(.secondary)

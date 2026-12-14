@@ -77,8 +77,6 @@ struct LocalEngineSection: View {
                         .frame(height: 140)
                     }
                 }
-            } header: {
-                Text(verbatim: kind.name)
             } footer: {
                 if kind == .llamacpp {
                     Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
@@ -103,7 +101,8 @@ struct LocalEngineSection: View {
                         }
                     }
                 } header: {
-                    Text(verbatim: String(localized: "\(kind.name) · Defaults"))
+                    // The engine is named in the strip's switch above, not again in each header.
+                    Text("Defaults")
                 } footer: {
                     Text("A change here stops the engine; the next request starts it again with the new settings.")
                 }
