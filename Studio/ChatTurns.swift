@@ -8,11 +8,21 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// A question, then the agent's steps and answer.
-struct TurnView: View {
+struct TurnView: View, Equatable {
     let turn: AgentSession.Turn
     /// The conversation's last turn, with nothing running: a paused run can be continued from it.
     var isLast = false
     var carryOn: () -> Void = {}
+
+    /// A finished turn stays as drawn while the one under way streams: its closure is new on every redraw and
+    /// would otherwise have each turn of the conversation drawn again for every word of the answer.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        MainActor.assumeIsolated {
+            lhs.turn.id == rhs.turn.id && lhs.isLast == rhs.isLast && lhs.turn.transcript == rhs.turn.transcript
+                && lhs.turn.errorMessage == rhs.turn.errorMessage && lhs.turn.usage == rhs.turn.usage && lhs.turn.engine == rhs.turn.engine
+                && lhs.turn.files == rhs.turn.files
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {

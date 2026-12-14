@@ -203,6 +203,7 @@ struct TaskDetail: View {
                 guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return true }
                 return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
             }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
+                .equatable()
         }
     }
 
@@ -429,7 +430,7 @@ struct StatusPill: View {
 }
 
 /// What happened on the task, as kept: the description, each agent's turn, hand-offs and status changes.
-private struct TaskTimeline: View {
+private struct TaskTimeline: View, Equatable {
     let task: ProjectTask
     let entries: [TaskEntry]
     var subtasks: [ProjectTask] = []
@@ -439,8 +440,24 @@ private struct TaskTimeline: View {
     /// Where checkpoints are brought back from; without it they aren't shown.
     var workspace: TaskWorkspace?
     var addSubtask: () -> Void = {}
+    /// The task's files, read from disk when the task changes, not on every redraw.
+    @State private var files: [URL] = []
+
+    /// Drawn again when the task or its history changes, not for each word an agent streams in the conversation
+    /// under it: its closures are new on every redraw.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        MainActor.assumeIsolated {
+            lhs.task == rhs.task && lhs.entries == rhs.entries && lhs.subtasks == rhs.subtasks && lhs.parent == rhs.parent && lhs.workspace === rhs.workspace
+        }
+    }
 
     var body: some View {
+        content
+            // New files come with the task's history: a sync or a dropped file adds an entry.
+            .task(id: "\(task.id)-\(entries.count)") { files = TaskAttachments.files(of: task.id) }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(verbatim: task.title)
@@ -452,7 +469,6 @@ private struct TaskTimeline: View {
                         .foregroundStyle(.primary.opacity(0.85))
                         .padding(.top, 4)
                 }
-                let files = TaskAttachments.files(of: task.id)
                 if !files.isEmpty {
                     FlowLayout(spacing: 6) {
                         ForEach(files, id: \.self) { file in

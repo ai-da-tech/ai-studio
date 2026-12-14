@@ -68,7 +68,7 @@ extension RunView {
 
     /// The answer with a caret in the accent while it still streams.
     private var answer: AttributedString {
-        var answer = AnswerText.attributed(transcript.text)
+        var answer = AnswerText.streaming(transcript.text)
         if !transcript.isFinished {
             var caret = AttributedString(" ▍")
             caret.foregroundColor = StudioColor.accent
@@ -412,7 +412,8 @@ private struct ThinkingRow: View {
     let since: Date?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Counted from the last activity, not from this redraw: a new answer's word redrew it and restarted the count.
+        TimelineView(.periodic(from: since ?? .distantPast, by: 1)) { context in
             let quiet = since.map { max(context.date.timeIntervalSince($0), 0) } ?? 0
             HStack(spacing: 8) {
                 HaloMark(isThinking: true)
@@ -501,6 +502,37 @@ extension RunTranscript {
 /// bullets, the lines kept as they came — a model answering in Markdown shouldn't show its asterisks and dashes.
 /// A blank line between paragraphs is a small gap rather than a whole empty line.
 enum AnswerText {
+    /// Answers drawn lately, up to their last paragraph break: an answer streaming in has only its last paragraph
+    /// read again for each word, not the whole of it.
+    @MainActor private static var kept: [String: AttributedString] = [:]
+
+    /// The answer as `attributed` makes it, its finished paragraphs taken from what was made before.
+    @MainActor static func streaming(_ text: String) -> AttributedString {
+        guard let split = boundary(text) else { return attributed(text) }
+        let head = String(text[..<split])
+        let drawn: AttributedString
+        if let found = kept[head] {
+            drawn = found
+        } else {
+            drawn = attributed(head)
+            if kept.count > 8 { kept.removeAll() }
+            kept[head] = drawn
+        }
+        let rest = attributed(String(text[split...]))
+        guard !rest.characters.isEmpty else { return drawn }
+        // What a blank line between them makes in one piece.
+        return drawn + AttributedString("\n") + gap + rest
+    }
+
+    /// The last paragraph break outside a code block with text before it, where an answer can be cut in two.
+    static func boundary(_ text: String) -> String.Index? {
+        guard let found = text.range(of: "\n\n", options: .backwards) else { return nil }
+        let head = text[..<found.lowerBound]
+        guard head.contains(where: { !$0.isWhitespace }) else { return nil }
+        let fences = head.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
+        return fences.isMultiple(of: 2) ? found.lowerBound : nil
+    }
+
     static func attributed(_ text: String) -> AttributedString {
         var result = AttributedString()
         var inCode = false

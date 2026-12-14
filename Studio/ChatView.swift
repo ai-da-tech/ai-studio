@@ -20,33 +20,12 @@ struct ChatView<History: View>: View {
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
     @ViewBuilder var history: () -> History
-    /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
-    /// (the user, 2026-12-14).
-    private var draft: String {
-        get { session.draft }
-        nonmutating set { session.draft = newValue }
-    }
-    /// Files to go with the next message: chosen, dropped on the chat or pasted.
-    private var attachments: [URL] {
-        get { session.draftFiles }
-        nonmutating set { session.draftFiles = newValue }
-    }
-    @State private var choosesFiles = false
-    @State private var isDropTarget = false
-    /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
-    @State private var pasteMonitor: Any?
-    /// What was typed before dictation started; the dictated text follows it.
-    @State private var draftBeforeVoice = ""
-    @State private var voice = VoiceInput()
-    @FocusState private var composerFocused: Bool
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     @State private var atEnd = true
     /// The one follow of the end waiting, so the updates of an answer coming in make a smooth scroll now and then
     /// rather than a jump each (the user, 2026-12-14: the task's scrolling jerked).
     @State private var follow: Task<Void, Never>?
-    /// The suggestion picked with ↑ and ↓ while an @ is being typed.
-    @State private var mentionPick = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,6 +44,7 @@ struct ChatView<History: View>: View {
                             TurnView(turn: turn, isLast: turn.id == session.turns.last?.id && !session.isRunning) {
                                 session.ask(String(localized: "Continue."))
                             }
+                            .equatable()
                         }
                     }
                     .pageWidth(.reading, alignment: .leading)
@@ -79,7 +59,8 @@ struct ChatView<History: View>: View {
                 // Opens at the end and stays there as the content grows, without a scroll per word; a conversation
                 // shorter than the window starts at its top instead of hanging at the bottom (docs/DESIGN.md).
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
-                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                // Kept to the end as it grows only while the reader is there: reading further up, the text stays put.
+                .defaultScrollAnchor(atEnd ? .bottom : .top, for: .sizeChanges)
                 .defaultScrollAnchor(.top, for: .alignment)
                 // Only the reader leaves the end: content growing under a still offset — a step, its output — left
                 // the end behind by itself before, and the answer stopped being followed until scrolled by hand.
@@ -140,14 +121,70 @@ struct ChatView<History: View>: View {
                     .padding(.bottom, 8)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            composer
-                .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
+            ChatComposer(session: session, agents: agents, send: send)
                 .frame(maxWidth: PageWidth.reading.rawValue)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
         }
-        // A question from the agent rises over the field and goes back down when answered.
+        // A question from the agent rises over the field and goes back down when answered; the agents' line and
+        // the messages waiting slide in and out rather than popping.
         .animation(.snappy, value: session.approval != nil)
+        .animation(.snappy, value: AgentDock.shows(session, subtasks: subtasks))
+    }
+
+    /// Whether ⌘V brings a picture rather than text: the clipboard holds one and the app that copied it put it
+    /// before any text — a browser's or a messenger's image comes with its address or name, a text editor's
+    /// selection puts its text first and a picture of it after.
+    static func pastesPicture(_ pasteboard: NSPasteboard) -> Bool {
+        let pictures: Set<NSPasteboard.PasteboardType> = [.png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")]
+        let texts: Set<NSPasteboard.PasteboardType> = [.string, .rtf, .rtfd, .html, NSPasteboard.PasteboardType("public.utf8-plain-text")]
+        let types = pasteboard.types ?? []
+        guard let picture = types.firstIndex(where: pictures.contains) else { return false }
+        guard let text = types.firstIndex(where: texts.contains) else { return true }
+        return picture < text
+    }
+
+    /// ⌘V whatever the keyboard layout: on a Russian one the key gives "м", and Caps Lock adds a flag of its own.
+    /// macOS takes ⌘ shortcuts by the key's place on a Latin layout, so its code counts as well as its letter.
+    static func isPaste(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return false }
+        return event.keyCode == 9 || event.charactersIgnoringModifiers?.lowercased() == "v"
+    }
+}
+
+/// The message field and what goes with it — files, the agents an @ calls, the messages waiting, dictation — a view
+/// of its own, so typing redraws it alone and not the conversation above.
+struct ChatComposer: View {
+    let session: AgentSession
+    let agents: [AgentProfile]
+    var send: ((String, [URL]) -> Void)?
+    /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
+    /// (the user, 2026-12-14).
+    private var draft: String {
+        get { session.draft }
+        nonmutating set { session.draft = newValue }
+    }
+    /// Files to go with the next message: chosen, dropped on the chat or pasted.
+    private var attachments: [URL] {
+        get { session.draftFiles }
+        nonmutating set { session.draftFiles = newValue }
+    }
+    @State private var choosesFiles = false
+    @State private var isDropTarget = false
+    /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
+    @State private var pasteMonitor: Any?
+    /// What was typed before dictation started; the dictated text follows it.
+    @State private var draftBeforeVoice = ""
+    @State private var voice = VoiceInput()
+    @FocusState private var composerFocused: Bool
+    /// The suggestion picked with ↑ and ↓ while an @ is being typed.
+    @State private var mentionPick = 0
+
+    var body: some View {
+        composer
+            .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
+            .animation(.snappy, value: session.queued.map(\.id))
+            .animation(.snappy, value: attachments)
         .onAppear {
             voice.watchFnKey()
             // The message field takes the keys unless a list has them: going through the sidebar's tasks with the
@@ -175,7 +212,7 @@ struct ChatView<History: View>: View {
             }
             #endif
             pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                guard composerFocused, Self.isPaste(event), pasteFiles() else { return event }
+                guard composerFocused, ChatView<EmptyView>.isPaste(event), pasteFiles() else { return event }
                 return nil
             }
         }
@@ -423,32 +460,13 @@ struct ChatView<History: View>: View {
 
     /// Files copied in Finder, or a picture copied from anywhere — kept as a PNG of its own until sent; false
     /// when the clipboard holds neither, so the text field pastes its text.
-    /// Whether ⌘V brings a picture rather than text: the clipboard holds one and the app that copied it put it
-    /// before any text — a browser's or a messenger's image comes with its address or name, a text editor's
-    /// selection puts its text first and a picture of it after.
-    static func pastesPicture(_ pasteboard: NSPasteboard) -> Bool {
-        let pictures: Set<NSPasteboard.PasteboardType> = [.png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")]
-        let texts: Set<NSPasteboard.PasteboardType> = [.string, .rtf, .rtfd, .html, NSPasteboard.PasteboardType("public.utf8-plain-text")]
-        let types = pasteboard.types ?? []
-        guard let picture = types.firstIndex(where: pictures.contains) else { return false }
-        guard let text = types.firstIndex(where: texts.contains) else { return true }
-        return picture < text
-    }
-
-    /// ⌘V whatever the keyboard layout: on a Russian one the key gives "м", and Caps Lock adds a flag of its own.
-    /// macOS takes ⌘ shortcuts by the key's place on a Latin layout, so its code counts as well as its letter.
-    static func isPaste(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.intersection([.command, .shift, .option, .control]) == .command else { return false }
-        return event.keyCode == 9 || event.charactersIgnoringModifiers?.lowercased() == "v"
-    }
-
     private func pasteFiles() -> Bool {
         let pasteboard = NSPasteboard.general
         if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !files.isEmpty {
             attach(files)
             return true
         }
-        guard Self.pastesPicture(pasteboard), let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
+        guard ChatView<EmptyView>.pastesPicture(pasteboard), let image = NSImage(pasteboard: pasteboard), let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return false }
         let file = FileManager.default.temporaryDirectory.appending(path: "Pasted \(UUID().uuidString.prefix(8)).png")
         guard (try? png.write(to: file)) != nil else { return false }

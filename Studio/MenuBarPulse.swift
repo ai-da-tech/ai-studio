@@ -44,7 +44,13 @@ final class MenuBarPulse {
                 }
                 if self.working > 0 { self.frame = (self.frame + 1) % Self.frames }
                 tick += 1
-                try? await Task.sleep(for: .milliseconds(83))
+                // Twelve frames a second only while it pulses; otherwise a look once a second.
+                if self.working > 0 {
+                    try? await Task.sleep(for: .milliseconds(83))
+                } else {
+                    tick = 11
+                    try? await Task.sleep(for: .seconds(1))
+                }
             }
         }
     }

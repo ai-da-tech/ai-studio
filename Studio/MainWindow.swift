@@ -744,8 +744,10 @@ enum AgentActivity {
     static func items(projects: ProjectList, workspaces: TaskWorkspaces) -> [(project: Project, task: ProjectTask)] {
         var items: [(project: Project, task: ProjectTask)] = []
         for project in projects.projects {
-            // Agents' work: a tracker's task a person has in progress, with no agent on it, isn't.
-            for task in workspaces.workspace(for: project).tasks
+            // Agents' work: a tracker's task a person has in progress, with no agent on it, isn't. Only projects
+            // already open: making one's workspace here, while a view draws, started its syncing from inside it.
+            guard let workspace = workspaces.workspaces[project.id] else { continue }
+            for task in workspace.tasks
             where (task.status == .running || task.status == .waiting) && (task.assignee != nil || task.trackerState == nil) {
                 items.append((project, task))
             }

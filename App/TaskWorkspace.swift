@@ -10,6 +10,7 @@ import Debugging
 import Environments
 import Foundation
 import Observation
+import SwiftUI
 import Secrets
 import Running
 import Store
@@ -164,10 +165,13 @@ final class TaskWorkspace {
         Task { [weak self, projectID = project.id] in
             do {
                 for try await tasks in store.changes(in: projectID) {
-                    self?.tasks = tasks
+                    // The store speaks after every write to its tasks — a sync, an entry — mostly with nothing
+                    // changed; a real change moves the board's cards and the sidebar's rows rather than jumping.
+                    guard let self, self.tasks != tasks else { continue }
+                    withAnimation(.snappy) { self.tasks = tasks }
                     #if DEBUG
                     // `-StudioTrackerNews YES` marks the tasks as commented on in their trackers, for screenshots.
-                    if UserDefaults.standard.bool(forKey: "StudioTrackerNews"), let self, self.trackerNews.isEmpty {
+                    if UserDefaults.standard.bool(forKey: "StudioTrackerNews"), self.trackerNews.isEmpty {
                         for (index, task) in tasks.enumerated() where task.id != self.shownTask { self.trackerNews[task.id] = index % 3 + 1 }
                     }
                     #endif
