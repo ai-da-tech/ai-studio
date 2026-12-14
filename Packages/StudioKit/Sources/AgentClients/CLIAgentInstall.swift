@@ -16,7 +16,7 @@ extension CLIAgent {
             [local, #""$HOME"/.claude/local/claude"#, #""$HOME"/.ai-studio/agents/claude-acp/*/claude"#]
                 + editors.map { #""$HOME"/\#($0)/anthropic.claude-code-*/resources/native-binary/claude"# }
         case .codex:
-            [local, #""$HOME"/.ai-studio/agents/codex/*/codex-*-apple-darwin"#]
+            [local, #""$HOME"/.ai-studio/agents/codex/*/bin/codex"#, #""$HOME"/.ai-studio/agents/codex/*/codex-*-apple-darwin"#]
                 + editors.map { #""$HOME"/\#($0)/openai.chatgpt-*/bin/macos-*/codex"# }
         case .opencode:
             [#""$HOME"/.opencode/bin/opencode"#, local]
@@ -40,16 +40,22 @@ extension CLIAgent {
         return "/bin/sh -c " + Self.quote(locate + "; " + companions + #"export PATH="$(dirname "$program"):$PATH"; exec "$program""# + arguments)
     }
 
-    /// Codex since 0.174 runs its tools — the shell, reading files — through `codex-code-mode-host`, a release asset
-    /// of its own: a copy without it beside it, in a folder the user can write, gets it once, checked against its
-    /// SHA-256. Without it an agent on Codex can't touch the repository.
+    /// Codex since 0.174 runs its tools — the shell, reading files — through `codex-code-mode-host` beside it. The
+    /// package AI Studio installs has it; a bare binary from before, in a folder the user can write, gets it once,
+    /// checked against its SHA-256. Without it an agent on Codex can't touch the repository.
     var companions: String {
-        guard self == .codex, case .binary(let builds) = AgentCatalog.codex.distribution else { return "" }
-        let cases = [("Darwin arm64", "darwin-aarch64"), ("Darwin x86_64", "darwin-x86_64"), ("Linux aarch64", "linux-aarch64"), ("Linux arm64", "linux-aarch64"), ("Linux x86_64", "linux-x86_64")]
-            .compactMap { uname, platform -> String? in
-                guard let host = builds[platform]?.companions.first else { return nil }
-                return "\"\(uname)\") url='\(host.archive)'; sha='\(host.sha256)'; file='\(host.file)';;"
-            }.joined(separator: " ")
+        guard self == .codex else { return "" }
+        let release = "https://github.com/openai/codex/releases/download/rust-v0.174.0"
+        let hosts = [
+            ("Darwin arm64", "aarch64-apple-darwin", "d4d09c74f279325169f886aff4d0e0640a2131ce23d6d473be8fc9ea5409f058"),
+            ("Darwin x86_64", "x86_64-apple-darwin", "782174065dfcc0f995354207a3c2f164071754d9550f2ff83277bd9a01c9d7d6"),
+            ("Linux aarch64", "aarch64-unknown-linux-musl", "3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198"),
+            ("Linux arm64", "aarch64-unknown-linux-musl", "3aa036ef5704bd69b6a879a2cd660269fb34419423773fbbe0fe491109b25198"),
+            ("Linux x86_64", "x86_64-unknown-linux-musl", "9cdd310f36f72e7cab61856a9e21820512235bd41923eab1f86cf73623d11e74"),
+        ]
+        let cases = hosts.map { uname, target, sha in
+            "\"\(uname)\") url='\(release)/codex-code-mode-host-\(target).tar.gz'; sha='\(sha)'; file='codex-code-mode-host-\(target)';;"
+        }.joined(separator: " ")
         return #"dir="$(dirname "$program")"; "#
             + #"if [ ! -x "$dir/codex-code-mode-host" ] && ! command -v codex-code-mode-host >/dev/null 2>&1 && [ -w "$dir" ]; then "#
             + #"case "$(uname -sm)" in \#(cases) *) url='';; esac; "#
@@ -67,8 +73,9 @@ extension CLIAgent {
     public var installer: String {
         switch self {
         case .claude: "curl -fsSL https://claude.ai/install.sh | bash"
-        // Codex has no installer script: its release's macOS binary, unpacked into ~/.local/bin.
-        case .codex: #"mkdir -p "$HOME/.local/bin" && curl -fsSL https://github.com/openai/codex/releases/latest/download/codex-aarch64-apple-darwin.tar.gz | tar -xz -C "$HOME/.local/bin" && mv -f "$HOME/.local/bin/codex-aarch64-apple-darwin" "$HOME/.local/bin/codex""#
+        // Codex has no installer script: OpenAI's whole package for this Mac — Codex and the programs it runs beside
+        // it — checked against its SHA-256, where AI Studio keeps the agents it fetches.
+        case .codex: AgentCatalog.codex.installScript(platform: Self.macPlatform) ?? "exit 3"
         case .copilot: "curl -fsSL https://gh.io/copilot-install | bash"
         case .opencode: "curl -fsSL https://opencode.ai/install | bash"
         case .kiro: "curl -fsSL https://cli.kiro.dev/install | bash"
@@ -95,6 +102,15 @@ extension CLIAgent {
         guard done.status == 0 else {
             throw HostFailure(done.timedOut ? "\(name)’s installer took too long." : String(done.output.suffix(600)))
         }
+    }
+
+    /// This Mac as the agents' builds name it.
+    static var macPlatform: String {
+        #if arch(arm64)
+        "darwin-aarch64"
+        #else
+        "darwin-x86_64"
+        #endif
     }
 
     static func quote(_ word: String) -> String {

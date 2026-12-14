@@ -232,9 +232,7 @@ final class ExternalAgents {
             let result = try await host.run(script, in: folder, timeout: .seconds(900))
             guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         }
-        // Its code-mode host beside it, found on PATH too.
-        let path = build.companions.isEmpty ? "" : "env PATH=\"\(agent.installFolder):$PATH\" "
-        return path + "\"\(agent.installFolder)/\(build.command.hasPrefix("./") ? String(build.command.dropFirst(2)) : build.command)\""
+        return "\"\(agent.installFolder)/\(build.command.hasPrefix("./") ? String(build.command.dropFirst(2)) : build.command)\""
     }
 
     /// The OpenAI key given for Codex: on its card now, or earlier on the codex-acp adapter's.
