@@ -14,3 +14,12 @@ import Testing
         #expect(CLIAgent.allCases.map(\.service) == ["anthropic", "openai", "copilot", nil, nil, "cursor"])
     }
 }
+
+@Test func claudeCodeLooksToolsUpAndRunsSubagentsOnTheModelSet() {
+    let plain = ClaudeCodeSession.environment(token: nil, subagentModel: nil)
+    #expect(plain.map(\.key) == ["ENABLE_TOOL_SEARCH"])
+    let full = ClaudeCodeSession.environment(token: "placeholder", subagentModel: "sonnet")
+    #expect(full.map(\.key) == ["ENABLE_TOOL_SEARCH", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_SUBAGENT_MODEL"])
+    // Something that isn't a model's name stays out of the command line.
+    #expect(!ClaudeCodeSession.environment(token: nil, subagentModel: "x; rm -rf /").contains { $0.key == "CLAUDE_CODE_SUBAGENT_MODEL" })
+}

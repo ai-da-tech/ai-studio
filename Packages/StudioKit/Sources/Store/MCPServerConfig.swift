@@ -5,8 +5,16 @@ import Foundation
 public struct MCPServerConfig: Hashable, Sendable, Codable, Identifiable {
     public var name: String
     public var transport: MCPTransport
+    /// The agents that get its tools, by handle; every agent when nil. Each tool's description goes with every
+    /// step of an agent's work, so one that never uses a server shouldn't carry it (the user, 2026-12-14: tokens).
+    public var agents: [String]?
 
     public var id: String { name }
+
+    /// Whether `agent` gets its tools.
+    public func serves(_ agent: String) -> Bool {
+        agents.map { $0.contains(agent) } ?? true
+    }
 
     public init(name: String, transport: MCPTransport) {
         self.name = name

@@ -52545,6 +52545,56 @@
           }
         }
       }
+    },
+    "Every Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все агенты"
+          }
+        }
+      }
+    },
+    "No Agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Никому"
+          }
+        }
+      }
+    },
+    "Which agents get this server’s tools. Each tool’s description is sent with every step an agent takes, so leaving a server out of agents that don’t use it saves tokens.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каким агентам доступны инструменты этого сервера. Описание каждого инструмента уходит с каждым шагом агента, поэтому сервер, которым агент не пользуется, лучше ему не давать — это экономит токены."
+          }
+        }
+      }
+    },
+    "This turn: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот ход: %@"
+          }
+        }
+      }
+    },
+    "A long turn: every step sends the whole conversation again, so each costs more than the last. Stop it, or compact the conversation, if it has gone astray.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Долгий ход: каждый шаг заново отправляет весь разговор, поэтому каждый следующий дороже предыдущего. Если агент ушёл не туда — остановите его или сожмите разговор."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

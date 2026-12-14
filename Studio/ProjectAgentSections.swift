@@ -77,7 +77,8 @@ struct MCPSection: View {
     var body: some View {
         Section {
             MCPServerList(servers: $draft.mcpServers, projectFolders: projectFolders,
-                          prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)])
+                          prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)],
+                          agents: draft.team.isEmpty ? draft.agentIDs.sorted() : draft.team.map(\.handle))
         } header: {
             Text("MCP servers")
         } footer: {
@@ -92,6 +93,8 @@ struct MCPServerList: View {
     @Binding var servers: [MCPServerConfig]
     var projectFolders: [URL] = []
     var prefill: [String: [String: String]] = [:]
+    /// The project's agents, to choose which get each server's tools; none for the servers of every project.
+    var agents: [String] = []
     @State private var editing: EditedServer?
     @State private var browsingCatalog = false
     @State private var pasteProblem: LocalizedStringKey?
@@ -101,6 +104,33 @@ struct MCPServerList: View {
         /// The server's position in the list, or nil for a new one.
         let index: Int?
         let config: MCPServerConfig
+    }
+
+    /// Which agents get the server's tools: every one, or those ticked. Each tool's description goes with every step
+    /// an agent takes, so one that doesn't use the server is spared it.
+    private func agentsMenu(_ index: Int) -> some View {
+        let server = servers[index]
+        return Menu {
+            Button { servers[index].agents = nil } label: {
+                if server.agents == nil { Label("Every Agent", systemImage: "checkmark") } else { Text("Every Agent") }
+            }
+            Divider()
+            ForEach(agents, id: \.self) { agent in
+                Button {
+                    var chosen = server.agents ?? agents
+                    if chosen.contains(agent) { chosen.removeAll { $0 == agent } } else { chosen.append(agent) }
+                    servers[index].agents = Set(chosen) == Set(agents) ? nil : chosen
+                } label: {
+                    if server.serves(agent) { Label("@\(agent)", systemImage: "checkmark") } else { Text(verbatim: "@\(agent)") }
+                }
+            }
+        } label: {
+            Text(server.agents.map { $0.isEmpty ? String(localized: "No Agent") : $0.map { "@" + $0 }.joined(separator: ", ") } ?? String(localized: "Every Agent"))
+                .lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Which agents get this server’s tools. Each tool’s description is sent with every step an agent takes, so leaving a server out of agents that don’t use it saves tokens.")
     }
 
     var body: some View {
@@ -133,6 +163,7 @@ struct MCPServerList: View {
                 if server.isComplete {
                     MCPCheckButton(config: server, workingDirectory: projectFolders.first)
                 }
+                if !agents.isEmpty { agentsMenu(index) }
                 Button("Edit…") { editing = EditedServer(index: index, config: server) }
                 Button {
                     servers.remove(at: index)

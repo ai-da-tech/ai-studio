@@ -71,6 +71,9 @@ struct AgentDock: View {
     var open: ((UUID) -> Void)?
     @State private var unfolded: UUID?
 
+    /// A turn past this many tokens is flagged as it runs (the user, 2026-12-14: one turn spent 15 million).
+    static let costlyTurn = 2_000_000
+
     /// Whether there's anything to show: an agent at work, a helper or a subtask.
     static func shows(_ session: AgentSession, subtasks: [AgentMapTask]) -> Bool {
         session.isRunning || !session.helpers.isEmpty || !subtasks.isEmpty
@@ -116,7 +119,12 @@ struct AgentDock: View {
                          text: String(localized: "\(done)/\(subtasks.count) tasks"))
                 }
                 let spent = total
-                if spent.input + spent.output > 0 {
+                if let turn = session.turns.last?.usage, session.isRunning, turn.input + turn.output >= Self.costlyTurn {
+                    // Each step sends the whole conversation again: a long turn grows dearer with every step.
+                    chip(symbol: "exclamationmark.triangle.fill", tint: StudioColor.waiting,
+                         text: String(localized: "This turn: \(AgentMapFormat.tokens(turn))"))
+                        .help("A long turn: every step sends the whole conversation again, so each costs more than the last. Stop it, or compact the conversation, if it has gone astray.")
+                } else if spent.input + spent.output > 0 {
                     chip(symbol: "circle.hexagongrid", tint: nil, text: AgentMapFormat.tokens(spent))
                 }
                 Image(systemName: "chevron.up")

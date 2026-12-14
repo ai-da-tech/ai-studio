@@ -162,3 +162,13 @@ import Testing
     #expect(AgentPreset.economy.engine(for: "review", provider: "onDevice", model: "m", efforts: []).effort.isEmpty)
     #expect(AgentPreset.economy.engine(for: "dev", provider: "grok", model: "g", efforts: ["low", "high"]).effort == "low")
 }
+
+@Test func aServerServesEveryAgentUnlessSomeAreChosen() throws {
+    var server = MCPServerConfig(name: "figma", transport: .stdio(command: "figma-mcp", args: [], env: [:]))
+    #expect(server.serves("dev") && server.serves("designer"))
+    server.agents = ["designer"]
+    #expect(server.serves("designer") && !server.serves("dev"))
+    // Saved before agents were chosen: every agent.
+    let old = try JSONDecoder().decode(MCPServerConfig.self, from: Data(#"{"name":"gitlab","transport":{"http":{"url":"https://gitlab.test/mcp","headers":{}}}}"#.utf8))
+    #expect(old.agents == nil && old.serves("dev"))
+}

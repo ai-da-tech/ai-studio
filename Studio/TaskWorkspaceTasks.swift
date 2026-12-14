@@ -5,6 +5,7 @@ import BuiltinTools
 import Debugging
 import Environments
 import Foundation
+import MCPKit
 import Observation
 import Orchestration
 import Secrets
@@ -360,7 +361,7 @@ extension TaskWorkspace {
                 }
             }
             return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.passTools(for: taskID, by: agent.id)
-                + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcp.tools
+                + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
         #if DEBUG
@@ -599,6 +600,15 @@ extension TaskWorkspace {
         let names = ProjectHosts.folders(of: project).map { ($0 as NSString).lastPathComponent }
         let list = zip(names, folders).map { "- \($0): \($1)" }.joined(separator: "\n")
         return "The project is \(place) and spans these repositories; the first is the main one, where relative paths start:\n\(list)" + note
+    }
+
+    /// The project's MCP servers' tools that `agent` gets: those of the servers set for it, or for every agent.
+    func mcpTools(for agent: String) -> [any AgentKit.Tool] {
+        let servers = Dictionary(project.mcpServers.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        return mcp.tools.filter { tool in
+            guard let tool = tool as? MCPTool, let server = servers[tool.server] else { return true }
+            return server.serves(agent)
+        }
     }
 
     // MARK: @lead

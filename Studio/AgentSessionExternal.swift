@@ -199,7 +199,9 @@ extension AgentSession {
             // A role on Claude's subscription: the model and effort its engine names.
             let rules = policy(self.agent)
             model = rules.model == SubscriptionBackend.defaultModel ? nil : rules.model
-            effort = rules.effort ?? ProviderSettings.effort(for: rules.provider)
+            // Nothing chosen anywhere: @dev works at medium — its long runs' thinking and answers were a good part
+            // of what a task spent (the user, 2026-12-14); its effort set anywhere goes before it.
+            effort = rules.effort ?? ProviderSettings.effort(for: rules.provider) ?? (self.agent.id == "dev" ? "medium" : nil)
         } else if agent == .claude {
             // `claude -p` lists nothing itself: its model and effort are offered as an ACP agent's would be.
             model = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
@@ -211,7 +213,8 @@ extension AgentSession {
         // Going on with its session, it has the briefing and everything it found already.
         if resume != nil { externalAsked = true }
         return try agent.session(on: place.host, in: place.folder, freely: place.freely, claudeToken: token,
-                                 model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host))
+                                 model: model, effort: effort, resume: resume, tools: await studioTools(on: place.host),
+                                 subagentModel: agent == .claude ? ProviderSettings.subagentModel(for: .claudeSubscription) : nil)
     }
 
 

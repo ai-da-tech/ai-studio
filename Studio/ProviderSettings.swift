@@ -61,6 +61,8 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openAI: "gpt-5-mini"
         // Its chat model, without thinking: what the reasoner would think over, a subagent's search doesn't need.
         case .deepSeek: "deepseek-chat"
+        // Claude Code's subagents run on the agent's model unless told: Sonnet reads and searches as well for less.
+        case .claudeSubscription: "sonnet"
         default: nil
         }
     }

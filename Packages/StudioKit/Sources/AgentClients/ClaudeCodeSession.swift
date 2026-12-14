@@ -22,6 +22,18 @@ public actor ClaudeCodeSession: CodingAgentSession {
     public private(set) var sessionID: String?
     public private(set) var model: String?
 
+    /// What Claude Code runs with, as `env` assignments (the user, 2026-12-14: tokens spent): MCP tools' descriptions
+    /// looked up when needed (`ENABLE_TOOL_SEARCH`) rather than sent with every step — AI Studio's bridge carries the
+    /// project's MCP servers, dozens of tools — and the subagents' model, cheaper than the agent's, when one is set.
+    public static func environment(token: String?, subagentModel: String?) -> [(key: String, value: String)] {
+        var values: [(key: String, value: String)] = [("ENABLE_TOOL_SEARCH", "true")]
+        if let token { values.append(("CLAUDE_CODE_OAUTH_TOKEN", token)) }
+        if let subagentModel, !subagentModel.isEmpty, subagentModel.allSatisfy({ $0.isLetter || $0.isNumber || "-._".contains($0) }) {
+            values.append(("CLAUDE_CODE_SUBAGENT_MODEL", subagentModel))
+        }
+        return values
+    }
+
     /// The command line. `bypassPermissions` lets Claude act without asking, which only a sandbox allows; `model`
     /// and `effort` are values of `options`' choices (`default` or nil leaves Claude's own); `resume` continues an
     /// earlier session, so a session started again with another model remembers what was said.
