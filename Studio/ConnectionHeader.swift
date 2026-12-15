@@ -10,9 +10,9 @@ struct ConnectionHeader: View {
     static let iconSize: CGFloat = 17
     /// The room the icon takes: the rows', so the connection's name starts where their names do.
     static let iconWidth: CGFloat = 26
-    /// The chevron's width with its spacing: the chevron sits in the list's margin, left of the rows' icons, so the
-    /// connection's icon stands in their column, as a folder's in Finder's sidebar; close to the icon, to leave it
-    /// room from the panel's edge.
+    /// The chevron's width with its spacing, close to the icon. Inside the header: moved out into the list's margin
+    /// (to stand the icon in the rows' column, 0.5.29) it drew there but took no clicks — the list gives a header's
+    /// clicks only within its row — and no connection opened (the user, 2026-12-15).
     static let chevronRoom: CGFloat = 12
 
     let icon: String
@@ -97,7 +97,6 @@ struct ConnectionHeader: View {
                     .padding(.leading, isExpanded == nil ? 31 : 43)
             }
         }
-        .padding(.leading, isExpanded == nil ? 0 : -Self.chevronRoom)
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
         .padding(.vertical, 1)
@@ -261,7 +260,6 @@ struct DisconnectedConnection: View {
             }
             .textCase(nil)
             .padding(.vertical, 1)
-            .padding(.leading, -ConnectionHeader.chevronRoom)
             // The panel's edge cut Connect off: the list gives a section's head its whole width.
             .padding(.trailing, 8)
             .reorderTarget(orderID ?? name)
