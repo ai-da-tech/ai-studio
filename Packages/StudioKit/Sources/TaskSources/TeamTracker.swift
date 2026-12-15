@@ -28,10 +28,24 @@ public protocol TeamTracker: Sendable {
     func setPriority(_ key: String, to name: String) async throws
     func comment(_ key: String, _ markdown: String) async throws
     func item(_ key: String) async throws -> SourceItem?
+    /// Whether it has sprints and a flow of statuses between teams — Jira's.
+    var hasSprints: Bool { get }
+    /// The open sprints with the team's issues.
+    func sprints(of team: PeopleTeam) async throws -> [TeamSprint]
+    /// The flow between the teams: what waits for each and what each passed on lately.
+    func flow(_ teams: [PeopleTeam]) async throws -> TeamFlowReading
+    /// The statuses issues of the projects go through, or of all projects when none are named.
+    func statuses(in projects: [String]) async throws -> [String]
 }
 
 extension TeamTracker {
     public func issues(of team: PeopleTeam) async throws -> [TeamIssue] { try await issues(of: team, limit: 500) }
+    public var hasSprints: Bool { false }
+    public func sprints(of team: PeopleTeam) async throws -> [TeamSprint] { [] }
+    public func flow(_ teams: [PeopleTeam]) async throws -> TeamFlowReading {
+        throw TaskSourceError("The flow between teams is read from Jira's statuses; \(trackerName) has none here.")
+    }
+    public func statuses(in projects: [String]) async throws -> [String] { [] }
 }
 
 extension JiraTeam: TeamTracker {
@@ -40,6 +54,7 @@ extension JiraTeam: TeamTracker {
     public var hasTeamField: Bool { true }
     public var hasPriorities: Bool { true }
     public var canAssign: Bool { true }
+    public var hasSprints: Bool { true }
 }
 
 public enum TeamTrackers {

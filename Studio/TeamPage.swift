@@ -14,6 +14,8 @@ import TaskSources
     /// The moves each issue offers, read when it is chosen.
     var outcomes: [String: [TrackerOutcome]] = [:]
     var priorities: [String] = []
+    /// The open sprints with the team's issues, where the tracker has sprints.
+    var sprints: [TeamSprint] = []
     private(set) var loadedTeam: PeopleTeam?
 
     func load(_ team: PeopleTeam, through jira: any TeamTracker) async {
@@ -27,6 +29,8 @@ import TaskSources
             let issues = try await jira.issues(of: team)
             self.people = await people
             self.issues = issues
+            // A site without Jira Software has no sprints: the page just shows none.
+            sprints = jira.hasSprints ? ((try? await jira.sprints(of: team)) ?? []) : []
             // Teams may be on different trackers: the priorities are the team's source's, read again with another.
             if priorities.isEmpty || loadedTeam?.sourceID != team.sourceID { priorities = (try? await jira.priorities()) ?? [] }
             loadedTeam = team
@@ -74,6 +78,10 @@ import TaskSources
                       priority: "Medium", type: "Bug", project: "SHN", updated: day(2), url: url),
         ]
         priorities = ["Highest", "High", "Medium", "Low"]
+        let done = TeamIssue(key: "RD-480", summary: "Отчёт по сертификатам", status: "Done", phase: .done, assignee: ivan, project: "RD", url: url)
+        let closed = (0..<6).map { TeamIssue(key: "RD-47\($0)", summary: "", status: "Done", phase: .done, assignee: ann, project: "RD", url: url) }
+        sprints = [TeamSprint(id: 42, name: "CSI 42", goal: "Подарочные сертификаты в ОРП", start: day(8), end: day(-2),
+                              issues: Array(issues.prefix(5)) + [done] + closed)]
         loadedTeam = team
         error = nil
     }
@@ -104,7 +112,13 @@ struct TeamPage: View {
     @State private var commenting: [String]?
     @State private var comment = ""
     @State private var needsLookOnly = false
+    @State private var sprintOnly = false
     @State private var search = ""
+    /// The flow between the teams is shown instead of a team.
+    @State private var showsFlow = false
+
+    /// The navigator's row of the flow between teams.
+    private static let flowRow = UUID(uuidString: "00000000-0000-0000-0000-00000000F10E")!
 
     /// The project's sources of issues, any tracker's: a team is read and changed through one of them.
     private var sources: [TaskSourceConfig] {
@@ -147,13 +161,20 @@ struct TeamPage: View {
 
     /// Whether the team's source is Jira, with its groups, team field and priorities.
     private func isJira(_ team: PeopleTeam?) -> Bool {
-        if case .jira? = team.flatMap(source(of:))?.kind { true } else { false }
+        #if DEBUG
+        // The demo's team is read from its pretend Jira, whatever the project's sources.
+        if UserDefaults.standard.bool(forKey: "StudioDemo"), team != nil { return true }
+        #endif
+        if case .jira? = team.flatMap(source(of:))?.kind { return true }
+        return false
     }
 
     var body: some View {
         ProjectNavigatorSplit {
             Group {
-                if let team {
+                if showsFlow, let team, isJira(team) {
+                    TeamFlowView(teams: teams, tracker: { try jira(for: TeamFlow.stages(teams).first ?? team) }, trackerName: trackerName(of: team)) { editing = $0 }
+                } else if let team {
                     page(team)
                 } else {
                     noTeam
@@ -163,12 +184,21 @@ struct TeamPage: View {
         } navigator: {
             VStack(spacing: 0) {
                 NavigatorPanel(title: "Teams (\(teams.count))", symbol: "person.3") {
-                    List(selection: Binding(get: { team?.id }, set: { chosenTeam = $0 })) {
+                    List(selection: Binding(get: { showsFlow ? Self.flowRow : team?.id },
+                                            set: { chosen in showsFlow = chosen == Self.flowRow; if chosen != Self.flowRow { chosenTeam = chosen } })) {
+                        if let team, isJira(team) {
+                            Label("Flow Between Teams", systemImage: "rectangle.split.3x1")
+                                .tag(Self.flowRow)
+                                .help("Where issues wait between the teams: analysts → developers → review → QA")
+                        }
                         ForEach(teams) { team in
                             Label { Text(verbatim: team.name) } icon: { Image(systemName: "person.3") }
                                 .tag(team.id)
                                 .contextMenu {
                                     Button("Edit Team…") { editing = team }
+                                    Button("Move Up") { move(team, by: -1) }.disabled(project.peopleTeams.first?.id == team.id)
+                                    Button("Move Down") { move(team, by: 1) }.disabled(project.peopleTeams.last?.id == team.id)
+                                    Divider()
                                     Button("Remove Team", role: .destructive) { remove(team) }
                                 }
                         }
@@ -179,6 +209,9 @@ struct TeamPage: View {
                 }
             }
         }
+        .task(id: team?.id) {
+            sprintOnly = false
+        }
         .task(id: team) {
             selection = []
             guard let team, !team.isEmpty, let jira = try? jira(for: team) else { return }
@@ -187,7 +220,11 @@ struct TeamPage: View {
         }
         #if DEBUG
         // `-StudioSheet team` opens the team's editor, for screenshots.
-        .onAppear { if UserDefaults.standard.string(forKey: "StudioSheet") == "team" { editing = team } }
+        // `-StudioTeamFlow YES` opens the flow between teams.
+        .onAppear {
+            if UserDefaults.standard.string(forKey: "StudioSheet") == "team" { editing = team }
+            if UserDefaults.standard.bool(forKey: "StudioTeamFlow") { showsFlow = true }
+        }
         #endif
         .onChange(of: selection) { _, keys in
             guard let team, let jira = try? jira(for: team) else { return }
@@ -199,6 +236,7 @@ struct TeamPage: View {
                 if let index = teams.firstIndex(where: { $0.id == saved.id }) { teams[index] = saved } else { teams.append(saved) }
                 save(teams)
                 chosenTeam = saved.id
+                showsFlow = false
             }
         }
         .confirmationDialog(Text(verbatim: change?.question ?? ""), isPresented: Binding(get: { change != nil }, set: { if !$0 { change = nil } }),
@@ -231,6 +269,10 @@ struct TeamPage: View {
         VStack(spacing: 0) {
             header(team)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if !model.sprints.isEmpty, model.loadedTeam?.id == team.id {
+                ForEach(model.sprints) { sprint in sprintStrip(sprint) }
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            }
             if let error = model.error {
                 ConnectionUnreachable(name: trackerName(of: team), message: error, hint: "Check the source's token in Edit Project → Task Sources.") {
                     Task { if let jira = try? jira(for: team) { await model.load(team, through: jira) } }
@@ -315,8 +357,48 @@ struct TeamPage: View {
         }
     }
 
+    /// An open sprint: its time, how much is done and whether the work keeps up; Sprint Only narrows the board to it.
+    private func sprintStrip(_ sprint: TeamSprint) -> some View {
+        let progress = TeamSprints.progress(of: sprint)
+        return HStack(spacing: 8) {
+            Image(systemName: "flag.checkered").foregroundStyle(.secondary)
+            Text(verbatim: sprint.name).font(.callout.weight(.semibold))
+            if let end = sprint.end, let left = progress.daysLeft {
+                Group {
+                    if left < 0 { Text("ended \(end, format: .dateTime.day().month())") }
+                    else if left == 0 { Text("ends today") }
+                    else { Text("ends \(end, format: .dateTime.day().month()), \(left) d left") }
+                }
+                .foregroundStyle(.secondary)
+            }
+            ProgressView(value: progress.doneShare).frame(width: 110).tint(progress.behind ? StudioColor.waiting : StudioColor.success)
+            Text("\(progress.done) of \(progress.total) done · \(progress.inProgress) in progress · \(progress.toDo) not started")
+                .foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+            if progress.behind {
+                Text("Behind")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(StudioColor.waiting)
+                    .padding(.horizontal, 6)
+                    .background(Capsule().fill(StudioColor.waiting.opacity(0.14)))
+                    .help("Less is done than the time gone, or work isn't started in its last days")
+            }
+            Spacer(minLength: 8)
+            Toggle(isOn: $sprintOnly) { Label("Sprint Only", systemImage: "line.3.horizontal.decrease") }
+                .toggleStyle(.button)
+                .fixedSize()
+                .help("Only the issues of the open sprints")
+        }
+        .font(.callout)
+        .controlSize(.small)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .help(Text(verbatim: sprint.goal ?? ""))
+    }
+
     private func shown(_ issue: TeamIssue, in team: PeopleTeam) -> Bool {
         if needsLookOnly, TeamBoard.signals(of: issue, in: team).isEmpty { return false }
+        if sprintOnly, !model.sprints.isEmpty, !model.sprints.contains(where: { $0.issues.contains { $0.key == issue.key } }) { return false }
         let words = search.lowercased().split(separator: " ")
         return words.allSatisfy { word in [issue.key, issue.summary, issue.status].contains { $0.lowercased().contains(word) } }
     }
@@ -325,7 +407,7 @@ struct TeamPage: View {
         List(selection: $selection) {
             ForEach(TeamBoard.lanes(model.issues, people: model.people)) { lane in
                 let issues = lane.issues.filter { shown($0, in: team) }
-                if !issues.isEmpty || (!needsLookOnly && search.isEmpty) {
+                if !issues.isEmpty || (!needsLookOnly && !sprintOnly && search.isEmpty) {
                     Section {
                         ForEach(issues) { issue in row(issue, team: team).tag(issue.key) }
                         if issues.isEmpty {
@@ -533,6 +615,14 @@ struct TeamPage: View {
         .frame(width: 520)
     }
 
+    /// The flow goes in the order of the teams.
+    private func move(_ team: PeopleTeam, by offset: Int) {
+        var teams = project.peopleTeams
+        guard let index = teams.firstIndex(where: { $0.id == team.id }), teams.indices.contains(index + offset) else { return }
+        teams.swapAt(index, index + offset)
+        save(teams)
+    }
+
     private func remove(_ team: PeopleTeam) {
         save(project.peopleTeams.filter { $0.id != team.id })
         if chosenTeam == team.id { chosenTeam = nil }
@@ -556,6 +646,10 @@ struct TeamEditor: View {
     @State private var fieldValue = ""
     @State private var fieldName = "Team[Team]"
     @State private var projects = ""
+    @State private var waitStatuses = ""
+    @State private var workStatuses = ""
+    /// The tracker's statuses of the team's projects, to add with a click.
+    @State private var knownStatuses: [String] = []
     @State private var problem: String?
     /// People on the projects' recent issues, to add with a click.
     @State private var suggested: [TeamMember] = []
@@ -687,6 +781,17 @@ struct TeamEditor: View {
                     Stepper("Stuck after \(team.stuckDays) days in progress", value: $team.stuckDays, in: 1...60)
                     Stepper("Too much: more than \(team.workLimit) in progress on one person", value: $team.workLimit, in: 1...20)
                 }
+                if isJira(team) {
+                Section {
+                    statusRow("Waits for the team in", text: $waitStatuses, prompt: "Ready for QA")
+                    statusRow("The team works in", text: $workStatuses, prompt: "Testing")
+                } header: {
+                    Text("In the flow between teams")
+                } footer: {
+                    Text("Statuses, separated by commas. Flow Between Teams on the Team page shows, in the order of the teams, what waits for each and where the queue builds up.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                }
             }
             .formStyle(.grouped)
             if let problem {
@@ -701,6 +806,8 @@ struct TeamEditor: View {
                     let value = fieldValue.trimmingCharacters(in: .whitespaces)
                     saved.teamField = value.isEmpty ? nil : TeamFieldMatch(field: fieldName.trimmingCharacters(in: .whitespaces).isEmpty ? "Team[Team]" : fieldName, value: value)
                     saved.projects = projectKeys
+                    saved.waitStatuses = Self.statuses(waitStatuses)
+                    saved.workStatuses = Self.statuses(workStatuses)
                     save(saved)
                     dismiss()
                 }
@@ -714,8 +821,41 @@ struct TeamEditor: View {
             fieldName = team.teamField?.field ?? "Team[Team]"
             fieldValue = team.teamField?.value ?? ""
             projects = team.projects.joined(separator: ", ")
+            waitStatuses = team.waitStatuses.joined(separator: ", ")
+            workStatuses = team.workStatuses.joined(separator: ", ")
             loadSuggested()
+            loadStatuses()
         }
+    }
+
+    /// Statuses hold spaces: they are parted by commas only.
+    static func statuses(_ text: String) -> [String] {
+        TeamFlow.unique(text.split(separator: ",").map(String.init))
+    }
+
+    private func statusRow(_ title: LocalizedStringKey, text: Binding<String>, prompt: String) -> some View {
+        HStack {
+            TextField(title, text: text, prompt: Text(verbatim: prompt))
+            Menu {
+                let chosen = Set(Self.statuses(waitStatuses + "," + workStatuses).map { $0.lowercased() })
+                ForEach(knownStatuses.filter { !chosen.contains($0.lowercased()) }, id: \.self) { name in
+                    Button(name) { text.wrappedValue = (Self.statuses(text.wrappedValue) + [name]).joined(separator: ", ") }
+                }
+            } label: {
+                Image(systemName: "plus.circle")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(knownStatuses.isEmpty)
+            .help("Add one of the tracker's statuses")
+        }
+    }
+
+    private func loadStatuses() {
+        guard isJira(team) else { return }
+        let keys = projectKeys
+        Task { knownStatuses = (try? await jira(team).statuses(in: keys)) ?? [] }
     }
 
     /// Jira's keys in capitals; other trackers' projects — `group/app`, an identifier — as typed.

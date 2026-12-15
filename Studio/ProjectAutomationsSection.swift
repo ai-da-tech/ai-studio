@@ -97,9 +97,9 @@ enum TeamAutomation: CaseIterable {
     func prompt(_ team: String) -> String {
         switch self {
         case .standUp:
-            "Morning stand-up of the team “\(team)”: read it with team_board. For each person, a line on what they have in progress and what is next; then what needs a look — stuck, overdue, unassigned, anyone over the limit."
+            "Morning stand-up of the team “\(team)”: read it with team_board. For each person, a line on what they have in progress and what is next; then what needs a look — stuck, overdue, unassigned, anyone over the limit. If the team is in an open sprint (team_board, view sprint), one line on whether it keeps up."
         case .weekly:
-            "Weekly summary of the team “\(team)”: read it with team_board (everything, then workload). Where the team stands: how much is open and in progress, who has too much and who has room, what is stuck or overdue and since when, what nobody has. End with the three things worth doing first next week."
+            "Weekly summary of the team “\(team)”: read it with team_board (everything, then workload). Where the team stands: how much is open and in progress, who has too much and who has room, what is stuck or overdue and since when, what nobody has. Then the open sprint (view sprint): done against the time gone, what may not make it. If team_flow is there, where issues wait between the teams and where the queue builds up. End with the three things worth doing first next week."
         case .watch:
             "Look at the team “\(team)” with team_board, view stuck, then unassigned. If an issue is stuck, overdue or has nobody, or someone is over the limit, call flag_for_user with one line on what, and list those issues. Otherwise answer only “Nothing needs a look”."
         }

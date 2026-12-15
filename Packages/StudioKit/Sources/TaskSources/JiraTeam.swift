@@ -61,6 +61,11 @@ public enum TeamBoard {
     /// JQL for what the team has open: its people's issues, its groups', those its team field names, and the
     /// unassigned ones in its projects.
     public static func query(_ team: PeopleTeam) -> String? {
+        whose(team).map { "\($0) AND statusCategory != Done ORDER BY updated DESC" }
+    }
+
+    /// JQL for the team's issues, open or not: its people's, its groups', its team field's, its projects' unassigned.
+    static func whose(_ team: PeopleTeam) -> String? {
         var whose: [String] = []
         if !team.members.isEmpty { whose.append("assignee in (\(team.members.map { quoted($0.id) }.joined(separator: ", ")))") }
         whose += team.groups.map { "assignee in membersOf(\(quoted($0)))" }
@@ -72,7 +77,7 @@ public enum TeamBoard {
             whose.append("(project in (\(team.projects.map(quoted).joined(separator: ", "))) AND assignee is EMPTY)")
         }
         guard !whose.isEmpty else { return nil }
-        return "(\(whose.joined(separator: " OR "))) AND statusCategory != Done ORDER BY updated DESC"
+        return "(\(whose.joined(separator: " OR ")))"
     }
 
     static func quoted(_ value: String) -> String {
@@ -168,6 +173,10 @@ public struct JiraTeam: Sendable {
     }
 
     func issue(_ issue: [String: Any]) -> TeamIssue? {
+        Self.issue(issue, site: site)
+    }
+
+    static func issue(_ issue: [String: Any], site: URL) -> TeamIssue? {
         guard let key = issue["key"] as? String, let fields = issue["fields"] as? [String: Any], let summary = fields["summary"] as? String else { return nil }
         let status = fields["status"] as? [String: Any]
         let category = (status?["statusCategory"] as? [String: Any])?["key"] as? String

@@ -53996,6 +53996,326 @@
         }
       }
     },
+    "No team is in the flow yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни одна команда ещё не в потоке"
+          }
+        }
+      }
+    },
+    "Give each team the statuses in which issues wait for it and those it works in: Edit Team → In the Flow Between Teams. The flow goes in the order of the teams.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дайте каждой команде статусы, в которых задачи её ждут, и те, в которых она над ними работает: Edit Team → «В потоке между командами». Поток идёт в порядке команд."
+          }
+        }
+      }
+    },
+    "Edit Team": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить команду"
+          }
+        }
+      }
+    },
+    "Flow Between Teams": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поток между командами"
+          }
+        }
+      }
+    },
+    "pace over the last %lld days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "темп за последние %lld дн."
+          }
+        }
+      }
+    },
+    "Read the flow again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать поток заново"
+          }
+        }
+      }
+    },
+    "Queue builds up": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копится очередь"
+          }
+        }
+      }
+    },
+    "waiting": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ждут"
+          }
+        }
+      }
+    },
+    "· longest %lld d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "· дольше всех %lld дн."
+          }
+        }
+      }
+    },
+    "%lld in work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в работе: %lld"
+          }
+        }
+      }
+    },
+    "%lld passed on in %lld d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "передано дальше за %2$lld дн.: %1$lld"
+          }
+        }
+      }
+    },
+    "The queue doesn't move": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очередь не движется"
+          }
+        }
+      }
+    },
+    "≈ %lld d to clear the queue": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %lld дн. на разбор очереди"
+          }
+        }
+      }
+    },
+    "Waiting for %@ (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждут команду «%1$@» (%2$lld)"
+          }
+        }
+      }
+    },
+    "Nothing waits": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не ждёт"
+          }
+        }
+      }
+    },
+    "In work (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В работе (%lld)"
+          }
+        }
+      }
+    },
+    "Nothing in work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего в работе"
+          }
+        }
+      }
+    },
+    "waits %lld d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ждёт %lld дн."
+          }
+        }
+      }
+    },
+    "%lld d in work": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld дн. в работе"
+          }
+        }
+      }
+    },
+    "Where issues wait between the teams: analysts → developers → review → QA": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где задачи ждут между командами: аналитика → разработка → ревью → QA"
+          }
+        }
+      }
+    },
+    "ended %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "закончился %@"
+          }
+        }
+      }
+    },
+    "ends today": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заканчивается сегодня"
+          }
+        }
+      }
+    },
+    "ends %@, %lld d left": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "до %1$@, осталось %2$lld дн."
+          }
+        }
+      }
+    },
+    "%lld of %lld done · %lld in progress · %lld not started": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готово %1$lld из %2$lld · в работе %3$lld · не начато %4$lld"
+          }
+        }
+      }
+    },
+    "Less is done than the time gone, or work isn't started in its last days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сделано меньше, чем прошло времени, или работа не начата в последние дни"
+          }
+        }
+      }
+    },
+    "Sprint Only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только спринт"
+          }
+        }
+      }
+    },
+    "Only the issues of the open sprints": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только задачи открытых спринтов"
+          }
+        }
+      }
+    },
+    "Waits for the team in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждёт команду в"
+          }
+        }
+      }
+    },
+    "The team works in": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда работает в"
+          }
+        }
+      }
+    },
+    "In the flow between teams": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В потоке между командами"
+          }
+        }
+      }
+    },
+    "Statuses, separated by commas. Flow Between Teams on the Team page shows, in the order of the teams, what waits for each and where the queue builds up.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статусы через запятую. «Поток между командами» на странице Team показывает в порядке команд, что ждёт каждую и где копится очередь."
+          }
+        }
+      }
+    },
+    "Add one of the tracker's statuses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить один из статусов трекера"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

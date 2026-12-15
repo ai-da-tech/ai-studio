@@ -14,7 +14,59 @@ public enum TeamTools {
     public static func tools(teams: [PeopleTeam], tracker: @escaping Tracker, now: @escaping @Sendable () -> Date = { .now }) -> [any Tool] {
         guard !teams.isEmpty else { return [] }
         let finder = TeamFinder(teams: teams, tracker: tracker)
-        return [TeamBoardTool(finder: finder, now: now), TeamAssignTool(finder: finder), TeamTransitionTool(finder: finder)]
+        var tools: [any Tool] = [TeamBoardTool(finder: finder, now: now), TeamAssignTool(finder: finder), TeamTransitionTool(finder: finder)]
+        if teams.contains(where: \.isInFlow) { tools.append(TeamFlowTool(teams: teams, tracker: tracker, now: now)) }
+        return tools
+    }
+
+    /// What `team_board` says of the team's open sprints.
+    public static func sprintReport(_ sprints: [TeamSprint], team: PeopleTeam, tracker: String, now: Date = .now, calendar: Calendar = .current) -> String {
+        guard !sprints.isEmpty else { return "Team “\(team.name)” has no issues in an open sprint in \(tracker)." }
+        var lines: [String] = []
+        for sprint in sprints {
+            let progress = TeamSprints.progress(of: sprint, now: now, calendar: calendar)
+            var head = "Sprint “\(sprint.name)”"
+            if let end = sprint.end, let left = progress.daysLeft {
+                head += " (ends \(day(end, calendar)), " + (left < 0 ? "\(-left) days past its end" : left == 0 ? "its last day" : "\(left) days left") + ")"
+            }
+            head += ": \(progress.done) of \(progress.total) done, \(progress.inProgress) in progress, \(progress.toDo) not started"
+            if let gone = progress.timeGone { head += "; \(Int((gone * 100).rounded()))% of its time gone" }
+            head += progress.behind ? " — behind." : "."
+            if !lines.isEmpty { lines.append("") }
+            lines.append(head)
+            if let goal = sprint.goal { lines.append("Goal: \(goal)") }
+            for issue in TeamBoard.sorted(sprint.issues.filter { $0.phase != .done }) {
+                lines.append("- \(issue.key) \(issue.summary) [\(issue.status)] · \(issue.assignee?.name ?? "unassigned")")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// What `team_flow` says: each team's queue and work, what it passed on, and where the queue builds up.
+    public static func flowReport(_ reading: TeamFlowReading, tracker: String, now: Date = .now, calendar: Calendar = .current) -> String {
+        guard !reading.stages.isEmpty else { return "No team has statuses of its own in the flow: set them in Edit Team on the Team page." }
+        var lines = ["The flow between teams in \(tracker), in order; the pace is over the last \(reading.days) days."]
+        for (index, stage) in reading.stages.enumerated() {
+            var parts = ["\(stage.waiting.count) waiting"]
+            if let first = stage.waiting.first, let days = first.days(now: now, calendar: calendar) { parts[0] += " (longest \(days) days: \(first.issue.key))" }
+            parts.append("\(stage.working.count) in work")
+            if let left = stage.left { parts.append("\(left) passed on") }
+            if let clear = stage.daysToClear(over: reading.days) {
+                parts.append(clear.isInfinite ? "nothing passed on, the queue doesn't move" : "≈ \(Int(clear.rounded(.up))) days to clear the queue")
+            }
+            lines.append("\(index + 1). \(stage.team.name) — " + parts.joined(separator: ", "))
+        }
+        lines.append("")
+        if let bottleneck = reading.bottleneck(now: now) {
+            lines.append("The queue builds up at “\(bottleneck.team.name)”. Longest waiting:")
+            for item in bottleneck.waiting.prefix(10) {
+                let days = item.days(now: now, calendar: calendar).map { "\($0) days" } ?? "?"
+                lines.append("- \(item.issue.key) \(item.issue.summary) [\(item.issue.status)] · waits \(days) · \(item.issue.assignee?.name ?? "unassigned")")
+            }
+        } else {
+            lines.append("Nothing waits for any team.")
+        }
+        return lines.joined(separator: "\n")
     }
 
     /// What `team_board` says, apart from the tracker so it is tested alone.
@@ -112,14 +164,15 @@ struct TeamBoardTool: Tool {
             Reads a team of people's open issues in the project's tracker (\(finder.names)), as the project's Team \
             page shows them. view: everything (default) — each person's issues, in progress first; workload — how \
             much each person has in progress against the team's limit; stuck — issues in progress too long or past \
-            their due date; unassigned — issues nobody has. Each issue: key, summary, status, priority, due date and \
+            their due date; unassigned — issues nobody has; sprint — the open sprints with the team's issues: done \
+            against the time gone, what is not done yet. Each issue: key, summary, status, priority, due date and \
             what needs a look.
             """,
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([
                     "team": TeamFinder.teamProperty,
-                    "view": .object(["type": .string("string"), "enum": .array(["everything", "workload", "stuck", "unassigned"].map(JSONValue.string))]),
+                    "view": .object(["type": .string("string"), "enum": .array(["everything", "workload", "stuck", "unassigned", "sprint"].map(JSONValue.string))]),
                 ]),
             ]),
             risk: .read
@@ -132,6 +185,10 @@ struct TeamBoardTool: Tool {
         case .success(let team):
             do {
                 let tracker = try finder.tracker(team)
+                if arguments["view"]?.stringValue == "sprint" {
+                    guard tracker.hasSprints else { return ToolResult("\(tracker.trackerName) has no sprints here.", isError: true) }
+                    return ToolResult(TeamTools.sprintReport(try await tracker.sprints(of: team), team: team, tracker: tracker.trackerName, now: now()))
+                }
                 let issues = try await tracker.issues(of: team)
                 let people = await tracker.people(of: team)
                 let view = arguments["view"]?.stringValue ?? "everything"
@@ -238,6 +295,38 @@ struct TeamTransitionTool: Tool {
             } catch {
                 return ToolResult(error.localizedDescription, isError: true)
             }
+        }
+    }
+}
+
+/// `team_flow`: how issues pass between the project's teams by the tracker's statuses — what waits for each, what
+/// each works on and passed on lately — and where the queue builds up.
+struct TeamFlowTool: Tool {
+    let teams: [PeopleTeam]
+    let tracker: TeamTools.Tracker
+    let now: @Sendable () -> Date
+
+    var spec: ToolSpec {
+        ToolSpec(
+            name: "team_flow",
+            description: """
+            Reads the flow of issues between the project's teams (\(TeamFlow.stages(teams).map(\.name).joined(separator: " → "))) \
+            by the tracker's statuses: for each team what waits for it and the longest wait, what it works on, how \
+            many it passed on in the last two weeks and the days to clear its queue at that pace; then where the \
+            queue builds up, with its longest waiting issues.
+            """,
+            inputSchema: .object(["type": .string("object"), "properties": .object([:])]),
+            risk: .read
+        )
+    }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        guard let first = TeamFlow.stages(teams).first else { return ToolResult("No team has statuses in the flow.", isError: true) }
+        do {
+            let tracker = try tracker(first)
+            return ToolResult(TeamTools.flowReport(try await tracker.flow(teams), tracker: tracker.trackerName, now: now()))
+        } catch {
+            return ToolResult(error.localizedDescription, isError: true)
         }
     }
 }
