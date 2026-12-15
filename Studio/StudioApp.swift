@@ -36,7 +36,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: "AIStudio"), id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, serverJobs: appDelegate.serverJobs)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, serverJobs: appDelegate.serverJobs, history: appDelegate.history)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -54,6 +54,7 @@ struct StudioApp: App {
             FileCommands()
             NavigateCommands()
             ProjectLayoutCommands()
+            PreviewCommands()
             TreeCommands()
         }
 
@@ -179,6 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
     let serverJobs: ServerJobs
+    /// Full-text search over past chats and tasks.
+    let history: HistorySearch?
     /// The menu bar icon's state: pulsing while agents work, marked while tasks wait.
     let pulse = MenuBarPulse()
 
@@ -197,6 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
             serverJobs = ServerJobs(store: database.serverJobs)
+            history = database.history
             MemoryBook.store = database.memory
             _ = AgentLimitsStore.shared
             // Secrets saved before they went to the keychain move there once.
@@ -207,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: nil)
             automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
             serverJobs = ServerJobs(store: nil)
+            history = nil
         }
         super.init()
         workspaces.projects = { [weak projects] in projects?.projects ?? [] }

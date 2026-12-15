@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case inbox, feed, chats, automations, agents, providers, library, tools, messengers, models, servers, containers, sandboxes
+    case search, inbox, feed, chats, automations, agents, providers, library, tools, messengers, models, servers, containers, sandboxes
 
     var id: Self { self }
 
@@ -34,6 +34,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
+        case .search: "Search"
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
@@ -54,6 +55,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     /// The section's name in the command palette.
     var paletteTitle: String.LocalizationValue {
         switch self {
+        case .search: "Search"
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
@@ -73,6 +75,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .search: "magnifyingglass"
         case .inbox: "tray"
         case .feed: "list.bullet.rectangle"
         case .chats: "bubble.left.and.bubble.right"
@@ -140,6 +143,8 @@ struct MainWindow: View {
     let chats: ChatList
     let automations: Automations
     let serverJobs: ServerJobs
+    /// Full-text search over chats and tasks; nil without a database.
+    let history: HistorySearch?
     @State private var selection: SidebarSelection = .section(.inbox)
     /// The sidebar shown or hidden, with the toolbar's own button or ⌃⌘S.
     @State private var columns = NavigationSplitViewVisibility.all
@@ -148,6 +153,8 @@ struct MainWindow: View {
     @State private var newTaskProject: Project?
     @State private var showsMCPCatalog = false
     @State private var showsPalette = false
+    /// Counts ⇧⌘F presses, so the search page puts its field in focus again when it is open already.
+    @State private var searchRequests = 0
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
@@ -204,6 +211,11 @@ struct MainWindow: View {
             },
             newChat: { if let chat = chats.newChat() { selection = .chat(chat.id) } }
         ))
+        // Search Chats and Tasks: what was said in any chat or on any project's task.
+        .focusedSceneValue(\.searchHistory, ProjectMenuAction {
+            selection = .section(.search)
+            searchRequests += 1
+        })
         .sheet(isPresented: $showsPalette) {
             CommandPalette(items: paletteItems) { showsPalette = false }
         }
@@ -343,6 +355,15 @@ struct MainWindow: View {
 
     @ViewBuilder private var detail: some View {
         switch selection {
+        case .section(.search):
+            HistorySearchPage(search: history, projects: projects, focusRequests: searchRequests) { hit in
+                switch hit.kind {
+                case .chat:
+                    if chats.chat(hit.id) != nil { selection = .chat(hit.id) }
+                case .task:
+                    if let project = hit.projectID, projects.project(project) != nil { selection = .task(project, hit.id) }
+                }
+            }
         case .section(.inbox):
             InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
         case .section(.agents):
@@ -460,6 +481,8 @@ private struct Sidebar: View {
         VStack(alignment: .leading, spacing: 0) {
             List(selection: listSelection) {
                 Section {
+                    // What was said in any chat or on any task, found by its words (⇧⌘F).
+                    row(.search)
                     row(.inbox)
                     row(.feed)
                     row(.chats)

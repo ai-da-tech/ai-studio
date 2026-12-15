@@ -30,6 +30,8 @@ extension FocusedValues {
     /// The project's Tasks, or its Code, in a window of its own — for another desktop.
     @Entry var openTasksWindow: ProjectMenuAction?
     @Entry var openCodeWindow: ProjectMenuAction?
+    /// Search Chats and Tasks in AI Studio's main window.
+    @Entry var searchHistory: ProjectMenuAction?
 }
 
 /// File → New Chat, Add Project…, Open Project…: projects come in from here, not from the sidebar.
@@ -40,6 +42,7 @@ struct FileCommands: Commands {
     @FocusedValue(\.goToResource) private var goToResource
     @FocusedValue(\.openTasksWindow) private var openTasksWindow
     @FocusedValue(\.openCodeWindow) private var openCodeWindow
+    @FocusedValue(\.searchHistory) private var searchHistory
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -92,9 +95,21 @@ struct FileCommands: Commands {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                     .disabled(goToFile == nil)
             }
+            #if EDITOR_ONLY
             Button("Find in Files…") { findInFiles?.run() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(findInFiles == nil)
+            #else
+            // ⇧⌘F finds in a project's files where there are files to search, as Go to Resource takes ⇧⌘O on the
+            // Kubernetes page; elsewhere in the main window it searches chats and tasks, which ⌥⇧⌘F always does.
+            let searchTakesKey = findInFiles == nil && searchHistory != nil
+            Button("Find in Files…") { findInFiles?.run() }
+                .keyboardShortcut(searchTakesKey ? nil : KeyboardShortcut("f", modifiers: [.command, .shift]))
+                .disabled(findInFiles == nil)
+            Button("Search Chats and Tasks…") { searchHistory?.run() }
+                .keyboardShortcut("f", modifiers: searchTakesKey ? [.command, .shift] : [.command, .shift, .option])
+                .disabled(searchHistory == nil)
+            #endif
         }
         #if !EDITOR_ONLY
         // A project's tasks on one desktop and its code on another (the user, 2026-12-14).

@@ -21,7 +21,7 @@ struct ChatsPage: View {
             ProjectNavigatorSplit(shown: $showsHistory) {
                 Group {
                     if let chat = current {
-                        ChatPage(chat: chat, list: list)
+                        ChatPage(chat: chat, list: list, newChat: newChat)
                     } else {
                         empty
                     }
@@ -42,6 +42,8 @@ struct ChatsPage: View {
                 }
             }
         } accessory: {
+            PreviewToggle(preview: PreviewPanels.chats)
+                .buttonStyle(.borderless)
             PanelToggle(side: .navigator, shown: $showsHistory, help: "Show or hide the history (⌥⌘0)")
         }
     }

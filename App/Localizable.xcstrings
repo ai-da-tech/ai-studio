@@ -54416,6 +54416,856 @@
         }
       }
     },
+    "Board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска"
+          }
+        }
+      }
+    },
+    "Task board (⇧⌘B)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска задач (⇧⌘B)"
+          }
+        }
+      }
+    },
+    "Task board": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска задач"
+          }
+        }
+      }
+    },
+    "Switch between the task board and the code, with the task’s chat beside the code.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключение между доской задач и кодом; рядом с кодом — чат задачи."
+          }
+        }
+      }
+    },
+    "What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включённое становится задачами на доске и обновляется вместе с источником. Токены — ниже."
+          }
+        }
+      }
+    },
+    "Runs open models on this Mac's GPU, privately; models are downloaded in Models": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускает открытые модели на GPU этого Мака, без передачи данных; модели скачиваются в разделе «Модели»"
+          }
+        }
+      }
+    },
+    "The board and the tasks’ chats (⇧⌘B)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска и чаты задач (⇧⌘B)"
+          }
+        }
+      }
+    },
+    "The project's board, with every task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доска проекта со всеми задачами"
+          }
+        }
+      }
+    },
+    "A task’s status moves its item in the tracker. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Статус задачи двигает её в трекере. Комментарии из трекера попадают в историю задачи в любом случае; ответы агентов уходят в трекер только через «Ответить в трекер…»."
+          }
+        }
+      }
+    },
+    "What was said in chats and on tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что говорилось в чатах и задачах"
+          }
+        }
+      }
+    },
+    "Words from chats and tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Слова из чатов и задач"
+          }
+        }
+      }
+    },
+    "Type words from a chat or a task: what was asked, answered or commented. Parts of words are found too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите слова из чата или задачи: что спрашивали, отвечали или комментировали. Находятся и части слов."
+          }
+        }
+      }
+    },
+    "Nothing found for “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего не найдено по запросу «%@»"
+          }
+        }
+      }
+    },
+    "Chats (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чаты (%lld)"
+          }
+        }
+      }
+    },
+    "Tasks (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задачи (%lld)"
+          }
+        }
+      }
+    },
+    "Open the chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть чат"
+          }
+        }
+      }
+    },
+    "Search Chats and Tasks…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искать в чатах и задачах…"
+          }
+        }
+      }
+    },
+    "Use what the provider says again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снова брать то, что говорит провайдер"
+          }
+        }
+      }
+    },
+    "Window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Окно"
+          }
+        }
+      }
+    },
+    "Context window": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекстное окно"
+          }
+        }
+      }
+    },
+    "How many tokens the model takes. Set it when the provider doesn’t say — the conversation is summed up before it outgrows it. Kept for this model id and used wherever it runs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сколько токенов принимает модель. Задайте, если провайдер этого не сообщает, — разговор будет сжат раньше, чем перерастёт окно. Хранится для этого id модели и используется везде, где она работает."
+          }
+        }
+      }
+    },
+    "Set by hand; the provider says %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задано вручную; провайдер сообщает %@"
+          }
+        }
+      }
+    },
+    "Set by hand": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задано вручную"
+          }
+        }
+      }
+    },
+    "As the provider says": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как сообщает провайдер"
+          }
+        }
+      }
+    },
+    "The provider doesn’t say: a guess": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер не сообщает: предположение"
+          }
+        }
+      }
+    },
+    "The provider doesn’t say: set it so a long conversation is summed up in time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер не сообщает: задайте, чтобы длинный разговор сжимался вовремя"
+          }
+        }
+      }
+    },
+    "Model id": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Id модели"
+          }
+        }
+      }
+    },
+    "Context windows": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контекстные окна"
+          }
+        }
+      }
+    },
+    "For models whose provider doesn’t say how many tokens they take, or says it wrong. Set once for a model id, used wherever that model runs. Type tokens as 128000, 128K or 1M.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для моделей, чей провайдер не сообщает, сколько токенов они принимают, или сообщает неверно. Задаётся один раз для id модели и используется везде, где она работает. Токены можно ввести как 128000, 128K или 1M."
+          }
+        }
+      }
+    },
+    "List the commands": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать команды"
+          }
+        }
+      }
+    },
+    "Start a new chat": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать новый чат"
+          }
+        }
+      }
+    },
+    "Forget the conversation so far: the next message starts the agent afresh": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Забыть разговор: следующее сообщение начнёт работу агента заново"
+          }
+        }
+      }
+    },
+    "name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "название"
+          }
+        }
+      }
+    },
+    "Switch this conversation to the model you name": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переключить этот разговор на названную модель"
+          }
+        }
+      }
+    },
+    "level": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "уровень"
+          }
+        }
+      }
+    },
+    "Set how hard the model thinks in this conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать, насколько усердно модель думает в этом разговоре"
+          }
+        }
+      }
+    },
+    "mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "режим"
+          }
+        }
+      }
+    },
+    "Switch the mode: manual, accept-edits, plan or auto": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сменить режим: manual, accept-edits, plan или auto"
+          }
+        }
+      }
+    },
+    "Sum the conversation up so the next turns read less": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать разговор, чтобы следующие ходы читали меньше"
+          }
+        }
+      }
+    },
+    "Ask the last question again": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задать последний вопрос ещё раз"
+          }
+        }
+      }
+    },
+    "This conversation’s tokens by agent and model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены этого разговора по агентам и моделям"
+          }
+        }
+      }
+    },
+    "The next message starts @%@ afresh; the conversation above isn’t sent again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее сообщение начнёт работу @%@ заново; разговор выше больше не отправляется."
+          }
+        }
+      }
+    },
+    "@%@’s program can’t compact its conversation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Программа @%@ не умеет сжимать свой разговор."
+          }
+        }
+      }
+    },
+    "Nothing to compact yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока нечего сжимать."
+          }
+        }
+      }
+    },
+    "No question asked in this session to ask again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этой сессии ещё не было вопроса, который можно повторить."
+          }
+        }
+      }
+    },
+    "The agent isn’t working.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент сейчас не работает."
+          }
+        }
+      }
+    },
+    "No command /%@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет команды /%@."
+          }
+        }
+      }
+    },
+    "The agent is working: wait for its turn to end, or /stop it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агент работает: дождитесь конца хода или остановите его командой /stop."
+          }
+        }
+      }
+    },
+    "Starting %@ to read its models; try again in a moment.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускаю %@, чтобы узнать его модели; попробуйте через минуту."
+          }
+        }
+      }
+    },
+    "%@ runs on %@. Its models: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ работает на %2$@. Его модели: %3$@"
+          }
+        }
+      }
+    },
+    "%@ now runs on %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь работает на %2$@."
+          }
+        }
+      }
+    },
+    "“%@” could be %@: name one.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» может означать %2$@: назовите одну."
+          }
+        }
+      }
+    },
+    "%@ has no model “%@”. Its models: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ нет модели «%2$@». Его модели: %3$@"
+          }
+        }
+      }
+    },
+    "%@ doesn’t take a model from here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ не берёт модель отсюда."
+          }
+        }
+      }
+    },
+    "%@ runs on %@ · %@. Type /model and a model’s name to switch.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ работает на %2$@ · %3$@. Чтобы сменить, введите /model и название модели."
+          }
+        }
+      }
+    },
+    "“%@” could be %@: name one, or put the provider first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%1$@» может означать %2$@: назовите одну или укажите сначала провайдера."
+          }
+        }
+      }
+    },
+    "No provider with a key lists “%@”. Pick it in the menu below, or add the provider’s key in Agents → Providers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один провайдер с ключом не предлагает «%@». Выберите модель в меню ниже или добавьте ключ провайдера в Агенты → Провайдеры."
+          }
+        }
+      }
+    },
+    "%@ now runs on %@ · %@ in this conversation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь работает на %2$@ · %3$@ в этом разговоре."
+          }
+        }
+      }
+    },
+    "%@ thinks at %@. Levels: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ думает на уровне %2$@. Уровни: %3$@"
+          }
+        }
+      }
+    },
+    "%@ has no level “%@”. Levels: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У %1$@ нет уровня «%2$@». Уровни: %3$@"
+          }
+        }
+      }
+    },
+    "%@ now thinks at %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь думает на уровне %2$@."
+          }
+        }
+      }
+    },
+    "%@’s model takes no effort setting.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель %@ не поддерживает настройку усилия."
+          }
+        }
+      }
+    },
+    "the model’s default": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "по умолчанию для модели"
+          }
+        }
+      }
+    },
+    "%@ thinks at its default effort again in this conversation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ снова думает с усилием по умолчанию в этом разговоре."
+          }
+        }
+      }
+    },
+    "%@ now thinks at %@ in this conversation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ теперь думает на уровне %2$@ в этом разговоре."
+          }
+        }
+      }
+    },
+    "The mode is %@. Modes: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим: %1$@. Режимы: %2$@"
+          }
+        }
+      }
+    },
+    "No mode “%@”. Modes: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет режима «%1$@». Режимы: %2$@"
+          }
+        }
+      }
+    },
+    "Mode: %@ — %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим: %1$@ — %2$@."
+          }
+        }
+      }
+    },
+    "Commands run here and aren’t sent to the agent. To send a message that starts with /, begin it with // or a space.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды выполняются здесь и не отправляются агенту. Чтобы отправить сообщение, начинающееся с /, начните его с // или пробела."
+          }
+        }
+      }
+    },
+    "No tokens spent in this conversation yet.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В этом разговоре ещё не потрачено токенов."
+          }
+        }
+      }
+    },
+    "Tokens in this conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Токены в этом разговоре"
+          }
+        }
+      }
+    },
+    "No command /%@. Type / for the list, or begin with // to send it as text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет команды /%@. Введите / для списка или начните с //, чтобы отправить как текст."
+          }
+        }
+      }
+    },
+    "Hide Preview": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть просмотр"
+          }
+        }
+      }
+    },
+    "Show Preview": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать просмотр"
+          }
+        }
+      }
+    },
+    "Preview: a web page beside the conversation, to show the agent its elements (⌥⌘P)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотр: веб-страница рядом с разговором, чтобы показывать агенту её элементы (⌥⌘P)"
+          }
+        }
+      }
+    },
+    "Stop Loading": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить загрузку"
+          }
+        }
+      }
+    },
+    "Pick Element: click one on the page to put it in the message for the agent — Esc cancels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать элемент: щёлкните по нему на странице, чтобы вставить его в сообщение агенту — Esc отменяет"
+          }
+        }
+      }
+    },
+    "Pick Element": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать элемент"
+          }
+        }
+      }
+    },
+    "Open in Browser": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в браузере"
+          }
+        }
+      }
+    },
+    "Attach a Picture of the Element": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикладывать снимок элемента"
+          }
+        }
+      }
+    },
+    "Close Page": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрыть страницу"
+          }
+        }
+      }
+    },
+    "Hide Preview (⌥⌘P)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть просмотр (⌥⌘P)"
+          }
+        }
+      }
+    },
+    "Click an element to pick it · Esc cancels": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Щёлкните по элементу, чтобы выбрать его · Esc отменяет"
+          }
+        }
+      }
+    },
+    "Type an address above, or click a link to localhost in an agent’s answer. Pick Element puts what you point at into the message.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите адрес выше или щёлкните ссылку на localhost в ответе агента. «Выбрать элемент» вставляет то, на что вы укажете, в сообщение."
+          }
+        }
+      }
+    },
+    "The preview opens web addresses only.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотр открывает только веб-адреса."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {
