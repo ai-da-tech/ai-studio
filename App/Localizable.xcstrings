@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Rename Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переименовать задачу"
+          }
+        }
+      }
+    },
+    "The title it shows here; a tracker’s item keeps its own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Название здесь; у пункта в трекере остаётся своё"
+          }
+        }
+      }
+    },
     "Remove done tasks": {
       "localizations": {
         "ru": {

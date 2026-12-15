@@ -80,6 +80,7 @@ struct TaskDetail: View {
     /// Why creating the task in a tracker failed.
     @State private var handingOffTo: AgentProfile?
     @State private var editing = false
+    @State private var renaming: ProjectTask?
     /// The Commit & Pull Request window, and whether "Done" opened it.
     @State private var publishing: Bool?
     /// The Report to the Tracker window, and whether "Done" opened it.
@@ -173,6 +174,7 @@ struct TaskDetail: View {
                 }
             }
         }
+        .renamingTask($renaming, in: workspace)
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
                 editing = false
@@ -317,6 +319,7 @@ struct TaskDetail: View {
                         .accessibilityLabel("Open where it came from")
                 }
                 Menu {
+                    Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
                     Button("Edit…", systemImage: "pencil") { editing = true }
                     Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
                     if case .user = task.source, !workspace.creatingSources.isEmpty {
@@ -1133,6 +1136,58 @@ struct TaskKeyChip: View {
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             withAnimation { copied = false }
+        }
+    }
+}
+
+/// A task's new title, asked on its own: from the Kanban's cards, the sidebar and the task's menu. A task from a
+/// tracker keeps the title given here; the tracker's item keeps its own.
+struct RenameTaskSheet: View {
+    let task: ProjectTask
+    let finish: (String?) -> Void
+    @State private var title: String
+
+    init(task: ProjectTask, finish: @escaping (String?) -> Void) {
+        self.task = task
+        self.finish = finish
+        _title = State(initialValue: task.title)
+    }
+
+    private var isEmpty: Bool { title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SheetHeader(title: "Rename Task", subtitle: "The title it shows here; a tracker’s item keeps its own")
+            Divider()
+            TextField("Title", text: $title, prompt: Text("What should be done, in a line"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .font(.title3)
+                .onSubmit { if !isEmpty { finish(title) } }
+                .padding(16)
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { finish(nil) }
+                    .keyboardShortcut(.cancelAction)
+                Button("Rename") { finish(title) }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isEmpty)
+            }
+            .padding(16)
+        }
+        .frame(width: 520)
+    }
+}
+
+extension View {
+    /// Shows the rename sheet for the task `renaming` holds, and renames it in `workspace`.
+    func renamingTask(_ renaming: Binding<ProjectTask?>, in workspace: TaskWorkspace) -> some View {
+        sheet(item: renaming) { task in
+            RenameTaskSheet(task: task) { title in
+                renaming.wrappedValue = nil
+                if let title { workspace.rename(task, to: title, details: workspace.task(task.id)?.details ?? task.details) }
+            }
         }
     }
 }

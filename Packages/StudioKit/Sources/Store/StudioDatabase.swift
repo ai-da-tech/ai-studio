@@ -318,6 +318,12 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "trackerMine", .boolean)
             }
         }
+        migrator.registerMigration("v29: titles of our own") { db in
+            try db.alter(table: ProjectTask.databaseTableName) { table in
+                table.add(column: "trackerTitle", .text)
+                table.add(column: "trackerDetails", .text)
+            }
+        }
         return migrator
     }
 }

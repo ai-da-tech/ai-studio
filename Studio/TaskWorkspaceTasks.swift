@@ -149,11 +149,9 @@ extension TaskWorkspace {
     }
 
     func rename(_ task: ProjectTask, to title: String, details: String) {
-        var task = task
-        task.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        task.details = details
-        guard !task.title.isEmpty else { return }
-        perform { try $0.update(task) }
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        perform { try $0.rename(task.id, title: title, details: details) }
     }
 
     /// The user opened the task: a queued one is in review from then on — looked at, nobody on it yet. Only here:

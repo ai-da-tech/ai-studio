@@ -19,6 +19,10 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
     /// Whether its item was the user's own in the tracker (assigned to them), as last read; nil where the tracker
     /// doesn't say. A done task given back to the user goes back to the queue.
     public var trackerMine: Bool?
+    /// Its item's title and description as the tracker last gave them: while the task's own are those, they follow
+    /// the tracker; renamed or rewritten here (the user, 2026-12-15), they stay as written.
+    public var trackerTitle: String?
+    public var trackerDetails: String?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -33,6 +37,8 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         parentID: UUID? = nil,
         trackerState: String? = nil,
         trackerMine: Bool? = nil,
+        trackerTitle: String? = nil,
+        trackerDetails: String? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -45,6 +51,8 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         self.parentID = parentID
         self.trackerState = trackerState
         self.trackerMine = trackerMine
+        self.trackerTitle = trackerTitle
+        self.trackerDetails = trackerDetails
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }

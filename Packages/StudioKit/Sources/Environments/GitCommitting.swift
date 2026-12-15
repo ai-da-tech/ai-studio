@@ -114,7 +114,7 @@ extension GitRepository {
         default: "if git rev-parse -q --verify HEAD >/dev/null; then git diff --no-color --no-ext-diff HEAD -- \(path); else git diff --no-color --no-ext-diff --cached -- \(path); fi"
         }
         // `git diff --no-index` exits with 1 when the files differ.
-        return FilePatch.parse(try await large(command, allowing: [0, 1]))
+        return FilePatch.parse(try await large(GitChanges.readsOnly + command, allowing: [0, 1]))
     }
 
     /// The last commit's whole message, for Amend.

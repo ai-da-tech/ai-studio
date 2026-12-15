@@ -342,7 +342,7 @@ public struct GitRepository: Sendable {
             "echo '@@'",
             "git diff --name-only -z --diff-filter=U",
         ].joined(separator: "\n")
-        return Self.parseState(try await git(raw: script))
+        return Self.parseState(try await git(raw: GitChanges.readsOnly + script))
     }
 
     /// The three versions of a conflicted file and the working copy, with Yours and Theirs as JetBrains names

@@ -38,7 +38,7 @@ public enum TaskWorktrees {
 
     /// Whether the worktree has changes not committed — kept rather than removed.
     public static func hasChanges(_ worktree: String, on host: any ProjectHost) async -> Bool {
-        guard let result = try? await host.run("git status --porcelain", in: worktree, timeout: .seconds(60)), result.status == 0 else { return true }
+        guard let result = try? await host.run(GitChanges.readsOnly + "git status --porcelain", in: worktree, timeout: .seconds(60)), result.status == 0 else { return true }
         return !result.output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 

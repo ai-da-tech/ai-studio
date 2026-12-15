@@ -694,15 +694,29 @@ private struct ProjectTaskRows: View {
         .simultaneousGesture(TapGesture().onEnded {
             NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task.id)
         })
-        .contextMenu {
-            Menu("Status") {
-                ForEach(TaskStatus.allCases, id: \.self) { status in
-                    Button(status.title) { workspace.setStatus(status, of: task) }
+        .modifier(TaskRowMenu(task: task, workspace: workspace))
+    }
+}
+
+/// A sidebar task's menu — rename, status, delete — with the rename sheet it opens.
+private struct TaskRowMenu: ViewModifier {
+    let task: ProjectTask
+    let workspace: TaskWorkspace
+    @State private var renaming: ProjectTask?
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                Button("Rename…") { renaming = task }
+                Menu("Status") {
+                    ForEach(TaskStatus.allCases, id: \.self) { status in
+                        Button(status.title) { workspace.setStatus(status, of: task) }
+                    }
                 }
+                Divider()
+                Button("Delete Task", role: .destructive) { workspace.remove(task) }
             }
-            Divider()
-            Button("Delete Task", role: .destructive) { workspace.remove(task) }
-        }
+            .renamingTask($renaming, in: workspace)
     }
 }
 

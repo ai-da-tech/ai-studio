@@ -283,3 +283,27 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.rewrite(entry.id, as: .status(.done))
     #expect(try await updates.next()?.first?.kind == .status(.done))
 }
+
+/// A task from a tracker renamed here keeps its name; its description still follows the tracker until rewritten too.
+@Test func aRenamedTrackerTaskKeepsItsTitle() throws {
+    let database = try StudioDatabase()
+    let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/rename-\(UUID().uuidString)"))
+    let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+    func item(_ title: String, _ details: String) -> SourceItem {
+        SourceItem(reference: "SHN-1", title: title, details: details, url: "", isOpen: true)
+    }
+    func task() throws -> ProjectTask? { try database.tasks.tasks(from: source.id, in: project.id)["SHN-1"] }
+    _ = try database.tasks.sync([item("Crash on start", "Steps")], from: source, in: project.id)
+    // Not renamed: it follows the tracker.
+    _ = try database.tasks.sync([item("Crash on launch", "Steps")], from: source, in: project.id)
+    #expect(try task()?.title == "Crash on launch")
+    // Renamed here: the tracker's new titles don't touch it, its description still comes.
+    try database.tasks.rename(try #require(try task()).id, title: "Launch crash (iPad)", details: "Steps")
+    _ = try database.tasks.sync([item("Crash on launch!", "Steps, and logs")], from: source, in: project.id)
+    #expect(try task()?.title == "Launch crash (iPad)")
+    #expect(try task()?.details == "Steps, and logs")
+    // The description rewritten here stays too.
+    try database.tasks.rename(try #require(try task()).id, title: "Launch crash (iPad)", details: "Mine")
+    _ = try database.tasks.sync([item("Crash on launch!", "Steps, logs and a video")], from: source, in: project.id)
+    #expect(try task()?.details == "Mine")
+}

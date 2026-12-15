@@ -64,6 +64,17 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// The task's title and description as the user wrote them; a task from a tracker keeps them from then on.
+    public func rename(_ id: ProjectTask.ID, title: String, details: String) throws {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id) else { return }
+            task.title = title
+            task.details = details
+            task.updatedAt = .now
+            try task.update(db)
+        }
+    }
+
     /// Ties a task written here to the item just made for it in a source's tracker: from then on it is that item's
     /// task, synced with it like the ones the source brought, and its history says where it went.
     public func link(_ id: ProjectTask.ID, to source: UUID, reference: String, url: String, details: String,
@@ -284,11 +295,19 @@ public struct TaskStore: Sendable {
                         task.trackerMine = mine
                         changed = true
                     }
-                    if task.title != item.title || task.details != item.details {
-                        task.title = item.title
-                        task.details = item.details
+                    // The tracker's title and description, unless the user wrote the task's own here.
+                    let ownTitle = task.trackerTitle.map { $0 != task.title } ?? false
+                    let ownDetails = task.trackerDetails.map { $0 != task.details } ?? false
+                    if (!ownTitle && task.title != item.title) || (!ownDetails && task.details != item.details) {
+                        if !ownTitle { task.title = item.title }
+                        if !ownDetails { task.details = item.details }
                         changed = true
                         result.updated += 1
+                    }
+                    if task.trackerTitle != item.title || task.trackerDetails != item.details {
+                        task.trackerTitle = item.title
+                        task.trackerDetails = item.details
+                        changed = true
                     }
                     if followsStatus, !item.isOpen, task.status != .done, try !Self.keptOpenByComment(task, state: item.state, db: db) {
                         task.status = .done
@@ -322,7 +341,7 @@ public struct TaskStore: Sendable {
                     let task = ProjectTask(
                         projectID: projectID, title: item.title, details: item.details, status: mapped ?? .queued,
                         source: .item(source: source.id, reference: item.reference, url: item.url), trackerState: item.state,
-                        trackerMine: item.isMine
+                        trackerMine: item.isMine, trackerTitle: item.title, trackerDetails: item.details
                     )
                     try task.insert(db)
                     result.created.append(task)

@@ -60,6 +60,7 @@ private struct BoardColumn: View {
     let workspace: TaskWorkspace
     let open: (ProjectTask.ID) -> Void
     @State private var targeted = false
+    @State private var renaming: ProjectTask?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -83,6 +84,7 @@ private struct BoardColumn: View {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
                             }
                             .contextMenu {
+                                Button("Rename…") { renaming = task }
                                 Menu("Status") {
                                     ForEach(TaskStatus.allCases, id: \.self) { status in
                                         Button(status.title) { workspace.setStatus(status, of: task) }
@@ -110,6 +112,7 @@ private struct BoardColumn: View {
             for task in moved { workspace.setStatus(status, of: task) }
             return !moved.isEmpty
         } isTargeted: { targeted = $0 }
+        .renamingTask($renaming, in: workspace)
     }
 }
 

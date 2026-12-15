@@ -69,10 +69,15 @@ public struct FileDiff: Sendable, Equatable {
 
 /// What has changed in a repository on the project's host, read with git there.
 public enum GitChanges {
+    /// Before a git command that only reads: no optional locks. `git status` and `git diff` otherwise refresh the
+    /// index and hold `index.lock` while they do, and an agent's or the user's `git commit` or `git add` at that
+    /// moment fails with "Unable to create '…/index.lock': File exists" (the user, 2026-12-15).
+    public static let readsOnly = "export GIT_OPTIONAL_LOCKS=0; "
+
     /// The working copy's changes against HEAD; empty for a clean one, an error where git or the repository
     /// isn't there.
     public static func files(in repository: String, on host: any ProjectHost) async throws -> [ChangedFile] {
-        let result = try await host.run("git status --porcelain=v1 -z --untracked-files=all", in: repository, timeout: .seconds(60))
+        let result = try await host.run(readsOnly + "git status --porcelain=v1 -z --untracked-files=all", in: repository, timeout: .seconds(60))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return parseStatus(result.output)
     }
@@ -80,7 +85,7 @@ public enum GitChanges {
     /// What .gitignore and the like keep out of git, relative to the repository: a folder ignored whole once, ending
     /// in `/`, rather than each file in it.
     public static func ignored(in repository: String, on host: any ProjectHost) async throws -> [String] {
-        let result = try await host.run("git ls-files -z --others --ignored --exclude-standard --directory", in: repository, timeout: .seconds(60))
+        let result = try await host.run(readsOnly + "git ls-files -z --others --ignored --exclude-standard --directory", in: repository, timeout: .seconds(60))
         guard result.status == 0 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return result.output.split(separator: "\0").map(String.init).filter { !$0.isEmpty }
     }
@@ -94,7 +99,7 @@ public enum GitChanges {
         // A repository without commits has no HEAD to compare with.
         default: "git rev-parse -q --verify HEAD >/dev/null && git diff --no-color HEAD -M -- \(file.oldPath.map { Shell.quote($0) + " " } ?? "")\(path) || git diff --no-color --cached -- \(path)"
         }
-        let result = try await host.run(command, in: repository, timeout: .seconds(60))
+        let result = try await host.run(readsOnly + command, in: repository, timeout: .seconds(60))
         // `git diff --no-index` exits with 1 when the files differ.
         guard result.status == 0 || result.status == 1 else { throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
         return parseDiff(result.output)
