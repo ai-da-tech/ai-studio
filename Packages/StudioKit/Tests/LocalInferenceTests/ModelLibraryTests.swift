@@ -9,6 +9,9 @@ import Testing
         #expect(ModelHub.nextLink(#"<https://elsewhere.example/x>; rel="next""#) == nil)
         #expect(ModelHub.nextLink(#"<https://huggingface.co/api/models?cursor=a>; rel="prev""#) == nil)
         #expect(ModelHub.searchURL("qwen", sort: .trendingScore, limit: 100).query?.contains("sort=trendingScore") == true)
+        // By the task: an embedding model tagged text-generation isn't one that writes text.
+        let query = ModelHub.searchURL("qwen", sort: .trendingScore, limit: 100).query ?? ""
+        #expect(query.contains("pipeline_tag=text-generation") && !query.contains("filter=text-generation"))
 
         let card = HubCard.parse(Data("""
             {"id":"a/b","cardData":{"base_model":"Qwen/Qwen3-4B-Base","base_model_relation":"finetune","language":["en","zh"]},

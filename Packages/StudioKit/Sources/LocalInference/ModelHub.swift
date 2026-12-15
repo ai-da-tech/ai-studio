@@ -141,7 +141,9 @@ public enum ModelHub {
 
     static func searchURL(_ query: String, sort: HubSort, limit: Int) -> URL {
         var components = URLComponents(url: site.appending(path: "api/models"), resolvingAgainstBaseURL: false)!
-        var items = [URLQueryItem(name: "filter", value: "text-generation"), URLQueryItem(name: "filter", value: "safetensors"),
+        // The task, not a tag: embedding and reranking models carry the `text-generation` tag too, though they
+        // don't write text (Qwen3-Embedding showed up in the list, 2026-12-15).
+        var items = [URLQueryItem(name: "pipeline_tag", value: "text-generation"), URLQueryItem(name: "filter", value: "safetensors"),
                      URLQueryItem(name: "sort", value: sort.rawValue), URLQueryItem(name: "limit", value: String(limit))]
         // Asking for one field asks for all wanted: the parameters come only this way.
         items += ["downloads", "likes", "gated", "tags", "safetensors"].map { URLQueryItem(name: "expand[]", value: $0) }

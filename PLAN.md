@@ -38,7 +38,11 @@
 - [x] Проверка всех экранов (снимки демо-копии; карта — docs/SCREENS.md, раздел «Проверка 2026-12-15»): лимиты
   токенов Claude Code перенесены из Keys & Subscriptions на карточку @claude в Coding Agents; метка трекера в
   боковой панели — только номер (название задачи сжималось до «Task s…»); в Components «Models» → «Local Models».
-  Оставлено на решение: PlantUML в двух местах (Components и Settings → Languages), старый снимок в README.
+  Доделано по «делай всё, что не так»: PlantUML в AI Studio — только в Components (в Settings версия и кнопка
+  Components…; в AI Studio Code обновление в Settings осталось), меню Tokens одной ширины, снимки README пересняты
+  (без Calls), Hugging Face больше не показывает модели Embedding/Reranker (искал по тегу text-generation, который
+  есть и у них; теперь по pipeline_tag, тест). Databases проверены вживую на заглушке Redis: без автовыбора, кнопки
+  панелей у правого края. Вышло в v0.5.22.
 
 **2026-12-15, по просьбе пользователя: обновление висело на «Checking the signature».**
 Вышло в v0.5.19.

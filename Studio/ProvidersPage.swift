@@ -82,28 +82,40 @@ struct CompactWindowRow: View {
     @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
 
     var body: some View {
-        Picker("Sum the conversation up at", selection: $compactWindow) {
-            Text(verbatim: "150K").tag(150_000)
-            Text(verbatim: "200K").tag(200_000)
-            Text(verbatim: "300K").tag(300_000)
-            Text("Claude Code’s own (about 400K)").tag(0)
+        LabeledContent("Sum the conversation up at") {
+            Picker("Sum the conversation up at", selection: $compactWindow) {
+                Text(verbatim: "150K").tag(150_000)
+                Text(verbatim: "200K").tag(200_000)
+                Text(verbatim: "300K").tag(300_000)
+                Text("Claude Code’s own (about 400K)").tag(0)
+            }
+            .labelsHidden()
+            .frame(width: 220)
+            .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
         }
-        .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
-        Picker("New session for a turn after", selection: $freshSession) {
-            Text(verbatim: "80K").tag(80_000)
-            Text(verbatim: "120K").tag(120_000)
-            Text(verbatim: "200K").tag(200_000)
-            Text("Never").tag(0)
+        LabeledContent("New session for a turn after") {
+            Picker("New session for a turn after", selection: $freshSession) {
+                Text(verbatim: "80K").tag(80_000)
+                Text(verbatim: "120K").tag(120_000)
+                Text(verbatim: "200K").tag(200_000)
+                Text("Never").tag(0)
+            }
+            .labelsHidden()
+            .frame(width: 220)
+            .help("When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.")
         }
-        .help("When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.")
-        Picker("Stop a turn at", selection: $turnBudget) {
-            Text(verbatim: "3M").tag(3_000_000)
-            Text(verbatim: "5M").tag(5_000_000)
-            Text(verbatim: "10M").tag(10_000_000)
-            Text(verbatim: "20M").tag(20_000_000)
-            Text("No limit").tag(0)
+        LabeledContent("Stop a turn at") {
+            Picker("Stop a turn at", selection: $turnBudget) {
+                Text(verbatim: "3M").tag(3_000_000)
+                Text(verbatim: "5M").tag(5_000_000)
+                Text(verbatim: "10M").tag(10_000_000)
+                Text(verbatim: "20M").tag(20_000_000)
+                Text("No limit").tag(0)
+            }
+            .labelsHidden()
+            .frame(width: 220)
+            .help("Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.")
         }
-        .help("Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.")
     }
 }
 

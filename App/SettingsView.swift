@@ -750,6 +750,7 @@ private struct EditorSettingsView: View {
 private struct LanguageSettings: View {
     @AppStorage(ProjectDebugger.hotReloadOnSaveKey) private var hotReloadOnSave = true
     @AppStorage(EditorSettings.Key.formatOnSave) private var formatOnSave = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Form {
@@ -761,7 +762,25 @@ private struct LanguageSettings: View {
                 Text("Completions, definitions and problems come from each language's server on the project's host. Saving formats the file with its server's formatter (gofmt, rustfmt, clang-format…) when this is on.")
             }
             Section {
+                #if EDITOR_ONLY
                 ReleaseToolRow(label: "PlantUML", updates: ToolUpdates.plantUML, removeTitle: "Remove PlantUML")
+                #else
+                // AI Studio installs and updates it in its Components window: here only its version and the way
+                // there, so it isn't managed in two places (the check of 2026-12-15).
+                LabeledContent("PlantUML") {
+                    HStack(spacing: 8) {
+                        if let installed = ToolUpdates.plantUML.installed {
+                            Text(verbatim: "PlantUML \(installed.tag)").foregroundStyle(.secondary)
+                        } else {
+                            Text("Not installed").foregroundStyle(.secondary)
+                        }
+                        Button("Components…") {
+                            openWindow(id: "components")
+                            NSApp.activate()
+                        }
+                    }
+                }
+                #endif
             } header: {
                 Text("Diagrams")
             } footer: {

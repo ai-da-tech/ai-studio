@@ -152,7 +152,7 @@ Jira, Скопировать ключи — изменения в Jira с под
 - **General** — Appearance (тема; цвета редактора — JetBrains Light или Dark), Notifications (агент закончил или спрашивает; новая задача или комментарий из трекера), Dictation (только AI Studio: язык и глоссарий), Dock (Hide from the Dock), Startup (Open at Login), Updates (версия, Check Now, проверять раз в день).
 - **Projects** — страница проекта: Layout (Tasks | Code или IDE) и Code (слева с файлами справа или наоборот); Kanban — через сколько убирать готовые задачи. Остальное о проекте — в Edit Project.
 - **Editor** — шрифт (размер, высота строки, межбуквенный интервал, образец), отступы, AI Suggestions (подсказки кода серым: провайдер и модель выбираются здесь же, когда включено), текст (перенос строк, пробелы и табы, парная скобка), миникарта, внешний редактор.
-- **Languages** — языковые серверы и форматирование при сохранении, PlantUML для диаграмм (версия и обновление; в AI Studio его ставит и окно Components), hot reload Flutter. Мессенджеры — Setup → Agents → Messengers.
+- **Languages** — языковые серверы и форматирование при сохранении, PlantUML для диаграмм (в AI Studio — версия и Components…, ставит и обновляет окно Components; в AI Studio Code — обновление прямо здесь), hot reload Flutter. Мессенджеры — Setup → Agents → Messengers.
 
 ## Где подключаются агенты и ключи — одна таблица
 
@@ -184,7 +184,7 @@ Jira, Скопировать ключи — изменения в Jira с под
 - В боковой панели у задачи из трекера метка «ai-studio #42» оставляла названию шесть букв («Task s…») — теперь только номер «#42», репозиторий — в подсказке.
 - Components: «models are downloaded in Models» — раздела Models нет, теперь «Local Models».
 
-Оставлено и стоит решить: PlantUML обновляется и в окне Components, и в Settings → Languages (в AI Studio Code окна Components нет, поэтому строка в Settings нужна ему); в Providers у первого меню Tokens ширина больше, чем у двух других (из-за пункта «Claude Code’s own (about 400K)»). Снимок экрана в README старый — в боковой панели ещё Calls.
+Доделано в тот же день (пользователь: «делай всё, что не так»): PlantUML в AI Studio ставится и обновляется только в окне Components — в Settings → Languages его версия и кнопка Components… (в AI Studio Code, где окна Components нет, строка с обновлением осталась); три меню блока Tokens — одной ширины; снимки в README (задача, код, Git, Local Models) пересняты без Calls; Hugging Face в Local Models показывал модели Embedding и Reranker (у них есть тег text-generation) — теперь поиск по задаче модели (pipeline_tag), только пишущие текст. Databases проверены вживую на заглушке Redis: вкладка открывается без выбора, кнопки панелей — у правого края.
 
 ## Что исправлено при проверке 2026-12-11
 - Servers не показывал This Mac (только в отладочной копии с флагом), хотя подзаголовок его обещал. Теперь он первым.

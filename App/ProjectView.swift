@@ -219,7 +219,16 @@ struct ProjectView: View {
             mode = startMode ?? Self.home
             #if DEBUG
             // `-StudioMode editor` opens in that mode, for screenshots.
-            if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) { mode = forced }
+            if let forced = UserDefaults.standard.string(forKey: "StudioMode").flatMap(Mode.init) {
+                mode = forced
+                // Databases, Kubernetes and Team are there once the project's servers are read: asked again then.
+                if forced.isResource {
+                    Task {
+                        try? await Task.sleep(for: .seconds(3))
+                        mode = forced
+                    }
+                }
+            }
             // `-StudioGit YES` opens Git on its changes, `-StudioGit history` on the history.
             // The repositories are read after the page appears, so it waits for them.
             if let which = UserDefaults.standard.string(forKey: "StudioGit") {
