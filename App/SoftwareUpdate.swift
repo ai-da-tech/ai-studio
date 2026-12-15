@@ -24,6 +24,8 @@ final class SoftwareUpdate {
     static let shared = SoftwareUpdate()
 
     private(set) var state = State.idle
+    /// Where an install is, while it runs.
+    private(set) var step: UpdateStep?
     static let automaticKey = "updates.automatic"
     private static let lastCheckKey = "updates.lastCheck"
 
@@ -33,7 +35,7 @@ final class SoftwareUpdate {
     }
 
     /// The product's name as texts write it: AI Studio or AI Studio Code.
-    static var shownName: String {
+    nonisolated static var shownName: String {
         #if EDITOR_ONLY
         "AI Studio Code"
         #else
@@ -85,15 +87,72 @@ final class SoftwareUpdate {
     /// Downloads and checks the release, then quits; a script swaps the app and opens the new one.
     func install(_ release: AppRelease) async {
         state = .installing(release)
+        step = nil
         do {
             let installed = Bundle.main.bundleURL
             // Before downloading: a copy that can't be replaced says so rather than quitting for nothing.
             try AppUpdater.checkReplaceable(installed)
-            let app = try await updater.download(release, matching: installed)
+            let app = try await updater.download(release, matching: installed, fetch: urlSessionProgressTransport) { step in
+                Task { @MainActor in self.show(step) }
+            }
             try AppUpdater.install(app, replacing: installed, after: ProcessInfo.processInfo.processIdentifier)
             NSApp.terminate(nil)
         } catch {
+            step = nil
             state = .failed(error.localizedDescription)
+        }
+    }
+}
+
+extension SoftwareUpdate {
+    /// Downloads report many times a second: the bar moves by half a percent at least, the bytes by half a
+    /// megabyte, and a late download report doesn't step back over a check already shown.
+    fileprivate func show(_ step: UpdateStep) {
+        if case .downloading(let received, _) = step, let current = self.step {
+            guard case .downloading(let shown, _) = current else { return }
+            if let new = step.fraction, let old = current.fraction, new < 1, new - old < 0.005 { return }
+            if step.fraction == nil, received - shown < 512 * 1024 { return }
+        }
+        self.step = step
+    }
+}
+
+extension UpdateStep {
+    var isDownloading: Bool { if case .downloading = self { true } else { false } }
+
+    var fraction: Double? {
+        guard case .downloading(let received, let total?) = self, total > 0 else { return nil }
+        return min(1, Double(received) / Double(total))
+    }
+
+    var title: String {
+        switch self {
+        case .downloading(let received, let total):
+            let got = ByteCountFormatter.string(fromByteCount: received, countStyle: .file)
+            return total.map { String(localized: "Downloading: \(got) of \(ByteCountFormatter.string(fromByteCount: $0, countStyle: .file))") }
+                ?? String(localized: "Downloading: \(got)")
+        case .checkingChecksum: return String(localized: "Checking the download against the release’s checksum…")
+        case .unpacking: return String(localized: "Unpacking…")
+        case .checkingSignature: return String(localized: "Checking the signature; then \(SoftwareUpdate.shownName) quits and reopens…")
+        }
+    }
+}
+
+/// The install's progress: a bar while the archive comes, then each check by name.
+private struct UpdateProgressRow: View {
+    let step: UpdateStep?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let fraction = step?.fraction {
+                ProgressView(value: fraction)
+            } else {
+                ProgressView().progressViewStyle(.linear)
+            }
+            Text(step?.title ?? String(localized: "Starting the download…"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
         }
     }
 }
@@ -135,14 +194,19 @@ struct SoftwareUpdateView: View {
             default:
                 Spacer()
             }
+            if case .installing = update.state {
+                UpdateProgressRow(step: update.step)
+            }
             HStack {
                 if case .available(let release) = update.state, let page = release.page {
                     Link("Release Page", destination: page)
                 }
                 Spacer()
                 switch update.state {
-                case .checking, .installing:
+                case .checking:
                     ProgressView().controlSize(.small)
+                case .installing:
+                    EmptyView()
                 case .available(let release):
                     Button("Install and Reopen") { Task { await update.install(release) } }
                         .keyboardShortcut(.defaultAction)

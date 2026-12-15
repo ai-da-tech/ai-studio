@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Downloading: %@ of %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка: %@ из %@"
+          }
+        }
+      }
+    },
+    "Downloading: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка: %@"
+          }
+        }
+      }
+    },
+    "Checking the download against the release’s checksum…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка загрузки по контрольной сумме релиза…"
+          }
+        }
+      }
+    },
+    "Unpacking…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Распаковка…"
+          }
+        }
+      }
+    },
+    "Checking the signature; then %@ quits and reopens…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка подписи; затем %@ закроется и откроется снова…"
+          }
+        }
+      }
+    },
+    "Starting the download…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начинаю загрузку…"
+          }
+        }
+      }
+    },
     "Rename Task": {
       "localizations": {
         "ru": {

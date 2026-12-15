@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import Updates
 
@@ -93,6 +94,19 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
         #expect(unpacked.lastPathComponent == "AIStudio.app")
         #expect(FileManager.default.fileExists(atPath: unpacked.appending(path: "Contents/MacOS/AIStudio").path(percentEncoded: false)))
 
+        // With a fetch that reports progress: its bytes, then each check in turn.
+        let steps = Mutex<[UpdateStep]>([])
+        let fetch: UpdateProgressTransport = { request, progress in
+            let (data, answer) = try await serving(files, release: release("v0.2.0"))(request)
+            progress(Int64(data.count / 2), Int64(data.count))
+            progress(Int64(data.count), Int64(data.count))
+            return (data, answer)
+        }
+        _ = try await updater.download(offered, matching: installed, fetch: fetch) { step in steps.withLock { $0.append(step) } }
+        let size = Int64(same.count)
+        #expect(steps.withLock { $0 } == [.downloading(received: 0, total: nil), .downloading(received: size / 2, total: size),
+                                         .downloading(received: size, total: size), .checkingChecksum, .unpacking, .checkingSignature])
+
         // A changed archive: the checksum doesn't match.
         let tampered = AppUpdater(token: "t", transport: serving(["/assets/1": same + Data([0]), "/assets/2": files["/assets/2"]!], release: release("v0.2.0")))
         await #expect(throws: UpdateError.self) { _ = try await tampered.download(offered, matching: installed) }
@@ -113,4 +127,17 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
     #expect(throws: UpdateError.self) { try AppUpdater.checkReplaceable(URL(filePath: "/private/var/folders/x/AppTranslocation/ABC/d/AIStudio.app")) }
     #expect(throws: UpdateError.self) { try AppUpdater.checkReplaceable(URL(filePath: "/System/Applications/AIStudio.app")) }
     try AppUpdater.checkReplaceable(FileManager.default.temporaryDirectory.appending(path: "AIStudio.app"))
+}
+
+/// A real download through URLSession reports its bytes as they come: `STUDIO_UPDATE_LIVE=<a release asset's URL>`.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_UPDATE_LIVE"] != nil), .timeLimit(.minutes(5)))
+func aDownloadReportsItsProgress() async throws {
+    let url = try #require(ProcessInfo.processInfo.environment["STUDIO_UPDATE_LIVE"].flatMap(URL.init(string:)))
+    let reports = Mutex<[(Int64, Int64?)]>([])
+    let (data, answer) = try await urlSessionProgressTransport(URLRequest(url: url)) { received, total in reports.withLock { $0.append((received, total)) } }
+    let seen = reports.withLock { $0 }
+    print("reports:", seen.count, "bytes:", data.count, "total:", seen.last?.1 ?? -1)
+    #expect(answer.statusCode == 200)
+    #expect(seen.count > 10)
+    #expect(seen.last?.0 == Int64(data.count) && seen.last?.1 == Int64(data.count))
 }

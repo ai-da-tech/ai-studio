@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Security
+import Synchronization
 
 public typealias UpdateTransport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
@@ -8,6 +9,64 @@ public let urlSessionUpdateTransport: UpdateTransport = { request in
     let (data, response) = try await URLSession.shared.data(for: request)
     guard let http = response as? HTTPURLResponse else { throw UpdateError("GitHub sent no HTTP answer.") }
     return (data, http)
+}
+
+/// Fetches a request, telling how many bytes came of how many (nil when the server doesn't say).
+public typealias UpdateProgressTransport = @Sendable (URLRequest, @escaping @Sendable (_ received: Int64, _ total: Int64?) -> Void)
+    async throws -> (Data, HTTPURLResponse)
+
+/// A download through URLSession that reports its progress as it goes.
+public let urlSessionProgressTransport: UpdateProgressTransport = { request, progress in
+    let watcher = DownloadWatcher(progress: progress)
+    let session = URLSession(configuration: .default, delegate: watcher, delegateQueue: nil)
+    defer { session.finishTasksAndInvalidate() }
+    return try await withCheckedThrowingContinuation { continuation in
+        watcher.start(continuation)
+        session.downloadTask(with: request).resume()
+    }
+}
+
+/// Where an update is: the archive coming, then the checks before anything is replaced.
+public enum UpdateStep: Sendable, Equatable {
+    case downloading(received: Int64, total: Int64?)
+    case checkingChecksum
+    case unpacking
+    case checkingSignature
+}
+
+private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, Sendable {
+    private let progress: @Sendable (Int64, Int64?) -> Void
+    private let finish = Mutex<CheckedContinuation<(Data, HTTPURLResponse), any Error>?>(nil)
+
+    init(progress: @escaping @Sendable (Int64, Int64?) -> Void) { self.progress = progress }
+
+    func start(_ continuation: CheckedContinuation<(Data, HTTPURLResponse), any Error>) { finish.withLock { $0 = continuation } }
+
+    private func end(_ result: Result<(Data, HTTPURLResponse), any Error>) {
+        finish.withLock { continuation in
+            continuation?.resume(with: result)
+            continuation = nil
+        }
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        progress(totalBytesWritten, totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : nil)
+    }
+
+    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        // The file is gone once this returns: read now.
+        guard let http = downloadTask.response as? HTTPURLResponse else { return end(.failure(UpdateError("GitHub sent no HTTP answer."))) }
+        do {
+            end(.success((try Data(contentsOf: location), http)))
+        } catch {
+            end(.failure(error))
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        if let error { end(.failure(error)) }
+    }
 }
 
 public struct UpdateError: LocalizedError, Equatable {
@@ -117,21 +176,32 @@ public struct AppUpdater: Sendable {
 
     /// Downloads the release, checks its archive against its SHA-256, unpacks it and checks that the app in it is
     /// signed as `installed` is (the same certificate). Returns the new app, in a folder of its own.
-    public func download(_ release: AppRelease, matching installed: URL) async throws -> URL {
+    /// `fetch`, when given, brings the archive with its progress; `step` hears where the update is.
+    public func download(_ release: AppRelease, matching installed: URL, fetch: UpdateProgressTransport? = nil,
+                         step: @escaping @Sendable (UpdateStep) -> Void = { _ in }) async throws -> URL {
         let (sums, sumsAnswer) = try await transport(request(release.checksum, accept: "application/octet-stream"))
         guard sumsAnswer.statusCode == 200, let expected = String(decoding: sums, as: UTF8.self).split(whereSeparator: \.isWhitespace).first.map(String.init),
               expected.count == 64 else { throw UpdateError("The release’s checksum couldn’t be read.") }
-        let (archive, archiveAnswer) = try await transport(request(release.archive, accept: "application/octet-stream"))
+        step(.downloading(received: 0, total: nil))
+        let archiveRequest = request(release.archive, accept: "application/octet-stream")
+        let (archive, archiveAnswer) = if let fetch {
+            try await fetch(archiveRequest) { step(.downloading(received: $0, total: $1)) }
+        } else {
+            try await transport(archiveRequest)
+        }
         guard archiveAnswer.statusCode == 200 else { throw UpdateError("The download failed (\(archiveAnswer.statusCode)).") }
+        step(.checkingChecksum)
         guard Self.sha256(archive) == expected.lowercased() else { throw UpdateError("The download doesn’t match the release’s checksum; nothing was installed.") }
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "ai-studio-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let zip = folder.appending(path: AppRelease.archiveName(release.version, product: product))
         try archive.write(to: zip)
+        step(.unpacking)
         try Self.run("/usr/bin/ditto", ["-x", "-k", zip.path(percentEncoded: false), folder.appending(path: "app").path(percentEncoded: false)])
         let apps = (try? FileManager.default.contentsOfDirectory(at: folder.appending(path: "app"), includingPropertiesForKeys: nil)) ?? []
         guard let app = apps.first(where: { $0.pathExtension == "app" }) else { throw UpdateError("The archive holds no app.") }
+        step(.checkingSignature)
         try Self.verify(app, signedLike: installed)
         return app
     }
