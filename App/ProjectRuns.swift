@@ -183,11 +183,14 @@ final class ProjectRuns {
             showsPanel = true
             panelTab = .run
             session.preparing(String(localized: "Bringing the working copy to this Mac…"))
+            let host = self.host
             Task {
                 do {
                     let copy = try await macCopy(repository)
-                    session.start(on: LocalHost(), preface: String(localized: "Runs on this Mac from a copy of the working copy: \(copy)") + "\n",
-                                  configuration: configuration.onMacCopy(copy, of: repository))
+                    let moved = configuration.onMacCopy(copy, of: repository)
+                    let notes = await LocalhostBridge.prepare(texts: moved.texts, device: moved.device, projectHost: host)
+                    session.start(on: LocalHost(), preface: ([String(localized: "Runs on this Mac from a copy of the working copy: \(copy)")] + notes).map { $0 + "\n" }.joined(),
+                                  configuration: moved)
                 } catch {
                     session.fail(error.localizedDescription)
                 }
@@ -217,11 +220,26 @@ final class ProjectRuns {
                 notes.append(String(localized: "[~/.docker/config.json couldn’t be mended: \(error.localizedDescription)]"))
             }
         }
-        guard !missing.isEmpty else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
+        // Images built in a Docker Sandbox: the hosts their Dockerfiles fetch from are let through its policy first.
+        let sandbox = DockerfileHosts.builds(configuration.script) ? (host as? SandboxHost)?.name : nil
+        // An app on an Android device of this Mac's: the localhost ports it names are this Mac's there.
+        let device = host is LocalHost ? configuration.device : nil
+        guard !missing.isEmpty || sandbox != nil || device != nil else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
         let host = self.host
-        session.preparing(String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…"))
+        let folders = self.folders
+        session.preparing(missing.isEmpty ? String(localized: "Checking the hosts the images’ builds need…")
+                          : String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…"))
         Task { [notes] in
             var notes = notes
+            if let device {
+                notes += await LocalhostBridge.prepare(texts: configuration.texts, device: device, projectHost: nil)
+            }
+            if let sandbox {
+                let allowed = await DockerfileHosts.allowForBuild(in: sandbox, folders: folders)
+                if !allowed.isEmpty {
+                    notes.append(String(localized: "[Allowed in the sandbox for the images’ builds, as the project’s Dockerfiles fetch from them: \(allowed.joined(separator: ", "))]"))
+                }
+            }
             for plugin in missing {
                 do {
                     if let done = try await DockerPlugins.ensure(plugin) { notes.append(String(localized: "[\(done) installed into ~/.docker/cli-plugins]")) }

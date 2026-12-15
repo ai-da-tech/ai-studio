@@ -29,9 +29,6 @@ public actor KubeClient {
     private var tokenExpires: Date?
 
     public init(_ context: KubeContext) throws {
-        if context.looksLikeProduction {
-            throw Failure(message: "“\(context.name)” looks like a production cluster; AI Studio doesn't connect to those.", status: nil)
-        }
         var client: ClientIdentity?
         if case .clientCertificate(let certificate, let key) = context.credentials {
             do {

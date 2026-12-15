@@ -27,7 +27,8 @@ public struct KubeContext: Sendable, Hashable, Identifiable {
 
     public var id: String { name }
 
-    /// A context whose name or cluster says production. AI Studio never connects to one.
+    /// A context whose name or cluster says production: opened as any other, read only until changes are allowed,
+    /// and Allow Changes says so.
     public var looksLikeProduction: Bool {
         [name, cluster].contains(where: Self.namesProduction)
     }

@@ -34,10 +34,14 @@ struct SandboxSettings: View {
                         Stepper("Memory", value: $defaults.memoryGiB, in: 0...max(2, Self.macMemory - 2)).labelsHidden()
                     }
                 }
+                Picker("Room for Docker", selection: $defaults.dockerGiB) {
+                    Text("Automatic").tag(0)
+                    ForEach([10, 32, 64, 128, 256], id: \.self) { size in Text(verbatim: "\(size) GB").tag(size) }
+                }
             } header: {
                 Text("Resources")
             } footer: {
-                Text("Automatic: a sandbox gets all of this Mac’s processors and half its memory, as sbx decides; an Apple container 4 processors and 8 GB.")
+                Text("Automatic: a sandbox gets all of this Mac’s processors and half its memory, as sbx decides; an Apple container 4 processors and 8 GB. Room for Docker is the sandbox’s own Docker: its images, containers and volumes — automatically 64 GB for a project with a Dockerfile or a compose file, 10 GB for any other. It takes on this Mac only what it holds, and applies to sandboxes made after the change.")
             }
             Section {
                 hostsField("Allowed hosts", text: $allowed, prompt: "api.example.com\n*.corp.example.com")

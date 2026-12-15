@@ -19296,12 +19296,12 @@
         }
       }
     },
-    "Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only. Production contexts are never opened.": {
+    "Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавьте в проект MCP-сервер Kubernetes и перечислите контексты, которые ему можно. Агенты работают с кластерами через него, а здесь вы их видите — только для чтения. Production-контексты не открываются никогда."
+            "value": "Добавьте в проект MCP-сервер Kubernetes и перечислите контексты, которые ему можно. Агенты работают с кластерами через него, а здесь вы их видите — только для чтения."
           }
         }
       }
@@ -55262,6 +55262,76 @@
           "stringUnit": {
             "state": "translated",
             "value": "Просмотр открывает только веб-адреса."
+          }
+        }
+      }
+    },
+    "Room for Docker": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Место для Docker"
+          }
+        }
+      }
+    },
+    "Automatic: a sandbox gets all of this Mac’s processors and half its memory, as sbx decides; an Apple container 4 processors and 8 GB. Room for Docker is the sandbox’s own Docker: its images, containers and volumes — automatically 64 GB for a project with a Dockerfile or a compose file, 10 GB for any other. It takes on this Mac only what it holds, and applies to sandboxes made after the change.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически: песочница получает все процессоры этого Mac и половину памяти, как решает sbx; Apple-контейнер — 4 процессора и 8 ГБ. Место для Docker — для собственного Docker песочницы: образов, контейнеров и томов; автоматически 64 ГБ для проекта с Dockerfile или compose-файлом, 10 ГБ для остальных. На этом Mac занимает только то, что в нём лежит; действует для песочниц, созданных после изменения."
+          }
+        }
+      }
+    },
+    "Checking the hosts the images’ builds need…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка хостов, нужных сборке образов…"
+          }
+        }
+      }
+    },
+    "[Allowed in the sandbox for the images’ builds, as the project’s Dockerfiles fetch from them: %@]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Разрешено в песочнице для сборки образов — Dockerfile проекта берут оттуда: %@]"
+          }
+        }
+      }
+    },
+    "[localhost:%lld is taken on this Mac by another program: the app reaches that one, not the project’s]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[localhost:%lld на этом Mac занят другой программой: приложение попадёт в неё, а не в проект]"
+          }
+        }
+      }
+    },
+    "[localhost:%@ on this Mac is the project’s host’s, for the app]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[localhost:%@ на этом Mac ведёт на хост проекта — для приложения]"
+          }
+        }
+      }
+    },
+    "[localhost:%@ on %@ is this Mac’s (adb reverse)]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[localhost:%@ на %@ ведёт на этот Mac (adb reverse)]"
           }
         }
       }

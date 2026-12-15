@@ -272,11 +272,11 @@ final class S3BucketState {
 struct S3SidebarSection: View {
     let browser: S3Browser
     /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
-    @State private var expanded = true
+    private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
         Section {
-            if expanded {
+            if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
                     HStack(spacing: 6) {
@@ -296,10 +296,10 @@ struct S3SidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
+            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
-            .foldsWithTree($expanded)
+            .foldsWithTree(expanded)
         }
     }
 }

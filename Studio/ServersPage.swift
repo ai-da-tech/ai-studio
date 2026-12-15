@@ -373,16 +373,24 @@ struct ServersPage: View {
                         List(selection: $model.selection) {
                             // This Mac first, on its own: it is neither a project's host nor one of ~/.ssh/config.
                             let thisMac = servers.filter { $0.name == ServerBrowser.thisMac }
-                            let fromProjects = servers.filter { $0.project != nil }
-                            let fromConfig = servers.filter { $0.project == nil && $0.name != ServerBrowser.thisMac }
+                            // Each group in the order the user dragged its servers into.
+                            let order = NavigatorOrder.shared
+                            let fromProjects = order.sorted(servers.filter { $0.project != nil }, "servers", name: \.name)
+                            let fromConfig = order.sorted(servers.filter { $0.project == nil && $0.name != ServerBrowser.thisMac }, "servers", name: \.name)
                             if !thisMac.isEmpty {
                                 Section { ForEach(thisMac) { row($0) } }
                             }
                             if !fromProjects.isEmpty {
-                                Section("Projects") { ForEach(fromProjects) { row($0) } }
+                                Section("Projects") {
+                                    ForEach(fromProjects) { row($0).reorderable($0.name) }
+                                        .environment(\.navigatorReorder, NavigatorReorder(kind: "servers", names: fromProjects.map(\.name)))
+                                }
                             }
                             if !fromConfig.isEmpty {
-                                Section("SSH config") { ForEach(fromConfig) { row($0) } }
+                                Section("SSH config") {
+                                    ForEach(fromConfig) { row($0).reorderable($0.name) }
+                                        .environment(\.navigatorReorder, NavigatorReorder(kind: "servers", names: fromConfig.map(\.name)))
+                                }
                             }
                         }
                         .overlay {

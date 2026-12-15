@@ -438,11 +438,11 @@ final class VaultMountState {
 /// A Vault in the sidebar: its KV mounts, or the way to sign in.
 struct VaultSidebarSection: View {
     let browser: VaultBrowser
-    @State private var expanded = true
+    private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
         Section {
-            if expanded {
+            if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
                     HStack(spacing: 6) {
@@ -468,10 +468,10 @@ struct VaultSidebarSection: View {
             }
         } header: {
             ConnectionHeader(icon: "lock.shield", name: browser.name, details: ["Vault", browser.place, browser.info?.displayName],
-                             problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
+                             problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
-            .foldsWithTree($expanded)
+            .foldsWithTree(expanded)
         }
     }
 }

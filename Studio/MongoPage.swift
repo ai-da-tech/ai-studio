@@ -22,9 +22,10 @@ final class MongoBrowser {
     private(set) var collections: [String: [MongoSession.Collection]] = [:]
     private(set) var session: MongoSession?
     private var collectionStates: [String: MongoCollectionState] = [:]
-    /// The databases folded away under the connection's header, kept between launches.
+    /// The databases folded away under the connection's header — until the user opens it — kept between launches.
     var isCollapsed: Bool {
-        didSet { UserDefaults.standard.set(isCollapsed, forKey: "MongoCollapsed." + connection.name) }
+        get { !NavigatorFolding.shared.isOpen("db", connection.name) }
+        set { NavigatorFolding.shared.set("db", connection.name, open: !newValue) }
     }
     /// What the sidebar's filter keeps: databases, and collections already read, whose names hold it.
     var filter = ""
@@ -44,7 +45,12 @@ final class MongoBrowser {
 
     init(_ connection: ProjectMCP.MongoConnection) {
         self.connection = connection
-        isCollapsed = UserDefaults.standard.bool(forKey: "MongoCollapsed." + connection.name)
+        // Opened by hand before folding was kept for every connection: it stays open.
+        let old = "MongoCollapsed." + connection.name
+        if let collapsed = UserDefaults.standard.object(forKey: old) as? Bool {
+            if !collapsed { NavigatorFolding.shared.set("db", connection.name, open: true) }
+            UserDefaults.standard.removeObject(forKey: old)
+        }
     }
 
     var shownDatabases: [MongoSession.Database] {

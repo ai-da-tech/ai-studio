@@ -103,11 +103,49 @@ final class DatabaseTarget {
     func setCount(_ count: Int?) { self.count = count }
 }
 
+/// A connection of the Databases navigator, whatever its kind.
+enum DatabaseConnection {
+    case mongo(MongoBrowser)
+    case sql(SQLBrowser)
+    case redis(RedisBrowser)
+    case storage(S3Browser)
+    case broker(RabbitBrowser)
+    case stream(KafkaBrowser)
+    case vault(VaultBrowser)
+
+    @MainActor var name: String {
+        switch self {
+        case .mongo(let browser): browser.name
+        case .sql(let browser): browser.name
+        case .redis(let browser): browser.name
+        case .storage(let browser): browser.name
+        case .broker(let browser): browser.name
+        case .stream(let browser): browser.name
+        case .vault(let browser): browser.name
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .mongo: "leaf"
+        case .sql: "cylinder.split.1x2"
+        case .redis: "memorychip"
+        case .storage: "externaldrive"
+        case .broker: "tray.2"
+        case .stream: "wave.3.right"
+        case .vault: "lock.shield"
+        }
+    }
+}
+
 /// The project's databases, found among its MCP servers, with what has been read of them.
 @MainActor
 @Observable
 final class ProjectDatabases {
-    var selection: DatabaseItem?
+    /// What the page shows; a connection it is under opens in the navigator, so the pick shows there.
+    var selection: DatabaseItem? {
+        didSet { if let selection { NavigatorFolding.shared.set("db", selection.server, open: true) } }
+    }
     private(set) var tables: [String: [String]] = [:]
     private(set) var databases: [String: [String]] = [:]
     private(set) var collections: [String: [String]] = [:]
@@ -157,6 +195,13 @@ final class ProjectDatabases {
     private(set) var streams: [KafkaBrowser] = []
     /// The project's Vaults.
     private(set) var vaults: [VaultBrowser] = []
+
+    /// Every connection, kind after kind, as the project lists them.
+    var connections: [DatabaseConnection] {
+        mongo.map(DatabaseConnection.mongo) + sql.map(DatabaseConnection.sql) + redis.map(DatabaseConnection.redis)
+            + storage.map(DatabaseConnection.storage) + brokers.map(DatabaseConnection.broker) + streams.map(DatabaseConnection.stream)
+            + vaults.map(DatabaseConnection.vault)
+    }
 
     /// Names of the servers the page reaches itself; their MCP servers aren't listed again.
     var reachedByHelpers: Set<String> {
@@ -809,55 +854,24 @@ struct DatabasesPage: View {
 
     private func sidebar(_ servers: [DatabaseServer]) -> some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
-            ForEach(model.mongo, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "leaf", name: browser.name) { Task { await model.connectAgain(browser.name) } }
+            // Every connection in one list, in the order the user dragged them into; kinds mixed as they like.
+            let connections = NavigatorOrder.shared.sorted(model.connections, "db", name: \.name)
+            ForEach(connections, id: \.name) { connection in
+                if model.disconnected.contains(connection.name) {
+                    DisconnectedConnection(icon: connection.icon, name: connection.name) { Task { await model.connectAgain(connection.name) } }
                 } else {
-                    MongoSidebarSection(browser: browser) { model.selection = $0 }
+                    switch connection {
+                    case .mongo(let browser): MongoSidebarSection(browser: browser) { model.selection = $0 }
+                    case .sql(let browser): SQLSidebarSection(browser: browser) { model.selection = $0 }
+                    case .redis(let browser): RedisSidebarSection(browser: browser)
+                    case .storage(let browser): S3SidebarSection(browser: browser)
+                    case .broker(let browser): RabbitSidebarSection(browser: browser)
+                    case .stream(let browser): KafkaSidebarSection(browser: browser)
+                    case .vault(let browser): VaultSidebarSection(browser: browser)
+                    }
                 }
             }
-            ForEach(model.sql, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "cylinder.split.1x2", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    SQLSidebarSection(browser: browser) { model.selection = $0 }
-                }
-            }
-            ForEach(model.redis, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "memorychip", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    RedisSidebarSection(browser: browser)
-                }
-            }
-            ForEach(model.storage, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "externaldrive", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    S3SidebarSection(browser: browser)
-                }
-            }
-            ForEach(model.brokers, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "tray.2", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    RabbitSidebarSection(browser: browser)
-                }
-            }
-            ForEach(model.streams, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "wave.3.right", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    KafkaSidebarSection(browser: browser)
-                }
-            }
-            ForEach(model.vaults, id: \.name) { browser in
-                if model.disconnected.contains(browser.name) {
-                    DisconnectedConnection(icon: "lock.shield", name: browser.name) { Task { await model.connectAgain(browser.name) } }
-                } else {
-                    VaultSidebarSection(browser: browser)
-                }
-            }
+            .environment(\.navigatorReorder, NavigatorReorder(kind: "db", names: connections.map(\.name)))
             ForEach(servers, id: \.name) { server in
                 Section {
                     switch server.kind {

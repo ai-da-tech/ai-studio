@@ -647,6 +647,7 @@ final class DebugRun: Identifiable {
             await previous?.value
             do {
                 var host = host
+                let projectHost = host
                 if let moveToMac {
                     append(String(localized: "Bringing the working copy to this Mac…") + "\n")
                     if let moved = try await moveToMac() {
@@ -657,6 +658,13 @@ final class DebugRun: Identifiable {
                     }
                 }
                 isLocal = host is LocalHost
+                // An app on a device of this Mac's: the localhost ports it names reach the project's host when the
+                // project is elsewhere, and this Mac from an Android device.
+                if host is LocalHost, configuration.request == "launch" {
+                    let notes = await LocalhostBridge.prepare(texts: configuration.texts, device: configuration.arguments["deviceId"]?.stringValue,
+                                                              projectHost: projectHost is LocalHost ? nil : projectHost)
+                    for note in notes { append(note + "\n") }
+                }
                 let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
                 self.session = session
                 exceptionFilters = await session.exceptionFilters

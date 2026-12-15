@@ -14,12 +14,14 @@ import Testing
 ///     STUDIO_DEBUG_BREAK=<file>:<line>               where it must stop, the file relative to the first repository
 ///     STUDIO_DEBUG_DEVICE=<flutter device>           optional, for a Flutter app
 ///     STUDIO_DEBUG_ARGS=<arg>|<arg>                  optional: more program arguments (`--web-browser-flag=--headless=new`)
+///     STUDIO_DEBUG_FIRST=<task>                      optional: tasks.json's task to run first, as a preLaunchTask
+///     STUDIO_DEBUG_POKE=<command>                    optional: run on the host until it stops (a request that reaches it)
 ///
 /// Prints every configuration found; with a name, stops at the breakpoint and prints the stack and the locals.
 @Suite struct ProjectLiveDebugTests {
     static let environment = ProcessInfo.processInfo.environment
 
-    @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(15)))
+    @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(60)))
     func aProjectsOwnConfigurationStops() async throws {
         let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
         let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) }
@@ -59,8 +61,42 @@ import Testing
         // Relative to the first repository.
         let path = file.hasPrefix("/") ? file : (folders[0] as NSString).appendingPathComponent(file)
 
+        // `STUDIO_DEBUG_FIRST=<task>`: tasks.json's task to run first, as the configuration's preLaunchTask runs it.
+        if let label = Self.environment["STUDIO_DEBUG_FIRST"] {
+            let task = try #require(runs.first { $0.source == .vscode && $0.name == label }, "no task \(label)")
+            // As the project's Run does: the hosts the images' builds fetch from, let into a sandbox first.
+            if let sandbox = host as? SandboxHost, DockerfileHosts.builds(task.script) {
+                print("== allowed for the builds: \(await DockerfileHosts.allowForBuild(in: sandbox.name, folders: folders))")
+            }
+            let begun = ContinuousClock.now
+            var status: Int32 = -1
+            var log = ""
+            for await event in host.start(task.script, in: task.folder).events {
+                switch event {
+                case .output(let text): log += text
+                case .exited(let code): status = code
+                case .failed(let message): log += message
+                }
+            }
+            print("== \(label): status \(status) after \(ContinuousClock.now - begun)")
+            #expect(status == 0, "\(label): \(log.suffix(4000))")
+            guard status == 0 else { return }
+        }
+
         let started = ContinuousClock.now
         let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, breakpoints: [path: [line]])
+        // `STUDIO_DEBUG_POKE=<command>`: run on the host every two seconds until it stops, such as a request that
+        // reaches the breakpoint of a service the configuration attaches to.
+        let poking = Self.environment["STUDIO_DEBUG_POKE"].map { poke in
+            Task {
+                try await Task.sleep(for: .seconds(3))
+                while !Task.isCancelled {
+                    _ = try? await host.run(poke, in: folders[0], timeout: .seconds(20))
+                    try await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
+        defer { poking?.cancel() }
         var thread: Int?
         var output = ""
         for await event in session.events {

@@ -293,9 +293,6 @@ struct MCPServerList: View {
             }
     }
 
-    /// As `KubeContext.looksLikeProduction` says by the context's name: the kubeconfig isn't read here.
-    private static func looksLikeProduction(_ context: String) -> Bool { KubeContext.namesProduction(context) }
-
     /// Removes a server; a Kubernetes one first asks whether its own contexts leave the kubeconfig too.
     private func remove(at index: Int) {
         let server = servers[index]
@@ -310,13 +307,13 @@ struct MCPServerList: View {
             if case .stdio(_, _, let env) = servers[other].transport { return contexts(env) + [env["KUBE_CONTEXT"] ?? ""] }
             return []
         }
-        // Another Kubernetes server with no list shows every context but production ones: those stay in the kubeconfig.
+        // Another Kubernetes server with no list shows every context: they all stay in the kubeconfig.
         let showsAll = servers.indices.contains { other in
             guard other != index, case .stdio(let command, _, let env) = servers[other].transport,
                   command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { return false }
             return contexts(env).isEmpty
         }
-        let own = contexts(env).filter { !others.contains($0) && !(showsAll && !Self.looksLikeProduction($0)) }
+        let own = showsAll ? [] : contexts(env).filter { !others.contains($0) }
         guard !own.isEmpty else {
             servers.remove(at: index)
             return

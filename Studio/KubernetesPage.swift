@@ -25,7 +25,10 @@ struct KubeSelection: Hashable {
 @MainActor
 @Observable
 final class ProjectKubernetes {
-    var selection: KubeSelection?
+    /// What the page shows; its cluster opens in the navigator, so the pick shows there.
+    var selection: KubeSelection? {
+        didSet { if let context = selection?.context { NavigatorFolding.shared.set("kube", context, open: true) } }
+    }
     private(set) var clusters: [KubeCluster] = []
     private(set) var error: String?
     private(set) var isLoading = false
@@ -61,10 +64,6 @@ final class ProjectKubernetes {
                 cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
                 cluster.server = target.name
                 found.append(cluster)
-            }
-            // A server whose contexts all look like production shows nothing: said, rather than left out quietly.
-            if chosen.isEmpty, target.contexts.isEmpty, !contexts.isEmpty, contexts.allSatisfy(\.looksLikeProduction) {
-                error = String(localized: "\(target.name): every context in its kubeconfig looks like production, and AI Studio doesn’t open those. Name the context in KUBE_CONTEXTS_ALLOWED if it isn’t.")
             }
             let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
             if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
@@ -475,8 +474,9 @@ struct KubernetesPage: View {
     /// What the last of them added, shown under the clusters until closed.
     @State private var madeCluster: String?
     @State private var addingClusters = false
-    /// Clusters folded in the navigator, as a database connection folds.
-    @State private var folded: Set<String> = []
+    /// Clusters open in the navigator, as a database connection opens: folded until the user opens one, kept
+    /// between launches.
+    private var folding: NavigatorFolding { .shared }
     /// The cluster Go to Resource searches, while it is open.
     @State private var goingTo: KubeCluster?
 
@@ -656,9 +656,8 @@ struct KubernetesPage: View {
 
     /// Whether another server of the project shows the cluster's context too: then the kubeconfig keeps it.
     private func sharedWithAnother(_ cluster: KubeCluster) -> Bool {
-        // A server with no list shows every context but production ones.
-        mcp.kubeTargets().contains { $0.name != cluster.server
-            && ($0.contexts.contains(cluster.context.name) || ($0.contexts.isEmpty && !cluster.context.looksLikeProduction)) }
+        // A server with no list shows every context.
+        mcp.kubeTargets().contains { $0.name != cluster.server && ($0.contexts.contains(cluster.context.name) || $0.contexts.isEmpty) }
     }
 
     /// The cluster picked in the navigator, once it answers.
@@ -688,7 +687,7 @@ struct KubernetesPage: View {
             } else {
                 Text("No clusters in this project")
                     .font(.headline)
-                note("Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only. Production contexts are never opened.")
+                note("Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only.")
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
                 Button("Add a Cluster…", action: editProject)
@@ -709,12 +708,14 @@ struct KubernetesPage: View {
 
     private var sidebar: some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
-            ForEach(model.clusters, id: \.context.name) { cluster in
+            // In the order the user dragged them into.
+            let clusters = NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.context.name)
+            ForEach(clusters, id: \.context.name) { cluster in
                 if model.disconnected.contains(cluster.context.name) {
-                    DisconnectedConnection(icon: "helm", name: cluster.title) { Task { await model.connectAgain(cluster.context.name) } }
+                    DisconnectedConnection(icon: "helm", name: cluster.title, orderID: cluster.context.name) { Task { await model.connectAgain(cluster.context.name) } }
                 } else {
                 Section {
-                    if !folded.contains(cluster.context.name) {
+                    if folding.isOpen("kube", cluster.context.name) {
                         switch cluster.state {
                         case .connecting:
                             HStack(spacing: 6) {
@@ -747,13 +748,12 @@ struct KubernetesPage: View {
                                      details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
                                      help: cluster.title == cluster.context.name ? "Connect again" : "Context \(cluster.context.name). Connect again",
                                      problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
-                                     isExpanded: Binding(get: { !folded.contains(cluster.context.name) },
-                                                         set: { if $0 { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }),
-                                     ownMenu: false) {
+                                     isExpanded: folding.binding("kube", cluster.context.name),
+                                     ownMenu: false, orderID: cluster.context.name) {
                         Task { await cluster.reconnect() }
                     }
                     .onTreeAll { open in
-                        withAnimation(.snappy) { if open { folded.remove(cluster.context.name) } else { folded.insert(cluster.context.name) } }
+                        withAnimation(.snappy) { folding.set("kube", cluster.context.name, open: open) }
                     }
                     .contextMenu {
                         Button("Connect Again") { Task { await cluster.reconnect() } }
@@ -764,6 +764,7 @@ struct KubernetesPage: View {
                 }
                 }
             }
+            .environment(\.navigatorReorder, NavigatorReorder(kind: "kube", names: clusters.map(\.context.name)))
             let forwards = model.clusters.flatMap { cluster in cluster.forwards.map { (cluster, $0) } }
             if !forwards.isEmpty {
                 Section("Port Forwards") {

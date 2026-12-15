@@ -276,11 +276,11 @@ final class KafkaTopicState {
 struct KafkaSidebarSection: View {
     let browser: KafkaBrowser
     /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
-    @State private var expanded = true
+    private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
         Section {
-            if expanded {
+            if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
                     HStack(spacing: 6) {
@@ -295,10 +295,10 @@ struct KafkaSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
+            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
                 Task { await browser.reconnect() }
             }
-            .foldsWithTree($expanded)
+            .foldsWithTree(expanded)
         }
         // The rows change from one to two when the cluster answers; a fresh section keeps the list from
         // drawing the old one beside the new (seen with the second row picked at once).

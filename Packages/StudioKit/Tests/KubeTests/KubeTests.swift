@@ -28,7 +28,8 @@ private let kubeconfig = #"""
     #expect(contexts[2].credentials == .clientCertificate(certificate: Data("x".utf8), key: Data("x".utf8)))
     // Production by its cluster's name, though the context's says nothing.
     #expect(!dev.looksLikeProduction && contexts[3].looksLikeProduction && contexts[3].insecure)
-    #expect(throws: KubeClient.Failure.self) { try KubeClient(contexts[3]) }
+    // Opened as any other: read only until changes are allowed (the user, 2026-12-15: no needless restrictions).
+    #expect(throws: Never.self) { try KubeClient(contexts[3]) }
     #expect(throws: KubeClient.Failure.self) { try KubeClient(contexts[2]) }
 }
 

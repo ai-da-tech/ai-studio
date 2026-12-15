@@ -17,6 +17,8 @@ struct ConnectionHeader: View {
     /// Whether the header brings its own menu — Connect Again, Remove from Project; a page with a menu of its own
     /// puts `RemoveConnectionButton` into that.
     var ownMenu = true
+    /// What it is known by when dragged into another place: its name unless given (a cluster's context).
+    var orderID: String?
     let reload: () -> Void
 
     var body: some View {
@@ -84,6 +86,7 @@ struct ConnectionHeader: View {
         .textCase(nil)
         .padding(.vertical, 1)
         .padding(.trailing, 8)
+        .reorderable(orderID ?? name)
         .contextMenu {
             if ownMenu {
                 Button("Connect Again", action: reload)
@@ -206,6 +209,8 @@ struct ConnectionUnreachable: View {
 struct DisconnectedConnection: View {
     let icon: String
     let name: String
+    /// What it is known by when dragged into another place: its name unless given.
+    var orderID: String?
     let connect: () -> Void
 
     var body: some View {
@@ -239,6 +244,7 @@ struct DisconnectedConnection: View {
             .padding(.vertical, 1)
             // The panel's edge cut Connect off: the list gives a section's head its whole width.
             .padding(.trailing, 8)
+            .reorderable(orderID ?? name)
             .contextMenu {
                 Button("Connect", action: connect)
                 RemoveConnectionButton(name: name, disconnects: false)

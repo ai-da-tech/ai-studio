@@ -63,6 +63,20 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
         return made
     }
 
+    /// Every text in the arguments — program and tool arguments, the environment's values — and the background
+    /// step's: where a run names the addresses its program calls, such as `API_BASE_URL=http://localhost:8080`.
+    public var texts: [String] {
+        func strings(_ value: JSONValue) -> [String] {
+            switch value {
+            case .string(let text): [text]
+            case .array(let items): items.flatMap(strings)
+            case .object(let fields): fields.keys.sorted().flatMap { strings(fields[$0]!) }
+            default: []
+            }
+        }
+        return strings(arguments) + [prepare, background].compactMap { $0 }
+    }
+
     /// The configuration moved to `copy`, a copy on this Mac of the repository at `folder` where the project is:
     /// every path under the folder — in the arguments, the workspace, the prepare and background steps — under the
     /// copy instead. A Flutter device of this Mac's is named as Flutter here knows it.

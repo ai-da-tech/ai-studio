@@ -33,7 +33,7 @@ public enum KubeClusterChoice {
         for (index, server) in servers.enumerated() {
             var own: [KubeContext] = []
             if server.allowed.isEmpty {
-                for context in server.contexts where !context.looksLikeProduction {
+                for context in server.contexts {
                     let address = endpoint(context.server)
                     let elsewhere = (listed + shown).contains { $0.server != index && ($0.name == context.name || $0.endpoint == address) }
                     // One API server under two contexts is one cluster: an old context name left in the file

@@ -95,9 +95,11 @@ public enum DockerSandboxes {
     }
 
     /// Runs `sbx` without prompts, with the tools' folders on its PATH.
-    package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil, limit: Int = 50_000) async throws -> ProcessOutput {
+    package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil, limit: Int = 50_000,
+                            environment: [String: String] = [:]) async throws -> ProcessOutput {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
-        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: ["PATH": pathWithoutDocker], timeout: timeout, limit: limit, input: input)
+        return try await ProcessRunner.run(executable, ["--no-input"] + arguments, environment: environment.merging(["PATH": pathWithoutDocker]) { _, path in path },
+                                           timeout: timeout, limit: limit, input: input)
     }
 
     /// The tools' PATH without the folders that hold `docker`: with a docker CLI on its PATH, sbx builds a kit
@@ -184,8 +186,8 @@ public enum DockerSandboxes {
 
     /// Runs `sbx` and returns its output, or throws what it said when it fails.
     @discardableResult
-    package static func checked(_ arguments: [String], timeout: Duration = .seconds(120)) async throws -> String {
-        let result = try await run(arguments, timeout: timeout)
+    package static func checked(_ arguments: [String], timeout: Duration = .seconds(120), environment: [String: String] = [:]) async throws -> String {
+        let result = try await run(arguments, timeout: timeout, environment: environment)
         guard result.status == 0, !result.timedOut else { throw Failure(output: result.output) }
         return result.output.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -307,12 +309,14 @@ public struct ProjectSandbox: Sendable {
         let kitSources = try await SandboxKits.sources(for: kits)
         progress(kits.isEmpty ? String(localized: "Creating the sandbox…")
                  : String(localized: "Creating the sandbox with \(kits.map(\.title).formatted(.list(type: .and)))… The first time takes a while."))
+        // A project that builds and runs images gets room for them in the sandbox's own Docker.
+        let docker = defaults.dockerGiB(usesDocker: SandboxDefaults.usesDocker(folders)).map { ["DOCKER_SANDBOXES_DOCKER_SIZE": "\($0)g"] } ?? [:]
         func create(_ sources: [String]) async throws {
             try await DockerSandboxes.checked(
                 ["create", "--name", name, "--no-progress"] + (isRepository ? ["--clone"] : []) + defaults.sandboxArguments
                     + sources.flatMap { ["--kit", $0] } + [kit]
                     + folders.map { $0.path(percentEncoded: false) },
-                timeout: .seconds(3600)
+                timeout: .seconds(3600), environment: docker
             )
         }
         do {

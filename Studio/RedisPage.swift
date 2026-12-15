@@ -186,7 +186,7 @@ final class RedisBrowser {
 struct RedisSidebarSection: View {
     let browser: RedisBrowser
     /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
-    @State private var expanded = true
+    private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
     private var engineVersion: String {
@@ -197,7 +197,7 @@ struct RedisSidebarSection: View {
 
     var body: some View {
         Section {
-            if expanded {
+            if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
                     HStack(spacing: 6) {
@@ -244,10 +244,10 @@ struct RedisSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded) {
+            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
-            .foldsWithTree($expanded)
+            .foldsWithTree(expanded)
         }
     }
 }

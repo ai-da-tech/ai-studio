@@ -224,7 +224,7 @@ struct SQLSidebarSection: View {
     /// Opens a page of the Databases page: the script editor, from the menus.
     var select: (DatabaseItem) -> Void = { _ in }
     /// Whether what is under its header shows; folded with the chevron before its name, as a Mongo connection is.
-    @State private var expanded = true
+    private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     /// The engine and its version, as the server tells it ("PostgreSQL 16.4"), the engine's name alone until then.
     private var engineVersion: String {
@@ -235,7 +235,7 @@ struct SQLSidebarSection: View {
 
     var body: some View {
         Section {
-            if expanded {
+            if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
                     HStack(spacing: 6) {
@@ -285,10 +285,10 @@ struct SQLSidebarSection: View {
                 }
             }
         } header: {
-            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: $expanded, ownMenu: false) {
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded, ownMenu: false) {
                 Task { await browser.reload() }
             }
-            .foldsWithTree($expanded)
+            .foldsWithTree(expanded)
             .onTreeAll { open in browser.expanded = open ? Set(browser.schemas.map(\.schema)) : [] }
             .contextMenu {
                 runScript

@@ -17,6 +17,13 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
     public var containerNetwork: ContainerNetwork
     /// Through the gateway, only the allowed hosts (and the package registries) rather than all but the blocked.
     public var onlyAllowedHosts: Bool
+    /// The room a new Docker Sandbox's own Docker has for images, containers and volumes, in GiB; 0 is automatic:
+    /// `projectDockerGiB` for a project with a Dockerfile or a compose file, sbx's own (10 GiB) for any other.
+    public var dockerGiB: Int
+
+    /// The automatic room for a project that builds and runs images: a compose project's images — Go and Python
+    /// services, a model's runtime — outgrow sbx's 10 GiB at once (t.project's deepface alone, 2026-12-15).
+    public static let projectDockerGiB = 64
 
     public enum ContainerNetwork: String, Codable, Sendable, CaseIterable {
         /// On a network that reaches only this Mac, everything through AI Studio's gateway and its hosts.
@@ -26,7 +33,7 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
     }
 
     public init(cpus: Int = 0, memoryGiB: Int = 0, allowedHosts: [String] = [], deniedHosts: [String] = [], environment: [String] = [],
-                containerNetwork: ContainerNetwork = .gateway, onlyAllowedHosts: Bool = false) {
+                containerNetwork: ContainerNetwork = .gateway, onlyAllowedHosts: Bool = false, dockerGiB: Int = 0) {
         self.cpus = cpus
         self.memoryGiB = memoryGiB
         self.allowedHosts = allowedHosts
@@ -34,6 +41,7 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
         self.environment = environment
         self.containerNetwork = containerNetwork
         self.onlyAllowedHosts = onlyAllowedHosts
+        self.dockerGiB = dockerGiB
     }
 
     /// Settings saved before the container network was one read as they were, with the gateway.
@@ -46,6 +54,7 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
         environment = try container.decodeIfPresent([String].self, forKey: .environment) ?? []
         containerNetwork = try container.decodeIfPresent(ContainerNetwork.self, forKey: .containerNetwork) ?? .gateway
         onlyAllowedHosts = try container.decodeIfPresent(Bool.self, forKey: .onlyAllowedHosts) ?? false
+        dockerGiB = try container.decodeIfPresent(Int.self, forKey: .dockerGiB) ?? 0
     }
 
     /// What the gateway lets through.
@@ -83,6 +92,36 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
         arguments += deniedHosts.flatMap { ["--deny-network", $0] }
         arguments += validEnvironment.flatMap { ["-e", $0] }
         return arguments
+    }
+
+    /// The room for a new sandbox's Docker, in GiB, as `DOCKER_SANDBOXES_DOCKER_SIZE` gives it to `sbx create`;
+    /// nil leaves sbx's own.
+    public func dockerGiB(usesDocker: Bool) -> Int? {
+        dockerGiB > 0 ? dockerGiB : usesDocker ? Self.projectDockerGiB : nil
+    }
+
+    /// Whether a project's folders hold a Dockerfile or a compose file, at their top or a few folders down.
+    public static func usesDocker(_ folders: [URL]) -> Bool {
+        let files = FileManager.default
+        let skipped: Set<String> = ["node_modules", ".git", "build", ".dart_tool", "vendor", "Pods", ".build"]
+        func look(_ folder: URL, depth: Int) -> Bool {
+            guard let names = try? files.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return false }
+            for name in names {
+                let lower = name.lowercased()
+                if lower == "dockerfile" || lower.hasPrefix("dockerfile.") || lower.hasSuffix(".dockerfile")
+                    || ["docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"].contains(lower) || lower.hasPrefix("docker-compose.") && lower.hasSuffix(".yml") {
+                    return true
+                }
+            }
+            guard depth > 0 else { return false }
+            for name in names where !name.hasPrefix(".") && !skipped.contains(name) {
+                var isFolder: ObjCBool = false
+                let url = folder.appending(path: name, directoryHint: .isDirectory)
+                if files.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isFolder), isFolder.boolValue, look(url, depth: depth - 1) { return true }
+            }
+            return false
+        }
+        return folders.contains { look($0, depth: 3) }
     }
 
     /// `container run`'s flags for these defaults.

@@ -24,9 +24,9 @@ private func names(_ chosen: [[KubeContext]]) -> [[String]] { chosen.map { $0.ma
     let preprod = KubeClusterChoice.Server(allowed: ["kubernetes-k2-managed-k8s-preprod-3"], contexts: contexts)
     let test = KubeClusterChoice.Server(allowed: [], contexts: contexts)
     // The old context is preprod-3's API server under another name: shown once, by the server that lists it.
-    #expect(names(KubeClusterChoice.choose([preprod, test])) == [["kubernetes-k2-managed-k8s-preprod-3"], ["lime-test-k2"]])
+    #expect(names(KubeClusterChoice.choose([preprod, test])) == [["kubernetes-k2-managed-k8s-preprod-3"], ["kubernetes-k2-managed-k8s-prod", "lime-test-k2"]])
     // The same with the server with no list first.
-    #expect(names(KubeClusterChoice.choose([test, preprod])) == [["lime-test-k2"], ["kubernetes-k2-managed-k8s-preprod-3"]])
+    #expect(names(KubeClusterChoice.choose([test, preprod])) == [["kubernetes-k2-managed-k8s-prod", "lime-test-k2"], ["kubernetes-k2-managed-k8s-preprod-3"]])
 }
 
 @Test func serversWithListsShowWhatTheyList() throws {
@@ -37,11 +37,12 @@ private func names(_ chosen: [[KubeContext]]) -> [[String]] { chosen.map { $0.ma
     #expect(names(KubeClusterChoice.choose([one, other])) == [["lime-test-k2"], ["kubernetes-k2-managed-k8s-preprod"]])
 }
 
-@Test func aLoneServerWithNoListShowsEveryClusterButProductionOnce() throws {
+/// Production too: it opens read only, as every cluster does (the user, 2026-12-15: "why needless restrictions?").
+@Test func aLoneServerWithNoListShowsEveryClusterOnce() throws {
     let contexts = try KubeConfig.parse(Data(shared.utf8)).contexts
     let all = KubeClusterChoice.Server(allowed: [], contexts: contexts)
     // preprod and preprod-3 are one API server: it shows once, under the first context of the file.
-    #expect(names(KubeClusterChoice.choose([all])) == [["kubernetes-k2-managed-k8s-preprod", "lime-test-k2"]])
+    #expect(names(KubeClusterChoice.choose([all])) == [["kubernetes-k2-managed-k8s-preprod", "kubernetes-k2-managed-k8s-prod", "lime-test-k2"]])
     // A second server with no list on the same file shows nothing more.
-    #expect(names(KubeClusterChoice.choose([all, all])) == [["kubernetes-k2-managed-k8s-preprod", "lime-test-k2"], []])
+    #expect(names(KubeClusterChoice.choose([all, all])) == [["kubernetes-k2-managed-k8s-preprod", "kubernetes-k2-managed-k8s-prod", "lime-test-k2"], []])
 }

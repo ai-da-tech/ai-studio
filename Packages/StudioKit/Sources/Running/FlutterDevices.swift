@@ -153,6 +153,22 @@ public enum FlutterMacDevice {
 }
 
 extension RunConfiguration {
+    /// The device the run's app goes to: the one chosen for it, or `-d`/`--device-id` in its command.
+    public var device: String? {
+        if let chosen = steps.lazy.compactMap({ $0.environment[FlutterDevices.deviceVariable] }).first(where: { !$0.isEmpty }) { return chosen }
+        for step in steps {
+            if let match = step.command.firstMatch(of: /(?:^|\s)(?:-d|--device-id)(?:\s+|=)(?:'([^']*)'|"([^"]*)"|([^\s'"]+))/) {
+                return String(match.1 ?? match.2 ?? match.3 ?? "")
+            }
+        }
+        return nil
+    }
+
+    /// The commands and their environments' values: where a run names the addresses its program calls.
+    public var texts: [String] {
+        steps.flatMap { step in [step.command] + step.environment.keys.sorted().map { step.environment[$0]! } }
+    }
+
     /// Runs on a device of this Mac's chosen for a project elsewhere: a Flutter app then runs from a copy here.
     public var goesToMacDevice: Bool {
         steps.contains { $0.environment[FlutterDevices.deviceVariable].flatMap(FlutterMacDevice.id) != nil }
