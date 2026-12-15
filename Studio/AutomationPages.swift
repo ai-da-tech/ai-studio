@@ -2,6 +2,7 @@ import AgentKit
 import Store
 import StudioArt
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: Feed
 
@@ -327,6 +328,9 @@ struct AutomationSheet: View {
     let finish: (Automation?) -> Void
 
     private enum Kind: Hashable { case daily, every, shortcut }
+    @State private var attaching = false
+    /// What an attached file may be: Markdown and other text.
+    static let attachable: [UTType] = [UTType(filenameExtension: "md"), .plainText, .text].compactMap { $0 }
     /// What "every" offers: from a quarter of an hour, since each run is an agent's turn.
     static let intervals = [15, 30, 60, 120, 240, 480, 720]
 
@@ -398,12 +402,34 @@ struct AutomationSheet: View {
                     TextField("Prompt", text: $automation.prompt, prompt: Text("What fell over in the cluster overnight, and why?"), axis: .vertical)
                         .lineLimit(4...10)
                         .labelsHidden()
+                    // Files whose text goes with the prompt: a runbook, a checklist (the user, 2026-12-16).
+                    ForEach(automation.files, id: \.self) { path in
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.text").foregroundStyle(.secondary)
+                            Text(verbatim: (path as NSString).lastPathComponent)
+                            Text(verbatim: ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath)
+                                .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)
+                            Spacer()
+                            if !FileManager.default.isReadableFile(atPath: (path as NSString).expandingTildeInPath) {
+                                Text("Not found").font(.caption).foregroundStyle(StudioColor.failure)
+                            }
+                            Button { automation.files.removeAll { $0 == path } } label: { Image(systemName: "xmark.circle.fill") }
+                                .buttonStyle(.borderless)
+                                .foregroundStyle(.secondary)
+                                .help("Detach the file")
+                                .accessibilityLabel("Detach \((path as NSString).lastPathComponent)")
+                        }
+                        .font(.callout)
+                    }
+                    Button { attaching = true } label: { Label("Attach a File…", systemImage: "paperclip") }
+                        .buttonStyle(.borderless)
                 } header: {
                     Text("What to look at")
                 } footer: {
-                    Text("The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something.")
+                    Text("The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something. Attached files — Markdown or other text, dropped here too — are read at each run, as they are then.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .dropDestination(for: URL.self) { urls, _ in return attach(urls) }
             }
             .formStyle(.grouped)
             Divider()
@@ -418,9 +444,22 @@ struct AutomationSheet: View {
             .padding(16)
         }
         .frame(width: 560, height: 640)
+        .fileImporter(isPresented: $attaching, allowedContentTypes: Self.attachable, allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { _ = attach(urls) }
+        }
         .onChange(of: automation.projectID) {
             if !agentIDs.contains(automation.agentID) { automation.agentID = agentIDs.first ?? "default" }
         }
+    }
+
+    /// Adds text files not attached yet; others (pictures, folders) are left out.
+    private func attach(_ urls: [URL]) -> Bool {
+        let paths = urls.filter { url in
+            guard url.isFileURL, let type = UTType(filenameExtension: url.pathExtension) ?? (url.pathExtension.isEmpty ? .plainText : nil) else { return false }
+            return type.conforms(to: .text) || url.pathExtension.lowercased() == "md"
+        }.map { $0.path(percentEncoded: false) }.filter { !automation.files.contains($0) }
+        automation.files += paths
+        return !paths.isEmpty
     }
 
     /// "15 minutes", "2 hours", as the system writes them.

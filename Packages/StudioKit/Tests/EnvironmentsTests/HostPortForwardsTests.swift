@@ -4,6 +4,7 @@ import Testing
 
 /// This Mac standing in for a project's host whose own port `target` serves what the app asks of `port`.
 private struct RelayHost: ProjectHost {
+    var identity: String { "relayhost" }
     let target: Int
     let local = LocalHost()
 

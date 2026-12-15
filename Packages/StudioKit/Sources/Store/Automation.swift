@@ -23,6 +23,9 @@ public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public var agentID: String
     /// What the agent is asked each time.
     public var prompt: String
+    /// Files on this Mac whose text goes with the prompt — a runbook, a checklist in Markdown — read anew at each run,
+    /// so the file can change without the automation (the user, 2026-12-16).
+    public var files: [String] = []
     public var isEnabled: Bool
     public var createdAt: Date
     /// When it last ran, to know when it is due again and to tell the agent what "since then" is.
@@ -85,6 +88,32 @@ public struct AutomationRun: Identifiable, Hashable, Sendable, Codable {
 
 extension Automation: FetchableRecord, PersistableRecord {
     public static let databaseTableName = "automation"
+}
+
+extension Automation {
+    /// The most of a file that goes with the prompt.
+    public static let attachmentLimit = 200_000
+
+    /// The prompt with the attached files' text after it, each under its name, as read now; a file that can't be read
+    /// is said to be missing, so the agent and the Feed know.
+    public func promptWithFiles(reading read: (String) -> String? = Self.readText) -> String {
+        guard !files.isEmpty else { return prompt }
+        var text = prompt
+        for path in files {
+            let name = (path as NSString).lastPathComponent
+            if let content = read(path) {
+                let cut = content.count > Self.attachmentLimit ? String(content.prefix(Self.attachmentLimit)) + "\n[…cut]" : content
+                text += "\n\n--- \(name) ---\n\(cut)"
+            } else {
+                text += "\n\n--- \(name) ---\n[" + String(localized: "The file \(path) couldn’t be read: it may have been moved or deleted.") + "]"
+            }
+        }
+        return text
+    }
+
+    public static func readText(_ path: String) -> String? {
+        try? String(contentsOf: URL(filePath: (path as NSString).expandingTildeInPath), encoding: .utf8)
+    }
 }
 
 extension AutomationRun: FetchableRecord, PersistableRecord {

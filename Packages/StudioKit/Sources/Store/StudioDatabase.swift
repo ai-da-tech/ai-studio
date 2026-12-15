@@ -329,6 +329,11 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v30: history search") { db in
             try HistorySearch.migrate(db)
         }
+        migrator.registerMigration("v31: automations' files") { db in
+            try db.alter(table: Automation.databaseTableName) { table in
+                table.add(column: "files", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

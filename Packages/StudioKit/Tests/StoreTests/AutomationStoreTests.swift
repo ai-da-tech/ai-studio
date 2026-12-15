@@ -134,3 +134,16 @@ private func date(_ text: String) -> Date {
     try database.serverJobs.remove(job.id)
     #expect(try database.serverJobs.all().isEmpty)
 }
+
+/// A runbook in Markdown goes with the prompt, read at each run; one moved away is said to be missing.
+@Test func attachedFilesGoWithThePrompt() throws {
+    var check = Automation(name: "Check", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "Summarize each domain.")
+    check.files = ["/docs/runbook.md", "/gone/old.md"]
+    let text = check.promptWithFiles { $0 == "/docs/runbook.md" ? "# Runbook\n- k8s\n- APM" : nil }
+    #expect(text.hasPrefix("Summarize each domain.\n\n--- runbook.md ---\n# Runbook\n- k8s\n- APM"))
+    #expect(text.contains("--- old.md ---") && text.contains("/gone/old.md"))
+
+    let database = try StudioDatabase()
+    try database.automations.add(check)
+    #expect(try database.automations.all().first?.files == ["/docs/runbook.md", "/gone/old.md"])
+}

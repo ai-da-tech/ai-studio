@@ -252,15 +252,16 @@ final class ProjectChanges {
         perform(root) { host in try await GitChanges.revert(file, in: root, on: host) }
     }
 
-    /// The last stage, unstage or rollback asked for: the next waits for it. Git's index takes one writer at a time,
-    /// and two at once ran in any order or failed on its lock (@architect, 2026-12-15).
-    @ObservationIgnored private var lastAction: Task<Void, Never>?
+    /// Each repository's last stage, unstage or rollback asked for: the next one there waits for it. Git's index takes
+    /// one writer at a time, and two at once ran in any order or failed on its lock; another repository's index is
+    /// its own, so its actions don't wait (@architect, 2026-12-15).
+    @ObservationIgnored private var lastActions: [String: Task<Void, Never>] = [:]
 
     private func perform(_ root: String, _ action: @escaping (any ProjectHost) async throws -> Void) {
         guard let host else { return }
         let generation = hosts.latest
-        let previous = lastAction
-        lastAction = Task {
+        let previous = lastActions[root]
+        lastActions[root] = Task {
             await previous?.value
             // The project moved to another host meanwhile: what was asked on the last one isn't done on it.
             guard hosts.isLatest(generation) else { return }

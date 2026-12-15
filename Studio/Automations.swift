@@ -97,7 +97,8 @@ final class Automations {
            }) {
             return
         }
-        let question = automation.prompt + "\n\n" + Self.when(last: automation.lastRunAt)
+        // The attached files as they are now: a runbook edited since is read as edited.
+        let question = automation.promptWithFiles() + "\n\n" + Self.when(last: automation.lastRunAt)
         var record = AutomationRun(id: runID, automationID: automation.id, outcome: .started, reason: reason)
         let title = "\(automation.name) · \(Date.now.formatted(date: .abbreviated, time: .shortened))"
         if let projectID = automation.projectID {

@@ -26,9 +26,6 @@ public protocol ProjectHost: Sendable {
 }
 
 extension ProjectHost {
-    /// A host of a kind with one place only (a test's): its type.
-    public var identity: String { "\(type(of: self))" }
-
     /// Copies a file of the host to `local` on this Mac. Through `read` unless the host has its own way, for files
     /// of any size: a sandbox's or a container's `cp`.
     public func download(_ path: String, to local: URL) async throws {

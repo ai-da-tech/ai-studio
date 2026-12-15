@@ -268,6 +268,7 @@ struct LiveSubscriptionModelsTests {
 
 /// This Mac, with a folder of fake programs first on the path.
 private struct FakeProgramsHost: ProjectHost {
+    var identity: String { "fakeprogramshost" }
     let bin: String
     let local = LocalHost()
 

@@ -44,6 +44,8 @@ struct CommitSheet: View {
     @State private var amendTarget: String?
     /// That repository's last commit, as Amend will change it: its subject.
     @State private var amendSubject: String?
+    /// Why a file's hunks couldn't be read, by file: said in the pane with Retry, not "Loading…" for good.
+    @State private var patchErrors: [Key: String] = [:]
     @State private var changelists: [String: GitChangelists] = [:]
     /// The changelist being named: a new one (nil inside) or one renamed, in a repository.
     @State private var naming: NamingList?
@@ -344,6 +346,17 @@ struct CommitSheet: View {
                     }
                 }
             }
+        } else if let key = shown, let problem = patchErrors[key] {
+            VStack(spacing: 10) {
+                Label { Text(verbatim: problem).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .foregroundStyle(StudioColor.failure)
+                Button("Retry") {
+                    patchErrors[key] = nil
+                    Task { await loadPatch() }
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Text(shown == nil ? "Pick a file to choose what of it goes in." : "Loading…")
                 .foregroundStyle(.secondary)
@@ -526,13 +539,21 @@ struct CommitSheet: View {
             // the prepared commit away, @architect 2026-12-15). Hunks picked stay while the file's changes are the same.
             let present = Set(allKeys.filter { !isConflicted($0) })
             included = included.intersection(present)
+            // Only the files with hunks picked are read again, side by side: those merely looked at are read when shown
+            // again — reading every one looked at, one after another, slowed a reload over SSH (@architect, 2026-12-15).
+            let recheck = partial.keys.filter { key in
+                present.contains(key) && file(key) == before[key.root]?.first(where: { $0.path == key.path }) && patches[key] != nil
+            }
             var kept: [Key: FilePatch] = [:]
-            for (key, patch) in patches where present.contains(key) && file(key) == before[key.root]?.first(where: { $0.path == key.path }) {
-                if let file = file(key), let repository = git.repository(at: key.root), let now = try? await repository.patch(of: file), now == patch {
-                    kept[key] = patch
+            await withTaskGroup(of: (Key, FilePatch?).self) { group in
+                for key in recheck {
+                    guard let file = file(key), let repository = git.repository(at: key.root), let patch = patches[key] else { continue }
+                    group.addTask { (key, (try? await repository.patch(of: file)) == patch ? patch : nil) }
                 }
+                for await (key, patch) in group { if let patch { kept[key] = patch } }
             }
             guard reads.isLatest(ticket) else { return }
+            patchErrors = [:]
             partial = partial.filter { kept[$0.key] != nil }
             patches = kept
         }
@@ -551,8 +572,9 @@ struct CommitSheet: View {
             // Another file shown meanwhile, or it changed: that one's read follows.
             guard shown == key, self.file(key) == file else { return }
             patches[key] = patch
+            patchErrors[key] = nil
         } catch {
-            loadError = error.localizedDescription
+            patchErrors[key] = error.localizedDescription
         }
     }
 
@@ -585,7 +607,12 @@ struct CommitSheet: View {
         var committed: [String] = []
         var failures: [String] = []
         for step in plan {
-            guard let repository = git.repository(at: step.root) else { continue }
+            // A repository out of reach is a failure said, not one passed over: the window closed as if all went in
+            // (@architect, 2026-12-15).
+            guard let repository = git.repository(at: step.root) else {
+                failures.append(String(localized: "\(name(step.root)): not committed — the repository can’t be reached"))
+                continue
+            }
             do {
                 try await repository.commit(step.parts, message: message, amend: amending)
                 committed.append(step.root)
@@ -599,7 +626,10 @@ struct CommitSheet: View {
         }
         if thenPush, multi {
             for root in committed {
-                guard let repository = git.repository(at: root) else { continue }
+                guard let repository = git.repository(at: root) else {
+                    failures.append(String(localized: "\(name(root)): committed, not pushed — the repository can’t be reached"))
+                    continue
+                }
                 do {
                     // A new branch, tracking nothing yet, goes to the remote under its own name and tracks it from then on
                     // (`push -u`): it stopped here before (the user, 2026-12-14).

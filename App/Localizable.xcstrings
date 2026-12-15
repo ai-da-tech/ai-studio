@@ -47446,12 +47446,12 @@
         }
       }
     },
-    "The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something.": {
+    "The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something. Attached files — Markdown or other text, dropped here too — are read at each run, as they are then.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Агент работает в режиме плана: читает своими инструментами — код проекта, трекеры, кластеры, базы — и ничего не меняет. Ему говорят, когда сценарий шёл в прошлый раз, так что «с тех пор» имеет смысл."
+            "value": "Агент работает в режиме плана: читает своими инструментами — код проекта, трекеры, кластеры, базы — и ничего не меняет. Ему говорят, когда сценарий шёл в прошлый раз, так что «с тех пор» имеет смысл. Прикреплённые файлы — Markdown или другой текст, их можно и перетащить сюда — читаются при каждом запуске такими, какие они в тот момент."
           }
         }
       }
@@ -55472,6 +55472,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Коммит сделан, но индекс не удалось привести в соответствие с ним (%@); файлы могут показываться изменёнными, пока для них не выполнят git reset."
+          }
+        }
+      }
+    },
+    "Attach a File…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикрепить файл…"
+          }
+        }
+      }
+    },
+    "Detach the file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открепить файл"
+          }
+        }
+      }
+    },
+    "Detach %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открепить %@"
+          }
+        }
+      }
+    },
+    "Not found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не найден"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторить"
+          }
+        }
+      }
+    },
+    "The file %@ couldn’t be read: it may have been moved or deleted.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл %@ не прочитан: возможно, его перенесли или удалили."
+          }
+        }
+      }
+    },
+    "%@: not committed — the repository can’t be reached": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: не закоммичено — репозиторий недоступен"
+          }
+        }
+      }
+    },
+    "%@: committed, not pushed — the repository can’t be reached": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: закоммичено, но не отправлено — репозиторий недоступен"
           }
         }
       }
