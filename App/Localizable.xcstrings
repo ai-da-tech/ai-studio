@@ -53955,6 +53955,46 @@
           }
         }
       }
+    },
+    "The working copy couldn’t be taken to build on this Mac: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочую копию не удалось снять для сборки на этом Mac: %@"
+          }
+        }
+      }
+    },
+    "The working copy couldn’t be bundled to build on this Mac: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочую копию не удалось упаковать для сборки на этом Mac: %@"
+          }
+        }
+      }
+    },
+    "The working copy couldn’t be brought to this Mac: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочую копию не удалось перенести на этот Mac: %@"
+          }
+        }
+      }
+    },
+    "The copy to build on this Mac couldn’t be checked out: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копию для сборки на этом Mac не удалось развернуть: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

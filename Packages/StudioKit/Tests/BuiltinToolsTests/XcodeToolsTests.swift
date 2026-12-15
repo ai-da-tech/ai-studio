@@ -52,9 +52,39 @@ import Testing
         #expect(parsed?.first?.runtimeIdentifier == "com.apple.CoreSimulator.SimRuntime.iOS-26-4")
     }
 
+    @Test func aProjectInASandboxIsBuiltFromItsCopyHere() async throws {
+        let copy = FileManager.default.temporaryDirectory.appending(path: "xcode-copy-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: copy.appending(path: "Packages/Kit"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let made = copy.path(percentEncoded: false)
+        let tools = XcodeTools(task: task, root: nil, copy: XcodeTools.MacCopy(of: "/Users/me/app") { made })
+        let base = URL(fileURLWithPath: made, isDirectory: true).path(percentEncoded: false)
+        #expect(try await tools.resolve(nil).path(percentEncoded: false) == base)
+        #expect(try await tools.resolve("/Users/me/app").path(percentEncoded: false) == base)
+        #expect(try await tools.resolve("Packages/Kit").path(percentEncoded: false).hasSuffix("/Packages/Kit"))
+        #expect(try await tools.resolve("/Users/me/app/Packages/Kit").path(percentEncoded: false).hasSuffix("/Packages/Kit"))
+        // The Mac's own folder at the same path, or anything outside the copy, isn't built instead.
+        await #expect(throws: (any Error).self) { try await tools.resolve("/Users/me/other") }
+        await #expect(throws: (any Error).self) { try await tools.resolve("../outside") }
+    }
+
+    @Test func aPackagesOwnSchemeIsTakenNotADependencys() {
+        let folder = URL(fileURLWithPath: "/x/Packages/StudioKit")
+        #expect(XcodeContainer.packageScheme(in: ["AgentKit", "StudioKit-Package", "TextStory-Package"], folder: folder) == "StudioKit-Package")
+        #expect(XcodeContainer.packageScheme(in: ["A", "B-Package"], folder: URL(fileURLWithPath: "/x/repo")) == "B-Package")
+        #expect(XcodeContainer.packageScheme(in: ["A", "B-Package", "C-Package"], folder: URL(fileURLWithPath: "/x/repo")) == nil)
+        #expect(XcodeContainer.packageScheme(in: ["Only"], folder: folder) == nil)
+    }
+
+    @Test func aPackageForTheMacAloneIsBuiltForTheMac() {
+        #expect(XcodeContainer.isMacOnly(manifest: "let package = Package(name: \"K\", platforms: [.macOS(.v26)], products: [])"))
+        #expect(!XcodeContainer.isMacOnly(manifest: "platforms: [.macOS(.v15), .iOS(.v18)],"))
+        #expect(!XcodeContainer.isMacOnly(manifest: "let package = Package(name: \"K\")"))
+    }
+
     @Test func aProjectElsewhereNeedsAPath() async throws {
         let tools = XcodeTools(task: task, root: nil)
-        #expect(throws: (any Error).self) { try tools.resolve(nil) }
+        await #expect(throws: (any Error).self) { try await tools.resolve(nil) }
     }
 
     /// Builds and tests a small package for the Mac through the tools, into the task's own DerivedData, and makes

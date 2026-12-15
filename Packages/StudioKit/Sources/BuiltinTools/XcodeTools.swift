@@ -19,14 +19,30 @@ public struct XcodeTools: Sendable {
         var short: String { String(id.filter { $0.isLetter || $0.isNumber }.prefix(8)) }
     }
 
+    /// A copy on this Mac of the task's folder elsewhere — a sandbox or a container — made or brought up to date
+    /// before each build, so what is built is the agent's own working copy as it is.
+    public struct MacCopy: Sendable {
+        /// The task's folder where the project is, as its agent names it.
+        public let folder: String
+        /// Brings the copy up to date and gives its path on this Mac.
+        public let make: @Sendable () async throws -> String
+
+        public init(of folder: String, make: @escaping @Sendable () async throws -> String) {
+            self.folder = folder
+            self.make = make
+        }
+    }
+
     let task: TaskKey?
     /// The project's main folder, where relative paths start; nil when the project isn't on this Mac.
     let root: URL?
+    let copy: MacCopy?
 
-    public init(task: TaskKey?, root: String?) {
+    public init(task: TaskKey?, root: String?, copy: MacCopy? = nil) {
         self.task = task
         self.root = root.map { URL(fileURLWithPath: $0, isDirectory: true) }
             .flatMap { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) ? $0 : nil }
+        self.copy = copy
     }
 
     public var all: [any Tool] {
@@ -46,7 +62,24 @@ public struct XcodeTools: Sendable {
         return title.isEmpty ? simulatorPrefix(task) : "\(simulatorPrefix(task)) — \(title.prefix(32))"
     }
 
-    func resolve(_ path: String?) throws -> URL {
+    /// The folder or file to build: on the task's copy here when the project is elsewhere — a path relative to the
+    /// project, or one inside its folder there — else on the project's folder or as given.
+    func resolve(_ path: String?) async throws -> URL {
+        if let copy {
+            let base = URL(fileURLWithPath: try await copy.make(), isDirectory: true)
+            var relative = path ?? ""
+            let folder = copy.folder.hasSuffix("/") ? String(copy.folder.dropLast()) : copy.folder
+            if relative == folder { relative = "" } else if relative.hasPrefix(folder + "/") { relative = String(relative.dropFirst(folder.count + 1)) }
+            guard !relative.hasPrefix("/"), !relative.hasPrefix("~") else {
+                throw ToolFailure("The project isn't on this Mac: give a path inside its folder \(folder), or relative to it; it is built from a copy of the task's working copy on this Mac.")
+            }
+            let url = relative.isEmpty ? base : base.appending(path: relative).standardizedFileURL
+            guard url.path(percentEncoded: false).hasPrefix(base.path(percentEncoded: false)),
+                  FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+                throw ToolFailure("Nothing at \(relative) in the task's working copy.")
+            }
+            return url
+        }
         guard let path, !path.isEmpty else {
             guard let root else { throw ToolFailure("The project isn't on this Mac, so Xcode can't build it here. Give the path of a copy on this Mac.") }
             return root
@@ -81,6 +114,29 @@ struct XcodeContainer: Equatable {
         }
         if names.contains("Package.swift") { return XcodeContainer(folder: url, flags: []) }
         throw ToolFailure("No Xcode workspace, project or Package.swift in \(url.path(percentEncoded: false)).")
+    }
+
+    /// A Swift package whose platforms are the Mac's alone: built and tested on the Mac, not a simulator.
+    var isMacOnlyPackage: Bool {
+        guard flags.isEmpty, let manifest = try? String(contentsOf: folder.appending(path: "Package.swift"), encoding: .utf8) else { return false }
+        return Self.isMacOnly(manifest: manifest)
+    }
+
+    static func isMacOnly(manifest: String) -> Bool {
+        guard let platforms = manifest.range(of: "platforms:") else { return false }
+        let list = manifest[platforms.upperBound...].prefix { $0 != "]" }
+        return list.contains(".macOS") && !["iOS", "tvOS", "watchOS", "visionOS", "macCatalyst"].contains { list.contains(".\($0)") }
+    }
+
+    /// The scheme of all of a package's products, `<Name>-Package` — the package's own, not a dependency's, which
+    /// are listed too: the one named as the folder, else the one the folder's name starts with, else the only one.
+    static func packageScheme(in schemes: [String], folder: URL) -> String? {
+        guard schemes.count > 1 else { return nil }
+        let packages = schemes.filter { $0.hasSuffix("-Package") }
+        let name = folder.lastPathComponent.lowercased()
+        return packages.first { $0.lowercased() == name + "-package" }
+            ?? packages.first { name.hasPrefix($0.dropLast("-Package".count).lowercased()) }
+            ?? (packages.count == 1 ? packages[0] : nil)
     }
 
     /// The schemes `xcodebuild -list -json` names.
@@ -118,7 +174,8 @@ struct XcodeDestination: Equatable {
 /// The lines of `xcodebuild -quiet` worth a model's reading: errors first, then warnings, each once.
 func buildProblems(_ output: String, limit: Int = 60) -> [String] {
     var seen = Set<String>()
-    let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+    // xcodebuild's own odd line for a step that succeeded quietly isn't a problem.
+    let lines = output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.contains("failed with exit code 0 ") }
     let errors = lines.filter { $0.contains("error:") || $0.contains("** BUILD FAILED **") || $0.contains("** TEST FAILED **") || $0.contains(" failed (") }
     let warnings = lines.filter { $0.contains("warning:") }
     return (errors + warnings).filter { seen.insert($0).inserted }.prefix(limit).map { $0 }
@@ -137,9 +194,9 @@ struct XcodeBuildTool: Tool {
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([
-                    "path": .object(["type": .string("string"), "description": .string("The folder, .xcworkspace or .xcodeproj on this Mac; relative to the project's folder. The project's folder by default.")]),
+                    "path": .object(["type": .string("string"), "description": .string("The folder, .xcworkspace or .xcodeproj; relative to the project's folder, which is the default. A project in a sandbox or on an SSH host is built from a copy of the task's working copy on this Mac, uncommitted changes included.")]),
                     "scheme": .object(["type": .string("string"), "description": .string("The scheme; needed only when there are several.")]),
-                    "destination": .object(["type": .string("string"), "description": .string("\"simulator\" (the default: the task's simulator, else the running one, else any iOS simulator), a simulator's name or UDID, \"device\" (any iOS device, signed) or \"mac\".")]),
+                    "destination": .object(["type": .string("string"), "description": .string("\"simulator\" (the default, except for a package for the Mac alone: the task's simulator, else the running one, else any iOS simulator), a simulator's name or UDID, \"device\" (any iOS device, signed) or \"mac\".")]),
                     "configuration": .object(["type": .string("string"), "description": .string("Debug (the default) or Release.")]),
                     "only_testing": .object(["type": .string("string"), "description": .string("For tests: run only this target, class or test, such as MyAppTests/LoginTests.")]),
                 ]),
@@ -150,14 +207,17 @@ struct XcodeBuildTool: Tool {
     }
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
-        let container = try XcodeContainer.find(at: try tools.resolve(arguments.optionalString("path")))
+        let container = try XcodeContainer.find(at: try await tools.resolve(arguments.optionalString("path")))
         let scheme = try await scheme(arguments.optionalString("scheme"), in: container)
-        let destination = try await destination(arguments.optionalString("destination"))
+        let destination = try await destination(arguments.optionalString("destination") ?? (container.isMacOnlyPackage ? "mac" : nil))
         if testing, destination == .device { throw ToolFailure("Tests run on a simulator or the Mac here.") }
         let configuration = arguments.optionalString("configuration") ?? "Debug"
         let derivedData = XcodeTools.derivedData(for: tools.task)
         var command = container.flags + ["-scheme", scheme, "-configuration", configuration, "-destination", destination.destination,
-                                         "-derivedDataPath", derivedData.path(percentEncoded: false), "-quiet"]
+                                         "-derivedDataPath", derivedData.path(percentEncoded: false), "-quiet",
+                                         // As Xcode's own build after the user trusts them: the build is approved
+                                         // already, and runs the project's scripts anyway.
+                                         "-skipPackagePluginValidation", "-skipMacroValidation"]
         if testing, let only = arguments.optionalString("only_testing") { command += ["-only-testing:\(only)"] }
         command.append(testing ? "test" : "build")
         let result = try await ProcessRunner.run("/usr/bin/xcrun", ["xcodebuild"] + command, in: container.folder, timeout: .seconds(testing ? 3600 : 1800), limit: 400_000)
@@ -189,6 +249,8 @@ struct XcodeBuildTool: Tool {
         let start = output.hasPrefix("{") ? output.startIndex : output.range(of: "\n{").map { output.index(after: $0.lowerBound) }
         let json = start.map { Data(output[$0...].utf8) } ?? Data()
         let schemes = XcodeContainer.schemes(inList: json)
+        // A package of several products: the scheme of all of them, which builds and tests everything.
+        if container.flags.isEmpty, let all = XcodeContainer.packageScheme(in: schemes, folder: container.folder) { return all }
         guard schemes.count == 1 else {
             throw ToolFailure(schemes.isEmpty ? "No schemes found: \(clippedOutput(list.output, limit: 4000))" : "Which scheme? There are: \(schemes.joined(separator: ", ")).")
         }
