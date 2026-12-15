@@ -95,18 +95,21 @@ public enum TaskSourceSync {
         var items = try await reader.open()
         let listed = Set(items.map(\.reference))
         let known = try tasks.tasks(from: source.id, in: project)
-        // A done task on the Kanban whose item is the user's and has left the list: whether it was given to someone
-        // else, so that given back it goes back to the queue. Only where the tracker says whose an item is.
-        if settings.isOn || !source.kind.isJira, reader.knowsMine {
-            for (reference, task) in known where task.status == .done && task.trackerMine != false && !listed.contains(reference)
-                && now.timeIntervalSince(task.updatedAt) < watchesDone {
-                if let mine = try await reader.current(reference)?.isMine { try tasks.noteMine(mine, of: task.id) }
-            }
+        // A done task still on the Kanban whose item has left the list: its state as the tracker has it now, for its
+        // card; and, where the user's item could be given to someone else, whose it is, so that given back it goes back
+        // to the queue (only where the tracker says whose an item is).
+        let watchesMine = (settings.isOn || !source.kind.isJira) && reader.knowsMine
+        for (reference, task) in known where task.status == .done && !listed.contains(reference)
+            && now.timeIntervalSince(task.updatedAt) < watchesDone {
+            guard let item = try await reader.current(reference) else { continue }
+            if let state = item.state { try tasks.noteTrackerState(state, of: task.id) }
+            if watchesMine, task.trackerMine != false, let mine = item.isMine { try tasks.noteMine(mine, of: task.id) }
         }
         for (reference, task) in known where task.status != .done && !listed.contains(reference) {
             if let item = try await reader.current(reference) {
-                // Still open but filtered out, as when its label was taken off: it stays as it is.
-                if !item.isOpen { items.append(item) }
+                // Still open but filtered out — moved on to testing, given to someone else, its label taken off: the
+                // task stays, with the item's state and title as they are now (they stood as first read, 2026-12-15).
+                items.append(item)
             } else {
                 items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
             }

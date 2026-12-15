@@ -45,6 +45,15 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Notes a task's item's state in the tracker, read apart from a sync; when the task changed stays as it was.
+    public func noteTrackerState(_ state: String, of id: ProjectTask.ID) throws {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.trackerState != state else { return }
+            task.trackerState = state
+            try task.update(db)
+        }
+    }
+
     @discardableResult
     public func add(_ task: ProjectTask) throws -> ProjectTask {
         try writer.write { db in try task.insertAndFetch(db) }
@@ -271,6 +280,7 @@ public struct TaskStore: Sendable {
     /// `followsStatus` off (the source's "Move the item with the task's status" not turned on — the user,
     /// 2026-12-15): the tracker sets no status here at all — no Done when the item closes, no Queued when it
     /// reopens or comes back to the user, no state mapped — and new tasks start queued.
+    @discardableResult
     public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID, followsStatus: Bool = true,
                      status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
         try writer.write { db in

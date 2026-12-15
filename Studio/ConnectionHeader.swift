@@ -51,6 +51,8 @@ struct ConnectionHeader: View {
                     .help(isExpanded.wrappedValue ? "Hide" : "Show")
                     .padding(.trailing, Self.chevronRoom - 15)
                 }
+                // Dragged by its icon and name, into another place among the connections.
+                HStack(spacing: 5) {
                 // No smaller than the icons of the rows under it: the connection holds them.
                 Image(systemName: icon)
                     .font(.system(size: Self.iconSize))
@@ -75,6 +77,8 @@ struct ConnectionHeader: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
+                }
+                .reorderHandle(orderID ?? name)
                 Spacer(minLength: 2)
                 Button(action: reload) {
                     Image(systemName: "arrow.clockwise").font(.callout)
@@ -98,7 +102,7 @@ struct ConnectionHeader: View {
         .textCase(nil)
         .padding(.vertical, 1)
         .padding(.trailing, 8)
-        .reorderable(orderID ?? name)
+        .reorderTarget(orderID ?? name)
         .contextMenu {
             if ownMenu {
                 Button("Connect Again", action: reload)
@@ -232,18 +236,21 @@ struct DisconnectedConnection: View {
             HStack(spacing: 5) {
                 // Where the others' chevron is, so the icons and names line up.
                 Color.clear.frame(width: ConnectionHeader.chevronRoom - 5, height: 1)
-                Image(systemName: icon)
-                    .font(.system(size: ConnectionHeader.iconSize))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: ConnectionHeader.iconWidth)
-                Text(verbatim: name)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Text("Disconnected")
-                    .font(.subheadline)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.system(size: ConnectionHeader.iconSize))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: ConnectionHeader.iconWidth)
+                    Text(verbatim: name)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Text("Disconnected")
+                        .font(.subheadline)
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
+                .reorderHandle(orderID ?? name)
                 Spacer(minLength: 2)
                 // As light as the others' reload button, so the row is no taller than theirs.
                 Button("Connect", action: connect)
@@ -257,7 +264,7 @@ struct DisconnectedConnection: View {
             .padding(.leading, -ConnectionHeader.chevronRoom)
             // The panel's edge cut Connect off: the list gives a section's head its whole width.
             .padding(.trailing, 8)
-            .reorderable(orderID ?? name)
+            .reorderTarget(orderID ?? name)
             .contextMenu {
                 Button("Connect", action: connect)
                 RemoveConnectionButton(name: name, disconnects: false)

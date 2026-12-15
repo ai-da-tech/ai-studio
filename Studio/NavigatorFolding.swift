@@ -83,19 +83,44 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// A row or a connection's header that drags to another place among its navigator's, when the navigator allows.
-    func reorderable(_ id: String) -> some View { modifier(Reorderable(id: id)) }
+    /// A row that drags to another place among its navigator's, when the navigator allows, and takes another dropped
+    /// on it. For a row with no buttons of its own: dragging takes every click.
+    func reorderable(_ id: String) -> some View { modifier(Reorderable(id: id, drags: true, takes: true)) }
+    /// What a connection's header is dragged by — its icon and name — leaving its chevron and buttons their clicks:
+    /// dragging the whole header took them, so a connection no longer opened (the user, 2026-12-15).
+    func reorderHandle(_ id: String) -> some View { modifier(Reorderable(id: id, drags: true, takes: false)) }
+    /// Where another connection dropped lands: the whole header.
+    func reorderTarget(_ id: String) -> some View { modifier(Reorderable(id: id, drags: false, takes: true)) }
 }
 
 private struct Reorderable: ViewModifier {
     let id: String
+    let drags: Bool
+    let takes: Bool
     @Environment(\.navigatorReorder) private var reorder
-    @State private var targeted = false
 
     func body(content: Content) -> some View {
         if let reorder, reorder.names.count > 1 {
+            if drags {
+                content.draggable(NavigatorReorder.prefix + id).modifier(DropTarget(id: id, reorder: reorder, on: takes))
+            } else {
+                content.modifier(DropTarget(id: id, reorder: reorder, on: takes))
+            }
+        } else {
             content
-                .draggable(NavigatorReorder.prefix + id)
+        }
+    }
+}
+
+private struct DropTarget: ViewModifier {
+    let id: String
+    let reorder: NavigatorReorder
+    let on: Bool
+    @State private var targeted = false
+
+    func body(content: Content) -> some View {
+        if on {
+            content
                 .dropDestination(for: String.self) { items, _ in
                     guard let item = items.first, item.hasPrefix(NavigatorReorder.prefix) else { return false }
                     withAnimation(.snappy) {
