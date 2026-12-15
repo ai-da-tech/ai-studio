@@ -48,6 +48,34 @@ struct LiveBrowserChecks {
         #expect(try await call("browser_back").hasPrefix("Login test"))
     }
 
+    /// A Flutter web app draws on a canvas: its text is found through Flutter's semantics, turned on for it.
+    /// `STUDIO_FLUTTER_WEB=<a flutter build web folder>` whose page shows "Login", an Email field and Sign in.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_WEB"] != nil)) func aFlutterAppIsReadAndUsed() async throws {
+        let folder = try #require(ProcessInfo.processInfo.environment["STUDIO_FLUTTER_WEB"])
+        let server = Process()
+        server.executableURL = URL(filePath: "/usr/bin/python3")
+        server.arguments = ["-m", "http.server", "18767", "--bind", "127.0.0.1", "--directory", folder]
+        server.standardError = FileHandle.nullDevice
+        try server.run()
+        defer { server.terminate() }
+        try await Task.sleep(for: .seconds(1))
+
+        let page = BrowserPage(name: "Flutter", host: nil)
+        defer { page.close() }
+        let call = Caller(page: page)
+        _ = try await call("browser_open", ["url": .string("localhost:18767")])
+        #expect(try await call("browser_wait_for", ["text": .string("Login"), "seconds": .number(20)]).contains("is on the page"))
+        let snapshot = try await call("browser_snapshot")
+        #expect(snapshot.contains("Login") && snapshot.contains("Sign in"))
+        #expect(try await call("browser_find", ["text": .string("Sign")]) == "Email | Sign in")
+        // Its controls are acted on: the field takes text, the button a click.
+        let field = try #require(snapshot.split(separator: "\n").first { $0.contains(#"textbox "Email""#) })
+        let ref = try #require(Int(field.drop { $0 != "[" }.dropFirst().prefix { $0 != "]" }))
+        _ = try await call("browser_type", ["ref": .number(Double(ref)), "text": .string("me@acme.dev")])
+        try await Task.sleep(for: .seconds(1))
+        #expect(try await call("browser_evaluate", ["code": .string("return document.querySelector('input[aria-label=Email]').value")]) == "me@acme.dev")
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_BROWSER_SANDBOX"] != nil))
     func aSandboxsServerAndItsRules() async throws {
         let page = BrowserPage(name: "Sandbox", host: SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_BROWSER_SANDBOX"]!))

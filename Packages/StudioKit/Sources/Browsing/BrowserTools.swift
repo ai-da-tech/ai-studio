@@ -45,6 +45,7 @@ public enum BrowserTools {
             ) { page, arguments in
                 let ref = try arguments.number("ref")
                 let text = arguments["text"]?.stringValue ?? ""
+                try await page.focusFlutterField(ref)
                 return try await page.act(PageScripts.type(ref, text: text, submit: arguments["submit"] == .bool(true)))
             },
             BrowserTool(page: page, name: "browser_select", risk: .acting, description: """

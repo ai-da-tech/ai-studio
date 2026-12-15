@@ -79,7 +79,14 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.userContentController.addUserScript(
             WKUserScript(source: PageScripts.consoleRecorder, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
+        // Kept running behind other windows: a page there counts as hidden to WebKit, which then stops animation
+        // frames, and pages that draw by them — Flutter's — never draw at all (2026-12-15, a Flutter app's login
+        // page never showed to an agent). The window is the agent's, watched or not.
+        configuration.preferences.inactiveSchedulingPolicy = .none
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 800), configuration: configuration)
+        if webView.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
+            webView.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isInspectable = true
@@ -175,6 +182,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page's outline with numbered controls.
     public func snapshot(limit: Int = 20_000) async throws -> String {
         let webView = try await view()
+        try await readable(webView)
         let outline = try await run(PageScripts.snapshot(limit: limit), in: webView)
         return try await summary(webView) + "\n\n" + outline
     }
@@ -202,6 +210,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         let webView = try await view()
         let deadline = ContinuousClock.now + .seconds(seconds)
         while ContinuousClock.now < deadline {
+            try await readable(webView)
             if try await webView.evaluateJavaScript(PageScripts.has(text)) as? Bool == true { return "“\(text)” is on the page" }
             try await Task.sleep(for: .milliseconds(250))
         }
@@ -209,7 +218,26 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     public func find(_ text: String) async throws -> String {
-        try await run(PageScripts.find(text), in: try await view())
+        let webView = try await view()
+        try await readable(webView)
+        return try await run(PageScripts.find(text), in: webView)
+    }
+
+    /// A Flutter app's field takes text only once Flutter has taken its focus, a moment after: typed before, the
+    /// text is put back as it was.
+    public func focusFlutterField(_ ref: Int) async throws {
+        let webView = try await view()
+        if try await webView.evaluateJavaScript(PageScripts.focusFlutterField(ref)) as? Bool == true {
+            try await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
+    /// A Flutter web app draws its text on a canvas; its semantics, turned on here, put that text and its controls
+    /// in the page for reading and acting on, as a screen reader gets them.
+    private func readable(_ webView: WKWebView) async throws {
+        if try await webView.evaluateJavaScript(PageScripts.flutterSemantics) as? Bool == true {
+            try await Task.sleep(for: .milliseconds(500))
+        }
     }
 
     /// The console's messages since the last time it was read.

@@ -48,7 +48,8 @@ enum PageScripts {
             const s = getComputedStyle(e);
             if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) return false;
             const r = e.getBoundingClientRect();
-            return r.width > 0 || r.height > 0 || s.display === 'contents';
+            // Flutter's semantics host has no size of its own: its nodes are placed absolutely inside it.
+            return r.width > 0 || r.height > 0 || s.display === 'contents' || e.children.length > 0;
           };
           const controls = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=tab],[role=menuitem],[role=option],[role=switch],[role=combobox],[role=textbox],[contenteditable=""],[contenteditable=true],[onclick]';
           const roleOf = e => {
@@ -187,20 +188,69 @@ enum PageScripts {
         return "(() => { window.scrollBy(0, window.innerHeight * \(screens)); return 'scrolled to ' + Math.round(window.scrollY) + ' of ' + Math.round(document.documentElement.scrollHeight - window.innerHeight); })()"
     }
 
+    /// The page's text as lines: its own, and a Flutter app's semantics node by node — they are inline elements
+    /// placed absolutely, which `innerText` runs together — with the labels of its fields.
+    private static let pageLines = """
+        const pageLines = () => {
+          // A Flutter app's own text is all in its semantics; the rest of its page is Flutter's machinery.
+          const flutter = document.querySelector('flt-semantics-host');
+          const lines = flutter ? [] : (document.body ? document.body.innerText : '').split('\\n');
+          if (flutter) {
+            document.querySelectorAll('flt-semantics-host *').forEach(e => {
+              const own = Array.from(e.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ');
+              if (own.trim()) lines.push(own);
+              const label = e.getAttribute('aria-label');
+              if (label) lines.push(label);
+            });
+          }
+          return lines.map(l => l.trim()).filter(Boolean);
+        };
+        """
+
     /// Whether the page's text has `text`, case ignored.
     static func has(_ text: String) -> String {
-        "(() => (document.body ? document.body.innerText : '').toLowerCase().includes(\(jsString(text)).toLowerCase()))()"
+        """
+        (() => {
+          \(pageLines)
+          const wanted = \(jsString(text)).toLowerCase();
+          return pageLines().some(l => l.toLowerCase().includes(wanted));
+        })()
+        """
     }
 
     /// The page's lines with `text`, a few around each.
     static func find(_ text: String) -> String {
         """
         (() => {
+          \(pageLines)
           const wanted = \(jsString(text)).toLowerCase();
-          const lines = (document.body ? document.body.innerText : '').split('\\n').map(l => l.trim()).filter(Boolean);
+          const lines = pageLines();
           const hits = [];
           lines.forEach((l, i) => { if (l.toLowerCase().includes(wanted)) hits.push(lines.slice(Math.max(0, i - 1), i + 2).join(' | ')); });
           return hits.length ? hits.slice(0, 30).join('\\n') : 'not on the page';
+        })()
+        """
+    }
+
+    /// Turns on a Flutter app's semantics by its own "Enable accessibility" placeholder; true when it was off.
+    static let flutterSemantics = """
+        (() => {
+          const placeholder = document.querySelector('flt-semantics-placeholder');
+          if (!placeholder || !placeholder.isConnected) return false;
+          placeholder.click();
+          return true;
+        })()
+        """
+
+    /// Focuses the field numbered `ref` when it is a Flutter app's; true when it is.
+    static func focusFlutterField(_ ref: Int) -> String {
+        """
+        (() => {
+          const e = document.querySelector('[data-studio-ref="\(ref)"]');
+          if (!e || !e.closest('flt-semantics-host')) return false;
+          e.focus();
+          e.click();
+          return true;
         })()
         """
     }
