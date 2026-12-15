@@ -106,6 +106,67 @@ private final class Routes: Sendable {
         #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks).isEmpty)
     }
 
+    @Test func aCommentAfterDoneTakesTheTaskBackToTheQueueAndAClosedItemLeavesItThere() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-reopen-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        let open = SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: true)
+        let closed = SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false)
+        _ = try database.tasks.sync([open], from: source, in: project.id)
+        _ = try database.tasks.sync([closed], from: source, in: project.id)
+        let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"])
+        #expect(task.status == .done)
+
+        // Written before it was done, only read now: nothing new to do.
+        let early = Routes(["GET /repos/acme/app/issues/5/comments": [
+            ["id": 200, "body": "Thanks", "user": ["login": "ann"], "created_at": "2026-01-01T09:00:00Z"],
+        ]])
+        let before = GitHubIssues(repository: "acme/app", token: "t", transport: early.transport)
+        #expect(try await TaskSourceSync.newComments(with: before, source: source, project: project.id, tasks: database.tasks) == [task.id: 1])
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .done)
+
+        // Written after: back to the queue, marked as commented on.
+        let later = ISO8601DateFormatter().string(from: .now.addingTimeInterval(60))
+        let routes = Routes(["GET /repos/acme/app/issues/5/comments": [
+            ["id": 200, "body": "Thanks", "user": ["login": "ann"], "created_at": "2026-01-01T09:00:00Z"],
+            ["id": 201, "body": "Still crashes on 26.2", "user": ["login": "bob"], "created_at": later],
+        ]])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks) == [task.id: 1])
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
+        #expect(try database.tasks.entries(of: task.id).contains { if case .reopenedByComment(_, "bob", _) = $0.kind { true } else { false } })
+
+        // The item still closed in the tracker doesn't make it done again.
+        _ = try database.tasks.sync([closed], from: source, in: project.id)
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
+        // Done here again, the next comment brings it back once more.
+        try database.tasks.setStatus(.done, of: task.id)
+        #expect(try database.tasks.reopenForComment(task.id, tracker: "Jira", author: "cy", state: "Done"))
+        #expect(try !database.tasks.reopenForComment(task.id, tracker: "Jira", author: "cy", state: "Done"))
+        // Closed from another state there, it is done again.
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false, state: "Done")],
+                                    from: source, in: project.id)
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false, state: "Closed")],
+                                    from: source, in: project.id)
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .done)
+    }
+
+    @Test func aDoneTaskLongAgoIsntReadForComments() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-old-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#6", title: "Old", details: "", url: "", isOpen: false)], from: source, in: project.id)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#6", title: "Old", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#6"])
+        try database.tasks.setStatus(.done, of: task.id)
+        let routes = Routes(["GET /repos/acme/app/issues/6/comments": [["id": 300, "body": "Hm", "user": ["login": "ann"]]]])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        let later = Date.now.addingTimeInterval(TaskSourceSync.watchesDone + 3600)
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks, now: later).isEmpty)
+        #expect(routes.calls.isEmpty)
+    }
+
     @Test func readsTrackersTimes() throws {
         let utc = { (text: String) in ISO8601DateFormatter().date(from: text) }
         let jira = try #require(TrackerComment.date("2026-12-11T10:15:30.123+0300"))

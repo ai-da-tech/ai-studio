@@ -133,6 +133,10 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         /// The item was closed (or gone) in its tracker, and the task done with it: an open item seen there after this
         /// is reopened at once, unlike after a Done pressed here, which takes a while to reach the tracker.
         case closedInTracker(tracker: String)
+        /// `author` commented on the item after the task was done, and the task went back to the queue: an item
+        /// still closed in the tracker, in `state` there (when it has states), doesn't make it done again until
+        /// that changes.
+        case reopenedByComment(tracker: String, author: String, state: String?)
         /// The task was written here and an item made for it in the tracker, `reference` there, given to `assignee`
         /// (nobody when nil); the task follows the item from then on.
         case createdInTracker(tracker: String, reference: String, assignee: String?)
@@ -200,6 +204,8 @@ extension ProjectTask {
                 break
             case .closedInTracker(let tracker):
                 history.append("- The item was closed in \(tracker), and the task became done.")
+            case .reopenedByComment(let tracker, let author, _):
+                history.append("- \(author.isEmpty ? "Someone" : author) commented in \(tracker) after the task was done, and it went back to the queue.")
             case .createdInTracker(let tracker, let reference, let assignee):
                 history.append("- The task was created in \(tracker) as \(reference)" + (assignee.map { ", assigned to \($0)." } ?? "."))
             case .checkpoint, .worktree:

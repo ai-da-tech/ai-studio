@@ -607,6 +607,12 @@ private struct TaskTimeline: View, Equatable {
                     } note: {
                         ""
                     }
+                case .reopenedByComment(let tracker, let author, _):
+                    EventRow(symbol: "arrow.uturn.backward.circle", tint: TaskStatus.queued.color, at: entry.at) {
+                        Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in \(Text(verbatim: tracker).fontWeight(.semibold)) after it was done: \(Text(TaskStatus.queued.title).fontWeight(.semibold))")
+                    } note: {
+                        ""
+                    }
                 case .checkpoint(let trees):
                     if let workspace {
                         CheckpointRow(trees: trees, at: entry.at, workspace: workspace)

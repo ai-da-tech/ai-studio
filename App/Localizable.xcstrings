@@ -7593,6 +7593,16 @@
         }
       }
     },
+    "%@ commented in %@ after it was done: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ прокомментировал(а) в %@ после завершения: %@"
+          }
+        }
+      }
+    },
     "%@ commented in the tracker": {
       "localizations": {
         "ru": {

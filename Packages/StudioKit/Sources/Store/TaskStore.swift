@@ -24,6 +24,31 @@ public struct TaskStore: Sendable {
     /// How long a task done here waits before an open item in a tracker without states counts as reopened.
     static let reopenAfter: TimeInterval = 600
 
+    /// Whether a task a comment brought back from Done stays open though its item is still closed: nothing closed
+    /// it since, and the item's state in the tracker (where it has one) is the one it was in then.
+    static func keptOpenByComment(_ task: ProjectTask, state: String?, db: Database) throws -> Bool {
+        let last = try TaskEntry.fetchOne(db, sql: """
+            SELECT * FROM taskEntry WHERE taskID = ? AND (kind LIKE '%"closedInTracker"%' OR kind LIKE '%"reopenedByComment"%')
+            ORDER BY at DESC, rowid DESC LIMIT 1
+            """, arguments: [task.id])
+        guard case .reopenedByComment(_, _, let then) = last?.kind else { return false }
+        return state == nil || then == nil || state == then
+    }
+
+    /// Takes a done task back to the queue because `author` commented on its item in `tracker`, where it is in
+    /// `state`; false when it wasn't done.
+    @discardableResult
+    public func reopenForComment(_ id: ProjectTask.ID, tracker: String, author: String, state: String?) throws -> Bool {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.status == .done else { return false }
+            task.status = .queued
+            task.updatedAt = .now
+            try task.update(db)
+            try TaskEntry(taskID: id, kind: .reopenedByComment(tracker: tracker, author: author, state: state)).insert(db)
+            return true
+        }
+    }
+
     @discardableResult
     public func add(_ task: ProjectTask) throws -> ProjectTask {
         try writer.write { db in try task.insertAndFetch(db) }
@@ -259,7 +284,7 @@ public struct TaskStore: Sendable {
                         changed = true
                         result.updated += 1
                     }
-                    if !item.isOpen, task.status != .done {
+                    if !item.isOpen, task.status != .done, try !Self.keptOpenByComment(task, state: item.state, db: db) {
                         task.status = .done
                         try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
