@@ -427,6 +427,8 @@ public struct ContainerHost: ProjectHost {
         self.name = name
     }
 
+    public var identity: String { "container:\(name)" }
+
     func arguments(for command: String, interactive: Bool = false) -> [String] {
         ["exec"] + (interactive ? ["--interactive"] : []) + [name, "sh", "-lc", Shell.toolPath + command]
     }

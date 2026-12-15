@@ -26,6 +26,14 @@ fi
 gh release view "$tag" -R ai-da-tech/editor >/dev/null 2>&1 && fail "$tag exists already in ai-da-tech/editor."
 gh auth status >/dev/null 2>&1 || fail "gh isn't signed in; run gh auth login."
 
+# The core tests first: a release isn't made over a failing one (CI runs by hand only). STUDIO_RELEASE_SKIP_TESTS=1
+# skips them, for a release whose tests have just run.
+if [ "${STUDIO_RELEASE_SKIP_TESTS:-0}" != 1 ]; then
+    echo "Running the core tests…"
+    swift test --package-path Packages/StudioKit >"${TMPDIR:-/tmp}/ai-studio-release-tests.log" 2>&1 \
+        || fail "The core tests failed; see ${TMPDIR:-/tmp}/ai-studio-release-tests.log."
+fi
+
 # In build-release/, as make-dmg.sh builds: build/ is the Debug copy one may be testing.
 export STUDIO_BUILD_DIR="${STUDIO_BUILD_DIR:-build-release}"
 bash scripts/release.sh "$version"

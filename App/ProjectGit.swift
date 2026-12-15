@@ -133,6 +133,7 @@ final class ProjectGit {
     /// command, a read cut short) keeps the summary it had, or the Git page would leave the header for a moment.
     func refreshSummaries() async {
         guard let host else { return }
+        let ticket = summaryReads.begin()
         let roots = roots
         let known = summaries
         let read = await withTaskGroup(of: (String, GitSummary?).self) { group in
@@ -145,9 +146,11 @@ final class ProjectGit {
             }
             return read
         }
-        guard roots == self.roots else { return }
+        // An older read ending after a newer one — a fetch's, a commit's — doesn't put back what was before it.
+        guard summaryReads.isLatest(ticket), roots == self.roots else { return }
         if read != summaries { summaries = read }
     }
+    @ObservationIgnored private var summaryReads = Freshness()
 
     /// Commit, then Push once the Commit window has gone.
     func pushAfterCommit() {
@@ -159,18 +162,17 @@ final class ProjectGit {
 
     /// Bumped by each read: only the newest is shown. Reads of two repositories, or of two branches' logs, end in
     /// any order, and an older one ending last showed what was no longer picked (@architect, 2026-12-15).
-    @ObservationIgnored private var reads = 0
+    @ObservationIgnored private var reads = Freshness()
 
     func refresh() async {
         guard let repository else { return }
-        reads += 1
-        let ticket = reads
+        let ticket = reads.begin()
         let scope = logScope
         // Another repository or log picked meanwhile, or a newer read begun: this one isn't shown over it.
-        func current() -> Bool { ticket == reads && repository.root == root && scope == logScope }
+        func current() -> Bool { reads.isLatest(ticket) && repository.root == root && scope == logScope }
         if log.isEmpty { loadingLog = true }
         // Only the newest read takes the spinner away: an older one ending first hid it while the log was still read.
-        defer { if ticket == reads { loadingLog = false } }
+        defer { if reads.isLatest(ticket) { loadingLog = false } }
         do {
             async let branches = repository.branches()
             async let state = repository.state()

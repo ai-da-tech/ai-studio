@@ -101,6 +101,19 @@ import Testing
         #expect(try await repo.sh("git status --porcelain").isEmpty)
     }
 
+    /// A file in conflict never goes in, even read before it came into conflict; nothing is left in the temporary folder.
+    @Test func aFileInConflictIsRefused() async throws {
+        let repo = try await Repo()
+        defer { repo.remove() }
+        try await repo.sh("git checkout -q -b other && printf 'other\\n' > b.txt && git commit -qam other && git checkout -q main && printf 'main\\n' > b.txt && git commit -qam main && (git merge -q other || true)")
+        let b = try await repo.file("b.txt")
+        #expect(b.kind == .conflicted)
+        await #expect(throws: HostFailure.self) { try await repo.repository.commit([CommitPart(file: b)], message: "x") }
+        let stale = ChangedFile(path: "b.txt", oldPath: nil, kind: .modified, isStaged: false)
+        await #expect(throws: HostFailure.self) { try await repo.repository.commit([CommitPart(file: stale)], message: "x") }
+        #expect(try await repo.sh("git log -1 --format=%s") == "main")
+    }
+
     @Test func stashesGoAsideComeBackAndGo() async throws {
         let repo = try await Repo()
         defer { repo.remove() }

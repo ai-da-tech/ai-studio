@@ -549,7 +549,8 @@ private struct ConflictSheet: View {
             }
             .padding(14)
         }
-        .frame(minWidth: 900, minHeight: 560)
+        // Small enough for a small screen or windows side by side (@architect, 2026-12-15).
+        .frame(minWidth: 640, minHeight: 440)
         .task {
             let operation = git.state.operation
             guard let repository = git.repository else { return }

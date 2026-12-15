@@ -55436,6 +55436,46 @@
         }
       }
     },
+    "Amends %@ on %@: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменит последний коммит %1$@ в %2$@: %3$@"
+          }
+        }
+      }
+    },
+    "Files are checked in another repository: Amend changes only this one’s last commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмечены файлы в другом репозитории: Amend меняет последний коммит только этого"
+          }
+        }
+      }
+    },
+    "%@ is still in conflict: settle it first (Merge…, Yours or Theirs).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ всё ещё в конфликте: сначала разрешите его (Merge…, Yours или Theirs)."
+          }
+        }
+      }
+    },
+    "Committed, but the index couldn’t be brought in line with the commit (%@); the files may show as changed until git reset is run on them.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Коммит сделан, но индекс не удалось привести в соответствие с ним (%@); файлы могут показываться изменёнными, пока для них не выполнят git reset."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

@@ -125,36 +125,67 @@ extension GitRepository {
     /// Commits the parts chosen — whole files from the working copy, or some of a file's hunks — as JetBrains
     /// does: in an index of its own built from HEAD, so what the user staged for other files stays staged.
     /// Afterwards the committed files' index entries match the new HEAD, so what was left out shows unstaged.
+    /// A file still in conflict is refused: committed, its conflict markers would go in as settled. The commit
+    /// made, an index that couldn't be brought in line throws `IndexNotSynced` — the commit is not to be made again.
     public func commit(_ parts: [CommitPart], message: String, amend: Bool = false) async throws {
-        let folder = try await git(raw: "mktemp -d").trimmingCharacters(in: .whitespacesAndNewlines)
-        try await host.write(Data(message.utf8), to: folder + "/message")
-        var whole: [String] = []
-        var patches: [String] = []
-        var touched: [String] = []
-        for (number, part) in parts.enumerated() {
-            let paths = [part.file.oldPath].compactMap { $0 } + [part.file.path]
-            touched += paths
-            if let patch = part.patch {
-                let file = "\(folder)/\(number).patch"
-                try await host.write(Data(patch.utf8), to: file)
-                patches.append(file)
-            } else {
-                whole += paths
+        if let conflicted = parts.first(where: { $0.file.kind == .conflicted }) {
+            throw HostFailure(String(localized: "\(conflicted.file.path) is still in conflict: settle it first (Merge…, Yours or Theirs)."))
+        }
+        let touched = parts.flatMap { [$0.file.oldPath].compactMap { $0 } + [$0.file.path] }
+        // Git's own word too: a file may have come into conflict since the window read it.
+        if !touched.isEmpty {
+            let unmerged = try await git("diff --name-only --diff-filter=U -- \(touched.map(Shell.quote).joined(separator: " "))")
+                .split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+            if let first = unmerged.first {
+                throw HostFailure(String(localized: "\(first) is still in conflict: settle it first (Merge…, Yours or Theirs)."))
             }
         }
-        let index = Shell.quote(folder + "/index")
-        var script = [
-            "set -e",
-            "trap 'rm -rf \(folder.replacingOccurrences(of: "'", with: ""))' EXIT",
-            "export GIT_INDEX_FILE=\(index)",
-            "if git rev-parse -q --verify HEAD >/dev/null; then git read-tree HEAD; else git read-tree --empty; fi",
-        ]
-        if !whole.isEmpty { script.append("git add -A -- \(whole.map(Shell.quote).joined(separator: " "))") }
-        for patch in patches { script.append("git apply --cached --whitespace=nowarn \(Shell.quote(patch))") }
-        script.append("GIT_EDITOR=true git commit -q\(amend ? " --amend" : "") -F \(Shell.quote(folder + "/message"))")
-        script.append("unset GIT_INDEX_FILE")
-        if !touched.isEmpty { script.append("git reset -q -- \(touched.map(Shell.quote).joined(separator: " ")) || true") }
-        _ = try await git(raw: script.joined(separator: "\n"), timeout: .seconds(300))
+        let folder = try await git(raw: "mktemp -d").trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await host.write(Data(message.utf8), to: folder + "/message")
+            var whole: [String] = []
+            var patches: [String] = []
+            for (number, part) in parts.enumerated() {
+                let paths = [part.file.oldPath].compactMap { $0 } + [part.file.path]
+                if let patch = part.patch {
+                    let file = "\(folder)/\(number).patch"
+                    try await host.write(Data(patch.utf8), to: file)
+                    patches.append(file)
+                } else {
+                    whole += paths
+                }
+            }
+            let index = Shell.quote(folder + "/index")
+            var script = [
+                "set -e",
+                "export GIT_INDEX_FILE=\(index)",
+                "if git rev-parse -q --verify HEAD >/dev/null; then git read-tree HEAD; else git read-tree --empty; fi",
+            ]
+            if !whole.isEmpty { script.append("git add -A -- \(whole.map(Shell.quote).joined(separator: " "))") }
+            for patch in patches { script.append("git apply --cached --whitespace=nowarn \(Shell.quote(patch))") }
+            script.append("GIT_EDITOR=true git commit -q\(amend ? " --amend" : "") -F \(Shell.quote(folder + "/message"))")
+            _ = try await git(raw: script.joined(separator: "\n"), timeout: .seconds(300))
+        } catch {
+            // The temporary folder goes whatever failed: writing the message or a patch, or the commit itself.
+            _ = try? await git(raw: "rm -rf \(Shell.quote(folder))")
+            throw error
+        }
+        _ = try? await git(raw: "rm -rf \(Shell.quote(folder))")
+        guard !touched.isEmpty else { return }
+        do {
+            _ = try await git("reset -q -- \(touched.map(Shell.quote).joined(separator: " "))")
+        } catch {
+            throw IndexNotSynced(reason: error.localizedDescription)
+        }
+    }
+
+    /// The commit was made, but the committed files' index entries couldn't be brought in line with it: they may
+    /// show as changed still. Not a failed commit — making it again would make a second one.
+    public struct IndexNotSynced: LocalizedError {
+        public let reason: String
+        public var errorDescription: String? {
+            String(localized: "Committed, but the index couldn’t be brought in line with the commit (\(reason)); the files may show as changed until git reset is run on them.")
+        }
     }
 
     // MARK: Stash

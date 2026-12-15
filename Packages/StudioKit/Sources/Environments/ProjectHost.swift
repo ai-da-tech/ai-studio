@@ -20,9 +20,15 @@ public protocol ProjectHost: Sendable {
     func launch(_ command: String, in folder: String) -> ProcessLaunch
     /// How to reach `address:port` as the host sees it; nil when this Mac can connect to it directly.
     func tunnel(to address: String, port: Int) -> ProcessLaunch?
+    /// Which host this is, the same for the same place each time: this Mac, an SSH host with its user and port, a
+    /// sandbox or a container by name. Pages that read on a host compare it to see the project moved.
+    var identity: String { get }
 }
 
 extension ProjectHost {
+    /// A host of a kind with one place only (a test's): its type.
+    public var identity: String { "\(type(of: self))" }
+
     /// Copies a file of the host to `local` on this Mac. Through `read` unless the host has its own way, for files
     /// of any size: a sandbox's or a container's `cp`.
     public func download(_ path: String, to local: URL) async throws {
@@ -110,6 +116,8 @@ enum Shell {
 public struct LocalHost: ProjectHost {
     public init() {}
 
+    public var identity: String { "local" }
+
     public func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
         try await run(command, in: folder, timeout: timeout, limit: 100_000)
     }
@@ -157,6 +165,8 @@ public struct SSHHost: ProjectHost {
         self.login = login
         self.password = login?.method == .password ? password : nil
     }
+
+    public var identity: String { "ssh:\(login?.user.map { $0 + "@" } ?? "")\(host):\(login?.port ?? 22)" }
 
     /// With the password, if any, read from `vault`.
     public init(host: String, login: SSHLogin?, vault: any SecretVault) {
@@ -274,6 +284,8 @@ public struct SandboxHost: ProjectHost {
     public init(name: String) {
         self.name = name
     }
+
+    public var identity: String { "sandbox:\(name)" }
 
     func arguments(for command: String) -> [String] {
         ["exec", name, "sh", "-lc", Shell.toolPath + command]

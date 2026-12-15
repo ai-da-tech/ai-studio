@@ -531,6 +531,8 @@ final class AppleContainersModel {
             images = overview.images
             usage = overview.usage
             error = nil
+        } catch is CancellationError {
+            // The page left or read again meanwhile: nothing went wrong.
         } catch {
             self.error = error.localizedDescription
         }
@@ -571,6 +573,7 @@ final class AppleContainersModel {
         do {
             try await action()
             error = nil
+        } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
         }

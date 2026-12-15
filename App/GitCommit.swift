@@ -31,7 +31,19 @@ struct CommitSheet: View {
     @State private var amend = false
     @State private var loading = true
     @State private var working = false
-    @State private var error: String?
+    /// What went wrong reading the changes, and what went wrong committing, pushing or keeping a changelist: apart,
+    /// as a read after a failed commit took the commit's reason away (@architect, 2026-12-15).
+    @State private var loadError: String?
+    @State private var actionError: String?
+    /// The reads of the changes: only the newest one's answer is shown.
+    @State private var reads = Freshness()
+    /// Whether the changes have been read once: later reads keep what the user checked.
+    @State private var loadedOnce = false
+    /// The repository Amend changes, fixed when it is ticked: the repository checked, or the one the window was
+    /// opened on — never the first one listed, which may be another (@architect, 2026-12-15).
+    @State private var amendTarget: String?
+    /// That repository's last commit, as Amend will change it: its subject.
+    @State private var amendSubject: String?
     @State private var changelists: [String: GitChangelists] = [:]
     /// The changelist being named: a new one (nil inside) or one renamed, in a repository.
     @State private var naming: NamingList?
@@ -56,15 +68,20 @@ struct CommitSheet: View {
 
     private func keys(_ root: String) -> [Key] { (files[root] ?? []).map { Key(root: root, path: $0.path) } }
     private var allKeys: [Key] { roots.flatMap(keys) }
+    private func file(_ key: Key) -> ChangedFile? { files[key.root]?.first { $0.path == key.path } }
+    /// A file in conflict can't be checked, one by one or with its group: committed, its conflict markers would go
+    /// in as settled (@architect, 2026-12-15).
+    private func isConflicted(_ key: Key) -> Bool { file(key)?.kind == .conflicted }
+    private func checkable(_ keys: [Key]) -> [Key] { keys.filter { !isConflicted($0) } }
     private var chosenCount: Int { allKeys.count { check($0) != .none } }
     /// Whether all these go in whole: some do, or part of one, shows as mixed on the group's checkbox.
     private func groupState(_ keys: [Key]) -> (any: Bool, all: Bool) {
-        let checks = keys.map(check)
+        let checks = checkable(keys).map(check)
         return (checks.contains { $0 != .none }, !checks.isEmpty && checks.allSatisfy { $0 == .whole })
     }
     /// Checks or clears these whole, dropping any hunks picked in them.
     private func choose(_ keys: [Key], _ on: Bool) {
-        for key in keys {
+        for key in checkable(keys) {
             partial[key] = nil
             if on { included.insert(key) } else { included.remove(key) }
         }
@@ -72,8 +89,10 @@ struct CommitSheet: View {
     /// The repositories with something checked.
     private var chosenRoots: [String] { roots.filter { root in keys(root).contains { check($0) != .none } } }
     private var canAmend: Bool { chosenRoots.count <= 1 }
+    /// Amend changes one repository's last commit: files checked in another one don't go with it.
+    private var amendFits: Bool { !amend || (amendTarget != nil && chosenRoots.allSatisfy { $0 == amendTarget }) }
     private var canCommit: Bool {
-        !working && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (chosenCount > 0 || amend) && (!amend || canAmend)
+        !working && !loading && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (chosenCount > 0 || amend) && amendFits
     }
 
     private func name(_ root: String) -> String { (root as NSString).lastPathComponent }
@@ -102,13 +121,16 @@ struct CommitSheet: View {
             .frame(height: 56)
             Divider()
             HSplitView {
-                fileList.frame(minWidth: 280, idealWidth: 340, maxWidth: 520)
-                hunks.frame(minWidth: 420, maxWidth: .infinity)
+                fileList.frame(minWidth: 220, idealWidth: 340, maxWidth: 520)
+                hunks.frame(minWidth: 320, maxWidth: .infinity)
             }
+            // Nothing is changed while the commits are made: they are made from what was chosen when it began.
+            .disabled(working)
             Divider()
             composer
         }
-        .frame(minWidth: 980, idealWidth: 1100, minHeight: 640, idealHeight: 760)
+        // Small enough for a small screen, a larger text size or windows side by side (@architect, 2026-12-15).
+        .frame(minWidth: 640, idealWidth: 1100, minHeight: 460, idealHeight: 760)
         .task { await load() }
         .alert(naming?.old == nil ? "New Changelist" : "Rename Changelist", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { naming in
             TextField("Name", text: $listName)
@@ -128,7 +150,7 @@ struct CommitSheet: View {
     private var fileList: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                GroupCheckbox(state: groupState(allKeys), set: { all in included = all ? Set(allKeys) : []; partial = [:] }) {
+                GroupCheckbox(state: groupState(allKeys), set: { all in included = all ? Set(checkable(allKeys)) : []; partial = [:] }) {
                     Text("\(chosenCount) of \(allKeys.count) files").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -285,7 +307,7 @@ struct CommitSheet: View {
         changelists[root] = lists
         guard let repository = git.repository(at: root) else { return }
         let saved = lists
-        Task { do { try await repository.save(saved) } catch { self.error = error.localizedDescription } }
+        Task { do { try await repository.save(saved) } catch { actionError = error.localizedDescription } }
     }
 
     // MARK: Hunks
@@ -338,6 +360,7 @@ struct CommitSheet: View {
                     .foregroundStyle(.secondary)
             }
             .toggleStyle(.checkbox)
+            .disabled(isConflicted(key))
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -356,6 +379,7 @@ struct CommitSheet: View {
     }
 
     private func setHunk(_ id: Int, _ on: Bool, key: Key, patch: FilePatch) {
+        guard !isConflicted(key) else { return }
         var chosen = chosenHunks(key, patch)
         if on { chosen.insert(id) } else { chosen.remove(id) }
         if chosen.count == patch.hunks.count {
@@ -373,6 +397,7 @@ struct CommitSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $message)
+                    .disabled(working)
                     .font(.body)
                     .scrollContentBackground(.hidden)
                     .padding(6)
@@ -387,19 +412,38 @@ struct CommitSheet: View {
             .frame(height: 96)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioColor.hairline))
-            if let error {
+            ForEach([actionError, loadError].compactMap { $0 }, id: \.self) { error in
                 Label { Text(verbatim: error).textSelection(.enabled).lineLimit(8) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
                     .font(.caption)
                     .foregroundStyle(StudioColor.failure)
             }
+            if amend, let amendTarget {
+                // Whose last commit changes, said before it does.
+                Label {
+                    Text("Amends \(name(amendTarget)) on \(branch(amendTarget)): \(amendSubject ?? "…")").lineLimit(1).truncationMode(.tail)
+                } icon: { Image(systemName: "pencil") }
+                .font(.caption)
+                .foregroundStyle(amendFits ? Color.secondary : StudioColor.failure)
+                .help(amendFits ? Text(verbatim: "") : Text("Files are checked in another repository: Amend changes only this one’s last commit"))
+            }
             HStack(spacing: 12) {
                 Toggle("Amend the last commit", isOn: $amend)
                     .toggleStyle(.checkbox)
-                    .disabled(!canAmend)
+                    .disabled(!canAmend || working)
                     .help(canAmend ? LocalizedStringKey("Change the last commit instead of making a new one") : LocalizedStringKey("Amend works in one repository at a time"))
                     .onChange(of: amend) {
-                        guard amend, message.isEmpty, let root = chosenRoots.first ?? roots.first ?? git.root, let repository = git.repository(at: root) else { return }
-                        Task { message = (try? await repository.lastMessage()) ?? "" }
+                        guard amend else { amendTarget = nil; amendSubject = nil; return }
+                        let root = chosenRoots.first ?? git.root ?? roots.first
+                        amendTarget = root
+                        amendSubject = nil
+                        guard let root, let repository = git.repository(at: root) else { return }
+                        Task {
+                            let last = (try? await repository.lastMessage()) ?? ""
+                            guard amend, amendTarget == root else { return }
+                            amendSubject = last.split(separator: "\n").first.map(String.init) ?? ""
+                            // What the user typed meanwhile stays: only an empty message takes the last one.
+                            if message.isEmpty { message = last }
+                        }
                     }
                 if chosenRoots.count > 1 {
                     Text("\(chosenRoots.count) commits, one per repository").font(.caption).foregroundStyle(.secondary)
@@ -423,8 +467,9 @@ struct CommitSheet: View {
     // MARK: Work
 
     private func load() async {
+        let ticket = reads.begin()
         loading = true
-        defer { loading = false }
+        defer { if reads.isLatest(ticket) { loading = false } }
         let opened = git.root
         // Every repository is read: the counts the project keeps may not be in yet when the window opens.
         let listed = git.roots
@@ -455,30 +500,60 @@ struct CommitSheet: View {
                 }
             }
         }
+        // A newer read began meanwhile (Refresh pressed again): its answer is the one shown.
+        guard reads.isLatest(ticket) else { return }
         // The repository opened first, unless it is clean and others are not; then the others with changes.
         let changed = listed.filter { !(read[$0]?.files.isEmpty ?? true) }
         roots = changed.contains(where: { $0 != opened }) ? changed.filter { $0 == opened } + changed.filter { $0 != opened }
                                                          : listed.filter { $0 == opened }
+        let before = files
         files = read.mapValues(\.files)
         changelists = read.mapValues(\.lists)
-        // In the repository listed first: what the user staged, if anything; otherwise the active changelist's changes to
-        // files git knows. Others start unchecked.
-        included = []
-        if let first = roots.first, let entry = read[first] {
-            let staged = entry.files.filter(\.isStaged)
-            let active = entry.files.filter { entry.lists.list(of: $0.path) == entry.lists.active && $0.kind != .untracked && $0.kind != .conflicted }
-            included = Set((staged.isEmpty ? active : staged).map { Key(root: first, path: $0.path) })
+        if !loadedOnce {
+            // In the repository listed first: what the user staged, if anything; otherwise the active changelist's
+            // changes to files git knows. Others start unchecked.
+            loadedOnce = true
+            included = []
+            if let first = roots.first, let entry = read[first] {
+                let staged = entry.files.filter { $0.isStaged && $0.kind != .conflicted }
+                let active = entry.files.filter { entry.lists.list(of: $0.path) == entry.lists.active && $0.kind != .untracked && $0.kind != .conflicted }
+                included = Set((staged.isEmpty ? active : staged).map { Key(root: first, path: $0.path) })
+            }
+            partial = [:]
+            patches = [:]
+        } else {
+            // Read again: what the user checked stays, for files still changed and not in conflict now (a reload threw
+            // the prepared commit away, @architect 2026-12-15). Hunks picked stay while the file's changes are the same.
+            let present = Set(allKeys.filter { !isConflicted($0) })
+            included = included.intersection(present)
+            var kept: [Key: FilePatch] = [:]
+            for (key, patch) in patches where present.contains(key) && file(key) == before[key.root]?.first(where: { $0.path == key.path }) {
+                if let file = file(key), let repository = git.repository(at: key.root), let now = try? await repository.patch(of: file), now == patch {
+                    kept[key] = patch
+                }
+            }
+            guard reads.isLatest(ticket) else { return }
+            partial = partial.filter { kept[$0.key] != nil }
+            patches = kept
         }
-        partial = [:]
-        patches = [:]
         if shown == nil || !allKeys.contains(where: { $0 == shown }) { shown = allKeys.first }
-        error = failures.isEmpty ? nil : failures.sorted().joined(separator: "\n")
+        loadError = failures.isEmpty ? nil : failures.sorted().joined(separator: "\n")
+        // The shown file's diff is read again here: `.task(id: shown)` runs only when the file shown changes, and the
+        // same file shown after a read stood at "Loading…" (@architect, 2026-12-15).
+        await loadPatch()
     }
 
     private func loadPatch() async {
         guard let key = shown, patches[key] == nil, let file = files[key.root]?.first(where: { $0.path == key.path }),
               let repository = git.repository(at: key.root) else { return }
-        do { patches[key] = try await repository.patch(of: file) } catch { self.error = error.localizedDescription }
+        do {
+            let patch = try await repository.patch(of: file)
+            // Another file shown meanwhile, or it changed: that one's read follows.
+            guard shown == key, self.file(key) == file else { return }
+            patches[key] = patch
+        } catch {
+            loadError = error.localizedDescription
+        }
     }
 
     /// The parts of a repository's commit: whole files and the chosen hunks of others.
@@ -494,20 +569,32 @@ struct CommitSheet: View {
     }
 
     private func commit(thenPush: Bool) async {
-        // Amend with nothing checked changes the message of the repository listed first.
-        let targets = amend && chosenRoots.isEmpty ? [roots.first ?? git.root].compactMap { $0 } : chosenRoots
+        guard !working else { return }
+        // The plan, fixed before the first commit begins: each repository's parts, the message and Amend. The window
+        // changing meanwhile changes none of the commits (@architect, 2026-12-15).
+        let amending = amend
+        let targets = amending ? [amendTarget].compactMap { $0 } : chosenRoots
+        let plan = targets.map { (root: $0, parts: parts($0)) }
+        let message = message
         let multi = targets.count > 1
+        guard !plan.isEmpty else { return }
         working = true
-        error = nil
+        // Until all is done, the reads after the commits too: a second Commit pressed meanwhile made the commits again.
+        defer { working = false }
+        actionError = nil
         var committed: [String] = []
         var failures: [String] = []
-        for root in targets {
-            guard let repository = git.repository(at: root) else { continue }
+        for step in plan {
+            guard let repository = git.repository(at: step.root) else { continue }
             do {
-                try await repository.commit(parts(root), message: message, amend: amend)
-                committed.append(root)
+                try await repository.commit(step.parts, message: message, amend: amending)
+                committed.append(step.root)
+            } catch let error as GitRepository.IndexNotSynced {
+                // Committed: the commit stands, and isn't made again.
+                committed.append(step.root)
+                failures.append("\(name(step.root)): \(error.localizedDescription)")
             } catch {
-                failures.append("\(name(root)): \(error.localizedDescription)")
+                failures.append("\(name(step.root)): \(error.localizedDescription)")
             }
         }
         if thenPush, multi {
@@ -526,7 +613,6 @@ struct CommitSheet: View {
                 }
             }
         }
-        working = false
         await git.reload()
         if failures.isEmpty {
             done()
@@ -536,8 +622,10 @@ struct CommitSheet: View {
                 push()
             }
         } else {
-            // What went in stays in; the window shows what didn't and lists what is left.
-            error = failures.joined(separator: "\n")
+            // What went in stays in; the window shows what didn't and lists what is left. The reason stays shown after
+            // the changes are read again.
+            if !committed.isEmpty { amend = false }
+            actionError = failures.joined(separator: "\n")
             await load()
         }
     }

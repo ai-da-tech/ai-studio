@@ -638,6 +638,10 @@ final class SandboxesModel {
 
     static let everything = "*"
 
+    /// Whether the error shown is a read's that failed: the next read that goes through takes it away, unlike a
+    /// change's that failed.
+    private var readFailed = false
+
     func refresh() async {
         daemon = await DockerSandboxes.status()
         guard daemon == .running else { return }
@@ -647,9 +651,16 @@ final class SandboxesModel {
             usage = overview.usage
             images = overview.images
             needsLogin = false
+            if readFailed { error = nil; readFailed = false }
+        } catch is CancellationError {
+            // The page left or read again meanwhile: nothing went wrong ("Swift.CancellationError error 1" was shown,
+            // the user, 2026-12-15).
         } catch {
             needsLogin = (error as? DockerSandboxes.Failure)?.needsLogin == true
-            if !needsLogin { self.error = error.localizedDescription }
+            if !needsLogin {
+                self.error = error.localizedDescription
+                readFailed = true
+            }
         }
     }
 
@@ -686,6 +697,8 @@ final class SandboxesModel {
             let names = try await SandboxManager.prunable()
             if names.isEmpty { error = String(localized: "No stopped sandbox can be removed.") }
             return names.isEmpty ? nil : names
+        } catch is CancellationError {
+            return nil
         } catch {
             self.error = error.localizedDescription
             return nil
@@ -722,8 +735,11 @@ final class SandboxesModel {
         do {
             try await change()
             error = nil
+            readFailed = false
+        } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
+            readFailed = false
         }
         await refresh()
     }
