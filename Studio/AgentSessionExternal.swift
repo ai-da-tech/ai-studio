@@ -492,7 +492,15 @@ extension AgentSession {
                 }
                 try await session.logIn(apiKey: key)
             }
-            try await session.startSession()
+            // The thread this conversation had with Codex goes on — after another agent's turn, a relaunch or a
+            // failed turn — so the briefing isn't sent and read again; a new one when Codex no longer has it.
+            if let kept = keptSession, (try? await session.resumeSession(kept)) != nil {
+                externalAsked = true
+            } else {
+                try await session.startSession()
+                externalAsked = false
+                keptSession = await session.thread
+            }
         } catch {
             await session.close()
             throw error

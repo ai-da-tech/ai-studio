@@ -380,6 +380,17 @@ struct LiveSandboxAgentTests {
 @Suite struct CodexAppServerSessionTests {
     static let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_codex_app_server.py").path(percentEncoded: false)
 
+    /// A thread Codex kept goes on in a new app-server; one it no longer has is an error, so a new one is started.
+    @Test func aKeptThreadGoesOn() async throws {
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { _ in nil }
+        try await session.connect()
+        try await session.logIn(apiKey: "sk-test")
+        try await session.resumeSession("thread-1")
+        #expect(await session.thread == "thread-1")
+        await #expect(throws: (any Error).self) { try await session.resumeSession("gone") }
+        await session.close()
+    }
+
     @Test func aTurnAsksBeforeItRunsAndChanges() async throws {
         let asked = Asked()
         let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { request in

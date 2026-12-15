@@ -78,7 +78,9 @@ public struct TaskSpend: Hashable, Sendable, Identifiable {
 public struct UsageStore: Sendable {
     let writer: any DatabaseWriter
 
+    /// Keeps a turn's tokens; a record of none is left out — Claude Code's turn end told 0/0 as a row of its own.
     public func record(_ record: UsageRecord) throws {
+        guard record.inputTokens + record.outputTokens + record.cachedTokens + record.cacheWriteTokens > 0 else { return }
         try writer.write { db in try record.insert(db) }
     }
 

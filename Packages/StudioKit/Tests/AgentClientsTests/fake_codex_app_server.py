@@ -92,6 +92,12 @@ def main():
         elif method == "thread/start":
             thread_settings = {k: params.get(k) for k in ("approvalPolicy", "sandbox", "cwd")}
             send({"id": request_id, "result": {"thread": {"id": "thread-1"}, "model": "gpt-5", "cwd": params.get("cwd")}})
+        elif method == "thread/resume":
+            if params.get("threadId") == "thread-1":
+                thread_settings = {k: params.get(k) for k in ("approvalPolicy", "sandbox", "cwd")}
+                send({"id": request_id, "result": {"thread": {"id": "thread-1"}, "model": "gpt-5", "cwd": params.get("cwd")}})
+            else:
+                send({"id": request_id, "error": {"code": -32600, "message": "no rollout found for thread id " + str(params.get("threadId"))}})
         elif method == "turn/start":
             text = params["input"][0]["text"]
             turn_id = "turn-wait" if text == "wait" else "turn-1"

@@ -292,7 +292,11 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         return "The page is \(width)×\(height) now."
     }
 
-    /// A PNG of what the page shows, saved under `screenshots`; its path.
+    /// The widest a screenshot is kept, in pixels: a Retina window's 2419 px came to an agent at full size, about
+    /// 2K tokens a picture and 38 pictures in one turn, read again at every later step (2026-12-15).
+    nonisolated static let screenshotWidth = 1280
+
+    /// A JPEG of what the page shows, at most `screenshotWidth` wide, saved under `screenshots`; its path.
     public func screenshot(fullPage: Bool) async throws -> URL {
         let webView = try await view()
         let configuration = WKSnapshotConfiguration()
@@ -300,16 +304,29 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             configuration.rect = NSRect(x: 0, y: 0, width: webView.bounds.width, height: min(height, 16_000))
         }
         let image = try await webView.takeSnapshot(configuration: configuration)
-        guard let tiff = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: tiff),
-              let png = bitmap.representation(using: .png, properties: [:]) else {
-            throw BrowserFailure("The page could not be drawn.")
-        }
+        guard let jpeg = Self.jpeg(image, width: Self.screenshotWidth) else { throw BrowserFailure("The page could not be drawn.") }
         let folder = Self.screenshots
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
-        let file = folder.appending(path: "\(stamp)-\(UUID().uuidString.prefix(4)).png")
-        try png.write(to: file)
+        let file = folder.appending(path: "\(stamp)-\(UUID().uuidString.prefix(4)).jpg")
+        try jpeg.write(to: file)
         return file
+    }
+
+    /// The picture as a JPEG no wider than `width` pixels, its proportions kept.
+    static func jpeg(_ image: NSImage, width: Int) -> Data? {
+        guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let scale = min(1, Double(width) / Double(source.width))
+        let size = (width: max(1, Int((Double(source.width) * scale).rounded())), height: max(1, Int((Double(source.height) * scale).rounded())))
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size.width, pixelsHigh: size.height, bitsPerSample: 8,
+                                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: bitmap) else { return nil }
+        context.imageInterpolation = .high
+        // A page's transparent parts come out white, as a browser shows them.
+        context.cgContext.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.cgContext.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        context.cgContext.draw(source, in: CGRect(x: 0, y: 0, width: size.width, height: size.height))
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.8])
     }
 
     // MARK: - Loading

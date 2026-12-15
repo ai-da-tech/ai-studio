@@ -1,3 +1,4 @@
+import AppKit
 import AgentKit
 import Environments
 import Foundation
@@ -119,4 +120,20 @@ private final class FakeServer: ByteChannel, @unchecked Sendable {
         let snapshot = BrowserTools.tools(page).first { $0.spec.name == "browser_snapshot" }!
         #expect(snapshot.spec.risk == .read)
     }
+}
+
+/// A Retina page's picture comes down to `screenshotWidth`, its proportions kept; a narrow one stays as it is.
+@Test @MainActor func screenshotsAreNarrowedToWhatAgentsRead() throws {
+    func picture(_ width: Int, _ height: Int) -> NSImage {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                   hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let image = NSImage(size: NSSize(width: width / 2, height: height / 2))
+        image.addRepresentation(rep)
+        return image
+    }
+    func size(_ image: NSImage) -> (Int, Int)? {
+        BrowserPage.jpeg(image, width: BrowserPage.screenshotWidth).flatMap(NSBitmapImageRep.init(data:)).map { ($0.pixelsWide, $0.pixelsHigh) }
+    }
+    #expect(size(picture(2420, 1512)).map { $0 == (1280, 800) } == true)
+    #expect(size(picture(800, 600)).map { $0 == (800, 600) } == true)
 }

@@ -75,14 +75,29 @@ public actor CodexAppServerSession: CodingAgentSession {
     /// A thread in the folder. Codex asks before anything that isn't known to only read (`untrusted`) and writes only
     /// in the folder (`workspace-write`); `freely` runs without asking or a sandbox, as only a sandbox around it allows.
     public func startSession(freely: Bool = false) async throws {
-        let result = try await connection.request("thread/start", .object([
+        let result = try await connection.request("thread/start", .object(threadSettings(freely: freely).merging(["serviceName": .string("ai_studio")]) { old, _ in old }))
+        guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
+        threadID = id
+    }
+
+    /// Goes on with a thread Codex kept on the host, with the same settings as a new one: the agent still has what
+    /// it read and found, and @review remembers what it asked for last time (each pass opened a new thread, 13 on
+    /// one task — the user, 2026-12-15). Throws when Codex no longer has it.
+    public func resumeSession(_ id: String, freely: Bool = false) async throws {
+        let result = try await connection.request("thread/resume", .object(threadSettings(freely: freely).merging(["threadId": .string(id)]) { old, _ in old }))
+        guard let resumed = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex resumed no thread.") }
+        threadID = resumed
+    }
+
+    /// The thread this session works in, to go on with later.
+    public var thread: String? { threadID }
+
+    private func threadSettings(freely: Bool) -> [String: JSONValue] {
+        [
             "cwd": .string(folder),
             "approvalPolicy": .string(freely ? "never" : "untrusted"),
             "sandbox": .string(freely ? "danger-full-access" : "workspace-write"),
-            "serviceName": .string("ai_studio"),
-        ]))
-        guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
-        threadID = id
+        ]
     }
 
     /// A thread for answering in words only, as a model by subscription: nothing it runs may write (`read-only`)

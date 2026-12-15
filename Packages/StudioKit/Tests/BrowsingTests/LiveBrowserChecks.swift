@@ -1,5 +1,6 @@
 import AgentKit
 import Environments
+import AppKit
 import Foundation
 import Testing
 @testable import Browsing
@@ -43,6 +44,9 @@ struct LiveBrowserChecks {
         let console = try await call("browser_console")
         #expect(console.contains("signed in") && console.contains("boom later"))
         let shot = try await call("browser_screenshot")
+        let picture = try #require(NSImage(contentsOfFile: String(shot.dropFirst("Saved ".count))))
+        // A JPEG no wider than agents are given, however wide the window's pixels.
+        #expect(shot.hasSuffix(".jpg") && (picture.representations.first?.pixelsWide ?? 0) <= BrowserPage.screenshotWidth)
         try? FileManager.default.removeItem(atPath: String(shot.dropFirst("Saved ".count)))
         #expect(try await call("browser_click", ["ref": .number(4)]).contains("second.html"))
         #expect(try await call("browser_back").hasPrefix("Login test"))

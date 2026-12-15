@@ -103,8 +103,10 @@ public enum BrowserTools {
                 try await page.console()
             },
             BrowserTool(page: page, name: "browser_screenshot", risk: .looking, description: """
-                Saves a PNG of the page on this Mac and gives its path, for the user or for an agent that reads \
-                pictures; full_page takes the whole length.
+                Saves a JPEG of the page (at most 1280 pixels wide) on this Mac and gives its path, for the user or \
+                for an agent that reads pictures; full_page takes the whole length. A picture costs far more to read \
+                than text: check content and structure with browser_snapshot, and take one only when the look itself \
+                matters — colours, spacing, an animation's frame.
                 """, schema: schema([("full_page", "boolean", "The whole page, not only what fits the window.")], required: [])
             ) { page, arguments in
                 let file = try await page.screenshot(fullPage: arguments["full_page"] == .bool(true))

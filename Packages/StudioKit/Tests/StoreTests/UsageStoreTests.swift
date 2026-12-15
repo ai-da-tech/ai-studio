@@ -49,3 +49,12 @@ import Testing
     let byTask = try #require(database.usage.spendByTask(ofProject: project, since: .distantPast).first)
     #expect(byTask.estimatedTokens == 1000)
 }
+
+/// A turn that told no tokens adds no row: Claude Code's turn end wrote 0/0 records.
+@Test func aRecordOfNoTokensIsLeftOut() throws {
+    let database = try StudioDatabase()
+    let task = UUID()
+    try database.usage.record(UsageRecord(taskID: task, agentID: "dev", provider: "claudeSubscription", model: "opus", inputTokens: 0, outputTokens: 0))
+    try database.usage.record(UsageRecord(taskID: task, agentID: "dev", provider: "claudeSubscription", model: "opus", inputTokens: 0, outputTokens: 0, cachedTokens: 5))
+    #expect(try database.usage.records(ofTask: task).map(\.cachedTokens) == [5])
+}
