@@ -155,6 +155,7 @@ struct TaskSpendDetail: View {
                         Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
+                    GuessedMark(guessed: item.estimatedTokens)
                     Group {
                         if item.cacheWriteTokens > 0 {
                             Text("\(shortTokens(max(item.inputTokens - item.cachedTokens - item.cacheWriteTokens, 0))) read + \(shortTokens(item.cacheWriteTokens)) into the cache + \(shortTokens(item.cachedTokens)) from it · \(shortTokens(item.outputTokens)) written")
@@ -232,6 +233,7 @@ struct ProjectSpendCard: View {
                         Text(verbatim: "@" + item.agentID).font(.callout)
                         Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1)
                         Spacer()
+                        GuessedMark(guessed: item.estimatedTokens)
                         Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
                     }
                 }
@@ -260,6 +262,7 @@ struct ProjectSpendCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
+                GuessedMark(guessed: item.estimatedTokens)
                 Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
             }
             .contentShape(Rectangle())
@@ -276,4 +279,18 @@ func cacheShare(cached: Int, written: Int) -> String {
     guard both > 0 else { return "" }
     let share = Int((Double(cached) / Double(both) * 100).rounded())
     return String(localized: "the cache served \(share)% of what went through it.")
+}
+
+/// ≈ before a sum with guessed tokens in it: an ACP agent's that told no count of its own.
+struct GuessedMark: View {
+    let guessed: Int
+
+    var body: some View {
+        if guessed > 0 {
+            Text(verbatim: "≈")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .help(Text("\(shortTokens(guessed)) of these are guessed from what the agent said and its tools returned: it told no count of its own."))
+        }
+    }
 }

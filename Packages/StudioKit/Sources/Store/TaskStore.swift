@@ -163,9 +163,34 @@ public struct TaskStore: Sendable {
         ValueObservation.tracking { db in try Self.tasks(in: projectID).fetchAll(db) }.values(in: writer)
     }
 
-    /// A task's history now and after every change, in order.
-    public func entryChanges(of id: ProjectTask.ID) -> AsyncValueObservation<[TaskEntry]> {
-        ValueObservation.tracking { db in try Self.entries(of: id).fetchAll(db) }.values(in: writer)
+    /// A task's history now and after every change to it, in order. Any write to the table wakes the observation —
+    /// GRDB can't tell one task's rows from another's — so it first reads a mark of this task's rows (how many, the
+    /// last, their size, their latest time) and reads and hands on the entries only when that moved: an agent
+    /// writing one task's history no longer has every open task read and drawn again.
+    public func entryChanges(of id: ProjectTask.ID) -> AsyncThrowingStream<[TaskEntry], any Error> {
+        let last = EntriesMark()
+        let observation = ValueObservation.tracking { db -> MarkedEntries in
+            let mark = try String.fetchOne(db, sql: """
+                SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || TOTAL(LENGTH(kind)) || ':' || IFNULL(MAX(at), '')
+                FROM taskEntry WHERE taskID = ?
+                """, arguments: [id]) ?? ""
+            if let kept = last.entries(at: mark) { return MarkedEntries(mark: mark, entries: kept) }
+            let entries = try Self.entries(of: id).fetchAll(db)
+            last.keep(entries, at: mark)
+            return MarkedEntries(mark: mark, entries: entries)
+        }.removeDuplicates()
+        let values = observation.values(in: writer)
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await value in values { continuation.yield(value.entries) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
 
     // MARK: Task sources
@@ -278,5 +303,31 @@ public struct TaskStore: Sendable {
 
     private static func entries(of id: ProjectTask.ID) -> QueryInterfaceRequest<TaskEntry> {
         TaskEntry.filter(Column("taskID") == id).order(Column("at"), Column("rowid"))
+    }
+}
+
+/// A task's entries with the mark they were read at; equal when the marks are.
+struct MarkedEntries: Equatable, Sendable {
+    let mark: String
+    let entries: [TaskEntry]
+
+    static func == (a: Self, b: Self) -> Bool { a.mark == b.mark }
+}
+
+/// The entries an observation last read, kept to hand back while their mark stays.
+final class EntriesMark: @unchecked Sendable {
+    private let lock = NSLock()
+    private var mark: String?
+    private var kept: [TaskEntry] = []
+
+    func entries(at mark: String) -> [TaskEntry]? {
+        lock.withLock { self.mark == mark ? kept : nil }
+    }
+
+    func keep(_ entries: [TaskEntry], at mark: String) {
+        lock.withLock {
+            self.mark = mark
+            kept = entries
+        }
     }
 }

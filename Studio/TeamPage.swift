@@ -561,6 +561,8 @@ struct TeamEditor: View {
     @State private var suggested: [TeamMember] = []
     @State private var loadingSuggested = false
     @State private var showsAllSuggested = false
+    /// Narrows the people from recent issues: any part of a name or email, in either alphabet.
+    @State private var suggestedFilter = ""
     /// What the last search was for, while it runs and after: "Searching…", or nobody found.
     @State private var searchingPeople = false
     @State private var searchedPeople = ""
@@ -605,17 +607,26 @@ struct TeamEditor: View {
                     }
                 }
                 Section {
-                    let shown = suggested.filter { person in !team.members.contains { $0.id == person.id } }
+                    let outside = suggested.filter { person in !team.members.contains { $0.id == person.id } }
+                    let filter = suggestedFilter.trimmingCharacters(in: .whitespaces)
+                    let shown = filter.isEmpty ? outside : outside.filter { JiraTeam.person($0, matches: filter) }
+                    if outside.count > 10 || !filter.isEmpty {
+                        TextField("Filter", text: $suggestedFilter, prompt: Text("Any part of a name or email, in Latin or Cyrillic"))
+                    }
+                    if !filter.isEmpty, shown.isEmpty, !outside.isEmpty {
+                        Text("Nobody from the recent issues matches “\(filter)”.").font(.callout).foregroundStyle(.secondary)
+                    }
                     if loadingSuggested {
                         HStack { ProgressView().controlSize(.small); Text("Reading who works on the projects’ issues…").foregroundStyle(.secondary) }
-                    } else if shown.isEmpty {
+                    } else if outside.isEmpty {
                         Text(suggested.isEmpty ? "Nobody on the projects’ issues of the last two months." : "Everyone from the recent issues is in the team.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
-                    ForEach(showsAllSuggested ? shown : Array(shown.prefix(10))) { person in
+                    // A filtered list shows whole: it is what was looked for.
+                    ForEach(showsAllSuggested || !filter.isEmpty ? shown : Array(shown.prefix(10))) { person in
                         addPersonButton(person)
                     }
-                    if shown.count > 10 {
+                    if shown.count > 10, filter.isEmpty {
                         Button(showsAllSuggested ? "Fewer" : "All \(shown.count)") { showsAllSuggested.toggle() }
                             .buttonStyle(.link)
                     }

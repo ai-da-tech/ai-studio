@@ -103,6 +103,11 @@ extension AgentSession {
                     let shown = "\(size / 1000)K"
                     record(.text(String(localized: "A new session: the last one’s conversation had grown to \(shown) tokens, which every step would read again; the task’s history goes with the first message.") + "\n\n"), in: index)
                 }
+                // The last turn came near the budget without being stopped at it: this one may well be.
+                if let note = Self.nearBudgetNote(last: index > 0 && turns[index - 1].agentID == self.agent.id ? turns[index - 1].usage : nil, stopped: lastExternalFinish == "budget",
+                                                  budget: ProviderSettings.turnBudget) {
+                    record(.text(note + "\n\n"), in: index)
+                }
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
                 let skillsNote = externalAsked ? nil : await engineSkills()
                 let session = try await start()
@@ -142,7 +147,7 @@ extension AgentSession {
                     meterCounted.usage = meterCounted.usage + spent
                     turns[index].usage = turns[index].usage + spent
                     let spend = externalSpend
-                    onUsage(agent.id, spend.provider, spend.model, spent)
+                    onUsage(agent.id, spend.provider, spend.model, spent, false)
                     overBudget(spent)
                 }
                 defer { meter?.cancel() }
@@ -192,13 +197,13 @@ extension AgentSession {
                         // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
                         // tokens — most of a project's — were in no spend at all.
                         let spend = externalSpend
-                        onUsage(agent.id, spend.provider, spend.model, usage)
+                        onUsage(agent.id, spend.provider, spend.model, usage, false)
                         overBudget(usage)
                     case .finished(let reason):
                         // No count of its own came: the guess goes into the project's spend, as it was shown.
                         if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
                             let spend = externalSpend
-                            onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate)
+                            onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate, true)
                             meterCounted.estimate = TokenUsage(input: 0, output: 0)
                         }
                         lastExternalFinish = meterCounted.stopped ? "budget" : reason
@@ -223,6 +228,13 @@ extension AgentSession {
             // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
             passOn(finished: !Task.isCancelled)
         }
+    }
+
+    /// A warning when the last turn took 80% of the turn's budget or more and wasn't stopped at it; nil otherwise.
+    static func nearBudgetNote(last: TokenUsage?, stopped: Bool, budget: Int) -> String? {
+        guard budget > 0, !stopped, let last, last.input + last.output >= budget / 5 * 4 else { return nil }
+        let took = shortTokens(last.input + last.output), limit = shortTokens(budget)
+        return String(localized: "The last turn took \(took) of the turn’s budget of \(limit) tokens: this one may stop at it (Agents → Providers → Keys & Subscriptions).")
     }
 
     /// The size of the Claude Code session's conversation when its last turn finished, if it is over the setting's

@@ -133,9 +133,10 @@ final class ChatList {
             return [.user(turn.prompt), ModelMessage(role: .assistant, parts: [.text(answer.isEmpty ? "(no answer)" : answer)])]
         })
         let id = chat.id
-        session.onUsage = { [weak self] agentID, provider, model, tokens in
+        session.onUsage = { [weak self] agentID, provider, model, tokens, estimated in
             try? self?.usage?.record(UsageRecord(chatID: id, agentID: agentID, provider: provider, model: model,
-                                                 inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite))
+                                                 inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite,
+                                                 estimated: estimated))
         }
         session.onTurnFinished = { [weak self] turn in self?.keep(turn, in: id) }
         sessions[chat.id] = session

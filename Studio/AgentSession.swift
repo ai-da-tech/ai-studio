@@ -63,7 +63,8 @@ final class AgentSession {
     var consultants: () -> [AgentProfile] = { [] }
     /// Each model turn's tokens, for spend: who, on which provider and model.
     /// `provider`: a provider's raw value, or for an agent's own program the program (`cli:claude`, `acp:<id>`).
-    var onUsage: (_ agentID: String, _ provider: String, _ model: String, _ usage: TokenUsage) -> Void = { _, _, _, _ in }
+    /// `estimated`: guessed, as the agent told no count of its own (see `UsageRecord.estimated`).
+    var onUsage: (_ agentID: String, _ provider: String, _ model: String, _ usage: TokenUsage, _ estimated: Bool) -> Void = { _, _, _, _, _ in }
     /// How each agent runs here before this conversation's own choice: model, tools, whether it consults and pays.
     var basePolicy: (AgentProfile) -> AgentPolicy = { AgentPolicy.standard($0) }
     /// The engine this conversation chose for an agent, over the project's and the agent's own, by agent.
@@ -527,7 +528,7 @@ final class AgentSession {
             // Each subagent's tokens at the price of the model that spent them.
             Task {
                 for await (usage, spentBy) in subagentSpend {
-                    onUsage(profileID, provider.rawValue, spentBy, usage)
+                    onUsage(profileID, provider.rawValue, spentBy, usage, false)
                     turns[index].usage = turns[index].usage + usage
                 }
             }
@@ -548,10 +549,10 @@ final class AgentSession {
                         answered.removeLast(min(turnText.count, answered.count))
                         turnText = ""
                     case .usage(let usage):
-                        onUsage(profile.id, provider.rawValue, model, usage)
+                        onUsage(profile.id, provider.rawValue, model, usage, false)
                         turns[index].usage = turns[index].usage + usage
                     case .usageOf(let spentBy, let usage):
-                        onUsage(profile.id, provider.rawValue, spentBy, usage)
+                        onUsage(profile.id, provider.rawValue, spentBy, usage, false)
                         turns[index].usage = turns[index].usage + usage
                     case .finished(let all): messages = all; finished = true
                     default: break
@@ -682,7 +683,7 @@ final class AgentSession {
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
             if case .usage(let usage) = event {
-                onUsage(other.id, provider.rawValue, model, usage)
+                onUsage(other.id, provider.rawValue, model, usage, false)
                 runningTurn { $0.usage = $0.usage + usage }
             }
             showTeammate(other.id, event)
@@ -754,7 +755,7 @@ final class AgentSession {
                 case .usage(let usage):
                     runningTurn { $0.usage = $0.usage + usage }
                     // Into the project's spend too: the colleague's program spends the user's subscription.
-                    onUsage(other.id, "cli:" + program.rawValue, program.name, usage)
+                    onUsage(other.id, "cli:" + program.rawValue, program.name, usage, false)
                 default:
                     break
                 }
@@ -943,11 +944,11 @@ final class AgentSession {
                     // The summary the conversation goes on from, to read.
                     if case .compacted(let summary) = event { turns[index].transcript.apply(.text(summary)) }
                     if case .usage(let usage) = event {
-                        onUsage(profile.id, provider.rawValue, model, usage)
+                        onUsage(profile.id, provider.rawValue, model, usage, false)
                         turns[index].usage = turns[index].usage + usage
                     }
                     if case .usageOf(let spentBy, let usage) = event {
-                        onUsage(profile.id, provider.rawValue, spentBy, usage)
+                        onUsage(profile.id, provider.rawValue, spentBy, usage, false)
                         turns[index].usage = turns[index].usage + usage
                     }
                 }

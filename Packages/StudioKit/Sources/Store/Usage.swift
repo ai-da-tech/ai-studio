@@ -16,11 +16,13 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
     public var cachedTokens: Int
     /// The part of `inputTokens` written to the prompt cache.
     public var cacheWriteTokens: Int
+    /// Guessed from what an ACP agent said, as it told no count of its own (`ACPUsageEstimate`).
+    public var estimated: Bool
     public var at: Date
 
     public init(id: UUID = UUID(), projectID: UUID? = nil, taskID: UUID? = nil, chatID: UUID? = nil, agentID: String,
                 provider: String, model: String, inputTokens: Int, outputTokens: Int, cachedTokens: Int = 0, cacheWriteTokens: Int = 0,
-                at: Date = .now) {
+                estimated: Bool = false, at: Date = .now) {
         self.id = id
         self.projectID = projectID
         self.taskID = taskID
@@ -32,6 +34,7 @@ public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
         self.outputTokens = outputTokens
         self.cachedTokens = cachedTokens
         self.cacheWriteTokens = cacheWriteTokens
+        self.estimated = estimated
         self.at = at
     }
 }
@@ -50,6 +53,8 @@ public struct AgentSpend: Hashable, Sendable, Identifiable {
     public var cachedTokens: Int = 0
     /// The part of `inputTokens` written to it.
     public var cacheWriteTokens: Int = 0
+    /// The part of the tokens that was guessed (`UsageRecord.estimated`).
+    public var estimatedTokens: Int = 0
     public var id: String { agentID + "·" + model }
     public var tokens: Int { inputTokens + outputTokens }
 }
@@ -63,6 +68,8 @@ public struct TaskSpend: Hashable, Sendable, Identifiable {
     public let cachedTokens: Int
     /// The part of `inputTokens` written to it.
     public var cacheWriteTokens: Int = 0
+    /// The part of the tokens that was guessed (`UsageRecord.estimated`).
+    public var estimatedTokens: Int = 0
     public var id: String { taskID?.uuidString ?? "-" }
     public var tokens: Int { inputTokens + outputTokens }
 }
@@ -98,22 +105,25 @@ public struct UsageStore: Sendable {
         try writer.read { db in
             let rows = try Row.fetchAll(db, UsageRecord.filter(Column("projectID") == id && Column("at") >= date)
                 .select(Column("taskID"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
-                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"))
+                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"), Self.guessed)
                 .group(Column("taskID")))
             return rows.map { TaskSpend(taskID: $0["taskID"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0, cachedTokens: $0["cached"] ?? 0,
-                                        cacheWriteTokens: $0["written"] ?? 0) }
+                                        cacheWriteTokens: $0["written"] ?? 0, estimatedTokens: $0["guessed"] ?? 0) }
                 .sorted { $0.tokens > $1.tokens }
         }
     }
+
+    /// The guessed part of a sum's tokens.
+    private static let guessed = SQL("SUM(CASE WHEN estimated THEN inputTokens + outputTokens ELSE 0 END)").forKey("guessed")
 
     private func totals(_ filter: SQLExpression) throws -> [AgentSpend] {
         try writer.read { db in
             let rows = try Row.fetchAll(db, UsageRecord.filter(filter)
                 .select(Column("agentID"), Column("model"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
-                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"))
+                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"), Self.guessed)
                 .group(Column("agentID"), Column("model")))
             return rows.map { AgentSpend(agentID: $0["agentID"], model: $0["model"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0,
-                                    cachedTokens: $0["cached"] ?? 0, cacheWriteTokens: $0["written"] ?? 0) }
+                                    cachedTokens: $0["cached"] ?? 0, cacheWriteTokens: $0["written"] ?? 0, estimatedTokens: $0["guessed"] ?? 0) }
                 .sorted { $0.tokens > $1.tokens }
         }
     }

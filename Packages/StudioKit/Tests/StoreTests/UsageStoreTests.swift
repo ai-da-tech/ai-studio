@@ -38,3 +38,14 @@ import Testing
     #expect(spend.cachedTokens == 1650 && spend.cacheWriteTokens == 290)
     #expect(try database.usage.spendByTask(ofProject: project, since: .distantPast).first?.cacheWriteTokens == 290)
 }
+
+@Test func guessedTokensAreSummedApart() throws {
+    let database = try StudioDatabase()
+    let project = UUID(), task = UUID()
+    try database.usage.record(UsageRecord(projectID: project, taskID: task, agentID: "kilo", provider: "acp", model: "kilo", inputTokens: 900, outputTokens: 100, estimated: true))
+    try database.usage.record(UsageRecord(projectID: project, taskID: task, agentID: "kilo", provider: "acp", model: "kilo", inputTokens: 50, outputTokens: 5))
+    let spend = try #require(database.usage.spend(ofTask: task).first)
+    #expect(spend.tokens == 1055 && spend.estimatedTokens == 1000)
+    let byTask = try #require(database.usage.spendByTask(ofProject: project, since: .distantPast).first)
+    #expect(byTask.estimatedTokens == 1000)
+}

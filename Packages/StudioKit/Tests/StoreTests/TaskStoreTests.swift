@@ -265,3 +265,21 @@ private func project(in database: StudioDatabase) throws -> Project {
     let old = try JSONDecoder().decode(TaskSourceConfig.self, from: JSONSerialization.data(withJSONObject: saved))
     #expect(old.refreshSeconds == nil && old.refreshInterval == 30)
 }
+
+@Test func aTasksHistoryArrivesOnlyWhenItChanges() async throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let watched = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Watched"))
+    let other = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Other"))
+    var updates = database.tasks.entryChanges(of: watched.id).makeAsyncIterator()
+    #expect(try await updates.next()?.isEmpty == true)
+    // Another task's history changing hands nothing on; this one's does.
+    try database.tasks.append(TaskEntry(taskID: other.id, kind: .status(.running)))
+    try database.tasks.append(TaskEntry(taskID: other.id, kind: .status(.waiting)))
+    try database.tasks.append(TaskEntry(taskID: watched.id, kind: .status(.running)))
+    #expect(try await updates.next()?.count == 1)
+    // A rewritten entry is seen too.
+    let entry = try #require(database.tasks.entries(of: watched.id).first)
+    try database.tasks.rewrite(entry.id, as: .status(.done))
+    #expect(try await updates.next()?.first?.kind == .status(.done))
+}

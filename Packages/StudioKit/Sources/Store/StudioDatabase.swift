@@ -308,6 +308,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "peopleTeams", .jsonText).notNull().defaults(to: "[]")
             }
         }
+        migrator.registerMigration("v27: guessed spend") { db in
+            try db.alter(table: UsageRecord.databaseTableName) { table in
+                table.add(column: "estimated", .boolean).notNull().defaults(to: false)
+            }
+        }
         return migrator
     }
 }

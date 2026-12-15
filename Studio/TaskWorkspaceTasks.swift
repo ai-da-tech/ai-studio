@@ -296,10 +296,11 @@ extension TaskWorkspace {
         session.runsOnThisMac = project.environment.kind == .local
         session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
-        session.onUsage = { [weak self] agentID, provider, model, tokens in
+        session.onUsage = { [weak self] agentID, provider, model, tokens, estimated in
             guard let self else { return }
             try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider,
-                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite))
+                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite,
+                                                estimated: estimated))
             self.spendVersion += 1
         }
         session.onHandOff = { [weak self] agent, note in

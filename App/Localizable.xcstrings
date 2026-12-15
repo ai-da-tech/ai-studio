@@ -53925,6 +53925,36 @@
           }
         }
       }
+    },
+    "%@ of these are guessed from what the agent said and its tools returned: it told no count of its own.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ из них — оценка по тому, что сказал агент и что вернули его инструменты: своих цифр он не сообщил."
+          }
+        }
+      }
+    },
+    "The last turn took %@ of the turn’s budget of %@ tokens: this one may stop at it (Agents → Providers → Keys & Subscriptions).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прошлый ход занял %1$@ из бюджета хода в %2$@ токенов: этот может на нём остановиться (Agents → Providers → Keys & Subscriptions)."
+          }
+        }
+      }
+    },
+    "Nobody from the recent issues matches “%@”.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Среди людей из недавних задач нет «%@»."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
