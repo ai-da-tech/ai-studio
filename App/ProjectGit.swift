@@ -13,6 +13,13 @@ final class ProjectGit {
             guard oldValue != root else { return }
             log = []
             graph = []
+            // Nor are its branches, state, stashes and tags: the conflicts and the branch of the last repository were
+            // shown over this one until its read ended (@architect, 2026-12-15).
+            branches = []
+            state = GitState()
+            stashes = []
+            tags = []
+            defaultBranch = nil
             // A branch picked in the last repository's log is not this one's: git said "bad revision" for it
             // (the user, 2026-12-14). The log starts from all branches, the stashes and the last error go.
             changingRoot = true
@@ -150,34 +157,44 @@ final class ProjectGit {
         }
     }
 
+    /// Bumped by each read: only the newest is shown. Reads of two repositories, or of two branches' logs, end in
+    /// any order, and an older one ending last showed what was no longer picked (@architect, 2026-12-15).
+    @ObservationIgnored private var reads = 0
+
     func refresh() async {
         guard let repository else { return }
+        reads += 1
+        let ticket = reads
+        let scope = logScope
+        // Another repository or log picked meanwhile, or a newer read begun: this one isn't shown over it.
+        func current() -> Bool { ticket == reads && repository.root == root && scope == logScope }
+        if log.isEmpty { loadingLog = true }
+        // Only the newest read takes the spinner away: an older one ending first hid it while the log was still read.
+        defer { if ticket == reads { loadingLog = false } }
         do {
             async let branches = repository.branches()
             async let state = repository.state()
-            if self.log.isEmpty { loadingLog = true }
-            defer { loadingLog = false }
-            async let log = repository.log(logScope, limit: Self.logLimit)
+            async let log = repository.log(scope, limit: Self.logLimit)
             async let stashes = repository.stashes()
             async let tags = repository.tags()
-            let read = (try await branches, try await state)
-            // Another repository was picked meanwhile: what this one said isn't shown over it.
-            guard repository.root == root else { return }
+            let read = (try await branches, try await state, try await log)
+            let more = ((try? await stashes) ?? [], (try? await tags) ?? [])
+            let defaultBranch = try? await repository.defaultBranch()
+            guard current() else { return }
+            // All at once: the page never shows one repository's branches with another's state.
             self.branches = read.0
             self.state = read.1
-            self.stashes = (try? await stashes) ?? []
-            self.tags = (try? await tags) ?? []
-            let entries = try await log
-            guard repository.root == root else { return }
-            if entries != self.log {
-                self.log = entries
-                graph = GitGraphRow.layout(entries)
+            if read.2 != self.log {
+                self.log = read.2
+                graph = GitGraphRow.layout(read.2)
             }
-            defaultBranch = try? await repository.defaultBranch()
+            self.stashes = more.0
+            self.tags = more.1
+            self.defaultBranch = defaultBranch
         } catch is CancellationError {
             // Read again elsewhere — another repository, Git left: nothing went wrong.
         } catch {
-            guard !Task.isCancelled, repository.root == root else { return }
+            guard !Task.isCancelled, current() else { return }
             // The branch the log was kept to is gone — deleted, or another repository's: all branches instead.
             if case .branch = logScope, "\(error)".lowercased().contains("revision") {
                 logScope = .all

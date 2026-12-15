@@ -36,13 +36,30 @@ final class ProjectChanges {
     private(set) var isLoading = false
     private(set) var shown: Shown?
     private var host: (any ProjectHost)?
+    /// Which host the changes were read on: another one — the project moved to a sandbox, the same folders — starts
+    /// with nothing shown rather than the other host's changes.
+    @ObservationIgnored private var hostKey = ""
+    /// Bumped by each new host: a read still running on the last one is dropped.
+    @ObservationIgnored private var generation = 0
 
     var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
 
     /// Where to read from, once the repositories' folders on the host are known.
     func configure(host: any ProjectHost, roots: [String]) {
         self.host = host
-        if repositories.map(\.root) != roots { repositories = roots.map { Repository(root: $0) } }
+        let key = String(reflecting: host)
+        if key != hostKey {
+            hostKey = key
+            generation += 1
+            repositories = roots.map { Repository(root: $0) }
+            shown = nil
+            decorations = GitDecorations()
+            actionErrors = [:]
+            isLoading = false
+            readAgain = nil
+        } else if repositories.map(\.root) != roots {
+            repositories = roots.map { Repository(root: $0) }
+        }
         refresh()
     }
 
@@ -61,6 +78,7 @@ final class ProjectChanges {
             return
         }
         isLoading = true
+        let generation = generation
         Task {
             let before = repositories.map(\.files)
             var ignored: [String: [String]] = [:]
@@ -77,6 +95,8 @@ final class ProjectChanges {
                     read[index].error = error.localizedDescription
                 }
             }
+            // Another host meanwhile: its own read runs, this one is dropped.
+            guard generation == self.generation else { return }
             // The roots may have changed while reading: then the read is dropped and done again.
             if read.map(\.root) == repositories.map(\.root) {
                 if read.map(\.files) != before || read.map(\.error) != repositories.map(\.error) { repositories = read }
@@ -86,6 +106,7 @@ final class ProjectChanges {
             // Thousands of ignored paths make the marks: worked out away from the main thread.
             let lists = repositories.map { (root: $0.root, files: $0.files) }
             let marks = await Task.detached(priority: .utility) { GitDecorations(lists, ignored: ignored) }.value
+            guard generation == self.generation else { return }
             if marks != decorations { decorations = marks }
             isLoading = false
             if let shown, !all.contains(where: { $0.root == shown.root && $0.file.path == shown.file.path }) {
@@ -114,7 +135,9 @@ final class ProjectChanges {
 
     func show(_ file: ChangedFile, in root: String) {
         let key = root + "\u{0}" + file.path
-        guard reading != key else { return }
+        // Asked twice while it is read — a click and the list's selection — it is read once; but the diff stepped
+        // to another file meanwhile comes back.
+        guard reading != key || shown?.root != root || shown?.file.path != file.path else { return }
         asked += 1
         // The same file again keeps what is read while it is read anew: no flash of an empty page.
         if shown?.root != root || shown?.file.path != file.path { shown = Shown(root: root, file: file) }
@@ -168,11 +191,19 @@ final class ProjectChanges {
         Task { await load(first.file, in: first.root) }
     }
 
-    /// What went wrong with the last stage, unstage or revert.
-    private(set) var actionError: String?
+    /// What went wrong with the last stage, unstage or revert, by repository: rolling back files of two at once,
+    /// the second's success hid the first's failure (@architect, 2026-12-15).
+    private var actionErrors: [String: String] = [:]
+
+    /// What went wrong, each repository's on its own line when there are several.
+    var actionError: String? {
+        guard !actionErrors.isEmpty else { return nil }
+        if actionErrors.count == 1, let only = actionErrors.values.first { return only }
+        return actionErrors.sorted { $0.key < $1.key }.map { "\(($0.key as NSString).lastPathComponent): \($0.value)" }.joined(separator: "\n")
+    }
 
     /// The error read, or no longer of interest (a commit went through).
-    func dismissActionError() { actionError = nil }
+    func dismissActionError() { actionErrors = [:] }
 
     /// Accepts the shown change into the index, or takes it back out. A file in conflict isn't put in: `git add`
     /// would take it as settled, its conflict markers and all — it is settled on Git's page (Merge…, Yours, Theirs).
@@ -218,7 +249,7 @@ final class ProjectChanges {
 
     /// Throws the change away, and the diff with it.
     func revert(_ file: ChangedFile, in root: String) {
-        if shown?.file.path == file.path { shown = nil }
+        if shown?.root == root, shown?.file.path == file.path { shown = nil }
         perform(root) { host in try await GitChanges.revert(file, in: root, on: host) }
     }
 
@@ -227,21 +258,27 @@ final class ProjectChanges {
         Task {
             do {
                 try await action(host)
-                actionError = nil
+                actionErrors[root] = nil
             } catch {
-                actionError = error.localizedDescription
+                actionErrors[root] = error.localizedDescription
             }
             refresh()
         }
     }
 
+    /// Bumped by each read of the diff: of two reads of the same file the newer one is shown, whichever ends last —
+    /// an older one ending after it showed the file as it was (@architect, 2026-12-15).
+    @ObservationIgnored private var loads = 0
+
     private func load(_ file: ChangedFile, in root: String) async {
         guard let host else { return }
+        loads += 1
+        let ticket = loads
         // The file may have been committed or reverted since.
         let current = repositories.first { $0.root == root }?.files.first { $0.path == file.path } ?? file
         do {
             let diff = try await GitChanges.diff(of: current, in: root, on: host)
-            guard shown?.root == root, shown?.file.path == file.path else { return }
+            guard ticket == loads, shown?.root == root, shown?.file.path == file.path else { return }
             // The periodic read finding the same diff keeps what is drawn and its colours.
             if let before = shown, before.diff == diff, before.oldColours != nil || before.newColours != nil {
                 var same = Shown(root: root, file: current, diff: diff)
@@ -259,13 +296,13 @@ final class ProjectChanges {
             let (old, new) = await Task.detached {
                 (versions.old.map { SyntaxHighlighter.lines(of: $0, url: url) }, versions.new.map { SyntaxHighlighter.lines(of: $0, url: url) })
             }.value
-            if shown?.root == root, shown?.file.path == file.path, shown?.diff == diff {
+            if ticket == loads, shown?.root == root, shown?.file.path == file.path, shown?.diff == diff {
                 shown?.oldColours = old
                 shown?.newColours = new
                 diffRevision += 1
             }
         } catch {
-            if shown?.root == root, shown?.file.path == file.path { shown?.error = error.localizedDescription }
+            if ticket == loads, shown?.root == root, shown?.file.path == file.path { shown?.error = error.localizedDescription }
         }
     }
 }

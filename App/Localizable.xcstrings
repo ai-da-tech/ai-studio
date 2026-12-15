@@ -8223,12 +8223,12 @@
         }
       }
     },
-    "Reading the project runs on its own; reading past its folders or where secrets live (~/.ssh, .env…) asks. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.": {
+    "Reading the project runs on its own; reading past its folders or where secrets live (~/.ssh, .env…) asks. Changing things and reaching outside ask first, until you allow a tool for an agent; the shell and screenshots ask every time — but commands that only read (logs, git log, grep) run on their own, and they are all an agent that only reads, such as @architect, may run. “Allow Everything” under the message field lifts the questions for a project or the chats. An MCP server’s tools show once its project is open.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чтение проекта идёт само; чтение за его пределами и там, где лежат секреты (~/.ssh, .env…), спрашивает. Изменения и обращения наружу спрашивают, пока вы не разрешите инструмент агенту; терминал и снимки экрана спрашивают каждый раз. «Разрешить всё» под полем ввода снимает вопросы для проекта или чатов. Инструменты MCP-сервера видны, когда его проект открыт."
+            "value": "Чтение проекта идёт само; чтение за его пределами и там, где лежат секреты (~/.ssh, .env…), спрашивает. Изменения и обращения наружу спрашивают, пока вы не разрешите инструмент агенту; терминал и снимки экрана спрашивают каждый раз — но команды, которые только читают (журналы, git log, grep), идут сами, и только их может запускать агент, который лишь читает, например @architect. «Разрешить всё» под полем ввода снимает вопросы для проекта или чатов. Инструменты MCP-сервера видны, когда его проект открыт."
           }
         }
       }

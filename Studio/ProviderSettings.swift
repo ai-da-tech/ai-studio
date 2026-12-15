@@ -417,7 +417,7 @@ struct AgentPolicy {
     func allowed(_ tools: [any Tool]) -> [any Tool] {
         switch self.tools {
         case .all: tools
-        case .readOnly: tools.filter { $0.spec.risk == .read && !$0.spec.alwaysAsks }
+        case .readOnly: ReadingShell.readOnly(tools)
         case .none: []
         }
     }

@@ -51,11 +51,17 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
     public func verdict(for call: ToolCall, spec: ToolSpec) -> Verdict {
         switch self {
         case .manual:
+            // Looking runs on its own: a command line that only reads — a log, the code, git's history — too.
+            if spec.name == "shell", let command = call.arguments["command"]?.stringValue, ShellRisk.onlyReads(command), !ShellRisk.touchesSecrets(command) { return .allow }
             return spec.risk == .read && !spec.alwaysAsks ? .allow : .ask
         case .acceptEdits:
+            if spec.name == "shell", let command = call.arguments["command"]?.stringValue, ShellRisk.onlyReads(command), !ShellRisk.touchesSecrets(command) { return .allow }
             return spec.risk <= .write && !spec.alwaysAsks ? .allow : .ask
         case .plan:
             if spec.risk == .read { return spec.alwaysAsks ? .ask : .allow }
+            // Reading through the shell is exploring, as in Claude Code's plan mode: @architect read no logs, its
+            // every command refused (the user, 2026-12-15).
+            if spec.name == "shell", let command = call.arguments["command"]?.stringValue, ShellRisk.onlyReads(command), !ShellRisk.touchesSecrets(command) { return .allow }
             return .refuse(Self.planRefusal)
         case .auto:
             if spec.risk == .read { return spec.alwaysAsks ? .ask : .allow }
@@ -114,6 +120,145 @@ public enum ShellRisk {
     static let copying: Set<String> = ["cp", "mv", "ln", "install", "tee", "touch", "mkdir"]
     /// git's options before its subcommand that take a value.
     static let gitOptionsWithValue: Set<String> = ["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]
+
+    /// Commands that only read and print, whatever their arguments.
+    static let readers: Set<String> = [
+        "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "ls", "wc", "cut",
+        "tr", "column", "nl", "fold", "rev", "comm", "diff", "cmp", "file", "stat", "du", "df", "pwd", "echo", "printf", "which",
+        "whereis", "type", "uname", "date", "whoami", "id", "hostname", "sw_vers", "uptime", "ps", "pgrep", "lsof", "netstat",
+        "jq", "yq", "md5", "md5sum", "shasum", "sha256sum", "basename", "dirname", "realpath", "readlink", "strings", "otool",
+        "nm", "hexdump", "xxd", "od", "mdfind", "mdls", "true", "false", "test", "[", "seq", "getconf", "vm_stat",
+    ]
+    /// Commands that only read with these first words: `log show`, `git log`, `docker logs`.
+    static let readingSubcommands: [String: Set<String>] = [
+        "git": ["log", "show", "diff", "status", "blame", "annotate", "rev-parse", "rev-list", "ls-files", "ls-tree", "cat-file",
+                "describe", "shortlog", "grep", "branch", "tag", "remote", "config", "for-each-ref", "merge-base", "name-rev", "whatchanged",
+                "reflog", "stash"],
+        "log": ["show", "stream"],
+        "docker": ["ps", "images", "logs", "inspect", "version", "info", "top"],
+        "kubectl": ["get", "describe", "logs", "version", "explain", "top", "api-resources", "api-versions", "cluster-info"],
+        "helm": ["list", "status", "get", "history", "version", "show"],
+        "brew": ["list", "info", "search", "outdated", "--version", "config", "deps"],
+        "xcrun": ["simctl", "xcodebuild", "--find", "--show-sdk-path", "--show-sdk-version"],
+        "xcodebuild": ["-list", "-showBuildSettings", "-version", "-showsdks", "-showdestinations"],
+        "go": ["version", "env", "doc"],
+        "swift": ["--version"],
+        "npm": ["ls", "list", "view", "outdated"],
+        "pip": ["list", "show", "freeze"],
+        "pip3": ["list", "show", "freeze"],
+        "defaults": ["read", "domains", "read-type"],
+        "plutil": ["-p", "-lint"],
+        "launchctl": ["list", "print"],
+    ]
+    /// git branch's and tag's flags that change them rather than list them.
+    static let gitRefChanges: Set<String> = ["-d", "-D", "--delete", "-m", "-M", "--move", "-c", "-C", "--copy", "-f", "--force", "-u",
+                                             "--set-upstream-to", "--unset-upstream", "--edit-description"]
+    /// find's actions that change files or run commands.
+    static let findActions: Set<String> = ["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"]
+
+    /// Whether a command line only reads and prints — files, logs, git's history, what runs — with no file written
+    /// (output to /dev/null aside), nothing run and nothing changed: what a role that only looks may run on its own.
+    public static func onlyReads(_ line: String) -> Bool {
+        var text = line
+        for redirect in ["2>&1", "2>/dev/null", ">/dev/null", "> /dev/null"] { text = text.replacingOccurrences(of: redirect, with: " ") }
+        for sign in ["`", "$(", "<(", ">(", ">"] where text.contains(sign) { return false }
+        // `a & b` runs a in the background: only `&&`, `||`, `;`, `|` and new lines join reading commands.
+        if text.replacingOccurrences(of: "&&", with: "").contains("&") { return false }
+        for part in text.components(separatedBy: CharacterSet(charactersIn: ";|&\n")) {
+            var words = part.split(whereSeparator: \.isWhitespace).map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: "\"'(){}\\")) }
+                .filter { !$0.isEmpty }
+            while let first = words.first, first.contains("=") && !first.hasPrefix("-") || ["time", "command", "builtin", "nice"].contains(first) {
+                words.removeFirst()
+            }
+            guard let first = words.first else { continue }
+            let command = first.split(separator: "/").last.map(String.init) ?? first
+            var arguments = Array(words.dropFirst())
+            if readers.contains(command) { continue }
+            switch command {
+            case "find":
+                if arguments.contains(where: findActions.contains) { return false }
+                continue
+            case "sed":
+                // Printing lines only: `sed -n '10,20p' file`, `sed -n '/start/,/end/p'`; any other script may write or run.
+                let printing = #"^(\d+|\$|/[^/]*/)(,(\d+|\$|/[^/]*/))?p$"#
+                guard arguments.contains("-n") else { return false }
+                let rest = arguments.filter { !["-n", "-E", "-r"].contains($0) }
+                guard let script = rest.first, script.range(of: printing, options: .regularExpression) != nil,
+                      !rest.dropFirst().contains(where: { $0.hasPrefix("-") }) else { return false }
+                continue
+            case "sort", "tree":
+                // `-o file` writes one.
+                if arguments.contains(where: { $0 == "-o" || $0.hasPrefix("--output") }) { return false }
+                continue
+            case "uniq":
+                // `uniq in out` writes out.
+                if arguments.filter({ !$0.hasPrefix("-") }).count > 1 { return false }
+                continue
+            case "sysctl":
+                if arguments.contains(where: { $0 == "-w" || $0.contains("=") }) { return false }
+                continue
+            case "awk":
+                if arguments.contains(where: { $0.contains("system") || $0.contains("getline") || $0.contains("close(") }) { return false }
+                continue
+            default:
+                break
+            }
+            guard let subcommands = readingSubcommands[command] else { return false }
+            if command == "git" {
+                // git's own options first, some taking a value (`git -C dir log`).
+                while let option = arguments.first, option.hasPrefix("-") {
+                    arguments.removeFirst(gitOptionsWithValue.contains(option) && arguments.count > 1 ? 2 : 1)
+                }
+            }
+            guard let sub = arguments.first, subcommands.contains(sub) else { return false }
+            let rest = Array(arguments.dropFirst())
+            // `git diff --output=file` writes one.
+            if command == "git", rest.contains(where: { $0.hasPrefix("--output") }) { return false }
+            switch (command, sub) {
+            case ("go", "env"):
+                if rest.contains(where: { $0 == "-w" || $0 == "-u" }) { return false }
+            case ("xcrun", "simctl"):
+                guard rest.first == "list" else { return false }
+            case ("xcrun", "xcodebuild"):
+                guard let flag = rest.first, readingSubcommands["xcodebuild"]!.contains(flag) else { return false }
+            case ("git", "branch"), ("git", "tag"):
+                // Listing: flags only, or a pattern after --list.
+                if rest.contains(where: { gitRefChanges.contains(String($0.split(separator: "=").first ?? "")) }) { return false }
+                // A tag made: annotated or signed.
+                if sub == "tag", rest.contains(where: { ["-a", "--annotate", "-s", "--sign", "-u", "--local-user"].contains($0) }) { return false }
+                if rest.contains(where: { !$0.hasPrefix("-") }), !rest.contains(where: { ["-l", "--list", "--contains", "--merged", "--no-merged", "--points-at"].contains($0) }) {
+                    return false
+                }
+            case ("git", "stash"):
+                guard rest.first == "list" || rest.first == "show" else { return false }
+            case ("git", "reflog"):
+                guard rest.first.map({ $0 == "show" || $0.hasPrefix("-") }) ?? true else { return false }
+            case ("git", "config"):
+                guard rest.contains(where: { ["--get", "--get-all", "--list", "-l", "--get-regexp"].contains($0) }) else { return false }
+            case ("git", "remote"):
+                guard rest.isEmpty || rest == ["-v"] || rest == ["--verbose"] || rest.first == "get-url" || rest.first == "show" else { return false }
+            default:
+                break
+            }
+        }
+        return true
+    }
+
+    /// Where secrets live, as a command line names them: hidden folders of the home folder (`~/.ssh`, `~/.aws`…),
+    /// `.env` files, keys, the keychains, a cluster's secrets. Reading them asks first, as the file tools do.
+    public static func touchesSecrets(_ line: String) -> Bool {
+        let lower = line.lowercased()
+        let places = ["~/.", "$home/.", "${home}/.", ".env", ".netrc", ".pem", ".p12", ".key", "keychain", "id_rsa", "id_ed25519", "id_ecdsa",
+                      "/.ssh", "/.aws", "/.kube", "/.docker", "/.gnupg", "/.config", "/.npmrc", "/.pypirc", "credentials", "ai studio signing"]
+        if places.contains(where: lower.contains) { return true }
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false).lowercased()
+        if lower.contains(home.hasSuffix("/") ? home + "." : home + "/.") { return true }
+        // kubectl get secret(s), helm get values: a cluster's secrets.
+        let words = lower.split(whereSeparator: \.isWhitespace).map(String.init)
+        if words.contains("kubectl"), words.contains(where: { $0.hasPrefix("secret") || $0.hasPrefix("secrets/") }) { return true }
+        if words.contains("helm"), words.contains("values") { return true }
+        return false
+    }
 
     public static func isHarmless(_ line: String) -> Bool {
         // Redirections to files outside the folder, command and process substitution aren't judged: they ask.

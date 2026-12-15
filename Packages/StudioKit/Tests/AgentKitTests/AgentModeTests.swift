@@ -66,3 +66,60 @@ private let screenshot = ToolSpec(name: "screenshot", description: "", risk: .re
     // Showing a plan only reads, so the plan mode lets it through.
     #expect(AgentMode.plan.verdict(for: ToolCall(id: "1", name: "present_plan", arguments: .object([:])), spec: approved.spec) == .allow)
 }
+
+/// @architect, in the plan mode, could read no log: its every shell command was refused (2026-12-15).
+@Test func commandsThatOnlyReadRunInThePlanMode() {
+    for line in ["log show --last 1h --predicate 'process == \"AIStudio\"'", "tail -200 ~/Library/Logs/AIStudio/x.log | grep -i error",
+                 "git log --oneline -20", "git -C repo diff HEAD~1 --stat", "grep -rn ProjectGit App", "ls -la && cat README.md",
+                 "docker logs api 2>&1 | tail -50", "kubectl get pods -n web", "kubectl logs api -c sidecar", "git branch -a",
+                 "git diff -M", "sed -n '10,40p' App/ProjectGit.swift", "find . -name '*.swift' | wc -l", "git stash list",
+                 "xcrun simctl list devices", "ps aux | grep AIStudio", "sort -u names.txt"] {
+        #expect(ShellRisk.onlyReads(line), "\(line)")
+        #expect(AgentMode.plan.verdict(for: call("shell", line), spec: shell) == .allow, "\(line)")
+    }
+    for line in ["rm x", "git push", "sed -i '' s/a/b/ f", "sed -n 'w out' f", "echo hi > f", "git branch -D x", "git branch new",
+                 "git diff --output=f", "find . -delete", #"find . -exec rm {} \;"#, "sort -o f names", "uniq a b", "tail -f x &",
+                 "cat $(which x)", "swift build", "make", "git checkout main", "kubectl delete pod a", "docker run x", "go env -w X=1",
+                 "xcrun simctl boot x", "git config user.name x", "awk '{system(\"rm x\")}' f", "sqlite3 db 'delete from t'"] {
+        #expect(!ShellRisk.onlyReads(line), "\(line)")
+        #expect(AgentMode.plan.verdict(for: call("shell", line), spec: shell) == .refuse(AgentMode.planRefusal), "\(line)")
+    }
+    #expect(AgentMode.manual.verdict(for: call("shell", "git status"), spec: shell) == .allow)
+    #expect(AgentMode.manual.verdict(for: call("shell", "swift test"), spec: shell) == .ask)
+}
+
+/// Reading where secrets live still asks, in the plan mode and through the reading shell alike.
+@Test func readingSecretsThroughTheShellAsks() {
+    for line in ["cat ~/.ssh/id_ed25519", "cat .env", "grep TOKEN $HOME/.npmrc", "kubectl get secret db -o yaml", "helm get values api"] {
+        #expect(ShellRisk.touchesSecrets(line), "\(line)")
+        #expect(AgentMode.plan.verdict(for: call("shell", line), spec: shell) == .refuse(AgentMode.planRefusal), "\(line)")
+        #expect(ReadingShell(FakeShell()).spec(for: .object(["command": .string(line)])).alwaysAsks, "\(line)")
+    }
+    #expect(!ShellRisk.touchesSecrets("git log --oneline"))
+}
+
+private struct FakeShell: Tool {
+    let spec = ToolSpec(name: "shell", description: "Run a command. The user approves every command.", risk: .external, alwaysAsks: true)
+    func call(_ arguments: JSONValue) async throws -> ToolResult { ToolResult("ran \(arguments["command"]?.stringValue ?? "")") }
+}
+
+/// An agent that only reads gets the shell as a reading one, and its screenshot, which asks.
+@Test func anAgentThatOnlyReadsGetsAReadingShell() async throws {
+    let tools = ReadingShell.readOnly([FakeShell(), Screenshot(), Writer()])
+    #expect(tools.map(\.spec.name) == ["shell", "screenshot"])
+    let reading = try #require(tools.first)
+    #expect(reading.spec.risk == .read && !reading.spec.alwaysAsks)
+    #expect(try await reading.call(.object(["command": .string("git log -1")])).content == "ran git log -1")
+    let refused = try await reading.call(.object(["command": .string("rm -rf build")]))
+    #expect(refused.isError && refused.content == ReadingShell.refusal)
+}
+
+private struct Screenshot: Tool {
+    let spec = ToolSpec(name: "screenshot", description: "", risk: .read, alwaysAsks: true)
+    func call(_ arguments: JSONValue) async throws -> ToolResult { ToolResult("") }
+}
+
+private struct Writer: Tool {
+    let spec = ToolSpec(name: "write_file", description: "", risk: .write)
+    func call(_ arguments: JSONValue) async throws -> ToolResult { ToolResult("") }
+}
