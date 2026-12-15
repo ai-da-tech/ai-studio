@@ -122,11 +122,7 @@ struct XcodeContainer: Equatable {
         return Self.isMacOnly(manifest: manifest)
     }
 
-    static func isMacOnly(manifest: String) -> Bool {
-        guard let platforms = manifest.range(of: "platforms:") else { return false }
-        let list = manifest[platforms.upperBound...].prefix { $0 != "]" }
-        return list.contains(".macOS") && !["iOS", "tvOS", "watchOS", "visionOS", "macCatalyst"].contains { list.contains(".\($0)") }
-    }
+    static func isMacOnly(manifest: String) -> Bool { SwiftPackages.isMacOnly(manifest: manifest) }
 
     /// The scheme of all of a package's products, `<Name>-Package` — the package's own, not a dependency's, which
     /// are listed too: the one named as the folder, else the one the folder's name starts with, else the only one.
@@ -329,5 +325,15 @@ struct TaskSimulatorTool: Tool {
             _ = try? await Simctl.run(["bootstatus", device.udid], timeout: .seconds(240))
         }
         return ToolResult("\(device.name) (\(device.runtime)) is running, without a window — \(device.udid). It's this task's: xcode_build and xcode_test use it, and the simulator tools take its name.")
+    }
+}
+
+/// What a Swift package's manifest says that matters to where it builds.
+public enum SwiftPackages {
+    /// Its platforms are the Mac's alone: it needs the Mac's frameworks, so it builds, runs and debugs on a Mac.
+    public static func isMacOnly(manifest: String) -> Bool {
+        guard let platforms = manifest.range(of: "platforms:") else { return false }
+        let list = manifest[platforms.upperBound...].prefix { $0 != "]" }
+        return list.contains(".macOS") && !["iOS", "tvOS", "watchOS", "visionOS", "macCatalyst"].contains { list.contains(".\($0)") }
     }
 }

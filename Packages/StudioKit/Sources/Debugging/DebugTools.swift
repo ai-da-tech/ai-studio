@@ -7,6 +7,9 @@ public enum DebugTarget: Sendable, Equatable {
     case configuration(String)
     /// A path on the host; `function` names the test or benchmark, the file's first entry point when nil.
     case entry(file: String, function: String?)
+    /// An Xcode scheme's app or a Swift package's executable on this Mac, or on a simulator when `simulator` is
+    /// given (`booted` for the running one); in the repository `folder`, the project's first when nil.
+    case xcode(folder: String?, scheme: String?, simulator: String?)
 }
 
 /// A debug session's state, cheap to ask for while waiting.
@@ -85,9 +88,15 @@ public protocol DebugController: Sendable {
     func stop(_ session: String?) async
     /// Sets a breakpoint that stops only when `condition` holds, or logs `logMessage` instead of stopping.
     func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async
+    /// Whether the target runs on this Mac though the project is elsewhere: on a copy here, as `debug_on_mac` does.
+    func goesToMac(_ target: DebugTarget) async -> Bool
 }
 
 extension DebugController {
+    public func goesToMac(_ target: DebugTarget) async -> Bool {
+        if case .xcode = target { true } else { false }
+    }
+
     public func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async {
         await setBreakpoint(path, line: line, enabled: true)
     }
@@ -102,19 +111,24 @@ public struct DebugTools: Sendable {
     /// In a sandbox a program changes only the sandbox, so starting one may be allowed for an agent as a whole.
     let isSandbox: Bool
 
-    public init(controller: any DebugController, root: String, isSandbox: Bool) {
+    /// The project builds for Apple's platforms or Flutter: Xcode apps and devices are debugged on this Mac.
+    let offersMac: Bool
+
+    public init(controller: any DebugController, root: String, isSandbox: Bool, offersMac: Bool = false) {
         self.controller = controller
         self.root = root
         self.isSandbox = isSandbox
+        self.offersMac = offersMac
     }
 
     public static let names: Set<String> = [
-        "list_debug_configurations", "set_breakpoint", "start_debugging", "debug_state", "debug_step", "debug_evaluate", "stop_debugging",
+        "list_debug_configurations", "set_breakpoint", "start_debugging", "debug_state", "debug_step", "debug_evaluate", "stop_debugging", "debug_on_mac",
     ]
 
     public var all: [any AgentKit.Tool] {
         [ListDebugConfigurations(tools: self), SetBreakpoint(tools: self), StartDebugging(tools: self),
          DebugState(tools: self), DebugStep(tools: self), DebugEvaluate(tools: self), StopDebugging(tools: self)]
+            + (offersMac ? [DebugOnMac(tools: self)] : [])
     }
 
     func resolve(_ path: String) -> String {
@@ -280,6 +294,52 @@ private struct StartDebugging: AgentKit.Tool {
             throw DebugToolError("Give a configuration's name, or a file.")
         }
         let wait = min(max(arguments["wait_seconds"]?.intValue ?? 60, 1), 600)
+        // Allowed without asking in a sandbox only because it stays there.
+        if tools.isSandbox, await tools.controller.goesToMac(target) {
+            throw DebugToolError("This runs on the Mac — an Apple app, a Swift package for the Mac, or a device of the Mac's: start it with debug_on_mac, which the user approves.")
+        }
+        let name = try await tools.controller.start(target)
+        return try await tools.settle(name, after: 0, seconds: wait)
+    }
+}
+
+/// Debugging on this Mac for a project elsewhere: what only the Mac runs — an Xcode app on the Mac or a simulator,
+/// a Swift package for the Mac, a Flutter app on a device here — on a copy of the working copy brought here, with
+/// breakpoints and the stack on the project's files. It runs the project's code on the Mac, so it always asks.
+private struct DebugOnMac: AgentKit.Tool {
+    let tools: DebugTools
+    var spec: ToolSpec {
+        ToolSpec(
+            name: "debug_on_mac",
+            description: "Debug on this Mac what only the Mac runs, from a copy of the project's working copy brought here (uncommitted changes included), with the breakpoints set; the stack and breakpoints use the project's paths. Either an Xcode scheme's app or a Swift package's executable (xcode_scheme, on the Mac or a simulator), or, as start_debugging takes them, a launch.json configuration or a file — a Swift package for the Mac, a Flutter app on a device of the Mac's. Waits up to wait_seconds (120 when left out) for a stop, then shows where. The user approves every start.",
+            inputSchema: object([
+                "xcode_scheme": ("string", "An Xcode scheme or package product to build and debug; \"\" finds it (the one named as the project)."),
+                "simulator": ("string", "With xcode_scheme: a simulator's UDID, or \"booted\", to debug there instead of on the Mac."),
+                "folder": ("string", "With xcode_scheme: the folder with the project or Package.swift, relative to \(tools.root); the project's folder when left out."),
+                "name": ("string", "A launch.json configuration or compound."),
+                "file": ("string", "A file's main or test, as start_debugging takes it."),
+                "function": ("string", "With file: the test to debug."),
+                "wait_seconds": ("integer", "How long to wait for a stop, at most 900."),
+            ]),
+            risk: .external,
+            alwaysAsks: true
+        )
+    }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let target: DebugTarget
+        if let scheme = arguments["xcode_scheme"]?.stringValue {
+            target = .xcode(folder: arguments["folder"]?.stringValue.flatMap { $0.isEmpty ? nil : tools.resolve($0) },
+                            scheme: scheme.isEmpty ? nil : scheme,
+                            simulator: arguments["simulator"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
+        } else if let name = arguments["name"]?.stringValue, !name.isEmpty {
+            target = .configuration(name)
+        } else if let file = arguments["file"]?.stringValue, !file.isEmpty {
+            target = .entry(file: tools.resolve(file), function: arguments["function"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
+        } else {
+            throw DebugToolError("Give xcode_scheme, a configuration's name, or a file.")
+        }
+        let wait = min(max(arguments["wait_seconds"]?.intValue ?? 120, 1), 900)
         let name = try await tools.controller.start(target)
         return try await tools.settle(name, after: 0, seconds: wait)
     }

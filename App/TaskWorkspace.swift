@@ -154,6 +154,13 @@ final class TaskWorkspace {
         self.debugger = ProjectDebugger(projectID: project.id)
         self.flutter = FlutterTargets(projectID: project.id)
         debugger.flutterDevice = { [flutter] in flutter.chosen }
+        // A project elsewhere: what only the Mac runs is debugged on a copy of its working copy here.
+        if project.environment.kind != .local {
+            let project = project
+            let copy: @Sendable (String) async throws -> String = { folder in try await MacBuildCopy.copy(of: folder, for: project, task: "project") ?? folder }
+            debugger.macCopy = copy
+            runs.macCopy = copy
+        }
         self.vault = vault
         runs.terminalTarget(project, vault: vault)
         #if !EDITOR_ONLY

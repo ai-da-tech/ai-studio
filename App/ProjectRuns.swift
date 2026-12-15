@@ -165,8 +165,35 @@ final class ProjectRuns {
         await reload(host: host, folders: folders)
     }
 
+    /// For a project elsewhere: brings a repository's working copy there to its copy on this Mac (`ProjectDebugger.macCopy`).
+    var macCopy: (@Sendable (String) async throws -> String)?
+
     /// Runs a configuration in its own session; one already running is restarted there.
     func run(_ configuration: RunConfiguration) {
+        // A Flutter app of a project elsewhere on a device of this Mac's runs from a copy here.
+        if let macCopy, configuration.goesToMacDevice,
+           let repository = folders.first(where: { RepositoryScope.contains($0, configuration.folder) }) ?? folders.first {
+            let session = self.session(for: configuration) ?? {
+                let new = RunSession(configuration: configuration)
+                sessions.append(new)
+                return new
+            }()
+            chosenID = configuration.id
+            shownSessionID = session.id
+            showsPanel = true
+            panelTab = .run
+            session.preparing(String(localized: "Bringing the working copy to this Mac…"))
+            Task {
+                do {
+                    let copy = try await macCopy(repository)
+                    session.start(on: LocalHost(), preface: String(localized: "Runs on this Mac from a copy of the working copy: \(copy)") + "\n",
+                                  configuration: configuration.onMacCopy(copy, of: repository))
+                } catch {
+                    session.fail(error.localizedDescription)
+                }
+            }
+            return
+        }
         chosenID = configuration.id
         let session = self.session(for: configuration) ?? {
             let new = RunSession(configuration: configuration)
@@ -302,7 +329,15 @@ final class RunSession: Identifiable {
         append(note + "\n")
     }
 
-    func start(on host: any ProjectHost, preface: String = "") {
+    /// Says why it couldn't start.
+    func fail(_ message: String) {
+        append(message + "\n")
+        state = .failed(message)
+    }
+
+    /// Starts it on `host`; `moved` is the configuration as it runs there when that differs, such as on a copy here.
+    func start(on host: any ProjectHost, preface: String = "", configuration moved: RunConfiguration? = nil) {
+        let configuration = moved ?? configuration
         command?.stop()
         reading?.cancel()
         clear()

@@ -1,5 +1,6 @@
 import AgentKit
 import AppKit
+import BuiltinTools
 import CodeEditing
 import Debugging
 import Environments
@@ -50,6 +51,12 @@ final class ProjectDebugger {
 
     private let projectKey: String
     private var host: any ProjectHost = LocalHost()
+    /// The repositories' folders on the project's host.
+    private var repositories: [String] = []
+    /// For a project elsewhere — a sandbox, a container, an SSH host — brings a repository's working copy there to
+    /// its copy on this Mac and gives the copy's path: what only the Mac runs is debugged there. Nil for a project
+    /// on this Mac.
+    var macCopy: (@Sendable (String) async throws -> String)?
     private var marks: [String: DebugMarks] = [:]
     /// Opens a file at a line, when the program stops somewhere.
     var reveal: (String, Int) -> Void = { _, _ in }
@@ -108,6 +115,7 @@ final class ProjectDebugger {
     /// Reads `.vscode/launch.json` in each repository, and finds the apps of the projects `runs` has found.
     func reload(host: any ProjectHost, folders: [String], runs: [RunConfiguration]) async {
         self.host = host
+        repositories = folders
         var configurations: [DebugConfiguration] = []
         var compounds: [DebugCompound] = []
         for folder in folders {
@@ -377,6 +385,70 @@ final class ProjectDebugger {
         return begin(configuration)
     }
 
+    /// Debugs an Xcode scheme's app or a Swift package's executable on this Mac or a simulator, from the project's
+    /// folder or `folder`.
+    func launchXcode(folder: String?, scheme: String?, simulator: String?) throws -> DebugRun {
+        guard let folder = folder ?? repositories.first else { throw HostFailure("The project has no folder to build.") }
+        return begin(DebugConfiguration.xcodeApp(folder: folder, scheme: scheme, simulator: simulator))
+    }
+
+    // MARK: On this Mac
+
+    /// Whether a configuration of a project elsewhere runs on this Mac: an Xcode app, a Flutter app on a device of
+    /// the Mac's, a Swift package for the Mac alone (its tests and mains need the Mac's frameworks).
+    func goesToMac(_ configuration: DebugConfiguration) async -> Bool {
+        guard macCopy != nil else { return false }
+        if configuration.onMac { return true }
+        if configuration.type == "dart", let device = configuration.arguments["deviceId"]?.stringValue ?? flutterDevice(),
+           FlutterMacDevice.id(device) != nil { return true }
+        guard configuration.isSwift else { return false }
+        // The package above the configuration's folder, up to its repository.
+        var folder = configuration.workspace
+        let top = repositories.first { RepositoryScope.contains($0, folder) } ?? "/"
+        while true {
+            if let manifest = try? await host.read((folder as NSString).appendingPathComponent("Package.swift")) {
+                return SwiftPackages.isMacOnly(manifest: String(decoding: manifest, as: UTF8.self))
+            }
+            guard folder != top, folder != "/" else { return false }
+            folder = (folder as NSString).deletingLastPathComponent
+        }
+    }
+
+    /// Whether an agent's target runs on this Mac though the project is elsewhere.
+    func goesToMac(_ target: DebugTarget) async -> Bool {
+        guard macCopy != nil else { return false }
+        switch target {
+        case .xcode:
+            return true
+        case .configuration(let name):
+            let names = compounds.first { $0.name == name }?.configurations ?? [name]
+            for member in configurations where names.contains(member.name) {
+                if await goesToMac(member) { return true }
+            }
+            return false
+        case .entry(let file, let function):
+            let fileName = (file as NSString).lastPathComponent
+            guard let data = try? await host.read(file) else { return false }
+            let entries = EntryPoints.find(fileName: fileName, text: String(decoding: data, as: UTF8.self))
+            let entry = function.flatMap { name in entries.first { $0.name == name } } ?? entries.first { $0.kind == .main } ?? entries.first
+            guard let entry, let configuration = DebugConfiguration.entry(entry, folder: (file as NSString).deletingLastPathComponent, file: fileName) else { return false }
+            return await goesToMac(configuration)
+        }
+    }
+
+    /// The configuration moved to the copy on this Mac of its repository, brought up to date first.
+    func toMac(_ configuration: DebugConfiguration) async throws -> DebugConfiguration {
+        guard let macCopy else { return configuration }
+        guard let repository = repositories.first(where: { RepositoryScope.contains($0, configuration.workspace) }) ?? repositories.first else {
+            throw HostFailure("The project has no repository to bring to this Mac.")
+        }
+        let copy = try await macCopy(repository)
+        // The Flutter device the app goes to, named before the move takes the Mac's own id out of it.
+        var moved = configuration
+        if moved.type == "dart", moved.arguments["deviceId"] == nil, let device = flutterDevice() { moved = moved.on(flutterDevice: device) }
+        return moved.onMacCopy(copy, of: repository)
+    }
+
     /// A session by name, or the latest — live first.
     func session(named name: String?) -> DebugRun? {
         guard let name else { return sessions.last(where: \.isLive) ?? sessions.last }
@@ -437,7 +509,20 @@ final class ProjectDebugger {
         run.exceptionsChanged = { [weak self] filters in self?.setExceptions(filters, for: configuration.type) }
         sessions.append(run)
         shownSessionID = run.id
-        run.start(on: host, breakpoints: breakpointsForDebugger, exceptions: exceptions(for: configuration.type), after: previous)
+        // A project elsewhere: what only the Mac runs goes to the copy here; a Flutter app there is brought again
+        // before each hot reload, so the change saved in the project reaches it.
+        var move: (@MainActor () async throws -> DebugConfiguration?)?
+        var refresh: (@Sendable (String) async throws -> Void)?
+        if let macCopy {
+            move = { [weak self] () async throws -> DebugConfiguration? in
+                guard let self else { return nil }
+                guard await self.goesToMac(configuration) else { return nil }
+                return try await self.toMac(configuration)
+            }
+            refresh = { repository in _ = try await macCopy(repository) }
+        }
+        run.start(on: host, breakpoints: breakpointsForDebugger, exceptions: exceptions(for: configuration.type), after: previous, moveToMac: move,
+                  refresh: refresh)
         return run
     }
 
@@ -541,12 +626,24 @@ final class DebugRun: Identifiable {
         append("\(message)\n")
     }
 
-    func start(on host: any ProjectHost, breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?, after previous: Task<Void, Never>? = nil) {
-        guard let configuration else { return }
+    func start(on host: any ProjectHost, breakpoints: [String: [SourceBreakpoint]], exceptions: [String]?, after previous: Task<Void, Never>? = nil,
+               moveToMac: (@MainActor () async throws -> DebugConfiguration?)? = nil,
+               refresh: (@Sendable (String) async throws -> Void)? = nil) {
+        guard var configuration else { return }
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
         Task {
             await previous?.value
             do {
+                var host = host
+                if let moveToMac {
+                    append(String(localized: "Bringing the working copy to this Mac…") + "\n")
+                    if let moved = try await moveToMac() {
+                        configuration = moved
+                        host = LocalHost()
+                        if let refresh, let folder = moved.copied?.folder { refreshCopy = { try await refresh(folder) } }
+                        append(String(localized: "Runs on this Mac from a copy of the working copy: \(moved.copied?.copy ?? "")") + "\n")
+                    }
+                }
                 isLocal = host is LocalHost
                 let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
                 self.session = session
@@ -784,6 +881,10 @@ final class DebugRun: Identifiable {
         watchValues = values
     }
 
+    /// Brings the project's working copy to the copy on this Mac the session runs from; nil when it runs where
+    /// the project is.
+    private var refreshCopy: (@Sendable () async throws -> Void)?
+
     /// Flutter's hot reload: the changed code goes into the running app, which keeps its state.
     func hotReload() {
         flutter("hotReload", String(localized: "Hot reload…"))
@@ -797,7 +898,12 @@ final class DebugRun: Identifiable {
     private func flutter(_ command: String, _ note: String) {
         guard let session, isFlutterApp else { return }
         append(note + "\n")
+        let refreshCopy = refreshCopy
         Task {
+            // On a copy here: the change saved in the project comes first.
+            if let refreshCopy {
+                do { try await refreshCopy() } catch { append(error.localizedDescription + "\n"); return }
+            }
             do { try await session.custom(command) } catch { append(error.localizedDescription + "\n") }
         }
     }
@@ -988,8 +1094,13 @@ struct AgentDebugController: DebugController {
         let run = switch target {
         case .configuration(let name): try await debugger.launch(name, runs: runs)
         case .entry(let file, let function): try await debugger.launchEntry(file: file, function: function)
+        case .xcode(let folder, let scheme, let simulator): try debugger.launchXcode(folder: folder, scheme: scheme, simulator: simulator)
         }
         return run.name
+    }
+
+    @MainActor func goesToMac(_ target: DebugTarget) async -> Bool {
+        await debugger.goesToMac(target)
     }
 
     @MainActor func status(_ session: String?) async -> DebugStatus? {

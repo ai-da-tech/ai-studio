@@ -23,6 +23,18 @@ public protocol ProjectHost: Sendable {
 }
 
 extension ProjectHost {
+    /// Copies a file of the host to `local` on this Mac. Through `read` unless the host has its own way, for files
+    /// of any size: a sandbox's or a container's `cp`.
+    public func download(_ path: String, to local: URL) async throws {
+        if let sandbox = self as? SandboxHost {
+            _ = try await DockerSandboxes.checked(["cp", "\(sandbox.name):\(path)", local.path(percentEncoded: false)], timeout: .seconds(600))
+        } else if let container = self as? ContainerHost {
+            _ = try await AppleContainers.checked(["cp", "\(container.name):\(path)", local.path(percentEncoded: false)], timeout: .seconds(600))
+        } else {
+            try await read(path).write(to: local)
+        }
+    }
+
     /// Hosts without their own: the usual limit.
     public func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput {
         try await run(command, in: folder, timeout: timeout)

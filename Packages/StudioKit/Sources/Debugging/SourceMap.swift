@@ -9,7 +9,7 @@ struct SourceMap: Sendable, Equatable {
     /// Build path and local path, the longest build path first. The local path is the real one where it resolves:
     /// `${workspaceFolder}` may be `/tmp/…` while the editor gives a project on this Mac its breakpoints by
     /// `/private/tmp/…`; `written` is the path as the configuration had it.
-    let pairs: [(remote: String, local: String, written: String)]
+    private(set) var pairs: [(remote: String, local: String, written: String)]
 
     static func == (a: SourceMap, b: SourceMap) -> Bool {
         a.pairs.map(\.remote) == b.pairs.map(\.remote) && a.pairs.map(\.local) == b.pairs.map(\.local)
@@ -24,6 +24,15 @@ struct SourceMap: Sendable, Equatable {
             let written = trimmed(local)
             return (trimmed(remote), Self.real(written) ?? written, written)
         }.sorted { $0.remote.count > $1.remote.count }
+    }
+
+    /// The configuration's map, and for one moved to a copy on this Mac (`onMacCopy`) the copy as the build path
+    /// of the project's folder.
+    init(_ configuration: DebugConfiguration) {
+        self.init(configuration.arguments, type: configuration.type)
+        if let copied = configuration.copied {
+            pairs = (pairs + [(copied.copy, copied.folder, copied.folder)]).sorted { $0.remote.count > $1.remote.count }
+        }
     }
 
     var isEmpty: Bool { pairs.isEmpty }

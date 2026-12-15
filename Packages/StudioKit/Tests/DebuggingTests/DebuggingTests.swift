@@ -1218,3 +1218,129 @@ extension LiveEditorDebugTests {
         #expect(joined.background == background)
     }
 }
+
+/// Debugging on this Mac what a project elsewhere holds: its working copy brought to a copy here, built and
+/// launched there, the breakpoint and the stack by the project's own paths.
+@Suite struct MacCopyDebugTests {
+    @Test func aConfigurationMovesToTheCopyAndBack() {
+        let flutter = DebugConfiguration(name: "app", type: "dart", request: "launch",
+                                         arguments: .object(["program": .string("/w/app/lib/main.dart"), "cwd": .string("/w/app"),
+                                                             "deviceId": .string(FlutterMacDevice.named("emulator-5554")),
+                                                             "args": .array([.string("--root=/w/app"), .string("/w/application")])]),
+                                         workspace: "/w/app", prepare: "cd '/w/app' && flutter pub get")
+        let moved = flutter.onMacCopy("/m/app/.git/ai-studio-worktrees/build-1", of: "/w/app")
+        #expect(moved.onMac && moved.workspace == "/m/app/.git/ai-studio-worktrees/build-1")
+        #expect(moved.arguments["program"]?.stringValue == "/m/app/.git/ai-studio-worktrees/build-1/lib/main.dart")
+        #expect(moved.arguments["deviceId"]?.stringValue == "emulator-5554")
+        #expect(moved.arguments["args"] == .array([.string("--root=/m/app/.git/ai-studio-worktrees/build-1"), .string("/w/application")]), "a longer name isn't the folder")
+        #expect(moved.prepare == "cd '/m/app/.git/ai-studio-worktrees/build-1' && flutter pub get")
+        let map = SourceMap(moved)
+        #expect(map.remote("/w/app/lib/main.dart") == "/m/app/.git/ai-studio-worktrees/build-1/lib/main.dart")
+        #expect(map.local("/m/app/.git/ai-studio-worktrees/build-1/lib/main.dart") == "/w/app/lib/main.dart")
+        #expect(map.local("/opt/flutter/packages/flutter/lib/x.dart") == "/opt/flutter/packages/flutter/lib/x.dart")
+        // Kept through later changes, such as the device or the verbose flag.
+        #expect(moved.verbose().copied?.copy == moved.copied?.copy)
+    }
+
+    @Test func anXcodeAppIsBuiltThenLaunchedOrAttachedOnASimulator() {
+        let mac = DebugConfiguration.xcodeApp(folder: "/w/app", scheme: "App", simulator: nil)
+        #expect(mac.onMac && mac.request == "launch" && mac.name == "Xcode: App (Mac)")
+        #expect(mac.arguments["program"]?.stringValue == "${prepared:program}")
+        let simulator = DebugConfiguration.xcodeApp(folder: "/w/app", scheme: nil, simulator: "booted")
+        #expect(simulator.request == "attach" && simulator.arguments["pid"]?.stringValue == "${prepared:pid}")
+        #expect(simulator.prepare?.contains("simctl launch --wait-for-debugger") == true)
+    }
+}
+
+extension LiveEditorDebugTests {
+    /// The project "elsewhere" is a clone here, as sbx makes one; its working copy goes to a copy in the "Mac's"
+    /// repository, xcodebuild builds the package's executable there, LLDB stops at the line set in the project.
+    @Test(.timeLimit(.minutes(10)))
+    func anXcodeBuiltProgramFromACopyStopsAtTheProjectsLine() async throws {
+        let root = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let mac = root + "/mac", project = root + "/project"
+        try FileManager.default.createDirectory(atPath: mac, withIntermediateDirectories: true)
+        try await Self.shell("swift package init --type executable --name Probe >/dev/null && printf '.build/\\n' >> .gitignore && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init", in: mac)
+        try await Self.shell("git clone -q \(mac) \(project)", in: root)
+        // Changed "in the sandbox", not committed.
+        let text = "@main\nstruct Probe {\n    static func main() {\n        let name = \"sandbox\"\n        let count = 7\n        print(name, count)\n    }\n}\n"
+        let sources = project + "/Sources/Probe"
+        for old in ["Probe.swift", "main.swift"] { try? FileManager.default.removeItem(atPath: sources + "/" + old) }
+        try text.write(toFile: sources + "/App.swift", atomically: true, encoding: .utf8)
+
+        let copy = try await MacBuildCopy.sync(project, on: LocalHost(), into: mac, task: "debug")
+        let configuration = DebugConfiguration.xcodeApp(folder: project, scheme: "Probe", simulator: nil).onMacCopy(copy, of: project)
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [sources + "/App.swift": [6]])
+        var thread: Int?
+        var output = ""
+        for await event in session.events {
+            if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(output.suffix(3000))")
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == 6 && top.path == sources + "/App.swift", "stopped at \(top.line) in \(top.path ?? "?")")
+        var values: [String: String] = [:]
+        for scope in try await session.scopes(frame: top.id).prefix(2) {
+            for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+        }
+        #expect(values["count"] == "7" && values["name"]?.contains("sandbox") == true, "\(values)")
+        await session.stop()
+    }
+}
+
+@Suite struct MacCopyRunTests {
+    @Test func aFlutterRunOnADeviceOfTheMacsMovesToTheCopy() {
+        let run = RunConfiguration(name: "app", source: .flutter, steps: [
+            .init(command: "flutter run -d \"$STUDIO_FLUTTER_DEVICE\" '/w/app/lib/main.dart'", folder: "/w/app",
+                  environment: [FlutterDevices.deviceVariable: FlutterMacDevice.named("iPhone-17")]),
+        ])
+        #expect(run.goesToMacDevice)
+        let moved = run.onMacCopy("/m/copy", of: "/w/app")
+        #expect(moved.folder == "/m/copy")
+        #expect(moved.command == "flutter run -d \"$STUDIO_FLUTTER_DEVICE\" '/m/copy/lib/main.dart'")
+        #expect(moved.steps[0].environment[FlutterDevices.deviceVariable] == "iPhone-17")
+        #expect(!moved.goesToMacDevice)
+        #expect(!RunConfiguration(name: "web", source: .flutter, steps: [.init(command: "flutter run", folder: "/w/app", environment: [FlutterDevices.deviceVariable: "chrome"])]).goesToMacDevice)
+    }
+}
+
+extension FlutterAppDebugTests {
+    /// A Flutter app of a project "elsewhere" (a clone here, as sbx makes one) on this Mac's desktop: its working
+    /// copy, changed and not committed, brought to a copy here, debugged there, stopped at the line set in the
+    /// project and shown by the project's path. With `STUDIO_FLUTTER_APP=1`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_APP"] != nil), .timeLimit(.minutes(8)))
+    func aFlutterAppOfAProjectElsewhereStopsOnTheMacFromItsCopy() async throws {
+        // Under the home folder, as projects are: no /var and /private/var for the tools to tell apart.
+        let parent = NSHomeDirectory() + "/Library/Caches/ai-studio-tests/flutter-copy-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: parent) }
+        let made = try await LocalHost().run("flutter create --platforms=macos --empty --project-name probe mac && cd mac && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && cd .. && git clone -q mac project",
+                                             in: parent, timeout: .seconds(300))
+        #expect(made.status == 0, "\(made.output.suffix(800))")
+        let mac = parent + "/mac", project = parent + "/project"
+        // The breakpoint in a timer's callback, which runs again and again: none of a race with the breakpoints' setting.
+        let text = "import 'dart:async';\nimport 'package:flutter/material.dart';\n\nvoid main() {\n  Timer.periodic(const Duration(seconds: 1), (_) {\n    final where = 'sandbox';\n    debugPrint(where);\n  });\n  runApp(const MaterialApp(home: Text('x')));\n}\n"
+        try text.write(toFile: project + "/lib/main.dart", atomically: true, encoding: .utf8)
+
+        let copy = try await MacBuildCopy.sync(project, on: LocalHost(), into: mac, task: "flutter")
+        let entry = EntryPoint(line: 4, kind: .main, name: "main", language: .dart)
+        let configuration = try #require(DebugConfiguration.entry(entry, folder: project + "/lib", file: "main.dart"))
+            .on(flutterDevice: FlutterMacDevice.named("macos")).onMacCopy(copy, of: project)
+        #expect(configuration.arguments["deviceId"]?.stringValue == "macos")
+        let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [project + "/lib/main.dart": [7]])
+        var thread: Int?
+        var console = ""
+        for await event in session.events {
+            if event.name == "output" { console += event.body["output"]?.stringValue ?? "" }
+            if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
+            if event.name == "terminated" { break }
+        }
+        let stopped = try #require(thread, "never stopped: \(console.suffix(3000))")
+        let top = try #require(try await session.stackTrace(thread: stopped).first)
+        #expect(top.line == 7 && top.path == project + "/lib/main.dart", "stopped at \(top.line) in \(top.path ?? "?")")
+        await session.stop()
+    }
+}

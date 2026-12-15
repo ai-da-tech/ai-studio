@@ -109,7 +109,7 @@ public actor DebugSession {
     private init(configuration: DebugConfiguration, channel: any DAPChannel, server: RunningCommand?,
                  reconnect: (@Sendable () async throws -> any DAPChannel)?) {
         self.configuration = configuration
-        sourceMap = SourceMap(configuration.arguments, type: configuration.type)
+        sourceMap = SourceMap(configuration)
         self.channel = channel
         self.server = server
         self.reconnect = reconnect

@@ -8,14 +8,24 @@ import Foundation
 /// and reads the log. Everything that changes a device goes through the gate; looking doesn't.
 public struct AndroidTools: Sendable {
     let sdk: AndroidSDK
+    /// For a project elsewhere — a sandbox, a container, an SSH host — brings a file built there (an APK) to this
+    /// Mac and gives where it is here: the same path on this Mac may hold an older one.
+    var fetch: (@Sendable (String) async throws -> URL)?
 
     /// The tools, when this Mac has adb.
     public static func available() -> AndroidTools? {
-        AndroidSDK.find().map(AndroidTools.init)
+        AndroidSDK.find().map { AndroidTools(sdk: $0) }
+    }
+
+    /// The tools for a project elsewhere, taking APKs from there.
+    public func fetching(_ fetch: @escaping @Sendable (String) async throws -> URL) -> AndroidTools {
+        var tools = self
+        tools.fetch = fetch
+        return tools
     }
 
     public var all: [any Tool] {
-        [AndroidDevicesTool(sdk: sdk), AndroidBootTool(sdk: sdk), AndroidShutdownTool(sdk: sdk), AndroidInstallTool(sdk: sdk),
+        [AndroidDevicesTool(sdk: sdk), AndroidBootTool(sdk: sdk), AndroidShutdownTool(sdk: sdk), AndroidInstallTool(sdk: sdk, fetch: fetch),
          AndroidLaunchTool(sdk: sdk), AndroidScreenTool(sdk: sdk), AndroidUITool(sdk: sdk), AndroidTapTool(sdk: sdk),
          AndroidTypeTool(sdk: sdk), AndroidSwipeTool(sdk: sdk), AndroidPressTool(sdk: sdk), AndroidLogTool(sdk: sdk)]
     }
@@ -310,16 +320,25 @@ struct AndroidShutdownTool: Tool {
 
 struct AndroidInstallTool: Tool {
     let sdk: AndroidSDK
-    let spec = ToolSpec(
-        name: "android_install",
-        description: "Install an APK on this Mac (such as build/app/outputs/flutter-apk/app-debug.apk or app/build/outputs/apk/debug/app-debug.apk) on a running Android device or emulator, replacing the app if it's there.",
-        inputSchema: schema([("apk", "string", "Path to the .apk on this Mac."), deviceProperty], required: ["apk"]),
-        risk: .write
-    )
+    var fetch: (@Sendable (String) async throws -> URL)?
+
+    var spec: ToolSpec {
+        ToolSpec(
+            name: "android_install",
+            description: fetch == nil
+                ? "Install an APK on this Mac (such as build/app/outputs/flutter-apk/app-debug.apk or app/build/outputs/apk/debug/app-debug.apk) on a running Android device or emulator, replacing the app if it's there."
+                : "Install an APK built where the project is (such as build/app/outputs/flutter-apk/app-debug.apk or app/build/outputs/apk/debug/app-debug.apk) on a running Android device or emulator of this Mac's: it is brought here first. Replaces the app if it's there.",
+            inputSchema: schema([("apk", "string", fetch == nil ? "Path to the .apk on this Mac." : "Path to the .apk where the project is."), deviceProperty], required: ["apk"]),
+            risk: .write
+        )
+    }
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
-        let apk = resolvePath(try arguments.string("apk"))
-        guard apk.pathExtension == "apk", FileManager.default.fileExists(atPath: apk.path(percentEncoded: false)) else {
+        let given = try arguments.string("apk")
+        guard given.hasSuffix(".apk") else { throw ToolFailure("\(given) isn't an .apk.") }
+        let apk = try await fetch?(given) ?? resolvePath(given)
+        defer { if fetch != nil { try? FileManager.default.removeItem(at: apk) } }
+        guard FileManager.default.fileExists(atPath: apk.path(percentEncoded: false)) else {
             throw ToolFailure("No .apk at \(apk.path(percentEncoded: false)) on this Mac.")
         }
         let device = try await sdk.device(arguments.optionalString("device"))

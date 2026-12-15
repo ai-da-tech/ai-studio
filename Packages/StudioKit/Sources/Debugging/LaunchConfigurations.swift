@@ -22,8 +22,20 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
     /// JVM waits for the debugger to join; AI Studio's own. The adapter starts once it prints `@ai-studio:ready`;
     /// its lines `@ai-studio:<key>=<value>` before that fill `${prepared:<key>}`, and its output goes to the console.
     public let background: String?
+    /// Runs on this Mac whatever the project's place: an Apple app, a Swift package for the Mac alone, a Flutter
+    /// app on a device here. For a project elsewhere it runs on a copy of the repository here (`onMacCopy`).
+    public var onMac = false
+    /// The repository's folder where the project is and the copy here the configuration was moved to: frames and
+    /// breakpoints are told by the project's paths, the program knows the copy's.
+    public private(set) var copied: (copy: String, folder: String)?
 
     public var id: String { name }
+
+    public static func == (a: DebugConfiguration, b: DebugConfiguration) -> Bool {
+        a.name == b.name && a.type == b.type && a.request == b.request && a.arguments == b.arguments && a.preLaunchTask == b.preLaunchTask
+            && a.workspace == b.workspace && a.prepare == b.prepare && a.background == b.background && a.onMac == b.onMac
+            && a.copied?.copy == b.copied?.copy && a.copied?.folder == b.copied?.folder
+    }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(name)
@@ -44,8 +56,49 @@ public struct DebugConfiguration: Identifiable, Hashable, Sendable {
 
     /// The same configuration with other arguments, and another adapter type.
     func with(arguments: JSONValue, type: String? = nil) -> DebugConfiguration {
-        DebugConfiguration(name: name, type: type ?? self.type, request: request, arguments: arguments, preLaunchTask: preLaunchTask, workspace: workspace,
-                           prepare: prepare, background: background)
+        var made = DebugConfiguration(name: name, type: type ?? self.type, request: request, arguments: arguments, preLaunchTask: preLaunchTask,
+                                      workspace: workspace, prepare: prepare, background: background)
+        made.onMac = onMac
+        made.copied = copied
+        return made
+    }
+
+    /// The configuration moved to `copy`, a copy on this Mac of the repository at `folder` where the project is:
+    /// every path under the folder — in the arguments, the workspace, the prepare and background steps — under the
+    /// copy instead. A Flutter device of this Mac's is named as Flutter here knows it.
+    public func onMacCopy(_ copy: String, of folder: String) -> DebugConfiguration {
+        let folder = folder.count > 1 && folder.hasSuffix("/") ? String(folder.dropLast()) : folder
+        let copy = copy.count > 1 && copy.hasSuffix("/") ? String(copy.dropLast()) : copy
+        func moved(_ text: String) -> String {
+            // Each path that is the folder or under it: the folder followed by the end, a slash or a quote.
+            var result = ""
+            var rest = Substring(text)
+            while let range = rest.range(of: folder) {
+                let after = rest[range.upperBound...].first
+                let isPath = after == nil || after == "/" || after == "\"" || after == "'" || after == " " || after == ":"
+                result += rest[..<range.lowerBound] + (isPath ? copy : folder)
+                rest = rest[range.upperBound...]
+            }
+            return result + rest
+        }
+        func move(_ value: JSONValue) -> JSONValue {
+            switch value {
+            case .string(let text): .string(moved(text))
+            case .array(let items): .array(items.map(move))
+            case .object(let fields): .object(fields.mapValues(move))
+            default: value
+            }
+        }
+        var arguments = move(arguments)
+        if type == "dart", case .object(var fields) = arguments, let device = fields["deviceId"]?.stringValue, let own = FlutterMacDevice.id(device) {
+            fields["deviceId"] = .string(own)
+            arguments = .object(fields)
+        }
+        var made = DebugConfiguration(name: name, type: type, request: request, arguments: arguments, preLaunchTask: preLaunchTask,
+                                      workspace: moved(workspace), prepare: prepare.map(moved), background: background.map(moved))
+        made.onMac = true
+        made.copied = (copy, folder)
+        return made
     }
 
     /// Where the program and adapter work: the configuration's `cwd`, or the repository.
@@ -331,7 +384,7 @@ extension DebugConfiguration {
 
     /// Whether this debugs a Swift program: VS Code's Swift type, AI Studio's own build of a Swift file or package,
     /// or a program SwiftPM built.
-    var isSwift: Bool {
+    public var isSwift: Bool {
         type == "swift" || (prepare?.contains("swift build") ?? false) || (prepare?.contains("swiftc ") ?? false)
             || (arguments["program"]?.stringValue?.contains("/.build/") ?? false)
     }
@@ -550,5 +603,84 @@ extension DebugConfiguration {
                                 "program": .string(path), "cwd": .string(folder)]),
             workspace: folder
         )
+    }
+}
+
+extension DebugConfiguration {
+    /// An Xcode scheme's app, or a Swift package's executable, debugged on this Mac under LLDB: built by
+    /// `xcodebuild` (the scheme found when none is given: the one named as the project, else the first), then
+    /// launched on the Mac, or installed on a simulator — the one given, else the booted one — started waiting for
+    /// the debugger and attached to. For a project elsewhere it runs on a copy here (`onMacCopy`).
+    public static func xcodeApp(folder: String, scheme: String?, simulator: String?) -> DebugConfiguration {
+        let onSimulator = simulator != nil
+        let name = "Xcode: \(scheme ?? (folder as NSString).lastPathComponent)" + (onSimulator ? " (Simulator)" : " (Mac)")
+        let derived = "$HOME/Library/Application Support/AI Studio/DerivedData/debug-" + Self.slug((folder as NSString).lastPathComponent)
+        var steps = [
+            "set -e",
+            #"container=''; for f in *.xcworkspace; do [ -e "$f" ] && container="-workspace $f" && break; done"#,
+            #"[ -n "$container" ] || for f in *.xcodeproj; do [ -e "$f" ] && container="-project $f" && break; done"#,
+            #"[ -n "$container" ] || [ -e Package.swift ] || { echo 'No Xcode workspace, project or Package.swift here.' >&2; exit 1; }"#,
+            "scheme=\(scheme.map(Self.shellQuote) ?? "''")",
+            #"if [ -z "$scheme" ]; then"#,
+            #"  schemes=$(xcrun xcodebuild -list $container 2>/dev/null | awk '/Schemes:/{s=1;next} s&&NF{gsub(/^ +| +$/,"");print} s&&!NF{exit}')"#,
+            #"  own=$(basename "${container#* }" | sed 's/\.[a-z]*$//')"#,
+            #"  scheme=$(printf '%s\n' "$schemes" | grep -x -m1 -- "$own" || printf '%s\n' "$schemes" | grep -x -m1 -- "$(basename "$PWD")" || printf '%s\n' "$schemes" | head -1)"#,
+            "fi",
+            #"[ -n "$scheme" ] || { echo 'No scheme to build.' >&2; exit 1; }"#,
+            #"echo "Building ${scheme}…""#,
+        ]
+        if onSimulator {
+            steps += [
+                "udid=\(simulator.map(Self.shellQuote) ?? "''")",
+                #"[ -n "$udid" ] && [ "$udid" != booted ] || udid=$(xcrun simctl list devices booted | grep -m1 -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')"#,
+                #"[ -n "$udid" ] || { echo 'No simulator is running: start one, or give one.' >&2; exit 1; }"#,
+                #"destination="platform=iOS Simulator,id=$udid""#,
+            ]
+        } else {
+            steps.append(#"destination="platform=macOS""#)
+        }
+        steps += [
+            #"derived=""# + derived + #"""#,
+            #"xcrun xcodebuild $container -scheme "$scheme" -configuration Debug -destination "$destination" -derivedDataPath "$derived" -quiet -skipPackagePluginValidation -skipMacroValidation build"#,
+            // The product, where the build put it: the scheme's app, else the only app, else its executable.
+            #"dir="$derived/Build/Products/Debug"# + (onSimulator ? "-iphonesimulator" : "") + #"""#,
+            #"app=''; if [ -d "$dir/${scheme}.app" ]; then app="$dir/${scheme}.app"; else for f in "$dir"/*.app; do [ -d "$f" ] && app="$f" && break; done; fi"#,
+            #"if [ -n "$app" ]; then"#,
+            #"  exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")"#,
+            #"  if [ -d "$app/Contents/MacOS" ]; then program="$app/Contents/MacOS/$exe"; else program="$app/$exe"; fi"#,
+            #"elif [ -x "$dir/$scheme" ]; then program="$dir/$scheme""#,
+            #"else echo "Built, but ${scheme} made no app or program in $dir." >&2; exit 1; fi"#,
+        ]
+        if onSimulator {
+            steps += [
+                #"[ -n "$app" ] || { echo "${scheme} made no app to install on the simulator." >&2; exit 1; }"#,
+                #"bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"#,
+                #"xcrun simctl install "$udid" "$app""#,
+                #"pid=$(xcrun simctl launch --wait-for-debugger --terminate-running-process "$udid" "$bundle" | grep -oE '[0-9]+$')"#,
+                #"echo "@ai-studio:pid=$pid""#,
+            ]
+        }
+        steps.append(#"echo "@ai-studio:program=$program""#)
+        var fields: [String: JSONValue] = ["name": .string(name), "type": .string("lldb"), "cwd": .string(folder)]
+        if onSimulator {
+            fields["request"] = .string("attach")
+            fields["pid"] = .string("${prepared:pid}")
+            fields["program"] = .string(preparedProgram)
+        } else {
+            fields["request"] = .string("launch")
+            fields["program"] = .string(preparedProgram)
+        }
+        var configuration = DebugConfiguration(name: name, type: "lldb", request: onSimulator ? "attach" : "launch", arguments: .object(fields),
+                                               workspace: folder, prepare: "sh -c " + Self.shellQuote(steps.joined(separator: "\n")))
+        configuration.onMac = true
+        return configuration
+    }
+
+    static func shellQuote(_ word: String) -> String {
+        "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func slug(_ name: String) -> String {
+        String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
     }
 }

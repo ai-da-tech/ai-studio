@@ -243,8 +243,9 @@ extension TaskWorkspace {
             let host = ProjectHosts.host(for: project)
             Task { for (folder, worktree) in own.folders { await TaskWorktrees.remove(worktree, of: folder, branch: own.branch, on: host) } }
         }
-        // And the copy Xcode built it from on this Mac, if it had one.
-        if let home = macCopyHome { Task { await MacBuildCopy.remove(task: "\(task.id)", from: home) } }
+        // And the copies Xcode built it from on this Mac, if it had them.
+        let homes = MacBuildCopy.homes(for: project)
+        if !homes.isEmpty { Task { for home in homes { await MacBuildCopy.remove(task: "\(task.id)", from: home) } } }
         perform { try $0.remove(task.id) }
         TaskAttachments.removeAll(of: task.id)
     }
@@ -560,52 +561,48 @@ extension TaskWorkspace {
         let folders = task.map { self.folders(for: $0.id) } ?? ProjectHosts.folders(of: project)
         let host = HostTools(host: ProjectHosts.host(for: project), place: place, folders: folders)
         let runTools = RunTools(controller: AgentRunController(runs: runs), isSandbox: place == .sandbox)
+        let platforms = platforms()
+        // Apple's apps, Swift packages for the Mac and devices are debugged on this Mac for a project elsewhere.
         let debugTools = DebugTools(
             controller: AgentDebugController(debugger: debugger, runs: runs),
-            root: folders.first ?? "/", isSandbox: place == .sandbox
+            root: folders.first ?? "/", isSandbox: place == .sandbox,
+            offersMac: project.environment.kind != .local && (platforms.apple || platforms.android)
         )
         // Simulators are on this Mac whatever the project's place, for apps built here or through Xcode.
         // Builds go into the task's own DerivedData; a project elsewhere is built from a copy on this Mac.
         // Each tool's description goes with every request: Apple's and Android's only to a project that builds for them.
-        let platforms = platforms()
         let key = task.map { XcodeTools.TaskKey(id: "\($0.id)", title: $0.title) }
         let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? folders.first : nil, copy: macCopy(of: folders.first, for: key))
         let simulators = SimulatorTools.isAvailable && platforms.apple
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
-        let android = platforms.android ? AndroidTools.available()?.all ?? [] : []
+        // An APK built where the project is comes here to be installed.
+        var androidTools = platforms.android ? AndroidTools.available() : nil
+        if project.environment.kind != .local, let tools = androidTools {
+            let host = ProjectHosts.host(for: project), root = folders.first ?? "/"
+            androidTools = tools.fetching { path in
+                let full = path.hasPrefix("/") ? path : (root as NSString).appendingPathComponent(path)
+                let local = FileManager.default.temporaryDirectory.appending(path: "ai-studio-\(UUID().uuidString.prefix(8))-" + (full as NSString).lastPathComponent)
+                try await host.download(full, to: local)
+                return local
+            }
+        }
+        let android = androidTools?.all ?? []
         // A task is the project's work: the Mac's calendar, reminders and clipboard stay with the chats.
         let builtin = BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) && !Self.personalTools.contains($0.spec.name) }
         return builtin + host.all + runTools.all + debugTools.all + simulators + android
     }
 
     /// For a project in a sandbox, a container or on an SSH host, the Mac copy Xcode builds: the task's working copy
-    /// there brought into a worktree of a repository on this Mac before each build (`MacBuildCopy`) — the
-    /// project's own folder here for a sandbox, AI Studio's own repository for an SSH host. A sandbox's folder
-    /// that isn't a git repository is shared with it, not cloned, so it is built where it is.
+    /// there brought into a worktree of a repository on this Mac before each build (`MacBuildCopy`).
     func macCopy(of folder: String?, for task: XcodeTools.TaskKey?) -> XcodeTools.MacCopy? {
         guard project.environment.kind != .local, let folder else { return nil }
-        let host = ProjectHosts.host(for: project)
         let project = project
-        let home = sandboxHome?.folder
+        // The task's own worktree there is a copy of the project's repository: its copy here is in that one's.
+        let repository = ProjectHosts.folders(of: project).first { folder == $0 || folder.hasPrefix($0 + "/") } ?? folder
         let name = task?.id ?? "project"
         return XcodeTools.MacCopy(of: folder) {
-            let repository: String
-            if let home {
-                guard FileManager.default.fileExists(atPath: (home as NSString).appendingPathComponent(".git")) else { return home }
-                repository = home
-            } else {
-                repository = try await MacBuildCopy.home(for: project)
-            }
-            return try await MacBuildCopy.sync(folder, on: host, into: repository, task: name)
+            try await MacBuildCopy.copy(of: folder, repository: repository, for: project, task: name) ?? folder
         }
-    }
-
-    /// The repository on this Mac a project's build copies are in, if it may have any.
-    var macCopyHome: String? {
-        if let home = sandboxHome?.folder { return home }
-        guard case .ssh = project.environment else { return nil }
-        let folder = URL.applicationSupportDirectory.appending(path: "AI Studio/BuildCopies/\(ProjectSandbox(project: project).name)")
-        return FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) ? folder.path(percentEncoded: false) : nil
     }
 
     static let personalTools: Set<String> = [

@@ -134,7 +134,21 @@ private final class FakeDebugger: DebugController, Sendable {
         let inside = DebugTools(controller: FakeDebugger(), root: "/repo", isSandbox: true)
         let sandboxed = try tool("start_debugging", inside).spec
         #expect(sandboxed.risk == .write && !sandboxed.alwaysAsks)
-        #expect(Set(outside.all.map(\.spec.name)) == DebugTools.names)
+        #expect(Set(outside.all.map(\.spec.name)) == DebugTools.names.subtracting(["debug_on_mac"]))
+    }
+
+    /// A project elsewhere: what runs on this Mac goes through debug_on_mac, which always asks, never through the
+    /// sandbox's start_debugging, which doesn't.
+    @Test func whatRunsOnTheMacAlwaysAsks() async throws {
+        let debugger = FakeDebugger()
+        let tools = DebugTools(controller: debugger, root: "/repo", isSandbox: true, offersMac: true)
+        #expect(Set(tools.all.map(\.spec.name)) == DebugTools.names)
+        let onMac = try tool("debug_on_mac", tools).spec
+        #expect(onMac.risk == .external && onMac.alwaysAsks)
+        _ = try await tool("debug_on_mac", tools).call(.object(["xcode_scheme": .string(""), "simulator": .string("booted"), "wait_seconds": .number(1)]))
+        #expect(debugger.state.withLock { $0.started } == [.xcode(folder: nil, scheme: nil, simulator: "booted")])
+        // The fake says an Xcode target goes to the Mac, as the app does.
+        #expect(await debugger.goesToMac(.xcode(folder: nil, scheme: "App", simulator: nil)))
     }
 
     @Test func withoutASessionTheToolsSaySo() async throws {

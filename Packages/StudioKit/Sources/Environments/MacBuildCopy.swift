@@ -43,11 +43,46 @@ public enum MacBuildCopy {
         return try await checkOut(commit, name: name, in: repository, on: here)
     }
 
-    /// The repository on this Mac that copies of a project elsewhere with no copy here (over SSH) go into: AI
-    /// Studio's own, made the first time.
-    public static func home(for project: Project, here: any ProjectHost = LocalHost()) async throws -> String {
-        let folder = URL.applicationSupportDirectory
-            .appending(path: "AI Studio/BuildCopies/\(ProjectSandbox.name(projectName: project.name, id: project.id))", directoryHint: .isDirectory)
+    /// The copy on this Mac of the repository at `folder` where `project` is, brought up to date: for a sandbox
+    /// or a container, in the repository at the same path here (a folder without git is shared with it, so it is
+    /// itself); for an SSH host, in AI Studio's own repository for it. Nil for a project on this Mac.
+    /// `repository` is the project's repository `folder` belongs to — itself, or the one a task's own worktree
+    /// there was made from.
+    public static func copy(of folder: String, repository: String? = nil, for project: Project, task: String) async throws -> String? {
+        let host = ProjectHosts.host(for: project)
+        let repository = repository ?? folder
+        switch project.environment {
+        case .local:
+            return nil
+        case .sandbox, .container:
+            // sbx and containers keep each repository at the path it has here.
+            guard FileManager.default.fileExists(atPath: (repository as NSString).appendingPathComponent(".git")) else { return folder }
+            return try await sync(folder, on: host, into: repository, task: task)
+        case .ssh:
+            return try await sync(folder, on: host, into: try await home(for: project, repository: repository), task: task)
+        }
+    }
+
+    /// Where `copy(of:for:task:)` keeps them, to remove a task's: the repositories here, existing ones only.
+    public static func homes(for project: Project) -> [String] {
+        let folders: [String] = switch project.environment {
+        case .local: []
+        case .sandbox, .container: ProjectHosts.folders(of: project)
+        case .ssh: ProjectHosts.folders(of: project).map { homeFolder(for: project, repository: $0).path(percentEncoded: false) }
+        }
+        return folders.filter { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(".git")) }
+    }
+
+    static func homeFolder(for project: Project, repository: String) -> URL {
+        URL.applicationSupportDirectory.appending(
+            path: "AI Studio/BuildCopies/\(ProjectSandbox.name(projectName: project.name, id: project.id))/\((repository as NSString).lastPathComponent)",
+            directoryHint: .isDirectory)
+    }
+
+    /// The repository on this Mac that copies of a repository on an SSH host go into: AI Studio's own, made the
+    /// first time.
+    static func home(for project: Project, repository: String, here: any ProjectHost = LocalHost()) async throws -> String {
+        let folder = homeFolder(for: project, repository: repository)
         let path = folder.path(percentEncoded: false)
         if !FileManager.default.fileExists(atPath: folder.appending(path: ".git").path(percentEncoded: false)) {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -115,7 +150,7 @@ public enum MacBuildCopy {
             throw HostFailure(String(localized: "The working copy couldn’t be bundled to build on this Mac: \(made.output.trimmingCharacters(in: .whitespacesAndNewlines))"))
         }
         let local = FileManager.default.temporaryDirectory.appending(path: (inside as NSString).lastPathComponent)
-        try await here.write(try await host.read(inside), to: local.path(percentEncoded: false))
+        if here is LocalHost { try await host.download(inside, to: local) } else { try await here.write(try await host.read(inside), to: local.path(percentEncoded: false)) }
         defer { try? FileManager.default.removeItem(at: local) }
         let fetched = try await here.run("git fetch -q \(Shell.quote(local.path(percentEncoded: false))) \(Shell.quote("+\(ref):\(ref)"))",
                                          in: repository, timeout: .seconds(600))
@@ -144,7 +179,17 @@ public enum MacBuildCopy {
         guard result.status == 0, let path = lastLine(result.output), path.hasPrefix("/") else {
             throw HostFailure(String(localized: "The copy to build on this Mac couldn’t be checked out: \(result.output.trimmingCharacters(in: .whitespacesAndNewlines))"))
         }
-        return path
+        return logical(path)
+    }
+
+    /// `/private/var/…` as `/var/…`, the path Xcode's tools write into debug information, when both are the same
+    /// folder: the debugger then finds the copy's files by the path it is given.
+    static func logical(_ path: String) -> String {
+        guard path.hasPrefix("/private/") else { return path }
+        let short = String(path.dropFirst("/private".count))
+        guard let a = realpath(short, nil), let b = realpath(path, nil) else { return path }
+        defer { free(a); free(b) }
+        return String(cString: a) == String(cString: b) ? short : path
     }
 
     static func lastLine(_ output: String) -> String? {

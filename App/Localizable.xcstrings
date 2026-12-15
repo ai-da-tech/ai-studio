@@ -53995,6 +53995,36 @@
           }
         }
       }
+    },
+    "Bringing the working copy to this Mac…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рабочая копия переносится на этот Mac…"
+          }
+        }
+      }
+    },
+    "Runs on this Mac from a copy of the working copy: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается на этом Mac из копии рабочей копии: %@"
+          }
+        }
+      }
+    },
+    "%@ — this Mac": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — этот Mac"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
