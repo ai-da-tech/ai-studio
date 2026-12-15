@@ -10,15 +10,19 @@ public enum BrowserTools {
     public static func tools(_ page: BrowserPage) -> [any Tool] {
         [
             BrowserTool(page: page, name: "browser_open", risk: .acting, description: """
-                Opens an address in the project's browser and waits for it to load. `localhost:3000` is the server \
-                running where the project lives — this Mac, its SSH host or its sandbox. Then call browser_snapshot \
-                to see the page.
-                """, schema: schema([("url", "string", "The address, e.g. localhost:5173/login or https://example.com.")], required: ["url"])
+                Opens an address or an HTML file in the project's browser and waits for it to load. `localhost:3000` \
+                is the server running where the project lives — this Mac, its SSH host or its sandbox. A file opens by \
+                its path (absolute as you see it, or relative to the project's folder) with the styles, scripts and \
+                pictures it loads beside it. Nothing shows until something is opened. Then call browser_snapshot to \
+                see the page.
+                """, schema: schema([("url", "string", "The address, e.g. localhost:5173/login or https://example.com, or a file's path, e.g. /work/app/docs/index.html.")], required: ["url"])
             ) { page, arguments in
                 let url = try arguments.text("url")
                 return try await page.open(url)
             } target: { arguments in
-                arguments["url"]?.stringValue.flatMap(BrowserPage.url)
+                guard let address = arguments["url"]?.stringValue else { return nil }
+                if let path = BrowserPage.filePath(address) { return URL(filePath: path.hasPrefix("/") ? path : "/" + path) }
+                return BrowserPage.url(address)
             },
             BrowserTool(page: page, name: "browser_snapshot", risk: .looking, description: """
                 The open page as text: headings, text and every control numbered as [n] with its role, name and \

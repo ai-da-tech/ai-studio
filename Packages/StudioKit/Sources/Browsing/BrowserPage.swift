@@ -3,6 +3,7 @@ import Environments
 import Foundation
 import Network
 import Synchronization
+import UniformTypeIdentifiers
 import WebKit
 
 /// The address of the page a browser shows now, readable off the main actor: the permission gate asks it whether an
@@ -46,10 +47,17 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The status of the page's own response when it was an error, such as a sandbox's 403 for a blocked site.
     private var errorStatus: Int?
 
+    /// The project's folders on its host, against which a file's relative path is looked up.
+    private let folders: [String]
+    /// Serves the project's files — an HTML page and what it loads — read through its host.
+    private let files: ProjectFiles
+
     /// A browser for the project called `name` on `host`; nil `host` is this Mac.
-    public init(name: String, host: (any ProjectHost)?) {
+    public init(name: String, host: (any ProjectHost)?, folders: [String] = []) {
         self.name = name
         self.host = host
+        self.folders = folders
+        files = ProjectFiles(host: host)
     }
 
     /// The folder screenshots go to.
@@ -76,6 +84,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: endpointPort))]
         }
         configuration.websiteDataStore = store
+        configuration.setURLSchemeHandler(files, forURLScheme: ProjectFiles.scheme)
         configuration.userContentController.addUserScript(
             WKUserScript(source: PageScripts.consoleRecorder, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
@@ -122,8 +131,19 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// elsewhere `localhost` becomes `project.localhost`, which goes to the host's own servers through the tunnel.
     public func open(_ address: String) async throws -> String {
         let webView = try await view()
-        guard var url = Self.url(address) else { throw BrowserFailure("Not an address: \(address).") }
-        if proxy != nil { url = Self.throughTunnel(url) }
+        var url: URL
+        if let path = Self.filePath(address) {
+            // A file of the project — an HTML page an agent writes — read through the host, with what it loads.
+            guard let file = await resolve(path) else {
+                throw BrowserFailure("No file \(path)\(folders.isEmpty ? "" : " in the project (\(folders.joined(separator: ", ")))"). Give its absolute path.")
+            }
+            guard let served = ProjectFiles.url(of: file) else { throw BrowserFailure("Not a file path: \(path).") }
+            url = served
+        } else {
+            guard let address = Self.url(address) else { throw BrowserFailure("Not an address: \(address).") }
+            url = address
+            if proxy != nil { url = Self.throughTunnel(url) }
+        }
         failure = nil
         webView.load(URLRequest(url: url))
         do {
@@ -182,6 +202,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// The page's outline with numbered controls.
     public func snapshot(limit: Int = 20_000) async throws -> String {
         let webView = try await view()
+        try opened(webView)
         try await readable(webView)
         let outline = try await run(PageScripts.snapshot(limit: limit), in: webView)
         return try await summary(webView) + "\n\n" + outline
@@ -208,6 +229,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// Waits up to `seconds` for `text` to show on the page.
     public func wait(for text: String, seconds: Double) async throws -> String {
         let webView = try await view()
+        try opened(webView)
         let deadline = ContinuousClock.now + .seconds(seconds)
         while ContinuousClock.now < deadline {
             try await readable(webView)
@@ -219,8 +241,15 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     public func find(_ text: String) async throws -> String {
         let webView = try await view()
+        try opened(webView)
         try await readable(webView)
         return try await run(PageScripts.find(text), in: webView)
+    }
+
+    /// Nothing open yet: the agent is told to open the page first, not left to read a blank one as a broken page.
+    private func opened(_ webView: WKWebView) throws {
+        guard webView.url == nil || webView.url?.absoluteString == "about:blank" else { return }
+        throw BrowserFailure("Nothing is open in the browser yet. Call browser_open first, with the page's address (localhost:5173) or the HTML file's path.")
     }
 
     /// A Flutter app's field takes text only once Flutter has taken its focus, a moment after: typed before, the
@@ -325,6 +354,33 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     /// An address as typed: a scheme is added when missing — http for this machine's servers, https otherwise.
+    /// The file an address names, when it names one: `file://…`, an absolute path, `./` or `../`, or a relative
+    /// path to a page (`docs/index.html`, `Retail-WMS/Stock Operations/L126.html`) that isn't a site's address.
+    nonisolated static func filePath(_ address: String) -> String? {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !address.isEmpty else { return nil }
+        if address.hasPrefix("file://") { return URL(string: address)?.path(percentEncoded: false) ?? String(address.dropFirst(7)) }
+        if address.contains("://") || address.hasPrefix("about:") || address.hasPrefix("data:") { return nil }
+        if address.hasPrefix("/") || address.hasPrefix("./") || address.hasPrefix("../") { return address }
+        if address.hasPrefix("~/") { return NSHomeDirectory() + String(address.dropFirst(1)) }
+        let path = address.components(separatedBy: CharacterSet(charactersIn: "?#"))[0]
+        let first = path.components(separatedBy: "/")[0]
+        let page = ["html", "htm", "xhtml", "svg"].contains((path as NSString).pathExtension.lowercased())
+        // `example.com/page.html` and `localhost:8080/page.html` are sites; `docs/page.html` is a file.
+        guard page, !first.contains(":"), !first.contains(".") || first.contains(" ") || path == first else { return nil }
+        return path
+    }
+
+    /// A file's path on the host: an absolute one as it is, a relative one in the first project folder that has it.
+    private func resolve(_ path: String) async -> String? {
+        if path.hasPrefix("/") { return await files.exists(path) ? path : nil }
+        for folder in folders {
+            let candidate = URL(filePath: folder).appending(path: path).standardizedFileURL.path(percentEncoded: false)
+            if await files.exists(candidate) { return candidate }
+        }
+        return nil
+    }
+
     nonisolated static func url(_ address: String) -> URL? {
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty else { return nil }
@@ -404,5 +460,62 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     ) async -> String? {
         dialogs.append("prompt (answered with its default): \(prompt)")
         return defaultText
+    }
+}
+
+/// The project's files for the browser, at `studio-file://project/<path>`: read through its host, so a page in a
+/// sandbox or on an SSH host opens as one on this Mac, and what it loads by relative paths comes the same way.
+@MainActor final class ProjectFiles: NSObject, WKURLSchemeHandler {
+    nonisolated static let scheme = "studio-file"
+    private let host: (any ProjectHost)?
+    private var running: Set<ObjectIdentifier> = []
+
+    init(host: (any ProjectHost)?) { self.host = host }
+
+    nonisolated static func url(of path: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.host = "project"
+        components.path = path
+        return components.url
+    }
+
+    func read(_ path: String) async -> Data? {
+        if let host { return try? await host.read(path) }
+        return FileManager.default.contents(atPath: path)
+    }
+
+    func exists(_ path: String) async -> Bool {
+        if let host { return (try? await host.run("test -f '" + path.replacingOccurrences(of: "'", with: "'\\''") + "'", in: "/", timeout: .seconds(20)))?.status == 0 }
+        return FileManager.default.fileExists(atPath: path)
+    }
+
+    func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
+        let id = ObjectIdentifier(task)
+        running.insert(id)
+        guard let url = task.request.url else {
+            running.remove(id)
+            task.didFailWithError(URLError(.badURL))
+            return
+        }
+        let path = url.path(percentEncoded: false)
+        Task { @MainActor in
+            let data = await read(path)
+            guard running.remove(id) != nil else { return }
+            guard let data else {
+                task.didReceive(HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: nil)!)
+                task.didFinish()
+                return
+            }
+            let type = UTType(filenameExtension: (path as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            let headers = ["Content-Type": type.hasPrefix("text/") ? "\(type); charset=utf-8" : type, "Content-Length": String(data.count)]
+            task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!)
+            task.didReceive(data)
+            task.didFinish()
+        }
+    }
+
+    func webView(_ webView: WKWebView, stop task: any WKURLSchemeTask) {
+        running.remove(ObjectIdentifier(task))
     }
 }

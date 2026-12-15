@@ -82,6 +82,18 @@ private final class FakeServer: ByteChannel, @unchecked Sendable {
         }
     }
 
+    @Test func filesAreToldFromSites() {
+        #expect(BrowserPage.filePath("Retail-WMS/Stock Operations/Retail-WMS-L126.html") == "Retail-WMS/Stock Operations/Retail-WMS-L126.html")
+        #expect(BrowserPage.filePath("/work/app/index.html") == "/work/app/index.html")
+        #expect(BrowserPage.filePath("file:///work/app/My%20Page.html") == "/work/app/My Page.html")
+        #expect(BrowserPage.filePath("./docs/index.htm") == "./docs/index.htm")
+        #expect(BrowserPage.filePath("index.html") == "index.html")
+        #expect(BrowserPage.filePath("example.com/page.html") == nil)
+        #expect(BrowserPage.filePath("localhost:8080/index.html") == nil)
+        #expect(BrowserPage.filePath("localhost:5173/login") == nil)
+        #expect(BrowserPage.filePath("https://example.com/a.html") == nil)
+    }
+
     @Test func addressesWithoutASchemeGetOne() {
         #expect(BrowserPage.url("localhost:5173/login")?.absoluteString == "http://localhost:5173/login")
         #expect(BrowserPage.url("example.com")?.absoluteString == "https://example.com")

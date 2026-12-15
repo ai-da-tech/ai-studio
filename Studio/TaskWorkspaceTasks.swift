@@ -18,7 +18,7 @@ extension TaskWorkspace {
     /// The project's browser, made on first use; it reaches the web from where the project lives.
     var browser: BrowserPage {
         if let browserPage { return browserPage }
-        let page = BrowserPage(name: project.name, host: ProjectHosts.host(for: project))
+        let page = BrowserPage(name: project.name, host: ProjectHosts.host(for: project), folders: ProjectHosts.folders(of: project))
         browserPage = page
         return page
     }

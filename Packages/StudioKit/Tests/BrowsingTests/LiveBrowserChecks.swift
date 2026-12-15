@@ -48,6 +48,37 @@ struct LiveBrowserChecks {
         #expect(try await call("browser_back").hasPrefix("Login test"))
     }
 
+    /// An HTML file of the project opens by its path, relative or absolute, with the styles and scripts beside it;
+    /// before anything is opened, reading the page says to open one.
+    @Test func aProjectsHTMLFileOpensByItsPath() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "studio-page-\(UUID().uuidString)")
+        let place = folder.appending(path: "Retail-WMS/Stock Operations")
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("""
+            <!doctype html><title>Stock</title><link rel="stylesheet" href="style.css"><script src="app.js"></script>
+            <h1>Сток</h1><button id="b">Проводки</button><p id="out"></p>
+            """.utf8).write(to: place.appending(path: "L126.html"))
+        try Data("h1 { color: rgb(0, 128, 0) }".utf8).write(to: place.appending(path: "style.css"))
+        try Data("addEventListener('DOMContentLoaded', () => b.onclick = () => out.textContent = 'Акты и сверка')".utf8)
+            .write(to: place.appending(path: "app.js"))
+
+        let page = BrowserPage(name: "Files", host: nil, folders: [folder.path(percentEncoded: false)])
+        defer { page.close() }
+        let call = Caller(page: page)
+        #expect(try await call("browser_snapshot").contains("Call browser_open first"))
+        #expect(try await call("browser_open", ["url": .string("Retail-WMS/Stock Operations/L126.html")]).hasPrefix("Stock"))
+        #expect(try await call("browser_evaluate", ["code": .string("return getComputedStyle(document.querySelector('h1')).color")]) == "rgb(0, 128, 0)")
+        let snapshot = try await call("browser_snapshot")
+        #expect(snapshot.contains("# Сток") && snapshot.contains(#"[1] button "Проводки""#))
+        _ = try await call("browser_click", ["ref": .number(1)])
+        #expect(try await call("browser_wait_for", ["text": .string("Акты и сверка")]).contains("is on the page"))
+        // The same file by its absolute path.
+        let absolute = place.appending(path: "L126.html").path(percentEncoded: false)
+        #expect(try await call("browser_open", ["url": .string(absolute)]).hasPrefix("Stock"))
+        #expect(try await call("browser_open", ["url": .string("Retail-WMS/missing.html")]).contains("No file"))
+    }
+
     /// A Flutter web app draws on a canvas: its text is found through Flutter's semantics, turned on for it.
     /// `STUDIO_FLUTTER_WEB=<a flutter build web folder>` whose page shows "Login", an Email field and Sign in.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_WEB"] != nil)) func aFlutterAppIsReadAndUsed() async throws {
