@@ -261,10 +261,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppleContainers.executable != nil, !isDemo {
             Task { _ = try? await ContainerNetworking.prepareGateway() }
         }
-        // The Docker Sandboxes, started with AI Studio unless turned off on their page; not by a check copy.
+        // The engines and the Docker Sandboxes, started with AI Studio unless turned off in Sandboxes → For New
+        // Sandboxes; not by a check copy. Apple's services started now get the gateway their containers go out by.
         if !isDemo, Bundle.main.bundleIdentifier?.hasSuffix(".check") != true, UserDefaults.standard.object(forKey: SandboxManager.startAtLaunchKey) as? Bool ?? true {
             Task.detached(priority: .utility) {
-                await SandboxManager.startAll()
+                async let sandboxes = SandboxManager.startAll()
+                async let apple: Void = IsolatedPlaces.startAppleServices()
+                _ = await (sandboxes, apple)
+                if AppleContainers.executable != nil { _ = try? await ContainerNetworking.prepareGateway() }
                 await SandboxesModel.shared.refresh()
             }
         }
@@ -324,9 +328,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LocalEngine.llama.stop()
         let defaults = UserDefaults.standard
         let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
+        // The engines themselves, sandboxd and Apple's services: off unless turned on, as they run the user's own
+        // sandboxes and containers too.
+        let stopsEngines = defaults.bool(forKey: IsolatedPlaces.stopsEnginesOnQuitKey)
         let stopsDocker = ContainerService.shared.stopsOnQuit
         let stopsIntel = ContainerService.intel.stopsOnQuit
-        guard stopsSandboxes || stopsDocker || stopsIntel else { return .terminateNow }
+        guard stopsSandboxes || stopsEngines || stopsDocker || stopsIntel else { return .terminateNow }
         #if DEBUG
         // A copy started for a screenshot leaves the real one's sandboxes and engine alone.
         if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
@@ -335,13 +342,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quitting never waits on them for long: a check that hangs kept AI Studio open, and an update waiting.
         let quit = QuitReply()
         Task {
-            if stopsSandboxes { await IsolatedPlaces.stopAll() }
+            // Stopping an engine stops what runs in it: AI Studio's sandboxes aren't stopped one by one first.
+            if stopsEngines { await IsolatedPlaces.stopEngines() } else if stopsSandboxes { await IsolatedPlaces.stopAll() }
             if stopsDocker { await ContainerService.shared.stopForQuit() }
             if stopsIntel { await ContainerService.intel.stopForQuit() }
             quit.send()
         }
         Task {
-            try? await Task.sleep(for: .seconds(20))
+            try? await Task.sleep(for: .seconds(stopsEngines ? 35 : 20))
             quit.send()
         }
         return .terminateLater

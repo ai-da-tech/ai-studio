@@ -9,6 +9,8 @@ struct SandboxSettings: View {
     @State private var denied = SandboxDefaults.current.deniedHosts.joined(separator: "\n")
     @State private var environment = SandboxDefaults.current.environment.joined(separator: "\n")
     @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
+    @AppStorage(SandboxManager.startAtLaunchKey) private var startsAtLaunch = true
+    @AppStorage(IsolatedPlaces.stopsEnginesOnQuitKey) private var stopsEngines = false
 
     private static let macCores = ProcessInfo.processInfo.activeProcessorCount
     private static let macMemory = Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
@@ -59,12 +61,17 @@ struct SandboxSettings: View {
             } footer: {
                 Text("KEY=VALUE, one per line, given to every new sandbox and container. Not for secrets: they are kept in plain settings.")
             }
+            // Starting and stopping with AI Studio (the user, 2026-12-15: "a setting to start the engine when the
+            // studio starts and stop it when it quits"); Start at Launch was a checkbox in Docker Sandboxes' bar.
             Section {
+                Toggle("Start the engines when AI Studio opens", isOn: $startsAtLaunch)
                 Toggle("Stop sandboxes when AI Studio quits", isOn: $stopsSandboxes)
+                    .disabled(stopsEngines)
+                Toggle("Stop the engines too", isOn: $stopsEngines)
             } header: {
-                Text("When AI Studio quits")
+                Text("With AI Studio")
             } footer: {
-                Text("AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder stop with it, so their virtual machines give back their memory. They keep their files and start again when a project needs them.")
+                Text("Opening starts sandboxd with every stopped sandbox of AI Studio, and Apple’s container services if they are installed. Quitting stops AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder, so their virtual machines give back their memory; they keep their files and start again when a project needs them. Stopping the engines stops sandboxd and Apple’s services as well, with everything running in them — your own sandboxes and containers outside AI Studio too.")
             }
         }
         .formStyle(.grouped)

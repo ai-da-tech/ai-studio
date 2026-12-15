@@ -29,9 +29,15 @@ public enum AppleContainers {
         }
     }
 
-    /// Starts the services; the first time `container` also fetches the Linux kernel its VMs boot.
-    public static func startSystem() async throws {
-        try await checked(["system", "start", "--enable-kernel-install"], timeout: .seconds(600))
+    /// Starts the services; the first time `container` also fetches the Linux kernel its VMs boot — unless
+    /// `installingKernel` is false, as when AI Studio opens: nothing large is fetched unasked.
+    public static func startSystem(installingKernel: Bool = true) async throws {
+        try await checked(["system", "start", installingKernel ? "--enable-kernel-install" : "--disable-kernel-install"], timeout: .seconds(600))
+    }
+
+    /// Stops the services, and with them every container.
+    public static func stopSystem(timeout: Duration = .seconds(30)) async throws {
+        try await checked(["system", "stop"], timeout: timeout)
     }
 
     /// Runs `container` with the tools' folders on its PATH.

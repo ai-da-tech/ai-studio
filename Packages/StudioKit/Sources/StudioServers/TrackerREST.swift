@@ -62,17 +62,11 @@ struct TrackerREST: Sendable {
         return object
     }
 
-    /// An answer as text for the agent: a string as it is, anything else as indented JSON.
+    /// An answer as text for the agent: a string as it is, anything else as JSON, both kept short (`ToolOutput`).
     static func result(_ work: () async throws -> Any) async -> CallTool.Result {
         do {
             let answer = try await work()
-            let text: String
-            if let answer = answer as? String {
-                text = answer
-            } else {
-                let data = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-                text = String(decoding: data, as: UTF8.self)
-            }
+            let text = try ToolOutput.text(answer)
             return CallTool.Result(content: [.text(text: text, annotations: nil, _meta: nil)])
         } catch {
             return CallTool.Result(content: [.text(text: error.localizedDescription, annotations: nil, _meta: nil)], isError: true)

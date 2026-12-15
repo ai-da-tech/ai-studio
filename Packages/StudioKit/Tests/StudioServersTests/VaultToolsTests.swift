@@ -30,7 +30,7 @@ func vaultToolsNeverTellValues() async throws {
         return (text, result.isError == true)
     }
     let (described, failed) = await text(readOnly, "vault_describe", ["mount": "secret", "path": .string(path)])
-    #expect(!failed && described.contains("password") && described.contains("\"current_version\" : 1"), "\(described)")
+    #expect(!failed && described.contains("password") && described.contains("\"current_version\":1"), "\(described)")
     #expect(!described.contains("do-not-tell") && !described.contains("\"app\""))
     #expect(await text(readOnly, "vault_search", ["text": "tools/app"]).0.contains("secret/" + path))
     #expect(await text(readOnly, "vault_list", ["mount": "secret/", "path": "ai-studio-tools"]).0.contains("app/"))
@@ -39,7 +39,7 @@ func vaultToolsNeverTellValues() async throws {
 
     let writing = VaultTools(client: client, allowsWrites: true)
     let (generated, generateFailed) = await text(writing, "vault_generate", ["mount": "secret", "path": .string(path), "field": "token", "length": 24, "alphabet": "hex"])
-    #expect(!generateFailed && generated.contains("\"version\" : 2"), "\(generated)")
+    #expect(!generateFailed && generated.contains("\"version\":2"), "\(generated)")
     let stored = try await client.read(secret, path)?.fields ?? []
     let token = try #require(stored.first { $0.key == "token" }?.value)
     #expect(token.count == 24 && !generated.contains(token))

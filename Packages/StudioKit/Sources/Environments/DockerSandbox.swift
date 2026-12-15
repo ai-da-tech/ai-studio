@@ -89,6 +89,11 @@ public enum DockerSandboxes {
         try await checked(["daemon", "start"], timeout: .seconds(120))
     }
 
+    /// Stops `sandboxd`, and with it every sandbox it runs.
+    public static func stopDaemon(timeout: Duration = .seconds(30)) async throws {
+        try await checked(["daemon", "stop"], timeout: timeout)
+    }
+
     /// Runs `sbx` without prompts, with the tools' folders on its PATH.
     package static func run(_ arguments: [String], timeout: Duration = .seconds(120), input: Data? = nil, limit: Int = 50_000) async throws -> ProcessOutput {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }

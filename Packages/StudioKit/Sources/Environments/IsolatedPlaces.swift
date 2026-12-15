@@ -29,6 +29,34 @@ public enum IsolatedPlaces {
         AppleContainers.states(inList: data).filter { $0.key.hasPrefix(prefix) && $0.value == "running" }.map(\.key).sorted()
     }
 
+    /// Whether quitting stops the engines themselves — sandboxd and Apple's container services — not only
+    /// AI Studio's sandboxes and containers in them (the user, 2026-12-15).
+    public static let stopsEnginesOnQuitKey = "sandboxes.stopEnginesOnQuit"
+
+    /// Starts the engines that are installed and stopped: Apple's container services here; sbx's daemon starts
+    /// with the sandboxes (`SandboxManager.startAll`). Nothing large is fetched: without its kernel, Apple's
+    /// services wait for their first start on the Sandboxes page.
+    public static func startAppleServices() async {
+        guard AppleContainers.executable != nil, case .stopped = await AppleContainers.status() else { return }
+        try? await AppleContainers.startSystem(installingKernel: false)
+    }
+
+    /// Stops sandboxd and Apple's container services, with everything running in them, side by side.
+    public static func stopEngines(timeout: Duration = .seconds(30)) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                guard DockerSandboxes.executable != nil, await DockerSandboxes.status() == .running else { return }
+                try? await DockerSandboxes.stopDaemon(timeout: timeout)
+            }
+            group.addTask {
+                guard AppleContainers.executable != nil, await AppleContainers.status() == .running else { return }
+                // The builder first: it is a container too, but outlives `system stop` on some versions.
+                _ = try? await AppleContainers.run(["builder", "stop"], timeout: timeout)
+                try? await AppleContainers.stopSystem(timeout: timeout)
+            }
+        }
+    }
+
     private static func stopSandboxes(timeout: Duration) async {
         guard DockerSandboxes.executable != nil, await DockerSandboxes.status() == .running,
               let list = try? await DockerSandboxes.json(["ls", "--json"], timeout: .seconds(15)) else { return }

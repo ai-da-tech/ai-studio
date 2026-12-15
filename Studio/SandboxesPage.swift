@@ -20,7 +20,6 @@ struct SandboxesPage: View {
     @State private var network: String?
     @AppStorage("SandboxTerminalHeight") private var terminalHeight = 280.0
     @AppStorage("ShowsSandboxInspector") private var showsInspector = true
-    @AppStorage(SandboxManager.startAtLaunchKey) private var startsAtLaunch = true
     /// The terminals under the list, hidden without ending their shells.
     @State private var showsTerminals = true
 
@@ -194,9 +193,6 @@ struct SandboxesPage: View {
     private var actions: some View {
         HStack(spacing: 8) {
             if model.busy.contains(SandboxesModel.everything) { ProgressView().controlSize(.small) }
-            Toggle("Start at Launch", isOn: $startsAtLaunch)
-                .toggleStyle(.checkbox)
-                .help("Start sbx’s daemon and every stopped sandbox when AI Studio opens")
             if !model.terminals.sessions.isEmpty {
                 Button {
                     withAnimation(.snappy) { showsTerminals.toggle() }

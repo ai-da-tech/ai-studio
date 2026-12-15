@@ -54376,6 +54376,46 @@
         }
       }
     },
+    "Start the engines when AI Studio opens": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускать движки при открытии AI Studio"
+          }
+        }
+      }
+    },
+    "Stop the engines too": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Останавливать и сами движки"
+          }
+        }
+      }
+    },
+    "With AI Studio": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с AI Studio"
+          }
+        }
+      }
+    },
+    "Opening starts sandboxd with every stopped sandbox of AI Studio, and Apple’s container services if they are installed. Quitting stops AI Studio’s Docker Sandboxes, sbx’s kit builder, its Apple containers and their image builder, so their virtual machines give back their memory; they keep their files and start again when a project needs them. Stopping the engines stops sandboxd and Apple’s services as well, with everything running in them — your own sandboxes and containers outside AI Studio too.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При открытии запускаются sandboxd со всеми остановленными песочницами AI Studio и службы Apple container, если они установлены. При выходе останавливаются Docker Sandboxes AI Studio, сборщик наборов sbx, её контейнеры Apple и их сборщик образов — их виртуальные машины отдают память; файлы остаются, и всё запускается снова, когда понадобится проекту. «Останавливать и сами движки» выключает ещё sandboxd и службы Apple со всем, что в них работает, — и ваши песочницы и контейнеры вне AI Studio тоже."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

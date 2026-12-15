@@ -55,8 +55,7 @@ public struct VaultTools: Sendable {
     public func call(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
         do {
             let answer = try await answer(name, arguments)
-            let data = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            return CallTool.Result(content: [.text(text: String(decoding: data, as: UTF8.self), annotations: nil, _meta: nil)])
+            return CallTool.Result(content: [.text(text: try ToolOutput.text(answer), annotations: nil, _meta: nil)])
         } catch let error as VaultError where error.isSignedOut {
             return CallTool.Result(content: [.text(text: "Not signed in to Vault, or the token expired: the user signs in on AI Studio's Databases page, under the Vault connection.", annotations: nil, _meta: nil)], isError: true)
         } catch {

@@ -108,13 +108,7 @@ public struct APMTools: Sendable {
     public func call(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
         do {
             let answer = try await answer(name, arguments)
-            let text: String
-            if let answer = answer as? String {
-                text = answer
-            } else {
-                let data = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-                text = String(decoding: data, as: UTF8.self)
-            }
+            let text = try ToolOutput.text(answer)
             return CallTool.Result(content: [.text(text: text, annotations: nil, _meta: nil)])
         } catch {
             return CallTool.Result(content: [.text(text: error.localizedDescription, annotations: nil, _meta: nil)], isError: true)

@@ -61,7 +61,7 @@ private nonisolated(unsafe) let jaegerTrace: [String: Any] = [
     #expect(text(await tools.call("apm_operations", ["service": "shop"])).contains("GET /cart"))
 
     let found = text(await tools.call("apm_find_traces", ["service": "shop", "errors_only": true, "min_duration_ms": 100, "since": "2h"]))
-    #expect(found.contains("\"trace_id\" : \"abc123\"") && found.contains("\"duration_ms\" : 120") && found.contains("\"failed\" : true"), "\(found)")
+    #expect(found.contains("\"trace_id\":\"abc123\"") && found.contains("\"duration_ms\":120") && found.contains("\"failed\":true"), "\(found)")
     let asked = try #require(stub.lock.withLock { stub.requests.last?.url })
     let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: asked, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
     #expect(query["service"] == "shop" && query["minDuration"] == "100ms" && query["tags"] == #"{"error":"true"}"#)
@@ -79,7 +79,7 @@ private nonisolated(unsafe) let jaegerTrace: [String: Any] = [
     #expect(tree.firstRange(of: "SELECT orders")!.lowerBound < tree.firstRange(of: "charge")!.lowerBound)
 
     let errors = text(await tools.call("apm_errors", ["service": "shop"]))
-    #expect(errors.contains("CardDeclined: card declined") && errors.contains("\"operation\" : \"charge\""), "\(errors)")
+    #expect(errors.contains("CardDeclined: card declined") && errors.contains("\"operation\":\"charge\""), "\(errors)")
 }
 
 @Test func elasticAPMIsAskedThroughElasticsearch() async throws {
@@ -103,14 +103,14 @@ private nonisolated(unsafe) let jaegerTrace: [String: Any] = [
     #expect(tools.tools.first { $0.name == "apm_find_traces" }.map { "\($0.inputSchema)".contains("required") } == false)
 
     let services = text(await tools.call("apm_services", ["since": "6h"]))
-    #expect(services.contains("\"avg_ms\" : 12.3") && services.contains("\"failures\" : 3") && services.contains("prod"), "\(services)")
+    #expect(services.contains("\"avg_ms\":12.3") && services.contains("\"failures\":3") && services.contains("prod"), "\(services)")
     let asked = stub.body(stub.requests.count - 1)
     #expect("\(asked)".contains("now-6h") && "\(asked)".contains("service.name"))
     #expect(stub.lock.withLock { stub.requests.last?.value(forHTTPHeaderField: "Authorization") } == "ApiKey a2V5")
     #expect(stub.lock.withLock { stub.requests.last?.url?.query()?.contains("ignore_unavailable=true") } == true)
 
     let traces = text(await tools.call("apm_find_traces", ["errors_only": true, "sort": "slowest", "min_duration_ms": 200]))
-    #expect(traces.contains("\"trace_id\" : \"t1\"") && traces.contains("\"duration_ms\" : 250") && traces.contains("HTTP 5xx"), "\(traces)")
+    #expect(traces.contains("\"trace_id\":\"t1\"") && traces.contains("\"duration_ms\":250") && traces.contains("HTTP 5xx"), "\(traces)")
     let search = "\(stub.body(stub.requests.count - 1))"
     #expect(search.contains("failure") && search.contains("200000") && search.contains("parent.id"), "\(search)")
 

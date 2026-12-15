@@ -90,8 +90,7 @@ public struct KafkaTools: Sendable {
     public func call(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
         do {
             let answer = try await answer(name, arguments)
-            let data = try JSONSerialization.data(withJSONObject: answer, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            return CallTool.Result(content: [.text(text: String(decoding: data, as: UTF8.self), annotations: nil, _meta: nil)])
+            return CallTool.Result(content: [.text(text: try ToolOutput.text(answer), annotations: nil, _meta: nil)])
         } catch {
             return CallTool.Result(content: [.text(text: error.localizedDescription, annotations: nil, _meta: nil)], isError: true)
         }
