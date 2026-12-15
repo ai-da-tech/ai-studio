@@ -32,9 +32,12 @@ protocol ItemReader: Sendable {
     func comments(of reference: String) async throws -> [TrackerComment]
     /// The files attached to the item, such as the pictures its comments show; empty where they aren't read.
     func attachments(of reference: String) async throws -> [TrackerAttachment]
+    /// Whether its items say if they are the user's own (`SourceItem.isMine`).
+    var knowsMine: Bool { get }
 }
 
 extension ItemReader {
+    var knowsMine: Bool { false }
     func close() async {}
     func comments(of reference: String) async throws -> [TrackerComment] { [] }
     func attachments(of reference: String) async throws -> [TrackerAttachment] { [] }

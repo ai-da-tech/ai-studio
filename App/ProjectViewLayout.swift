@@ -499,7 +499,7 @@ extension ProjectView {
         // The other layouts show the tasks and the code together: only what stands in their place.
         if layout == .modes {
             #if !EDITOR_ONLY
-            items.append(.init(mode: .agents, symbol: "checklist", title: "Tasks", detail: "The board and the tasks’ chats (⇧⌘B)"))
+            items.append(.init(mode: .agents, symbol: "checklist", title: "Tasks", detail: "The Kanban and the tasks’ chats (⇧⌘B)"))
             #endif
             items.append(.init(mode: .editor, symbol: "chevron.left.forwardslash.chevron.right", title: "Code", detail: "Files, the editor, running and debugging"))
         }
@@ -626,8 +626,8 @@ extension ProjectView {
                             Image(systemName: "rectangle.split.3x1")
                                 .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
                         }
-                        .help("Task board (⇧⌘B)")
-                        .accessibilityLabel("Task board")
+                        .help("Kanban (⇧⌘B)")
+                        .accessibilityLabel("Kanban")
                     }
                     Button {
                         withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
@@ -671,7 +671,7 @@ extension ProjectView {
             .background {
                 Group {
                     #if !EDITOR_ONLY
-                    Button("Task board", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
+                    Button("Kanban", action: showBoard).keyboardShortcut("b", modifiers: [.command, .shift])
                     #endif
                     Button("Terminal", action: toggleTerminal).keyboardShortcut("`", modifiers: .control)
                     if hasGit {

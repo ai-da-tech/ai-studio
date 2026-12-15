@@ -635,7 +635,7 @@ struct FoundIntegrationsSection: View {
         } header: {
             Text("Found in the Repositories")
         } footer: {
-            Text("What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.")
+            Text("What is turned on becomes tasks on the Kanban, kept in step as it changes. The tokens go below.")
         }
     }
 

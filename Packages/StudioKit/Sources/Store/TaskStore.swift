@@ -35,17 +35,13 @@ public struct TaskStore: Sendable {
         return state == nil || then == nil || state == then
     }
 
-    /// Takes a done task back to the queue because `author` commented on its item in `tracker`, where it is in
-    /// `state`; false when it wasn't done.
-    @discardableResult
-    public func reopenForComment(_ id: ProjectTask.ID, tracker: String, author: String, state: String?) throws -> Bool {
+    /// Notes whether a task's item is the user's own in the tracker, read apart from a sync: a done task whose item
+    /// is given to someone else and later back goes back to the queue then.
+    public func noteMine(_ mine: Bool, of id: ProjectTask.ID) throws {
         try writer.write { db in
-            guard var task = try ProjectTask.fetchOne(db, key: id), task.status == .done else { return false }
-            task.status = .queued
-            task.updatedAt = .now
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.trackerMine != mine else { return }
+            task.trackerMine = mine
             try task.update(db)
-            try TaskEntry(taskID: id, kind: .reopenedByComment(tracker: tracker, author: author, state: state)).insert(db)
-            return true
         }
     }
 
@@ -278,6 +274,12 @@ public struct TaskStore: Sendable {
                     result.cancelled += 1
                 } else if var task = known[item.reference] {
                     var changed = false
+                    let wasDone = task.status == .done
+                    let wasMine = task.trackerMine
+                    if let mine = item.isMine, mine != task.trackerMine {
+                        task.trackerMine = mine
+                        changed = true
+                    }
                     if task.title != item.title || task.details != item.details {
                         task.title = item.title
                         task.details = item.details
@@ -289,7 +291,9 @@ public struct TaskStore: Sendable {
                         try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
                         result.closed += 1
-                    } else if item.isOpen, task.status == .done, try Self.reopenedInTracker(task, state: item.state, db: db) {
+                    } else if item.isOpen, task.status == .done, item.isMine != false,
+                              try Self.reopenedInTracker(task, state: item.state, db: db) || (item.isMine == true && wasMine == false) {
+                        // Reopened there, or given back to the user: someone else's item stays done here.
                         task.status = .queued
                         try TaskEntry(taskID: task.id, kind: .status(.queued)).insert(db)
                         changed = true
@@ -299,7 +303,8 @@ public struct TaskStore: Sendable {
                         task.trackerState = state
                         changed = true
                         let agentWorks = task.assignee != nil && (task.status == .running || task.status == .waiting)
-                        if item.isOpen, !agentWorks, let mapped = status(item), mapped != .done, mapped != task.status {
+                        if item.isOpen, !agentWorks, !(wasDone && item.isMine == false), let mapped = status(item), mapped != .done,
+                           mapped != task.status {
                             task.status = mapped
                             try TaskEntry(taskID: task.id, kind: .status(mapped)).insert(db)
                         }
@@ -312,7 +317,8 @@ public struct TaskStore: Sendable {
                     let mapped = status(item).flatMap { $0 == .done ? nil : $0 }
                     let task = ProjectTask(
                         projectID: projectID, title: item.title, details: item.details, status: mapped ?? .queued,
-                        source: .item(source: source.id, reference: item.reference, url: item.url), trackerState: item.state
+                        source: .item(source: source.id, reference: item.reference, url: item.url), trackerState: item.state,
+                        trackerMine: item.isMine
                     )
                     try task.insert(db)
                     result.created.append(task)

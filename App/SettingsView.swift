@@ -3,6 +3,7 @@ import AgentKit
 import BuiltinTools
 import Providers
 import LocalInference
+import Store
 #endif
 import CodeEditing
 import Environments
@@ -181,7 +182,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
                         "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"]
-        case .projects: ["projects", "folders", "repositories", "layout", "проекты", "папки", "репозитории"]
+        case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
         case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
                        "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
@@ -417,6 +418,9 @@ private struct ProjectsSettings: View {
                     Text("Also in the View menu and on the project’s bar.")
                 }
             }
+            #if !EDITOR_ONLY
+            KanbanSection()
+            #endif
             Section {
                 Text("A project’s repositories, environment, agents, task sources and hooks are set in the project itself: Edit Project on its page.")
                     .foregroundStyle(.secondary)
@@ -425,6 +429,38 @@ private struct ProjectsSettings: View {
         .formStyle(.grouped)
     }
 }
+
+#if !EDITOR_ONLY
+/// How long done tasks stay on the Kanban; while they are on it, their trackers' items are still followed.
+private struct KanbanSection: View {
+    @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
+
+    var body: some View {
+        Section {
+            Picker("Remove done tasks", selection: $keepsDoneDays) {
+                ForEach(KanbanSettings.offeredDays, id: \.self) { days in
+                    Text(Self.title(days)).tag(days)
+                }
+            }
+        } header: {
+            Text("Kanban")
+        } footer: {
+            Text("Counted from a task’s last change. While a done task is on the Kanban, its tracker’s comments still come in and mark it; it goes back to the queue when it is reopened in the tracker or given back to you.")
+        }
+    }
+
+    private static func title(_ days: Int) -> LocalizedStringKey {
+        switch days {
+        case 0: "Never"
+        case 1: "After a day"
+        case 3: "After 3 days"
+        case 7: "After a week"
+        case 14: "After 2 weeks"
+        default: "After 30 days"
+        }
+    }
+}
+#endif
 
 /// Open at login, through macOS's own list (System Settings → General → Login Items), which it reads back from.
 private struct LaunchAtLoginToggle: View {

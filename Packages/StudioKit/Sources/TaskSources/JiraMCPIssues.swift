@@ -18,8 +18,29 @@ struct JiraMCPIssues: ItemReader {
     var files: MCPFilesCall?
     /// Stops the server once the sync is over.
     var stop: @Sendable () async -> Void = {}
+    /// The account the server reads with, asked once through `jira_get_user_profile`.
+    let me = JiraMe()
+    var knowsMine: Bool { true }
 
-    static let fields = "summary,description,status"
+    private func mine(_ issue: [String: Any]) async -> Bool? {
+        await me.isMine(issue["assignee"]) { [call] in
+            let result = try await call("jira_get_user_profile", .object(["user_identifier": .string("currentUser()")]))
+            guard !result.isError, let found = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any],
+                  let person = (found["user"] as? [String: Any]).flatMap(JiraPerson.init) else {
+                throw TaskSourceError("atlassian-mcp didn’t say who the account is.")
+            }
+            return person
+        }
+    }
+
+    /// The issue with whether it is the user's own.
+    private func mineItem(_ issue: [String: Any]) async -> SourceItem? {
+        guard var item = item(issue) else { return nil }
+        item.isMine = await mine(issue)
+        return item
+    }
+
+    static let fields = "summary,description,status,assignee"
 
     func open() async throws -> [SourceItem] {
         var items: [SourceItem] = []
@@ -39,7 +60,11 @@ struct JiraMCPIssues: ItemReader {
         ]))
         guard !result.isError else { throw TaskSourceError(Self.message(result.content)) }
         let found = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]
-        return (found?["issues"] as? [[String: Any]] ?? []).compactMap(item)
+        var items: [SourceItem] = []
+        for issue in found?["issues"] as? [[String: Any]] ?? [] {
+            if let item = await mineItem(issue) { items.append(item) }
+        }
+        return items
     }
 
     func current(_ reference: String) async throws -> SourceItem? {
@@ -51,7 +76,8 @@ struct JiraMCPIssues: ItemReader {
             if result.content.contains("404") || result.content.localizedCaseInsensitiveContains("does not exist") { return nil }
             throw TaskSourceError(Self.message(result.content))
         }
-        return (try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]).flatMap(item)
+        guard let issue = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any] else { return nil }
+        return await mineItem(issue)
     }
 
     func close() async { await stop() }

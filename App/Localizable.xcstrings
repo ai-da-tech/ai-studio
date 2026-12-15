@@ -1,6 +1,76 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Remove done tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убирать готовые задачи"
+          }
+        }
+      }
+    },
+    "After a day": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через день"
+          }
+        }
+      }
+    },
+    "After 3 days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через 3 дня"
+          }
+        }
+      }
+    },
+    "After a week": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через неделю"
+          }
+        }
+      }
+    },
+    "After 2 weeks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через 2 недели"
+          }
+        }
+      }
+    },
+    "After 30 days": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Через 30 дней"
+          }
+        }
+      }
+    },
+    "Counted from a task’s last change. While a done task is on the Kanban, its tracker’s comments still come in and mark it; it goes back to the queue when it is reopened in the tracker or given back to you.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Считается от последнего изменения задачи. Пока готовая задача на канбане, комментарии из трекера к ней приходят и помечают её; в очередь она возвращается, когда её переоткрыли в трекере или снова назначили на вас."
+          }
+        }
+      }
+    },
     "API key": {
       "localizations": {
         "ru": {
@@ -5899,12 +5969,12 @@
         }
       }
     },
-    "Board": {
+    "Kanban": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доска"
+            "value": "Канбан"
           }
         }
       }
@@ -5919,22 +5989,12 @@
         }
       }
     },
-    "Task board (⇧⌘B)": {
+    "Kanban (⇧⌘B)": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доска задач (⇧⌘B)"
-          }
-        }
-      }
-    },
-    "Task board": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Доска задач"
+            "value": "Канбан (⇧⌘B)"
           }
         }
       }
@@ -10129,12 +10189,12 @@
         }
       }
     },
-    "Switch between the task board and the code, with the task’s chat beside the code.": {
+    "Switch between the Kanban and the code, with the task’s chat beside the code.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Переключение между доской задач и кодом; рядом с кодом — чат задачи."
+            "value": "Переключение между канбаном и кодом; рядом с кодом — чат задачи."
           }
         }
       }
@@ -17250,12 +17310,12 @@
         }
       }
     },
-    "What is turned on becomes tasks on the board, kept in step as it changes. The tokens go below.": {
+    "What is turned on becomes tasks on the Kanban, kept in step as it changes. The tokens go below.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Включённое становится задачами на доске и обновляется вместе с источником. Токены — ниже."
+            "value": "Включённое становится задачами на канбане и обновляется вместе с источником. Токены — ниже."
           }
         }
       }
@@ -40918,12 +40978,12 @@
         }
       }
     },
-    "The board and the tasks’ chats (⇧⌘B)": {
+    "The Kanban and the tasks’ chats (⇧⌘B)": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доска и чаты задач (⇧⌘B)"
+            "value": "Канбан и чаты задач (⇧⌘B)"
           }
         }
       }
@@ -41198,12 +41258,12 @@
         }
       }
     },
-    "The project's board, with every task": {
+    "The project's Kanban, with every task": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доска проекта со всеми задачами"
+            "value": "Канбан проекта со всеми задачами"
           }
         }
       }

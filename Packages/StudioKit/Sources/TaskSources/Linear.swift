@@ -85,6 +85,8 @@ struct JiraIssues: ItemReader {
     let site: URL
     let jql: String
     let client: JSONClient
+    let me = JiraMe()
+    var knowsMine: Bool { true }
 
     init(site: String, email: String, token: String?, jql: String, transport: @escaping HTTPTransport) throws {
         self.site = try Self.siteURL(site)
@@ -95,7 +97,7 @@ struct JiraIssues: ItemReader {
         }
     }
 
-    private static let fields = "summary,description,status"
+    private static let fields = "summary,description,status,assignee"
 
     static func siteURL(_ site: String) throws -> URL {
         guard let url = URL(string: site.hasPrefix("http") ? site : "https://" + site), url.host() != nil else {
@@ -122,18 +124,35 @@ struct JiraIssues: ItemReader {
             URLQueryItem(name: "jql", value: openQuery), URLQueryItem(name: "fields", value: Self.fields),
             URLQueryItem(name: "maxResults", value: "100"),
         ])
-        return ((found as? [String: Any])?["issues"] as? [[String: Any]] ?? []).compactMap(item)
+        var items: [SourceItem] = []
+        for issue in (found as? [String: Any])?["issues"] as? [[String: Any]] ?? [] {
+            if let item = await item(issue) { items.append(item) }
+        }
+        return items
     }
 
     func current(_ reference: String) async throws -> SourceItem? {
         do {
-            return (try await client.get("rest/api/3/issue/\(reference)", query: [URLQueryItem(name: "fields", value: Self.fields)]) as? [String: Any]).flatMap(item)
+            guard let issue = try await client.get("rest/api/3/issue/\(reference)", query: [URLQueryItem(name: "fields", value: Self.fields)]) as? [String: Any]
+            else { return nil }
+            return await item(issue)
         } catch let error as TaskSourceError where error.status == 404 {
             return nil
         }
     }
 
-    private func item(_ issue: [String: Any]) -> SourceItem? {
+    private func item(_ issue: [String: Any]) async -> SourceItem? {
+        guard var item = plainItem(issue) else { return nil }
+        item.isMine = await me.isMine((issue["fields"] as? [String: Any])?["assignee"]) { [client] in
+            guard let user = try await client.get("rest/api/3/myself", query: []) as? [String: Any], let person = JiraPerson(user) else {
+                throw TaskSourceError("Jira didn’t say who the account is.")
+            }
+            return person
+        }
+        return item
+    }
+
+    private func plainItem(_ issue: [String: Any]) -> SourceItem? {
         guard let key = issue["key"] as? String, let fields = issue["fields"] as? [String: Any], let summary = fields["summary"] as? String else { return nil }
         let url = site.appending(path: "browse/\(key)").absoluteString
         let description = Self.plainText(fields["description"]).trimmingCharacters(in: .whitespacesAndNewlines)

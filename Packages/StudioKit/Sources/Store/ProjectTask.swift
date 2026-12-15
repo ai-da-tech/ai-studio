@@ -16,6 +16,9 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
     public var parentID: UUID?
     /// Its item's state in the tracker, as last read — "В разработке" — for a task brought in from one.
     public var trackerState: String?
+    /// Whether its item was the user's own in the tracker (assigned to them), as last read; nil where the tracker
+    /// doesn't say. A done task given back to the user goes back to the queue.
+    public var trackerMine: Bool?
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -29,6 +32,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         assignee: String? = nil,
         parentID: UUID? = nil,
         trackerState: String? = nil,
+        trackerMine: Bool? = nil,
         createdAt: Date = .now
     ) {
         self.id = id
@@ -40,6 +44,7 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
         self.assignee = assignee
         self.parentID = parentID
         self.trackerState = trackerState
+        self.trackerMine = trackerMine
         self.createdAt = createdAt
         self.updatedAt = createdAt
     }
@@ -135,7 +140,7 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         case closedInTracker(tracker: String)
         /// `author` commented on the item after the task was done, and the task went back to the queue: an item
         /// still closed in the tracker, in `state` there (when it has states), doesn't make it done again until
-        /// that changes.
+        /// that changes. Only 0.5.12 wrote these; a comment no longer reopens a task.
         case reopenedByComment(tracker: String, author: String, state: String?)
         /// The task was written here and an item made for it in the tracker, `reference` there, given to `assignee`
         /// (nobody when nil); the task follows the item from then on.

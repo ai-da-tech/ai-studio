@@ -13,11 +13,13 @@ struct TaskBoard: View {
     let newTask: () -> Void
 
     private static let columns: [TaskStatus] = [.queued, .review, .running, .waiting, .done]
+    /// Done tasks leave after this many days without a change; 0 keeps them (Settings → Projects → Kanban).
+    @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Board")
+                Text("Kanban")
                     .font(.title3.weight(.semibold))
                 Text("Drag a card to change its status")
                     .font(.callout)
@@ -46,7 +48,8 @@ struct TaskBoard: View {
 
     /// Newest first, so what was just added or moved stays in sight.
     private func tasks(in status: TaskStatus) -> [ProjectTask] {
-        workspace.tasks.filter { $0.status == status && workspace.isShown($0) }.sorted { $0.createdAt > $1.createdAt }
+        workspace.tasks.filter { $0.status == status && workspace.isShown($0) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays) }
+            .sorted { $0.createdAt > $1.createdAt }
     }
 }
 

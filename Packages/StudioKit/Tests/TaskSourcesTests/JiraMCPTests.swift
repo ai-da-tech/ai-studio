@@ -18,12 +18,14 @@ private func project(_ database: StudioDatabase) throws -> Project {
         let project = try project(database)
         let calls = Mutex<[String]>([])
         let issues = Mutex<[[String: Any]]>([
-            ["key": "OPS-4", "summary": "Rotate keys", "description": "Every 90 days.", "status": ["name": "In Progress", "category": "In Progress", "color": "yellow"]],
+            ["key": "OPS-4", "summary": "Rotate keys", "description": "Every 90 days.", "status": ["name": "In Progress", "category": "In Progress", "color": "yellow"],
+             "assignee": ["display_name": "Me", "account_id": "me-1"]],
         ])
         let call: MCPToolCall = { tool, arguments in
             calls.withLock { $0.append("\(tool) \(arguments["jql"]?.stringValue ?? arguments["issue_key"]?.stringValue ?? "")") }
             let body: Any = switch tool {
             case "jira_search": ["issues": issues.withLock { $0 }]
+            case "jira_get_user_profile": ["success": true, "user": ["display_name": "Me", "account_id": "me-1"]]
             default: ["key": "OPS-4", "summary": "Rotate keys", "status": ["name": "Готово", "category": "Готово", "color": "green"]]
             }
             return ToolResult(String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self))
@@ -34,7 +36,9 @@ private func project(_ database: StudioDatabase) throws -> Project {
         let task = try #require(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks).created.first)
         #expect(task.title == "Rotate keys")
         #expect(task.details == "Every 90 days.\n\nJira issue OPS-4: https://acme.atlassian.net/browse/OPS-4")
-        #expect(calls.withLock { $0 } == ["jira_search (project = OPS) AND statusCategory != Done ORDER BY created DESC"])
+        #expect(calls.withLock { $0 } == ["jira_search (project = OPS) AND statusCategory != Done ORDER BY created DESC", "jira_get_user_profile "])
+        // Assigned to the account the server reads with: mine.
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["OPS-4"]?.trackerMine == true)
 
         // Done in a Russian-speaking Jira: the colour tells, not the name.
         issues.withLock { $0 = [] }

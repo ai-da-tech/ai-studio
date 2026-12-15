@@ -197,26 +197,18 @@ extension TaskSourceSync {
         try await newComments(with: reader, source: source, project: project, tasks: tasks).values.reduce(0, +)
     }
 
-    /// How long a done task's item is still read for comments: one written after the task was done takes it back to
-    /// the queue (the user, 2026-12-15: a comment on a task still on the board must not go unseen).
-    static let watchesDone: TimeInterval = 30 * 24 * 3600
-
     /// The same, saying which tasks got new comments and how many.
+    /// A done task still on the Kanban is read too (the user, 2026-12-15: a comment on it must not go unseen): its
+    /// comments mark it, and only the tracker's status or the item given back to the user reopen it.
     static func newComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-                            now: Date = .now) async throws -> [UUID: Int] {
+                            watchesDone: TimeInterval = KanbanSettings.watchesDone(), now: Date = .now) async throws -> [UUID: Int] {
         var added: [UUID: Int] = [:]
         for (reference, task) in try tasks.tasks(from: source.id, in: project)
         where task.status != .done || now.timeIntervalSince(task.updatedAt) < watchesDone {
             var known: [String: TaskEntry] = [:]
-            var doneAt: Date?
             for entry in try tasks.entries(of: task.id) {
-                switch entry.kind {
-                case .trackerComment(let id, _, _): known[id] = entry
-                case .status(.done), .closedInTracker: doneAt = max(doneAt ?? entry.at, entry.at)
-                default: break
-                }
+                if case .trackerComment(let id, _, _) = entry.kind { known[id] = entry }
             }
-            var reopenedBy: String?
             for comment in try await reader.comments(of: reference) where !comment.isOurs {
                 if let entry = known[comment.id] {
                     // Read before its time was taken: put at the tracker's time.
@@ -229,12 +221,6 @@ extension TaskSourceSync {
                 try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body),
                                            at: comment.created ?? .now))
                 added[task.id, default: 0] += 1
-                // Written after the task was done (one from before was only read late): the task isn't finished.
-                if task.status == .done, (comment.created ?? .now) > (doneAt ?? .distantPast) { reopenedBy = comment.author }
-            }
-            if let reopenedBy {
-                let state = (try? await reader.current(reference))?.state
-                try tasks.reopenForComment(task.id, tracker: source.tracker, author: reopenedBy, state: state)
             }
         }
         return added

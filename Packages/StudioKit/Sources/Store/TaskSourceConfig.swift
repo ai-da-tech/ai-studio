@@ -158,6 +158,8 @@ public struct SourceItem: Hashable, Sendable {
     public let isCancelled: Bool
     /// Who has it, where the tracker says; the Team page's lanes go by it.
     public var assignee: TeamMember?
+    /// Whether it is assigned to the user whose account the source reads with; nil where the tracker doesn't say.
+    public var isMine: Bool?
     /// When it last changed, and its priority by the tracker's name, where read.
     public var updated: Date?
     public var priority: String?

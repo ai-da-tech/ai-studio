@@ -87,10 +87,20 @@ public enum TaskSourceSync {
         }
     }
 
-    static func sync(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore) async throws -> SourceSyncResult {
+    static func sync(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
+                     watchesDone: TimeInterval = KanbanSettings.watchesDone(), now: Date = .now) async throws -> SourceSyncResult {
         var items = try await reader.open()
         let listed = Set(items.map(\.reference))
-        for (reference, task) in try tasks.tasks(from: source.id, in: project) where task.status != .done && !listed.contains(reference) {
+        let known = try tasks.tasks(from: source.id, in: project)
+        // A done task on the Kanban whose item is the user's and has left the list: whether it was given to someone
+        // else, so that given back it goes back to the queue. Only where the tracker says whose an item is.
+        if reader.knowsMine {
+            for (reference, task) in known where task.status == .done && task.trackerMine != false && !listed.contains(reference)
+                && now.timeIntervalSince(task.updatedAt) < watchesDone {
+                if let mine = try await reader.current(reference)?.isMine { try tasks.noteMine(mine, of: task.id) }
+            }
+        }
+        for (reference, task) in known where task.status != .done && !listed.contains(reference) {
             if let item = try await reader.current(reference) {
                 // Still open but filtered out, as when its label was taken off: it stays as it is.
                 if !item.isOpen { items.append(item) }

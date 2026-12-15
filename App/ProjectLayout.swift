@@ -28,7 +28,7 @@ enum ProjectLayout: String, CaseIterable, Identifiable {
     var detail: LocalizedStringKey {
         switch self {
         case .unified: "Tasks and files as tabs, the files panel on the right."
-        case .modes: "Switch between the task board and the code, with the task’s chat beside the code."
+        case .modes: "Switch between the Kanban and the code, with the task’s chat beside the code."
         case .ide: "Files on the left, the editor in the middle, the task’s chat on the right."
         }
     }

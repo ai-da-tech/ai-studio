@@ -106,65 +106,98 @@ private final class Routes: Sendable {
         #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks).isEmpty)
     }
 
-    @Test func aCommentAfterDoneTakesTheTaskBackToTheQueueAndAClosedItemLeavesItThere() async throws {
+    @Test func aCommentOnADoneTaskOnlyMarksIt() async throws {
         let database = try StudioDatabase()
-        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-reopen-\(UUID().uuidString)"))
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-done-\(UUID().uuidString)"))
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
-        let open = SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: true)
-        let closed = SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false)
-        _ = try database.tasks.sync([open], from: source, in: project.id)
-        _ = try database.tasks.sync([closed], from: source, in: project.id)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false)], from: source, in: project.id)
         let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"])
         #expect(task.status == .done)
-
-        // Written before it was done, only read now: nothing new to do.
-        let early = Routes(["GET /repos/acme/app/issues/5/comments": [
-            ["id": 200, "body": "Thanks", "user": ["login": "ann"], "created_at": "2026-01-01T09:00:00Z"],
-        ]])
-        let before = GitHubIssues(repository: "acme/app", token: "t", transport: early.transport)
-        #expect(try await TaskSourceSync.newComments(with: before, source: source, project: project.id, tasks: database.tasks) == [task.id: 1])
-        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .done)
-
-        // Written after: back to the queue, marked as commented on.
-        let later = ISO8601DateFormatter().string(from: .now.addingTimeInterval(60))
         let routes = Routes(["GET /repos/acme/app/issues/5/comments": [
-            ["id": 200, "body": "Thanks", "user": ["login": "ann"], "created_at": "2026-01-01T09:00:00Z"],
-            ["id": 201, "body": "Still crashes on 26.2", "user": ["login": "bob"], "created_at": later],
+            ["id": 201, "body": "Still crashes on 26.2", "user": ["login": "bob"]],
         ]])
         let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        // Read, and said to have come in (the Kanban marks it), but the task stays done.
         #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks) == [task.id: 1])
-        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
-        #expect(try database.tasks.entries(of: task.id).contains { if case .reopenedByComment(_, "bob", _) = $0.kind { true } else { false } })
-
-        // The item still closed in the tracker doesn't make it done again.
-        _ = try database.tasks.sync([closed], from: source, in: project.id)
-        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
-        // Done here again, the next comment brings it back once more.
-        try database.tasks.setStatus(.done, of: task.id)
-        #expect(try database.tasks.reopenForComment(task.id, tracker: "Jira", author: "cy", state: "Done"))
-        #expect(try !database.tasks.reopenForComment(task.id, tracker: "Jira", author: "cy", state: "Done"))
-        // Closed from another state there, it is done again.
-        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false, state: "Done")],
-                                    from: source, in: project.id)
-        #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .queued)
-        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false, state: "Closed")],
-                                    from: source, in: project.id)
         #expect(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"]?.status == .done)
     }
 
-    @Test func aDoneTaskLongAgoIsntReadForComments() async throws {
+    @Test func aDoneTaskGoesBackToTheQueueWhenItsItemIsGivenBackToMe() throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-mine-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.dev", jql: ""))
+        func item(_ state: String, mine: Bool, open: Bool = true) -> SourceItem {
+            var item = SourceItem(reference: "SHN-1", title: "Crash", details: "", url: "", isOpen: open, state: state)
+            item.isMine = mine
+            return item
+        }
+        func status() throws -> TaskStatus? { try database.tasks.tasks(from: source.id, in: project.id)["SHN-1"]?.status }
+        _ = try database.tasks.sync([item("In Progress", mine: true)], from: source, in: project.id)
+        let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["SHN-1"])
+        try database.tasks.setStatus(.done, of: task.id)
+        // Still mine and as it was: done here stays done.
+        _ = try database.tasks.sync([item("In Progress", mine: true)], from: source, in: project.id)
+        #expect(try status() == .done)
+        // Moved on by someone else, given to them: someone else's item stays done here.
+        _ = try database.tasks.sync([item("Testing", mine: false)], from: source, in: project.id)
+        #expect(try status() == .done)
+        // Given back to me: back in the queue.
+        _ = try database.tasks.sync([item("Testing", mine: true)], from: source, in: project.id)
+        #expect(try status() == .queued)
+        // Done again; the item leaves my list for someone else's (read apart), then comes back to me.
+        try database.tasks.setStatus(.done, of: task.id)
+        try database.tasks.noteMine(false, of: task.id)
+        _ = try database.tasks.sync([item("Testing", mine: true)], from: source, in: project.id)
+        #expect(try status() == .queued)
+        // Done again, then reopened in the tracker while mine: its status there decides.
+        try database.tasks.setStatus(.done, of: task.id)
+        _ = try database.tasks.sync([item("Reopened", mine: true)], from: source, in: project.id)
+        #expect(try status() == .queued)
+    }
+
+    @Test func aDoneTaskOffTheKanbanIsntReadForComments() async throws {
         let database = try StudioDatabase()
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-old-\(UUID().uuidString)"))
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
-        _ = try database.tasks.sync([SourceItem(reference: "acme/app#6", title: "Old", details: "", url: "", isOpen: false)], from: source, in: project.id)
         _ = try database.tasks.sync([SourceItem(reference: "acme/app#6", title: "Old", details: "", url: "", isOpen: true)], from: source, in: project.id)
         let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#6"])
         try database.tasks.setStatus(.done, of: task.id)
         let routes = Routes(["GET /repos/acme/app/issues/6/comments": [["id": 300, "body": "Hm", "user": ["login": "ann"]]]])
         let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
-        let later = Date.now.addingTimeInterval(TaskSourceSync.watchesDone + 3600)
-        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks, now: later).isEmpty)
+        let later = Date.now.addingTimeInterval(3 * 24 * 3600 + 60)
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                                     watchesDone: 3 * 24 * 3600, now: later).isEmpty)
         #expect(routes.calls.isEmpty)
+        // Still on it: read.
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                                     watchesDone: 3 * 24 * 3600) == [task.id: 1])
+    }
+
+    @Test func jiraSaysWhichIssuesAreMine() async throws {
+        let routes = Routes([
+            "GET /rest/api/3/myself": ["accountId": "me-1", "displayName": "Me"],
+            "GET /rest/api/3/search/jql": ["issues": [
+                ["key": "SHN-1", "fields": ["summary": "Mine", "status": ["name": "In Progress"], "assignee": ["accountId": "me-1"]]],
+                ["key": "SHN-2", "fields": ["summary": "Theirs", "status": ["name": "In Progress"], "assignee": ["accountId": "ann-2"]]],
+                ["key": "SHN-3", "fields": ["summary": "Nobody's", "status": ["name": "To Do"], "assignee": NSNull()]],
+            ]],
+        ])
+        let reader = try JiraIssues(site: "https://acme.atlassian.net", email: "me@acme.dev", token: "t", jql: "", transport: routes.transport)
+        let items = try await reader.open()
+        #expect(items.map(\.isMine) == [true, false, false])
+        // Who I am is asked once.
+        #expect(routes.calls.filter { $0 == "GET /rest/api/3/myself" }.count == 1)
+    }
+
+    @Test func theKanbanKeepsDoneTasksForTheDaysChosen() {
+        var task = ProjectTask(projectID: UUID(), title: "T", status: .done)
+        task.updatedAt = .now.addingTimeInterval(-2 * 24 * 3600)
+        #expect(KanbanSettings.isShown(task, keepsDoneDays: 0))
+        #expect(KanbanSettings.isShown(task, keepsDoneDays: 3))
+        #expect(!KanbanSettings.isShown(task, keepsDoneDays: 1))
+        task.status = .review
+        #expect(KanbanSettings.isShown(task, keepsDoneDays: 1))
     }
 
     @Test func readsTrackersTimes() throws {

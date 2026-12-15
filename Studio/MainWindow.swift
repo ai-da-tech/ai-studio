@@ -653,7 +653,7 @@ private struct ProjectTaskRows: View {
             }
             .buttonStyle(.plain)
             .selectionDisabled()
-            .help("The project's board, with every task")
+            .help("The project's Kanban, with every task")
         }
     }
 
