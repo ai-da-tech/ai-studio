@@ -17,6 +17,16 @@ public struct AndroidTools: Sendable {
         AndroidSDK.find().map { AndroidTools(sdk: $0) }
     }
 
+    /// Where android_build runs Gradle: the project's folder here, or a copy of the task's working copy elsewhere.
+    var place: XcodeTools?
+
+    /// The tools building with Gradle on this Mac, in the project's folder or the copy `place` gives.
+    public func building(in place: XcodeTools) -> AndroidTools {
+        var tools = self
+        tools.place = place
+        return tools
+    }
+
     /// The tools for a project elsewhere, taking APKs from there.
     public func fetching(_ fetch: @escaping @Sendable (String) async throws -> URL) -> AndroidTools {
         var tools = self
@@ -28,6 +38,7 @@ public struct AndroidTools: Sendable {
         [AndroidDevicesTool(sdk: sdk), AndroidBootTool(sdk: sdk), AndroidShutdownTool(sdk: sdk), AndroidInstallTool(sdk: sdk, fetch: fetch),
          AndroidLaunchTool(sdk: sdk), AndroidScreenTool(sdk: sdk), AndroidUITool(sdk: sdk), AndroidTapTool(sdk: sdk),
          AndroidTypeTool(sdk: sdk), AndroidSwipeTool(sdk: sdk), AndroidPressTool(sdk: sdk), AndroidLogTool(sdk: sdk)]
+            + (place.map { [AndroidBuildTool(sdk: sdk, place: $0)] } ?? [])
     }
 }
 
@@ -36,6 +47,15 @@ public struct AndroidTools: Sendable {
 struct AndroidSDK: Sendable {
     let adb: String
     let emulator: String?
+
+    /// The SDK's folder: above its platform-tools or emulator; nil for Homebrew's adb alone.
+    var root: String? {
+        for tool in [adb, emulator].compactMap({ $0 }) {
+            let parent = ((tool as NSString).deletingLastPathComponent as NSString)
+            if ["platform-tools", "emulator"].contains(parent.lastPathComponent) { return parent.deletingLastPathComponent }
+        }
+        return nil
+    }
 
     static func find(environment: [String: String] = ProcessInfo.processInfo.environment, home: String = NSHomeDirectory()) -> AndroidSDK? {
         let files = FileManager.default
@@ -231,7 +251,7 @@ func androidInputText(_ text: String) throws -> String {
 
 private let deviceProperty = ("device", "string", "The device: an emulator's name (AVD), a serial such as emulator-5554, or a model. The running one by default.")
 
-private func failure(_ result: ProcessOutput, _ fallback: String) -> ToolResult {
+func failure(_ result: ProcessOutput, _ fallback: String) -> ToolResult {
     let text = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
     return ToolResult(text.isEmpty ? fallback : clippedOutput(text), isError: true)
 }
@@ -336,8 +356,10 @@ struct AndroidInstallTool: Tool {
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let given = try arguments.string("apk")
         guard given.hasSuffix(".apk") else { throw ToolFailure("\(given) isn't an .apk.") }
-        let apk = try await fetch?(given) ?? resolvePath(given)
-        defer { if fetch != nil { try? FileManager.default.removeItem(at: apk) } }
+        // An APK android_build made in the copy here is taken where it is; others come from where the project is.
+        let built = AndroidBuildTool.isBuiltHere(given)
+        let apk = built ? URL(fileURLWithPath: given) : try await fetch?(given) ?? resolvePath(given)
+        defer { if fetch != nil, !built { try? FileManager.default.removeItem(at: apk) } }
         guard FileManager.default.fileExists(atPath: apk.path(percentEncoded: false)) else {
             throw ToolFailure("No .apk at \(apk.path(percentEncoded: false)) on this Mac.")
         }

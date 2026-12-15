@@ -576,7 +576,8 @@ extension TaskWorkspace {
         let simulators = SimulatorTools.isAvailable && platforms.apple
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
         // An APK built where the project is comes here to be installed.
-        var androidTools = platforms.android ? AndroidTools.available() : nil
+        // Gradle builds on this Mac where Xcode does: the project's folder, or the copy of a project elsewhere.
+        var androidTools = platforms.android ? AndroidTools.available()?.building(in: xcode) : nil
         if project.environment.kind != .local, let tools = androidTools {
             let host = ProjectHosts.host(for: project), root = folders.first ?? "/"
             androidTools = tools.fetching { path in

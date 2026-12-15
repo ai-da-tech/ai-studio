@@ -126,7 +126,13 @@ final class ProjectDebugger {
         }
         launchConfigurations = configurations
         self.compounds = compounds
-        detected = await ProjectEntries.configurations(for: runs, on: host)
+        var found = await ProjectEntries.configurations(for: runs, on: host)
+        // A native Android app — a Gradle wrapper and an app's manifest — debugs on a device of this Mac's.
+        for folder in folders {
+            let probe = try? await host.run("[ -f gradlew ] && ls */src/main/AndroidManifest.xml >/dev/null 2>&1", in: folder, timeout: .seconds(15))
+            if probe?.status == 0 { found.append(DebugConfiguration.androidApp(folder: folder, device: nil)) }
+        }
+        detected = found
     }
 
     // MARK: Breakpoints
@@ -392,6 +398,12 @@ final class ProjectDebugger {
         return begin(DebugConfiguration.xcodeApp(folder: folder, scheme: scheme, simulator: simulator))
     }
 
+    /// Debugs a native Android app on a device or emulator of this Mac's, from the project's folder or `folder`.
+    func launchAndroid(folder: String?, device: String?) throws -> DebugRun {
+        guard let folder = folder ?? repositories.first else { throw HostFailure("The project has no folder to build.") }
+        return begin(DebugConfiguration.androidApp(folder: folder, device: device))
+    }
+
     // MARK: On this Mac
 
     /// Whether a configuration of a project elsewhere runs on this Mac: an Xcode app, a Flutter app on a device of
@@ -418,7 +430,7 @@ final class ProjectDebugger {
     func goesToMac(_ target: DebugTarget) async -> Bool {
         guard macCopy != nil else { return false }
         switch target {
-        case .xcode:
+        case .xcode, .android:
             return true
         case .configuration(let name):
             let names = compounds.first { $0.name == name }?.configurations ?? [name]
@@ -1095,6 +1107,7 @@ struct AgentDebugController: DebugController {
         case .configuration(let name): try await debugger.launch(name, runs: runs)
         case .entry(let file, let function): try await debugger.launchEntry(file: file, function: function)
         case .xcode(let folder, let scheme, let simulator): try debugger.launchXcode(folder: folder, scheme: scheme, simulator: simulator)
+        case .android(let folder, let device): try debugger.launchAndroid(folder: folder, device: device)
         }
         return run.name
     }

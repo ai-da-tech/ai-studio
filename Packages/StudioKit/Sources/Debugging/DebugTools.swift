@@ -10,6 +10,9 @@ public enum DebugTarget: Sendable, Equatable {
     /// An Xcode scheme's app or a Swift package's executable on this Mac, or on a simulator when `simulator` is
     /// given (`booted` for the running one); in the repository `folder`, the project's first when nil.
     case xcode(folder: String?, scheme: String?, simulator: String?)
+    /// A native Android app (Java or Kotlin) built with Gradle on this Mac and debugged on a device or emulator here;
+    /// `folder` holds gradlew, the project's first when nil.
+    case android(folder: String?, device: String?)
 }
 
 /// A debug session's state, cheap to ask for while waiting.
@@ -94,7 +97,10 @@ public protocol DebugController: Sendable {
 
 extension DebugController {
     public func goesToMac(_ target: DebugTarget) async -> Bool {
-        if case .xcode = target { true } else { false }
+        switch target {
+        case .xcode, .android: true
+        case .configuration, .entry: false
+        }
     }
 
     public func setBreakpoint(_ path: String, line: Int, condition: String?, logMessage: String?) async {
@@ -311,11 +317,13 @@ private struct DebugOnMac: AgentKit.Tool {
     var spec: ToolSpec {
         ToolSpec(
             name: "debug_on_mac",
-            description: "Debug on this Mac what only the Mac runs, from a copy of the project's working copy brought here (uncommitted changes included), with the breakpoints set; the stack and breakpoints use the project's paths. Either an Xcode scheme's app or a Swift package's executable (xcode_scheme, on the Mac or a simulator), or, as start_debugging takes them, a launch.json configuration or a file — a Swift package for the Mac, a Flutter app on a device of the Mac's. Waits up to wait_seconds (120 when left out) for a stop, then shows where. The user approves every start.",
+            description: "Debug on this Mac what only the Mac runs, from a copy of the project's working copy brought here (uncommitted changes included), with the breakpoints set; the stack and breakpoints use the project's paths. Either an Xcode scheme's app or a Swift package's executable (xcode_scheme, on the Mac or a simulator), a native Android app in Java or Kotlin (android: built with its Gradle wrapper, installed on a running device or emulator, joined over JDWP), or, as start_debugging takes them, a launch.json configuration or a file — a Swift package for the Mac, a Flutter app on a device of the Mac's. Waits up to wait_seconds (120 when left out) for a stop, then shows where. The user approves every start.",
             inputSchema: object([
                 "xcode_scheme": ("string", "An Xcode scheme or package product to build and debug; \"\" finds it (the one named as the project)."),
                 "simulator": ("string", "With xcode_scheme: a simulator's UDID, or \"booted\", to debug there instead of on the Mac."),
-                "folder": ("string", "With xcode_scheme: the folder with the project or Package.swift, relative to \(tools.root); the project's folder when left out."),
+                "android": ("boolean", "Debug the native Android app whose gradlew is in folder (or its android folder)."),
+                "device": ("string", "With android: the device's or emulator's serial; the only running one when left out."),
+                "folder": ("string", "With xcode_scheme or android: the folder with the project, Package.swift or gradlew, relative to \(tools.root); the project's folder when left out."),
                 "name": ("string", "A launch.json configuration or compound."),
                 "file": ("string", "A file's main or test, as start_debugging takes it."),
                 "function": ("string", "With file: the test to debug."),
@@ -328,7 +336,10 @@ private struct DebugOnMac: AgentKit.Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let target: DebugTarget
-        if let scheme = arguments["xcode_scheme"]?.stringValue {
+        if arguments["android"] == .bool(true) {
+            target = .android(folder: arguments["folder"]?.stringValue.flatMap { $0.isEmpty ? nil : tools.resolve($0) },
+                              device: arguments["device"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
+        } else if let scheme = arguments["xcode_scheme"]?.stringValue {
             target = .xcode(folder: arguments["folder"]?.stringValue.flatMap { $0.isEmpty ? nil : tools.resolve($0) },
                             scheme: scheme.isEmpty ? nil : scheme,
                             simulator: arguments["simulator"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
@@ -337,7 +348,7 @@ private struct DebugOnMac: AgentKit.Tool {
         } else if let file = arguments["file"]?.stringValue, !file.isEmpty {
             target = .entry(file: tools.resolve(file), function: arguments["function"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 })
         } else {
-            throw DebugToolError("Give xcode_scheme, a configuration's name, or a file.")
+            throw DebugToolError("Give xcode_scheme, android, a configuration's name, or a file.")
         }
         let wait = min(max(arguments["wait_seconds"]?.intValue ?? 120, 1), 900)
         let name = try await tools.controller.start(target)

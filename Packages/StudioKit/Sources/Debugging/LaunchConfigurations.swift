@@ -684,3 +684,51 @@ extension DebugConfiguration {
         String(name.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
     }
 }
+
+extension DebugConfiguration {
+    /// A native Android app (Java or Kotlin) debugged on a device or emulator of this Mac's: built by its Gradle
+    /// wrapper with a JDK Gradle takes and the Mac's SDK, installed, started waiting for the debugger, its JDWP
+    /// forwarded to a port here, and Java's debugger joined to it. `folder` holds gradlew (or its android folder
+    /// does); `device` is a serial, the only running one when nil. For a project elsewhere it runs on a copy here.
+    public static func androidApp(folder: String, device: String?, task: String = "assembleDebug") -> DebugConfiguration {
+        let name = "Android: \((folder as NSString).lastPathComponent)"
+        let steps = [
+            "set -e",
+            #"[ -x ./gradlew ] || [ -f ./gradlew ] || { [ -f android/gradlew ] && cd android; } || true"#,
+            #"[ -f ./gradlew ] || { echo 'No Gradle wrapper (gradlew) here or in android/.' >&2; exit 1; }"#,
+            #"for j in "$JAVA_HOME" "/Applications/Android Studio.app/Contents/jbr/Contents/Home" /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home /usr/local/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home; do [ -n "$j" ] && [ -x "$j/bin/java" ] && JAVA_HOME="$j" && break; done; export JAVA_HOME"#,
+            #"sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"; export ANDROID_HOME="$sdk""#,
+            #"adb="$sdk/platform-tools/adb"; [ -x "$adb" ] || adb=$(command -v adb)"#,
+            "device=\(device.map(Self.shellQuote) ?? "''")",
+            #"[ -n "$device" ] || device=$("$adb" devices | awk 'NR>1 && $2=="device" {print $1; exit}')"#,
+            #"[ -n "$device" ] || { echo 'No Android device or emulator is running: start one.' >&2; exit 1; }"#,
+            "echo 'Building with Gradle…'",
+            "sh ./gradlew \(Self.shellQuote(task)) --console=plain -q",
+            // The newest APK the build left — Gradle doesn't write it again when nothing changed.
+            #"apk=$(find . -path '*/build/outputs/apk/*' -name '*.apk' -exec ls -t {} + 2>/dev/null | head -1)"#,
+            #"[ -n "$apk" ] || { echo 'Gradle made no APK.' >&2; exit 1; }"#,
+            #"aapt=$(ls -d "$sdk"/build-tools/*/aapt2 2>/dev/null | tail -1)"#,
+            #"package=$("$aapt" dump packagename "$apk")"#,
+            #""$adb" -s "$device" install -r "$apk" >/dev/null"#,
+            #"activity=$("$adb" -s "$device" shell cmd package resolve-activity --brief "$package" | tail -1 | tr -d '\r')"#,
+            #""$adb" -s "$device" shell am force-stop "$package""#,
+            #""$adb" -s "$device" shell am start -D -n "$activity" >/dev/null"#,
+            #"pid=''; for i in $(seq 1 60); do pid=$("$adb" -s "$device" shell pidof "$package" | tr -d '\r'); [ -n "$pid" ] && break; sleep 0.5; done"#,
+            #"[ -n "$pid" ] || { echo "$package didn't start." >&2; exit 1; }"#,
+            #"port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])' 2>/dev/null || echo 8700)"#,
+            #""$adb" -s "$device" forward "tcp:$port" "jdwp:$pid" >/dev/null"#,
+            #"echo "Started $package ($pid) on $device, waiting for the debugger.""#,
+            #"echo "@ai-studio:port=$port""#,
+            // Where the sources are, for the frames' files: Eclipse's server doesn't import an Android project.
+            #"sources=$(find "$PWD" -type d \( -path '*/src/*/java' -o -path '*/src/*/kotlin' \) -not -path '*/build/*' | awk 'BEGIN{printf "["} {if(NR>1)printf ","; printf "\"%s\"", $0} END{printf "]"}')"#,
+            #"echo "@ai-studio:sources=$sources""#,
+        ]
+        let fields: [String: JSONValue] = ["name": .string(name), "type": .string("java"), "request": .string("attach"),
+                                           "hostName": .string("127.0.0.1"), "port": .string("${prepared:port}"), "cwd": .string(folder),
+                                           "sourcePaths": .string("${prepared:sources}")]
+        var configuration = DebugConfiguration(name: name, type: "java", request: "attach", arguments: .object(fields), workspace: folder,
+                                               prepare: "sh -c " + Self.shellQuote(steps.joined(separator: "\n")))
+        configuration.onMac = true
+        return configuration
+    }
+}

@@ -120,3 +120,58 @@ import Testing
         #expect(try await Simctl.devices().allSatisfy { !$0.name.hasPrefix(XcodeTools.simulatorPrefix(task)) })
     }
 }
+
+/// xcode_run on this Mac's real tools: a package's program built by xcodebuild and run with its arguments; an app
+/// opened as a new instance, its output read, quit. Needs Xcode.
+@Suite(.serialized, .disabled(if: ProcessInfo.processInfo.environment["STUDIO_CI"] != nil, "Needs Xcode")) struct XcodeRunLiveTests {
+    @Test(.timeLimit(.minutes(8)))
+    func aPackagesProgramRunsWithItsArguments() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xcode-run-\(UUID().uuidString.prefix(8))")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        _ = try await ProcessRunner.run("/usr/bin/swift", ["package", "init", "--type", "executable", "--name", "Probe"], in: folder, timeout: .seconds(120))
+        try "print(\"args:\", CommandLine.arguments.dropFirst().joined(separator: \",\"))\n".write(to: folder.appending(path: "Sources/Probe/main.swift"), atomically: true, encoding: .utf8)
+        try? FileManager.default.removeItem(at: folder.appending(path: "Sources/Probe/Probe.swift"))
+        let tools = XcodeTools(task: .init(id: "run-\(UUID().uuidString)", title: "run"), root: folder.path(percentEncoded: false))
+        let result = try await XcodeRunTool(tools: tools).call(.object(["arguments": .array([.string("a"), .string("b")])]))
+        #expect(!result.isError && result.content.contains("args: a,b"), "\(result.content)")
+        try? FileManager.default.removeItem(at: XcodeTools.derivedData(for: tools.task))
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func anAppOpensItsOutputIsReadAndItQuits() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "mac-app-\(UUID().uuidString.prefix(8))")
+        let app = folder.appending(path: "Probe.app/Contents/MacOS")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let plist = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>Probe</string><key>CFBundleIdentifier</key><string>tech.ai-da.studio.probe-\(UUID().uuidString.prefix(6))</string><key>CFBundlePackageType</key><string>APPL</string><key>LSUIElement</key><true/></dict></plist>"
+        try plist.write(to: folder.appending(path: "Probe.app/Contents/Info.plist"), atomically: true, encoding: .utf8)
+        try "#!/bin/sh\necho started \"$@\"\nwhile true; do sleep 1; done\n".write(to: app.appending(path: "Probe"), atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: app.appending(path: "Probe").path(percentEncoded: false))
+        let tools = XcodeTools(task: nil, root: folder.path(percentEncoded: false))
+        let opened = try await XcodeRunTool(tools: tools).open(folder.appending(path: "Probe.app"), arguments: ["x"])
+        #expect(!opened.isError && opened.content.contains("is running"), "\(opened.content)")
+        let output = try await MacAppOutputTool().call(.object([:]))
+        #expect(output.content.contains("started x"), "\(output.content)")
+        let stopped = try await MacAppStopTool().call(.object([:]))
+        #expect(stopped.content.hasPrefix("Quit Probe"), "\(stopped.content)")
+        let again = try await MacAppOutputTool().call(.object([:]))
+        #expect(again.isError, "a quit app is forgotten")
+    }
+}
+
+/// android_build on a real Gradle project of this Mac's (`STUDIO_ANDROID_PROJECT=<folder>`), with the Mac's SDK and a
+/// JDK found here; installed too on `STUDIO_ANDROID_DEVICE` when it names a running one.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ANDROID_PROJECT"] != nil), .timeLimit(.minutes(30)))
+func androidBuildMakesAnAPK() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let sdk = try #require(AndroidSDK.find())
+    #expect(sdk.root != nil)
+    #expect(AndroidBuildTool.javaHome() != nil)
+    let tool = AndroidBuildTool(sdk: sdk, place: XcodeTools(task: nil, root: environment["STUDIO_ANDROID_PROJECT"]))
+    var arguments: [String: JSONValue] = [:]
+    if let device = environment["STUDIO_ANDROID_DEVICE"] { arguments["device"] = .string(device) }
+    let result = try await tool.call(.object(arguments))
+    #expect(!result.isError && result.content.contains(".apk"), "\(result.content)")
+    if environment["STUDIO_ANDROID_DEVICE"] != nil { #expect(result.content.contains("Installed"), "\(result.content)") }
+}

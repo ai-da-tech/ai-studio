@@ -1344,3 +1344,73 @@ extension FlutterAppDebugTests {
         await session.stop()
     }
 }
+
+/// Both on one device and one app: one after the other.
+@Suite(.serialized) struct AndroidDebugLiveTests {
+/// A native Android app (`STUDIO_ANDROID_PROJECT=<folder>` whose MainActivity.java logs at `STUDIO_ANDROID_LINE`) on
+/// a running emulator (`STUDIO_ANDROID_DEVICE`): built, installed, started waiting for the debugger, joined over
+/// JDWP, stopped at the line with its locals.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ANDROID_PROJECT"] != nil && ProcessInfo.processInfo.environment["STUDIO_ANDROID_DEVICE"] != nil),
+      .timeLimit(.minutes(30)))
+    func anAndroidAppStopsAtItsLine() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let folder = environment["STUDIO_ANDROID_PROJECT"]!
+    let line = Int(environment["STUDIO_ANDROID_LINE"] ?? "") ?? 13
+    let file = try #require(FileManager.default.enumerator(atPath: folder)?.compactMap { $0 as? String }.first { $0.hasSuffix("MainActivity.java") && !$0.contains("/build/") })
+    let configuration = DebugConfiguration.androidApp(folder: folder, device: environment["STUDIO_ANDROID_DEVICE"])
+    let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [folder + "/" + file: [line]])
+    var thread: Int?
+    var output = ""
+    for await event in session.events {
+        if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+        if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
+        if event.name == "terminated" { break }
+    }
+    let stopped = try #require(thread, "never stopped: \(output.suffix(3000))")
+    let top = try #require(try await session.stackTrace(thread: stopped).first)
+    #expect(top.line == line && top.path?.hasSuffix("MainActivity.java") == true, "stopped at \(top.line) in \(top.path ?? "?")")
+    var values: [String: String] = [:]
+    for scope in try await session.scopes(frame: top.id).prefix(2) {
+        for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+    }
+    // d8 keeps the int; a constant string it may leave out of the locals.
+    #expect(values["count"] == "7", "\(values)")
+    await session.stop()
+}
+
+/// The same app as a project elsewhere: a clone of it (as sbx makes one) changed and not committed, brought to a copy
+/// in the Android project's repository here, debugged from the copy, the stop shown by the clone's own path.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ANDROID_PROJECT"] != nil && ProcessInfo.processInfo.environment["STUDIO_ANDROID_DEVICE"] != nil),
+      .timeLimit(.minutes(30)))
+    func anAndroidAppOfAProjectElsewhereStopsAtTheProjectsLine() async throws {
+    let environment = ProcessInfo.processInfo.environment
+    let mac = environment["STUDIO_ANDROID_PROJECT"]!
+    let project = (mac as NSString).deletingLastPathComponent + "/elsewhere-\(UUID().uuidString.prefix(6))"
+    defer { try? FileManager.default.removeItem(atPath: project) }
+    let cloned = try await LocalHost().run("git clone -q \(mac) \(project)", in: "/", timeout: .seconds(120))
+    #expect(cloned.status == 0, "\(cloned.output)")
+    let file = project + "/app/src/main/java/tech/aida/probe/MainActivity.java"
+    let text = try String(contentsOfFile: file, encoding: .utf8).replacingOccurrences(of: "int count = 7;", with: "int count = 11;")
+    try text.write(toFile: file, atomically: true, encoding: .utf8)
+    let copy = try await MacBuildCopy.sync(project, on: LocalHost(), into: mac, task: "android")
+    defer { Task { await MacBuildCopy.remove(task: "android", from: mac) } }
+    let configuration = DebugConfiguration.androidApp(folder: project, device: environment["STUDIO_ANDROID_DEVICE"]).onMacCopy(copy, of: project)
+    let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [file: [13]])
+    var thread: Int?
+    var output = ""
+    for await event in session.events {
+        if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+        if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
+        if event.name == "terminated" { break }
+    }
+    let stopped = try #require(thread, "never stopped: \(output.suffix(3000))")
+    let top = try #require(try await session.stackTrace(thread: stopped).first)
+    #expect(top.line == 13 && top.path == file, "stopped at \(top.line) in \(top.path ?? "?")")
+    var values: [String: String] = [:]
+    for scope in try await session.scopes(frame: top.id).prefix(2) {
+        for variable in try await session.variables(scope.reference) where values[variable.name] == nil { values[variable.name] = variable.value }
+    }
+    #expect(values["count"] == "11", "the change made elsewhere: \(values)")
+    await session.stop()
+}
+}

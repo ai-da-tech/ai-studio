@@ -32,8 +32,15 @@ struct SourceMap: Sendable, Equatable {
         self.init(configuration.arguments, type: configuration.type)
         if let copied = configuration.copied {
             pairs = (pairs + [(copied.copy, copied.folder, copied.folder)]).sorted { $0.remote.count > $1.remote.count }
+            // Tools name the copy by either path where a link leads to it — `/tmp/…` or `/private/tmp/…`: frames
+            // by the other come back to the project too.
+            let other = copied.copy.hasPrefix("/private/") ? String(copied.copy.dropFirst("/private".count)) : "/private" + copied.copy
+            if other != copied.copy, FileManager.default.fileExists(atPath: other) { aliases = [(other, copied.folder)] }
         }
     }
+
+    /// Other build paths of the same folders, for `local` alone.
+    private var aliases: [(remote: String, local: String)] = []
 
     var isEmpty: Bool { pairs.isEmpty }
 
@@ -49,6 +56,9 @@ struct SourceMap: Sendable, Equatable {
     func local(_ path: String) -> String {
         for pair in pairs {
             if let rest = Self.rest(of: path, under: pair.remote) { return Self.joined(pair.local, rest) }
+        }
+        for alias in aliases {
+            if let rest = Self.rest(of: path, under: alias.remote) { return Self.joined(alias.local, rest) }
         }
         return path
     }

@@ -63,6 +63,22 @@
   развёрнутом виде (`/private/var/…`), а Xcode — в логическом (`/var/…`): у копий в `/Users/…` разницы нет, у проектов
   во временных папках Flutter может не остановиться.
 
+- [x] Mac-приложение без отладчика (2026-12-15): `xcode_run` собирает схему или пакет для Mac (из копии, если проект
+  не на Mac) и запускает — приложение новым экземпляром через `open -n` с выводом в журнал (`AI Studio/Logs`), программу
+  командной строки с аргументами до конца или `wait_seconds`; всегда спрашивает. `mac_app_output` читает вывод,
+  `mac_app_stop` закрывает — только запущенное через `xcode_run`. Проверено вживую (`XcodeRunLiveTests`).
+- [x] Нативный Android (Gradle) с Mac (2026-12-15): `android_build` — `./gradlew` (или `android/gradlew`) на Mac с JDK,
+  который берёт Gradle (`JAVA_HOME`, JBR Android Studio, Homebrew `openjdk@21`/`@17`), и SDK Mac; APK и установка на
+  устройство; `android_install` берёт APK из копии на месте. Отладка Java/Kotlin на устройстве или эмуляторе Mac
+  (`DebugConfiguration.androidApp`): сборка, установка, `am start -D`, `adb forward jdwp`, подключение java-debug,
+  `sourcePaths` из `src/*/java|kotlin` (сервер Eclipse Android-проект не импортирует). Агенту — `debug_on_mac` с
+  `android: true`; в редакторе — «Android: <папка>» в отладке у Gradle-проекта с манифестом приложения. Проверено вживую
+  на эмуляторе Medium_Phone_API_36.1 (`AndroidDebugLiveTests`, `STUDIO_ANDROID_PROJECT`/`STUDIO_ANDROID_DEVICE`):
+  остановка на строке Java, значения; и из копии клона — изменение из «песочницы» видно, кадр по пути проекта.
+  `SourceMap` переводит обратно обе формы пути копии (`/tmp` и `/private/tmp`). Kotlin-исходники так же не проверены.
+- [ ] Релиз 0.5.11 остановлен по просьбе пользователя; в его журнале сборка упала на «Running SwiftLint for
+  CodeEditTextView / CodeEditSourceEditor» — разобраться перед следующим релизом.
+
 **2026-12-15, следующим (пользователь, 2026-12-14): тормоза интерфейса.**
 - [x] Дифф подтормаживает, когда выделяешь все файлы (Git → Commit / изменения); пользователь говорит, что есть «ещё ряд
   тормозов» — спросить, где ещё, и снять профиль (`sample` главного потока, как с CPU в 0.5.4) на каждом. В 0.5.5:

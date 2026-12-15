@@ -46,7 +46,8 @@ public struct XcodeTools: Sendable {
     }
 
     public var all: [any Tool] {
-        [XcodeBuildTool(tools: self, testing: false), XcodeBuildTool(tools: self, testing: true), TaskSimulatorTool(task: task)]
+        [XcodeBuildTool(tools: self, testing: false), XcodeBuildTool(tools: self, testing: true), TaskSimulatorTool(task: task),
+         XcodeRunTool(tools: self), MacAppOutputTool(), MacAppStopTool()]
     }
 
     /// Where the task's builds go: AI Studio's own folder, one DerivedData per task.
@@ -203,9 +204,14 @@ struct XcodeBuildTool: Tool {
     }
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await build(arguments).result
+    }
+
+    /// Builds or tests as asked; with the scheme built and where its products went.
+    func build(_ arguments: JSONValue, forcing forced: String? = nil) async throws -> (result: ToolResult, scheme: String, products: URL) {
         let container = try XcodeContainer.find(at: try await tools.resolve(arguments.optionalString("path")))
         let scheme = try await scheme(arguments.optionalString("scheme"), in: container)
-        let destination = try await destination(arguments.optionalString("destination") ?? (container.isMacOnlyPackage ? "mac" : nil))
+        let destination = try await destination(forced ?? arguments.optionalString("destination") ?? (container.isMacOnlyPackage ? "mac" : nil))
         if testing, destination == .device { throw ToolFailure("Tests run on a simulator or the Mac here.") }
         let configuration = arguments.optionalString("configuration") ?? "Debug"
         let derivedData = XcodeTools.derivedData(for: tools.task)
@@ -218,23 +224,23 @@ struct XcodeBuildTool: Tool {
         command.append(testing ? "test" : "build")
         let result = try await ProcessRunner.run("/usr/bin/xcrun", ["xcodebuild"] + command, in: container.folder, timeout: .seconds(testing ? 3600 : 1800), limit: 400_000)
         let target = destination.simulator.map { "\($0.name) (\($0.runtime))" } ?? destination.destination
-        if result.timedOut { return ToolResult("xcodebuild didn’t finish in time.\n" + clippedOutput(result.output), isError: true) }
+        let products = derivedData.appending(path: "Build/Products/\(configuration)\(destination.productsSuffix)")
+        if result.timedOut { return (ToolResult("xcodebuild didn’t finish in time.\n" + clippedOutput(result.output), isError: true), scheme, products) }
         let problems = buildProblems(result.output)
         guard result.status == 0 else {
             let body = problems.isEmpty ? clippedOutput(result.output) : problems.joined(separator: "\n")
-            return ToolResult("\(testing ? "Tests of" : "Building") \(scheme) for \(target) failed:\n\(body)", isError: true)
+            return (ToolResult("\(testing ? "Tests of" : "Building") \(scheme) for \(target) failed:\n\(body)", isError: true), scheme, products)
         }
         var lines = [testing ? "\(scheme)'s tests passed on \(target)." : "Built \(scheme) (\(configuration)) for \(target)."]
         if !problems.isEmpty { lines.append("Warnings:\n" + problems.joined(separator: "\n")) }
         if !testing {
-            let products = derivedData.appending(path: "Build/Products/\(configuration)\(destination.productsSuffix)")
             let apps = ((try? FileManager.default.contentsOfDirectory(atPath: products.path(percentEncoded: false))) ?? []).filter { $0.hasSuffix(".app") }.sorted()
             for app in apps {
                 let url = products.appending(path: app)
                 lines.append("App: \(url.path(percentEncoded: false))" + (Bundle(url: url)?.bundleIdentifier.map { " — bundle ID \($0)" } ?? ""))
             }
         }
-        return ToolResult(lines.joined(separator: "\n"))
+        return (ToolResult(lines.joined(separator: "\n")), scheme, products)
     }
 
     private func scheme(_ wanted: String?, in container: XcodeContainer) async throws -> String {
