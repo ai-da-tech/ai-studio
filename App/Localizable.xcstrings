@@ -55336,6 +55336,36 @@
         }
       }
     },
+    "[The project names images of another processor, and their emulation couldn’t be installed in the sandbox: they will fail with “exec format error”]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Проект называет образы другого процессора, а их эмуляцию в песочницу поставить не удалось: они упадут с «exec format error»]"
+          }
+        }
+      }
+    },
+    "[The sandbox runs the project’s %@ images through QEMU’s emulation, slower than its own]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Образы проекта для %@ песочница запускает через эмуляцию QEMU — медленнее родных]"
+          }
+        }
+      }
+    },
+    "[The sandbox runs the project’s %@ images through QEMU, but its kernel’s %lld KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs with this Mac’s Docker engine or on an SSH host.]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Образы проекта для %@ песочница запускает через QEMU, но страницы её ядра по %lld КБ не дают работать программам с нативными библиотеками — numpy, TensorFlow и подобные падают там с «failed to map segment». Такой образ работает на Docker-движке этого Mac или на SSH-хосте.]"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

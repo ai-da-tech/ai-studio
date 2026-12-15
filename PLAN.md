@@ -39,6 +39,15 @@
   влез. Sandboxes → For New Sandboxes → «Room for Docker»: Automatic — 64 ГБ проекту с Dockerfile/compose, иначе как
   у sbx; передаётся `DOCKER_SANDBOXES_DOCKER_SIZE` при `sbx create`. Тома разреженные (10 ГБ тома lime занимают 7 МБ),
   на Маке берётся только записанное. Существующие тома sbx не растит — песочницу пересоздать.
+- [x] Чужой процессор: deepface — образ только для amd64 (`platform: linux/amd64` в compose), в песочнице на arm64
+  «exec format error»; `binfmt_misc` в песочнице даже не смонтирован (в образе sbx нет `mount`), а с ядра 6.7 он
+  свой у каждого пространства пользователей. Перед запуском с Docker в песочнице студия, если compose/Dockerfile
+  проекта называют другую платформу, монтирует его (python3 от root) и ставит эмуляцию QEMU (`tonistiigi/binfmt
+  --install amd64`) — после каждого запуска песочницы заново (`ForeignPlatforms`). Вручную проверено: amd64-контейнер
+  отвечает `x86_64`. Но ядро sbx — со страницами 16 КБ: QEMU не загружает Intel-библиотеки под 4 КБ, и deepface
+  (numpy) падает «failed to map segment from shared object»; Rosetta в sbx не включить. Это предел sbx — студия
+  говорит об этом в выводе запуска заранее. Адреса из Dockerfile разрешаются всем доменом (`**.pytorch.org`: pip
+  уходит на `download-r2.`).
 - [x] Android: приложению с `http://localhost:<порт>` (t.project — `API_BASE_URL=http://localhost:8080`) эмулятор
   отдаёт свой localhost. Перед запуском/отладкой на Android-устройстве студия делает `adb reverse` портов localhost из
   конфигурации (`LocalhostBridge`). Юнит-тесты; вживую — в прогоне мобилки ниже.

@@ -34,11 +34,23 @@ public enum DockerfileHosts {
             }
         }
         for match in text.matches(of: /(https?):\/\/([A-Za-z0-9.-]+)(?::(\d+))?/) {
-            let host = String(match.2).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            let host = String(match.2).trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
             guard host.contains("."), !isLocal(host) else { continue }
-            add("\(host):\(match.3.map(String.init) ?? (match.1.lowercased() == "https" ? "443" : "80"))")
+            add("\(domain(of: host)):\(match.3.map(String.init) ?? (match.1.lowercased() == "https" ? "443" : "80"))")
         }
         return hosts
+    }
+
+    /// A named host's whole domain, `**.pytorch.org` for `download.pytorch.org`: downloads are sent on to a sibling
+    /// (`download-r2.pytorch.org`), which the file doesn't name. A host of two labels stays itself; a country's
+    /// second level (`co.uk`, `com.au`) keeps one more label.
+    static func domain(of host: String) -> String {
+        let labels = host.split(separator: ".")
+        guard labels.count > 2 else { return host }
+        let secondLevel = labels[labels.count - 2]
+        let keep = labels.last!.count == 2 && secondLevel.count <= 3 ? 3 : 2
+        guard labels.count > keep else { return host }
+        return "**." + labels.suffix(keep).joined(separator: ".")
     }
 
     /// The hosts every Dockerfile in `folders` fetches from, as `host` sees the folders.
@@ -62,8 +74,10 @@ public enum DockerfileHosts {
         let host = SandboxHost(name: sandbox)
         let denied = SandboxDefaults.current.deniedHosts.map { $0.lowercased() }
         var missing: [String] = []
-        for name in await needed(in: folders, on: host) where !denied.contains(where: { matches(String(name.split(separator: ":")[0]), $0) }) {
-            let check = try? await DockerSandboxes.run(["policy", "check", "network", name, "--sandbox", sandbox], timeout: .seconds(20))
+        for name in await needed(in: folders, on: host) where !denied.contains(where: { matches(String(name.split(separator: ":")[0]).replacingOccurrences(of: "**.", with: ""), $0) }) {
+            // A domain is let in already when a made-up host in it is.
+            let probe = name.hasPrefix("**.") ? "ai-studio-probe." + name.dropFirst(3) : name
+            let check = try? await DockerSandboxes.run(["policy", "check", "network", probe, "--sandbox", sandbox], timeout: .seconds(20))
             if check?.status != 0 { missing.append(name) }
         }
         guard !missing.isEmpty else { return [] }

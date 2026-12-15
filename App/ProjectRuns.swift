@@ -220,8 +220,10 @@ final class ProjectRuns {
                 notes.append(String(localized: "[~/.docker/config.json couldn’t be mended: \(error.localizedDescription)]"))
             }
         }
-        // Images built in a Docker Sandbox: the hosts their Dockerfiles fetch from are let through its policy first.
-        let sandbox = DockerfileHosts.builds(configuration.script) ? (host as? SandboxHost)?.name : nil
+        // Docker in a Docker Sandbox: the hosts the images' Dockerfiles fetch from are let through its policy first,
+        // and the emulation of an image of another processor the project names is installed.
+        let sandbox = ForeignPlatforms.usesDocker(configuration.script) ? (host as? SandboxHost)?.name : nil
+        let builds = DockerfileHosts.builds(configuration.script)
         // An app on an Android device of this Mac's: the localhost ports it names are this Mac's there.
         let device = host is LocalHost ? configuration.device : nil
         guard !missing.isEmpty || sandbox != nil || device != nil else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
@@ -235,9 +237,18 @@ final class ProjectRuns {
                 notes += await LocalhostBridge.prepare(texts: configuration.texts, device: device, projectHost: nil)
             }
             if let sandbox {
-                let allowed = await DockerfileHosts.allowForBuild(in: sandbox, folders: folders)
+                let allowed = builds ? await DockerfileHosts.allowForBuild(in: sandbox, folders: folders) : []
                 if !allowed.isEmpty {
                     notes.append(String(localized: "[Allowed in the sandbox for the images’ builds, as the project’s Dockerfiles fetch from them: \(allowed.joined(separator: ", "))]"))
+                }
+                let emulation = await ForeignPlatforms.prepare(in: sandbox, folders: folders)
+                let platforms = emulation.platforms.joined(separator: ", ")
+                if emulation.failed {
+                    notes.append(String(localized: "[The project names images of another processor, and their emulation couldn’t be installed in the sandbox: they will fail with “exec format error”]"))
+                } else if emulation.pagesTooLarge {
+                    notes.append(String(localized: "[The sandbox runs the project’s \(platforms) images through QEMU, but its kernel’s \(emulation.pageSize / 1024) KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs with this Mac’s Docker engine or on an SSH host.]"))
+                } else if !emulation.platforms.isEmpty {
+                    notes.append(String(localized: "[The sandbox runs the project’s \(platforms) images through QEMU’s emulation, slower than its own]"))
                 }
             }
             for plugin in missing {

@@ -68,6 +68,9 @@ import Testing
             if let sandbox = host as? SandboxHost, DockerfileHosts.builds(task.script) {
                 print("== allowed for the builds: \(await DockerfileHosts.allowForBuild(in: sandbox.name, folders: folders))")
             }
+            if let sandbox = host as? SandboxHost, ForeignPlatforms.usesDocker(task.script) {
+                print("== emulated platforms: \(await ForeignPlatforms.prepare(in: sandbox.name, folders: folders))")
+            }
             let begun = ContinuousClock.now
             var status: Int32 = -1
             var log = ""
