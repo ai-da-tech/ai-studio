@@ -48,7 +48,7 @@ flowchart LR
 3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
 4. **Agents keep watching.** Task sources follow what happens next — CI failing on the branch, changes asked in a review — and bring it back to the queue as a task; automations are scenarios an agent answers on a schedule, only reading, such as what fell over in a cluster overnight, their answers in the Feed. A task done in one project can be passed on to another, such as the code to the project that deploys it.
 
-> **Status:** early development; 0.5.26 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
+> **Status:** early development; 0.5.27 is the latest build. The plan is in [docs/AI_STUDIO_PRODUCT_PLAN_RU.md](docs/AI_STUDIO_PRODUCT_PLAN_RU.md) (product, in Russian) and [docs/ROADMAP.md](docs/ROADMAP.md) (architecture and progress); a map of the screens is in [docs/SCREENS.md](docs/SCREENS.md).
 
 ## A look
 
@@ -86,7 +86,7 @@ xattr -r /Applications/AIStudio.app "/Applications/AIStudio Code.app" | grep qua
 
 Before 0.4.7 the editor was `AIStudioCode.app`; Install.command removes that copy, and if you drag the app in yourself, delete it: `rm -rf /Applications/AIStudioCode.app`. After the first install each app updates itself from its releases (AIStudio Code from ai-da-tech/editor).
 
-To build the disk images yourself: `bash scripts/make-dmg.sh 0.5.26` puts `AIStudio-0.5.26.dmg` and `AIStudioCode-0.5.26.dmg` in `releases/0.5.26/`, where `publish-release.sh` keeps them too.
+To build the disk images yourself: `bash scripts/make-dmg.sh 0.5.27` puts `AIStudio-0.5.27.dmg` and `AIStudioCode-0.5.27.dmg` in `releases/0.5.27/`, where `publish-release.sh` keeps them too.
 
 ## Who it is for
 
