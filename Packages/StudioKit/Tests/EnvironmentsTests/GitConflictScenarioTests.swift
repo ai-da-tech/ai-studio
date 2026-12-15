@@ -91,6 +91,15 @@ import Testing
         let working = try #require(versions.working)
         let text = try #require(ConflictText(working))
         #expect(text.blocks.count == 2)
+        // git wrote no base; merged again with diff3 the blocks get theirs, the working file untouched.
+        #expect(text.blocks.allSatisfy { $0.base == nil })
+        let withBase = text.withBases(from: await git.repository.mergedWithBase("b.txt").flatMap { ConflictText($0) })
+        #expect(withBase.blocks.map(\.base) == ["line 2\n", "line 18\n"])
+        #expect(try await git.sh("cat b.txt") + "\n" == working)
+        // A block edited by hand since: its blocks are no longer git's, the bases aren't guessed.
+        let edited = try #require(ConflictText(working.replacingOccurrences(of: "MAIN 18", with: "MINE 18")))
+        #expect(edited.withBases(from: ConflictText(try #require(await git.repository.mergedWithBase("b.txt")))).blocks.allSatisfy { $0.base == nil })
+        #expect(ConflictText.text(of: withBase.blocks[0], .theirsThenYours) == "FEATURE 2\nMAIN 2\n")
         try await git.repository.resolve("b.txt", with: text.resolved([0: .yours, 1: .theirs]))
         #expect(try await git.repository.state().conflicts.isEmpty)
         try await git.repository.continueOperation(.merge)

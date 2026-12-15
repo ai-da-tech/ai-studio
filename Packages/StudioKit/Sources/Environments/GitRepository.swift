@@ -358,6 +358,18 @@ public struct GitRepository: Sendable {
         return ConflictVersions(base: base, yours: swapped ? theirs : ours, theirs: swapped ? ours : theirs, working: working)
     }
 
+    /// The conflicted file merged again from its three versions with diff3 markers, the base in each block; the
+    /// working file is left alone. Nil when a version is missing — added or deleted on one side.
+    public func mergedWithBase(_ path: String) async -> String? {
+        let quoted = Shell.quote(path)
+        let script = """
+        d=$(mktemp -d) && git show :1:\(quoted) > "$d/base" 2>/dev/null && git show :2:\(quoted) > "$d/ours" 2>/dev/null \
+        && git show :3:\(quoted) > "$d/theirs" 2>/dev/null && { git merge-file -p --diff3 -L ours -L base -L theirs "$d/ours" "$d/base" "$d/theirs"; \
+        s=$?; rm -rf "$d"; [ $s -ge 0 ] && [ $s -lt 128 ]; } || { rm -rf "$d"; exit 1; }
+        """
+        return try? await large(script)
+    }
+
     /// Settles a conflicted file with one side whole; a side that deleted the file deletes it.
     public func accept(_ side: ConflictSide, for paths: [String], during operation: GitOperation?) async throws {
         let gitSide = (side == .yours) != (operation == .rebase) ? "--ours" : "--theirs"

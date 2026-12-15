@@ -70,6 +70,34 @@ public struct ConflictText: Sendable, Equatable {
         self.segments = segments
     }
 
+    /// The same blocks with the common base each started from, taken from `other` — the file merged again with
+    /// diff3 markers — when its blocks are these: git writes the markers without the base unless told to, and the
+    /// Merge… window showed only two sides (2026-12-14). A file edited since, its blocks no longer git's, stays as it is.
+    public func withBases(from other: ConflictText?) -> ConflictText {
+        guard let other, blocks.contains(where: { $0.base == nil }) else { return self }
+        let theirs = other.blocks
+        guard theirs.count == blocks.count, zip(blocks, theirs).allSatisfy({ $0.yours == $1.yours && $0.theirs == $1.theirs }) else { return self }
+        var index = 0
+        return ConflictText(segments: segments.map { segment in
+            guard case .conflict(let block) = segment else { return segment }
+            defer { index += 1 }
+            return .conflict(Block(yours: block.yours, base: block.base ?? theirs[index].base, theirs: block.theirs))
+        })
+    }
+
+    init(segments: [Segment]) { self.segments = segments }
+
+    /// What a block becomes when settled so.
+    public static func text(of block: Block, _ choice: Choice) -> String {
+        switch choice {
+        case .yours: block.yours
+        case .theirs: block.theirs
+        case .yoursThenTheirs: block.yours + block.theirs
+        case .theirsThenYours: block.theirs + block.yours
+        case .custom(let custom): custom
+        }
+    }
+
     /// The file with every block settled as chosen; a block without a choice keeps its markers.
     public func resolved(_ choices: [Int: Choice]) -> String {
         var text = ""
@@ -79,13 +107,10 @@ public struct ConflictText: Sendable, Equatable {
             case .common(let common):
                 text += common
             case .conflict(let block):
-                switch choices[index] {
-                case .yours: text += block.yours
-                case .theirs: text += block.theirs
-                case .yoursThenTheirs: text += block.yours + block.theirs
-                case .theirsThenYours: text += block.theirs + block.yours
-                case .custom(let custom): text += custom
-                case nil: text += "<<<<<<< Yours\n" + block.yours + "=======\n" + block.theirs + ">>>>>>> Theirs\n"
+                if let choice = choices[index] {
+                    text += Self.text(of: block, choice)
+                } else {
+                    text += "<<<<<<< Yours\n" + block.yours + "=======\n" + block.theirs + ">>>>>>> Theirs\n"
                 }
                 index += 1
             }

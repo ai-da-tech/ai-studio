@@ -36,7 +36,9 @@ public enum KubeClusterChoice {
                 for context in server.contexts where !context.looksLikeProduction {
                     let address = endpoint(context.server)
                     let elsewhere = (listed + shown).contains { $0.server != index && ($0.name == context.name || $0.endpoint == address) }
-                    if elsewhere || own.contains(where: { $0.name == context.name }) { continue }
+                    // One API server under two contexts is one cluster: an old context name left in the file
+                    // showed it twice (the user, 2026-12-15). Listed by name, both stay: the user asked for them.
+                    if elsewhere || own.contains(where: { $0.name == context.name || endpoint($0.server) == address }) { continue }
                     own.append(context)
                 }
             } else {

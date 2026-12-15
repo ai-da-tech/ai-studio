@@ -37,10 +37,11 @@ private func names(_ chosen: [[KubeContext]]) -> [[String]] { chosen.map { $0.ma
     #expect(names(KubeClusterChoice.choose([one, other])) == [["lime-test-k2"], ["kubernetes-k2-managed-k8s-preprod"]])
 }
 
-@Test func aLoneServerWithNoListShowsEveryContextButProduction() throws {
+@Test func aLoneServerWithNoListShowsEveryClusterButProductionOnce() throws {
     let contexts = try KubeConfig.parse(Data(shared.utf8)).contexts
     let all = KubeClusterChoice.Server(allowed: [], contexts: contexts)
-    #expect(names(KubeClusterChoice.choose([all])) == [["kubernetes-k2-managed-k8s-preprod", "kubernetes-k2-managed-k8s-preprod-3", "lime-test-k2"]])
+    // preprod and preprod-3 are one API server: it shows once, under the first context of the file.
+    #expect(names(KubeClusterChoice.choose([all])) == [["kubernetes-k2-managed-k8s-preprod", "lime-test-k2"]])
     // A second server with no list on the same file shows nothing more.
-    #expect(names(KubeClusterChoice.choose([all, all])) == [["kubernetes-k2-managed-k8s-preprod", "kubernetes-k2-managed-k8s-preprod-3", "lime-test-k2"], []])
+    #expect(names(KubeClusterChoice.choose([all, all])) == [["kubernetes-k2-managed-k8s-preprod", "lime-test-k2"], []])
 }

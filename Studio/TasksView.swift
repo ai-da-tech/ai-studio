@@ -217,79 +217,48 @@ struct TaskDetail: View {
         return ReportsBack.isOn(for: origin.source.id)
     }
 
+    /// The task's header, narrowing in steps: a narrow column — the chat beside the code in IDE — cut it off on both
+    /// sides, its buttons wider than the column. There the key and the spend go, and the actions move into More.
     private var header: some View {
+        ViewThatFits(in: .horizontal) {
+            headerRow(full: true)
+            headerRow(full: false)
+            compactHeader
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 40)
+    }
+
+    private func headerRow(full: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            // The title is on the tab and atop the history; here, where the task stands and who has it.
-            Menu {
-                ForEach(TaskStatus.allCases, id: \.self) { status in
-                    Button(status.title) { changeStatus(to: status) }
+            statusMenu
+            assigneeMenu
+            if full {
+                if let key = task.source.label, key != "CI" {
+                    TaskKeyChip(key: key, title: task.title, url: task.source.url)
                 }
-            } label: {
-                StatusPill(status: task.status)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .fixedSize()
-            .help("Change the status")
-            Menu {
-                ForEach(workspace.agents.filter { $0.id != task.assignee }) { agent in
-                    Button {
-                        handingOffTo = agent
-                    } label: {
-                        Text(verbatim: "@\(agent.id)")
-                        Text(AgentsSection.summary(agent.id))
+                if case .passed(_, let fromTask) = task.source, let from = workspace.hub?.lookUp(fromTask) {
+                    Label {
+                        Text("From \(Text(verbatim: from.project.name).fontWeight(.semibold))")
+                    } icon: {
+                        Image(systemName: "arrow.right.to.line")
                     }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .help(Text(verbatim: "\(from.project.name): \(from.task.title) — \(from.task.status.title)"))
                 }
-            } label: {
-                if let assignee = task.assignee {
-                    AgentChip(agentID: assignee)
-                } else {
-                    Label("Give to…", systemImage: "arrow.turn.up.right")
-                        .font(.callout)
-                }
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .fixedSize()
-            .disabled(session.isRunning)
-            .help("Hand the task with its history to another agent")
-            if let key = task.source.label, key != "CI" {
-                TaskKeyChip(key: key, title: task.title, url: task.source.url)
-            }
-            if case .passed(_, let fromTask) = task.source, let from = workspace.hub?.lookUp(fromTask) {
-                Label {
-                    Text("From \(Text(verbatim: from.project.name).fontWeight(.semibold))")
-                } icon: {
-                    Image(systemName: "arrow.right.to.line")
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .help(Text(verbatim: "\(from.project.name): \(from.task.title) — \(from.task.status.title)"))
             }
             Spacer()
-            TaskSpendChip(workspace: workspace, task: task)
+            if full { TaskSpendChip(workspace: workspace, task: task) }
             ControlGroupBox {
-                Button { withAnimation(.snappy) { session.showsAgents.toggle() } } label: {
-                    Image(systemName: "point.3.filled.connected.trianglepath.dotted")
-                        .overlay(alignment: .topTrailing) {
-                            if session.helpers.contains(where: \.isRunning) {
-                                Circle().fill(StudioColor.success).frame(width: 5, height: 5).offset(x: 3, y: -2)
-                            }
-                        }
-                }
-                .help("Agent Map: the subagents and colleagues at work on the task, and its subtasks")
-                .accessibilityLabel("Agent Map")
+                agentMapButton
                 if session.canCompact {
                     Button { session.compact() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
                         .help("Compact the conversation: sum up the earlier turns so the next ones read less")
                         .accessibilityLabel("Compact the conversation")
                 }
                 if workspace.canReport(task) {
-                    Button {
-                        // What's selected in the conversation goes alone.
-                        reportSelection = SelectedText.grab()
-                        reporting = .asked
-                    } label: { Image(systemName: "arrowshape.turn.up.left") }
+                    Button { report() } label: { Image(systemName: "arrowshape.turn.up.left") }
                         .help("Report to the Tracker… — select text in the conversation first to send only it")
                         .accessibilityLabel("Report to the Tracker…")
                 }
@@ -299,16 +268,7 @@ struct TaskDetail: View {
                         .accessibilityLabel("Commit & Pull Request…")
                 }
                 if task.status != .done {
-                    Button {
-                        // A project that publishes on Done asks first; nothing goes out unconfirmed.
-                        if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil {
-                            publishing = true
-                        } else if reportsOnDone {
-                            reporting = .done
-                        } else {
-                            workspace.setStatus(.done, of: task)
-                        }
-                    } label: { Image(systemName: "checkmark.circle") }
+                    Button { markDone() } label: { Image(systemName: "checkmark.circle") }
                         .keyboardShortcut(.return, modifiers: [.command, .shift])
                         .help("Mark done (⇧⌘↩)")
                         .accessibilityLabel("Mark done")
@@ -318,30 +278,133 @@ struct TaskDetail: View {
                         .help(Text(verbatim: url.absoluteString))
                         .accessibilityLabel("Open where it came from")
                 }
-                Menu {
-                    Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
-                    Button("Edit…", systemImage: "pencil") { editing = true }
-                    Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
-                    if case .user = task.source, !workspace.creatingSources.isEmpty {
-                        Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
-                    }
-                    if workspace.hub?.projects(besides: workspace.project).isEmpty == false {
-                        Button("Pass to Another Project…", systemImage: "arrow.right.to.line") { passingOn = true }
-                    }
-                    Divider()
-                    Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("More")
-                .accessibilityLabel("More")
+                moreMenu(withActions: false)
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 40)
+    }
+
+    /// The narrowest: who and where it stands, the Agent Map, and everything else in More.
+    private var compactHeader: some View {
+        HStack(alignment: .center, spacing: 6) {
+            statusMenu
+            assigneeMenu
+            Spacer(minLength: 0)
+            ControlGroupBox {
+                agentMapButton
+                moreMenu(withActions: true)
+            }
+        }
+    }
+
+    private var statusMenu: some View {
+        Menu {
+            ForEach(TaskStatus.allCases, id: \.self) { status in
+                Button(status.title) { changeStatus(to: status) }
+            }
+        } label: {
+            StatusPill(status: task.status)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .help("Change the status")
+    }
+
+    private var assigneeMenu: some View {
+        Menu {
+            ForEach(workspace.agents.filter { $0.id != task.assignee }) { agent in
+                Button {
+                    handingOffTo = agent
+                } label: {
+                    Text(verbatim: "@\(agent.id)")
+                    Text(AgentsSection.summary(agent.id))
+                }
+            }
+        } label: {
+            if let assignee = task.assignee {
+                AgentChip(agentID: assignee)
+            } else {
+                Label("Give to…", systemImage: "arrow.turn.up.right")
+                    .font(.callout)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .fixedSize()
+        .disabled(session.isRunning)
+        .help("Hand the task with its history to another agent")
+    }
+
+    private var agentMapButton: some View {
+        Button { withAnimation(.snappy) { session.showsAgents.toggle() } } label: {
+            Image(systemName: "point.3.filled.connected.trianglepath.dotted")
+                .overlay(alignment: .topTrailing) {
+                    if session.helpers.contains(where: \.isRunning) {
+                        Circle().fill(StudioColor.success).frame(width: 5, height: 5).offset(x: 3, y: -2)
+                    }
+                }
+        }
+        .help("Agent Map: the subagents and colleagues at work on the task, and its subtasks")
+        .accessibilityLabel("Agent Map")
+    }
+
+    /// What's selected in the conversation goes alone.
+    private func report() {
+        reportSelection = SelectedText.grab()
+        reporting = .asked
+    }
+
+    /// A project that publishes on Done asks first; nothing goes out unconfirmed.
+    private func markDone() {
+        if PublishOnDone.isOn(for: workspace.project.id), workspace.publishPlace != nil {
+            publishing = true
+        } else if reportsOnDone {
+            reporting = .done
+        } else {
+            workspace.setStatus(.done, of: task)
+        }
+    }
+
+    private func moreMenu(withActions: Bool) -> some View {
+        Menu {
+            if withActions {
+                if session.canCompact {
+                    Button("Compact the Conversation", systemImage: "arrow.down.right.and.arrow.up.left") { session.compact() }
+                }
+                if workspace.canReport(task) {
+                    Button("Report to the Tracker…", systemImage: "arrowshape.turn.up.left") { report() }
+                }
+                if workspace.publishPlace != nil {
+                    Button("Commit & Pull Request…", systemImage: "arrow.triangle.pull") { publishing = false }
+                }
+                if task.status != .done {
+                    Button("Mark Done", systemImage: "checkmark.circle") { markDone() }
+                        .keyboardShortcut(.return, modifiers: [.command, .shift])
+                }
+                if let url = task.source.url {
+                    Button("Open Where It Came From", systemImage: "arrow.up.right.square") { NSWorkspace.shared.open(url) }
+                }
+                Divider()
+            }
+            Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
+            Button("Edit…", systemImage: "pencil") { editing = true }
+            Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
+            if case .user = task.source, !workspace.creatingSources.isEmpty {
+                Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
+            }
+            if workspace.hub?.projects(besides: workspace.project).isEmpty == false {
+                Button("Pass to Another Project…", systemImage: "arrow.right.to.line") { passingOn = true }
+            }
+            Divider()
+            Button("Delete Task", systemImage: "trash", role: .destructive) { workspace.remove(task) }
+        } label: {
+            Image(systemName: "ellipsis")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
     }
 }
 

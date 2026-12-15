@@ -496,8 +496,8 @@ private struct OperationBanner: View {
     }
 }
 
-/// One conflicted file: each block with Yours, the common base and Theirs side by side and a choice of what goes
-/// in, then saved and marked resolved. A file without readable blocks (binary, deleted on one side) is settled
+/// One conflicted file: each block with Yours, the common base and Theirs side by side, a choice of what goes in
+/// and the result, which can be edited by hand; then saved and marked resolved. A file without readable blocks (binary, deleted on one side) is settled
 /// whole.
 private struct ConflictSheet: View {
     let git: ProjectGit
@@ -555,7 +555,9 @@ private struct ConflictSheet: View {
             guard let repository = git.repository else { return }
             let loaded = await repository.versions(of: path, during: operation)
             versions = loaded
-            text = loaded.working.flatMap { ConflictText($0, rebase: operation == .rebase) }
+            // git leaves the markers without the base: it comes from the file merged again with diff3.
+            let merged = await repository.mergedWithBase(path).flatMap { ConflictText($0, rebase: operation == .rebase) }
+            text = loaded.working.flatMap { ConflictText($0, rebase: operation == .rebase) }?.withBases(from: merged)
         }
     }
 
@@ -569,6 +571,7 @@ private struct ConflictSheet: View {
                     Text("Theirs").tag(ConflictText.Choice?.some(.theirs))
                     Text("Yours, then Theirs").tag(ConflictText.Choice?.some(.yoursThenTheirs))
                     Text("Theirs, then Yours").tag(ConflictText.Choice?.some(.theirsThenYours))
+                    Text("Edited").tag(ConflictText.Choice?.some(.custom(result(index, block))))
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -579,9 +582,23 @@ private struct ConflictSheet: View {
                 if let base = block.base { side("Base", base, chosen: false) }
                 side("Theirs", block.theirs, chosen: choices[index] == .theirs)
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(choices[index] == nil ? "Result — choose above, or write it here" : "Result").font(.caption).foregroundStyle(.secondary)
+                TextEditor(text: Binding(get: { result(index, block) }, set: { choices[index] = .custom($0) }))
+                    .font(.code())
+                    .scrollContentBackground(.hidden)
+                    .padding(4)
+                    .frame(height: min(max(CGFloat(result(index, block).split(separator: "\n", omittingEmptySubsequences: false).count) * 17 + 14, 48), 240))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(StudioColor.success.opacity(choices[index] == nil ? 0.04 : 0.1)))
+            }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).strokeBorder(StudioColor.hairline))
+    }
+
+    /// What the block becomes as chosen so far; empty until something is.
+    private func result(_ index: Int, _ block: ConflictText.Block) -> String {
+        choices[index].map { ConflictText.text(of: block, $0) } ?? ""
     }
 
     private func side(_ title: LocalizedStringKey, _ text: String, chosen: Bool) -> some View {
