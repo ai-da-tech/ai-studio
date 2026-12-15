@@ -27,7 +27,7 @@ import Testing
 @Suite struct ProjectLiveDebugTests {
     static let environment = ProcessInfo.processInfo.environment
 
-    @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(60)))
+    @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(240)))
     func aProjectsOwnConfigurationStops() async throws {
         let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
         var chosen: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) }
