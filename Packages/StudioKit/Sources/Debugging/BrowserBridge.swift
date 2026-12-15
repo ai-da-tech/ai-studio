@@ -138,6 +138,8 @@ public final class BrowserBridge: @unchecked Sendable {
     // MARK: Frames
 
     private func send(_ kind: UInt8, _ id: UInt32, _ payload: Data = Data()) {
+        // On the queue, as stop is: a closed handle written to raises an exception no `try?` takes.
+        guard !stopped else { return }
         var frame = Data([kind])
         withUnsafeBytes(of: id.bigEndian) { frame.append(contentsOf: $0) }
         withUnsafeBytes(of: UInt32(payload.count).bigEndian) { frame.append(contentsOf: $0) }

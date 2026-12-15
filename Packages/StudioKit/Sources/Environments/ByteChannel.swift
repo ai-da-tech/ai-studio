@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A byte stream to a program that speaks a protocol — a debug adapter, an ACP agent — over its standard
 /// input and output, or over a TCP connection.
@@ -16,6 +17,9 @@ public final class ProcessChannel: ByteChannel {
     private final class Box: @unchecked Sendable {
         let process = Process()
         let input = Pipe()
+        /// Whether the input is closed. Writing to a closed FileHandle raises an Objective-C exception, which no
+        /// `catch` takes: a stopped agent's cancel arriving after the close took the whole app down (2026-12-15).
+        let closed = Mutex(false)
     }
 
     public let incoming: AsyncStream<Data>
@@ -57,14 +61,21 @@ public final class ProcessChannel: ByteChannel {
     }
 
     public func send(_ data: Data) throws {
-        try box.input.fileHandleForWriting.write(contentsOf: data)
+        try box.closed.withLock { closed in
+            guard !closed else { throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The program's input is closed."]) }
+            try box.input.fileHandleForWriting.write(contentsOf: data)
+        }
     }
 
     /// Closes the program's input and ends it with everything it started: an adapter's `flutter run`, the dart
     /// servers and the browser under it would otherwise outlive it, running and holding memory. They are asked to
     /// end first, as Flutter cleans up on SIGTERM, and killed if they are still there a few seconds later.
     public func close() {
-        try? box.input.fileHandleForWriting.close()
+        box.closed.withLock { closed in
+            guard !closed else { return }
+            closed = true
+            try? box.input.fileHandleForWriting.close()
+        }
         let process = box.process
         ProcessTree.end(process)
     }

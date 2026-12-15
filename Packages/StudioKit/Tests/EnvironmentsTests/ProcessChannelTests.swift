@@ -18,4 +18,14 @@ struct ProcessChannelTests {
         try await Task.sleep(for: .seconds(4))
         #expect(tree.allSatisfy { !ProcessTree.isAlive($0) })
     }
+
+    /// A write after close is an error to catch: FileHandle raised an exception there, and a stopped agent's cancel,
+    /// sent just after its program was closed, ended the app.
+    @Test func writingAfterCloseThrows() throws {
+        let channel = try ProcessChannel(ProcessLaunch(executable: "/bin/cat", arguments: []))
+        try channel.send(Data("hello\n".utf8))
+        channel.close()
+        #expect(throws: (any Error).self) { try channel.send(Data("again\n".utf8)) }
+        channel.close()
+    }
 }
