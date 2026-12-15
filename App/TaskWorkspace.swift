@@ -102,6 +102,11 @@ final class TaskWorkspace {
     /// The browser the project's agents check their work in, made when one first opens a page.
     @ObservationIgnored var browserPage: BrowserPage?
     var sessions: [ProjectTask.ID: AgentSession] = [:]
+    #if !EDITOR_ONLY
+    /// Automations' runs whose agent said the answer needs the user (`flag_for_user`), with why: the task waits in
+    /// the Inbox instead of going to the Feed as done.
+    @ObservationIgnored var flaggedForUser: [ProjectTask.ID: String] = [:]
+    #endif
     /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
     var finishedUnseen: Set<ProjectTask.ID> = []
     /// Tasks whose tracker items got comments since the user last opened them, with how many — kept across

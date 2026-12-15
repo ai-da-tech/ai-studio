@@ -373,7 +373,7 @@ extension AgentSession {
         // Stop's session, else the one this conversation last had — before AI Studio was relaunched, or a turn failed.
         if let id = acpResume ?? keptSession {
             acpResume = nil
-            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta)) != nil {
+            if await session.canContinue, (try? await session.continueSession(id, mcpServers: mcp, meta: tools?.acpMeta ?? ClaudeReadGuard.acpMeta)) != nil {
                 externalAsked = true
                 keptSession = id
                 return
@@ -382,7 +382,7 @@ extension AgentSession {
             keptSession = nil
             externalAsked = false
         }
-        try await session.startSession(mcpServers: mcp, meta: tools?.acpMeta)
+        try await session.startSession(mcpServers: mcp, meta: tools?.acpMeta ?? ClaudeReadGuard.acpMeta)
         keptSession = await session.sessionID
     }
 

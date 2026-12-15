@@ -44,7 +44,8 @@ public struct StudioToolsServer: Sendable, Equatable {
     /// own settings — the project's MCP servers come through AI Studio's tools, so every engine has the same ones,
     /// each call through the conversation's gate. Other agents ignore it.
     public var acpMeta: JSONValue {
-        .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)])])])
+        // With Claude Code's read guard (`ClaudeReadGuard`).
+        .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)].merging(ClaudeReadGuard.acpOptions) { $1 })])])
     }
 
     /// Claude Code's `--mcp-config`, only it (as `acpMeta`), and its tools let through: AI Studio asks the user itself.

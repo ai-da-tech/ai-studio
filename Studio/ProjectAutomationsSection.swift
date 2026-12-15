@@ -24,6 +24,14 @@ struct ProjectAutomationsSection: View {
             Menu {
                 Button("Repeatedly…") { editing = draft(.every(minutes: 60)) }
                 Button("At a time of day…") { editing = draft(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])) }
+                // A team of people's own: read through `team_board` (the user's Jira team mode, stage 3).
+                ForEach(project.peopleTeams) { team in
+                    Section(String(localized: "Team “\(team.name)”")) {
+                        ForEach(TeamAutomation.allCases, id: \.self) { kind in
+                            Button(kind.title) { editing = teamDraft(kind, team) }
+                        }
+                    }
+                }
             } label: {
                 Label("Add Automation", systemImage: "plus")
             }
@@ -48,6 +56,53 @@ struct ProjectAutomationsSection: View {
 
     private func draft(_ trigger: Automation.Trigger) -> Automation {
         Automation(name: "", trigger: trigger, projectID: project.id, agentID: project.agentIDs.first ?? "default", prompt: "")
+    }
+
+    private func teamDraft(_ kind: TeamAutomation, _ team: PeopleTeam) -> Automation {
+        Automation(name: kind.name(team.name), trigger: kind.trigger, projectID: project.id,
+                   agentID: project.agentIDs.first ?? "default", prompt: kind.prompt(team.name))
+    }
+}
+
+/// What a team of people's automations ask, ready to change before saving: the morning stand-up, the week's
+/// summary, and a watch that puts what needs a look into the Inbox (`flag_for_user`).
+enum TeamAutomation: CaseIterable {
+    case standUp, weekly, watch
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .standUp: "Morning Stand-up…"
+        case .weekly: "Weekly Summary…"
+        case .watch: "Watch What Needs a Look…"
+        }
+    }
+
+    func name(_ team: String) -> String {
+        switch self {
+        case .standUp: String(localized: "Stand-up: \(team)")
+        case .weekly: String(localized: "Week: \(team)")
+        case .watch: String(localized: "Needs a look: \(team)")
+        }
+    }
+
+    var trigger: Automation.Trigger {
+        switch self {
+        case .standUp: .daily(hour: 9, minute: 30, weekdays: [2, 3, 4, 5, 6])
+        case .weekly: .daily(hour: 17, minute: 0, weekdays: [6])
+        case .watch: .every(minutes: 120)
+        }
+    }
+
+    /// Written for the agent, in English as its tools are; it answers in the user's language.
+    func prompt(_ team: String) -> String {
+        switch self {
+        case .standUp:
+            "Morning stand-up of the team “\(team)”: read it with team_board. For each person, a line on what they have in progress and what is next; then what needs a look — stuck, overdue, unassigned, anyone over the limit."
+        case .weekly:
+            "Weekly summary of the team “\(team)”: read it with team_board (everything, then workload). Where the team stands: how much is open and in progress, who has too much and who has room, what is stuck or overdue and since when, what nobody has. End with the three things worth doing first next week."
+        case .watch:
+            "Look at the team “\(team)” with team_board, view stuck, then unassigned. If an issue is stuck, overdue or has nobody, or someone is over the limit, call flag_for_user with one line on what, and list those issues. Otherwise answer only “Nothing needs a look”."
+        }
     }
 }
 

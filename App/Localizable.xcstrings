@@ -53926,6 +53926,76 @@
         }
       }
     },
+    "Team “%@”": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команда «%@»"
+          }
+        }
+      }
+    },
+    "Morning Stand-up…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Утренний стендап…"
+          }
+        }
+      }
+    },
+    "Weekly Summary…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводка за неделю…"
+          }
+        }
+      }
+    },
+    "Watch What Needs a Look…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следить, что требует внимания…"
+          }
+        }
+      }
+    },
+    "Stand-up: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стендап: %@"
+          }
+        }
+      }
+    },
+    "Week: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неделя: %@"
+          }
+        }
+      }
+    },
+    "Needs a look: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Требует внимания: %@"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

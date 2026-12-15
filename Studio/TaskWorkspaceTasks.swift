@@ -377,7 +377,7 @@ extension TaskWorkspace {
                 }
             }
             return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
-                + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.mcpTools(for: agent.id)
+                + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.teamTools() + self.flagTools(for: taskID) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
         #if DEBUG
@@ -498,8 +498,9 @@ extension TaskWorkspace {
     func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
         changes.refresh()
         // An automation's work tells the user when it is done or needs them; theirs they see themselves.
+        let flagged = flaggedForUser.removeValue(forKey: taskID)
         if let task = self.task(taskID), case .automation = task.source {
-            Notifier.post(title: task.title, body: turn.errorMessage ?? turn.transcript.text, needsYou: turn.errorMessage != nil, task: taskID)
+            Notifier.post(title: task.title, body: turn.errorMessage ?? flagged ?? turn.transcript.text, needsYou: turn.errorMessage != nil || flagged != nil, task: taskID)
         } else if let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
                   sessions[taskID]?.queued.isEmpty ?? true {
             // The user's own task: told once an agent is done with a turn and it is theirs again — not a lead's
@@ -517,7 +518,8 @@ extension TaskWorkspace {
         if task.status == .running || task.status == .waiting, !goesOn {
             // A finished turn is the user's turn — done is theirs to say, or the agent's when told (`finish_task`);
             // an automation's answer is read in the Feed: done, not one more task in the Inbox.
-            let finished: TaskStatus = if case .automation = task.source { .done } else { .waiting }
+            // One whose agent flagged it for the user (`flag_for_user`) waits in the Inbox.
+            let finished: TaskStatus = if case .automation = task.source, flagged == nil { .done } else { .waiting }
             setStatus(turn.errorMessage == nil ? finished : .waiting, of: task)
         }
         if isLead(turn.agentID) {

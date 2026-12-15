@@ -242,7 +242,7 @@ import Testing
         #expect(ClaudeCodeSession.environment(token: nil, subagentModel: nil, compactWindow: 50_000).map(\.key) == ["ENABLE_TOOL_SEARCH"])
         // Ultracode is a setting, with the Workflow tool allowed: `-p` asks no one.
         let ultracode = ClaudeCodeSession.command(skipPermissions: false, ultracode: true)
-        #expect(ultracode.contains(#"--settings '{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]}}'"#))
+        #expect(ultracode.contains(#"--settings '{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]},"hooks":{"PreToolUse""#))
         #expect(!ClaudeCodeSession.command(skipPermissions: false).contains("ultracode"))
         let options = ClaudeCodeSession.options(model: "sonnet", effort: nil)
         #expect(options.map(\.currentValue) == ["sonnet", ClaudeCodeSession.defaultChoice])
@@ -487,7 +487,8 @@ struct LiveSandboxAgentTests {
     // Claude Code: its config, and the tools let through since AI Studio asks itself.
     let claude = ClaudeCodeSession.command(skipPermissions: false, tools: tools)
     #expect(claude.contains("--mcp-config '{") && claude.contains("--strict-mcp-config --allowedTools mcp__ai-studio"))
-    #expect(tools.acpMeta == .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)])])]))
+    // Only the servers given, and the read guard as Claude Code's `--settings`.
+    #expect(tools.acpMeta == .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)].merging(ClaudeReadGuard.acpOptions) { $1 })])]))
     #expect(claude.contains(#""AI_STUDIO_TOOLS_TOKEN":"t-1""#))
     // Codex: config overrides.
     let codex = CodexSession.command(prompt: "hi", thread: nil, skipApprovals: false, tools: tools)

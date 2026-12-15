@@ -50,9 +50,11 @@ public actor ClaudeCodeSession: CodingAgentSession {
                                ultracode: Bool = false, tools: StudioToolsServer? = nil) -> String {
         var command = "claude -p --input-format stream-json --output-format stream-json --verbose"
         // Claude 5 sends its thinking empty unless a summary is asked for.
-        command += ultracode
-            ? " --settings '{\"showThinkingSummaries\":true,\"ultracode\":true,\"permissions\":{\"allow\":[\"Workflow\"]}}'"
-            : " --settings '{\"showThinkingSummaries\":true}'"
+        // Its plain file reads through Bash are turned down for Read (`ClaudeReadGuard`).
+        let settings = (ultracode
+            ? #"{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]}"#
+            : #"{"showThinkingSummaries":true"#) + #","hooks":"# + ClaudeReadGuard.hooksJSON + "}"
+        command += " --settings " + CodexSession.quote(settings)
         if let tools { command += tools.claudeOptions }
         if skipPermissions { command += " --permission-mode bypassPermissions" }
         if let model = known(model, in: models) { command += " --model " + model }
