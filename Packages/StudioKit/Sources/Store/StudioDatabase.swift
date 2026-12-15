@@ -36,6 +36,8 @@ public final class StudioDatabase: Sendable {
     public var usage: UsageStore { UsageStore(writer: writer) }
     public var meetings: MeetingStore { MeetingStore(writer: writer) }
     public var memory: MemoryStore { MemoryStore(writer: writer) }
+    /// Full-text search over past chats and tasks' histories.
+    public var history: HistorySearch { HistorySearch(writer: writer) }
 
     private static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -312,6 +314,9 @@ public final class StudioDatabase: Sendable {
             try db.alter(table: UsageRecord.databaseTableName) { table in
                 table.add(column: "estimated", .boolean).notNull().defaults(to: false)
             }
+        }
+        migrator.registerMigration("v28: history search") { db in
+            try HistorySearch.migrate(db)
         }
         return migrator
     }
