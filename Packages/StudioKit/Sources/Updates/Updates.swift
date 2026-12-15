@@ -32,6 +32,8 @@ public enum UpdateStep: Sendable, Equatable {
     case checkingChecksum
     case unpacking
     case checkingSignature
+    /// Checked: the app quits — after stopping what it runs, when it does — and the new one opens in its place.
+    case restarting
 }
 
 private final class DownloadWatcher: NSObject, URLSessionDownloadDelegate, Sendable {

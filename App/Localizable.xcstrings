@@ -51,6 +51,16 @@
         }
       }
     },
+    "Quitting to put the new version in place; %@ reopens by itself…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закрытие для установки новой версии; %@ откроется сам…"
+          }
+        }
+      }
+    },
     "Starting the download…": {
       "localizations": {
         "ru": {

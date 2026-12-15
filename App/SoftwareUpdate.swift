@@ -96,7 +96,13 @@ final class SoftwareUpdate {
                 Task { @MainActor in self.show(step) }
             }
             try AppUpdater.install(app, replacing: installed, after: ProcessInfo.processInfo.processIdentifier)
-            NSApp.terminate(nil)
+            show(.restarting)
+            // From the run loop, not from this task: quitting waits for AI Studio to stop its sandboxes and
+            // containers, and that work runs on the main actor — which this task held while AppKit waited inside
+            // terminate, so neither ever went on and the update hung at "Checking the signature" (2026-12-15).
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated { NSApp.terminate(nil) }
+            }
         } catch {
             step = nil
             state = .failed(error.localizedDescription)
@@ -134,6 +140,7 @@ extension UpdateStep {
         case .checkingChecksum: return String(localized: "Checking the download against the release’s checksum…")
         case .unpacking: return String(localized: "Unpacking…")
         case .checkingSignature: return String(localized: "Checking the signature; then \(SoftwareUpdate.shownName) quits and reopens…")
+        case .restarting: return String(localized: "Quitting to put the new version in place; \(SoftwareUpdate.shownName) reopens by itself…")
         }
     }
 }
