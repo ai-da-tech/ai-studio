@@ -86,7 +86,7 @@ xattr -r /Applications/AIStudio.app "/Applications/AIStudio Code.app" | grep qua
 
 Before 0.4.7 the editor was `AIStudioCode.app`; Install.command removes that copy, and if you drag the app in yourself, delete it: `rm -rf /Applications/AIStudioCode.app`. After the first install each app updates itself from its releases (AIStudio Code from ai-da-tech/editor).
 
-To build the disk images yourself: `bash scripts/make-dmg.sh 0.5.16` puts `AIStudio-0.5.16.dmg` and `AIStudioCode-0.5.16.dmg` in `dist/0.5.16/`.
+To build the disk images yourself: `bash scripts/make-dmg.sh 0.5.16` puts `AIStudio-0.5.16.dmg` and `AIStudioCode-0.5.16.dmg` in `releases/0.5.16/`, where `publish-release.sh` keeps them too.
 
 ## Who it is for
 
