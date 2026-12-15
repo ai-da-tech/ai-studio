@@ -42,3 +42,15 @@ import Testing
     #expect(try await tool.call(.object(["agent": .string("dev"), "note": .string("x")])).isError)
     #expect(recorded.withLock { $0 } == ["review: Check the diff"])
 }
+
+/// Kept in an agent's program's list while nobody can take the call, so an agent added later is reached: they say why.
+@Test func withNobodyToCallBothToolsSayWhy() async throws {
+    let handOff = HandOffTool(agents: [], refusal: { "No other agent." }) { _, _ in Issue.record("Recorded a hand-off to nobody.") }
+    let ask = AskAgentTool(agents: [], refusal: { "No other agent." }) { _, _ in "" }
+    #expect(handOff.spec.description.contains("Agents: none now."))
+    #expect(ask.spec.description.contains("Agents: none now."))
+    let passed = try await handOff.call(.object(["agent": .string("dev"), "note": .string("Fix it")]))
+    let asked = try await ask.call(.object(["agent": .string("dev"), "question": .string("Why?")]))
+    #expect(passed.isError && passed.content == "No other agent.")
+    #expect(asked.isError && asked.content == "No other agent.")
+}

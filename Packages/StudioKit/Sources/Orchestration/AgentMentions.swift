@@ -22,13 +22,17 @@ public struct AskAgentTool: Tool {
     let agents: [(handle: String, summary: String)]
     let ask: Ask
 
-    public init(agents: [(handle: String, summary: String)], ask: @escaping Ask) {
+    /// Why it can't ask anyone now, or nil; kept in the list either way, as hand_off is.
+    let refusal: @Sendable () async -> String?
+
+    public init(agents: [(handle: String, summary: String)], refusal: @escaping @Sendable () async -> String? = { nil }, ask: @escaping Ask) {
         self.agents = agents
+        self.refusal = refusal
         self.ask = ask
     }
 
     public var spec: ToolSpec {
-        let list = agents.map { "@\($0.handle)" + ($0.summary.isEmpty ? "" : " — \($0.summary)") }.joined(separator: "; ")
+        let list = agents.isEmpty ? "none now" : agents.map { "@\($0.handle)" + ($0.summary.isEmpty ? "" : " — \($0.summary)") }.joined(separator: "; ")
         return ToolSpec(
             name: "ask_agent",
             description: "Give another agent a self-contained question or job and wait for its answer, such as a review of a diff or a second opinion. It can't see this conversation, so include what it needs. Agents: \(list).",
@@ -45,6 +49,7 @@ public struct AskAgentTool: Tool {
     }
 
     public func call(_ arguments: JSONValue) async throws -> ToolResult {
+        if let why = await refusal() { return ToolResult(why, isError: true) }
         let handle = (arguments["agent"]?.stringValue ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
         guard let agent = agents.first(where: { $0.handle.caseInsensitiveCompare(handle) == .orderedSame })?.handle else {
             return ToolResult("No agent @\(handle). Agents: \(agents.map { "@" + $0.handle }.joined(separator: ", ")).", isError: true)
@@ -84,7 +89,7 @@ public struct HandOffTool: Tool {
     public var spec: ToolSpec {
         ToolSpec(
             name: "hand_off",
-            description: "Pass this conversation to another agent when you finish this answer, such as to @review once the code is done. It sees the whole conversation; the note says what to do. Agents: \(agents.map { "@" + $0 }.joined(separator: ", ")).",
+            description: "Pass this conversation to another agent when you finish this answer, such as to @review once the code is done. It sees the whole conversation; the note says what to do. Agents: \(agents.isEmpty ? "none now" : agents.map { "@" + $0 }.joined(separator: ", ")).",
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([

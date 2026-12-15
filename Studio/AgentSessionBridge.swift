@@ -46,6 +46,16 @@ extension AgentSession {
         // AI Studio's container engine as built-in agents have it, as it was when the conversation began.
         if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
         var tools = rules.allowed(extraTools(agent) + (loadedDocker == true ? dockerTools : [])) + consultingTools(rules)
+        // The program reads this list once, as it starts: hand_off and ask_agent are always in it, refusing while
+        // nobody can take the call, so one added later is reached — Codex, started as AI Studio opened, had neither
+        // and went looking for Orca's command line to pass the task on (the user, 2026-12-15).
+        if !tools.contains(where: { $0.spec.name == "hand_off" }) {
+            let why = rules.canConsult
+                ? "No other agent on this project can take it now: the user adds agents on the project's Agents page. Say so and stop."
+                : "Only the team's lead passes tasks on and asks the others: report to it instead."
+            tools.append(HandOffTool(agents: [], refusal: { why }) { _, _ in })
+            tools.append(AskAgentTool(agents: [], refusal: { why }) { _, _ in "" })
+        }
         if rules.tools != .none, setsSkills(agent.id), let loadedSkills, loadedSkills.agent == agent.id {
             tools += loadedSkills.book.tools
         }

@@ -65,6 +65,8 @@ enum AgentProductNote {
             ("find_symbol", "The code graph, from the language servers"), ("find_references", "The code graph, from the language servers"),
             ("code_outline", "The code graph, from the language servers"),
             ("schedule_server_job", "Jobs on the project's servers"), ("remember", "Your memory"), ("forget", "Your memory"),
+            ("hand_off", "The project's other agents — pass the task on and ask them with these, never through Orca or other tools"),
+            ("ask_agent", "The project's other agents — pass the task on and ask them with these, never through Orca or other tools"),
         ]
         return groups.first { name.hasPrefix($0.0) }?.1
     }

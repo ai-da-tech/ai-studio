@@ -220,8 +220,11 @@ final class AgentSession {
             // A turn ending writes out what it streamed last, before anything reads its answer.
             if !isRunning { flushStream() }
             if oldValue, !isRunning { deliverQueued() }
+            if !oldValue, isRunning { onTurnStarted() }
         }
     }
+    /// Called as each turn starts, however it was asked for — by the user, a queued message or another agent.
+    var onTurnStarted: () -> Void = {}
     /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = []

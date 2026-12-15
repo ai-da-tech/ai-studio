@@ -342,6 +342,7 @@ extension TaskWorkspace {
             if let rules = self.project.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
                 briefing += "\n\n" + rules
             }
+            if let vscode = self.vscodeBriefing() { briefing += "\n\n" + vscode }
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
         }
@@ -349,6 +350,12 @@ extension TaskWorkspace {
             guard let self else { return }
             self.keep(turn, of: taskID)
             if self.shownTask != taskID { self.finishedUnseen.insert(taskID) }
+        }
+        // An agent at work is a task at work, whatever started its turn (the user, 2026-12-15: a task waited for
+        // them while its agent worked).
+        session.onTurnStarted = { [weak self] in
+            guard let self, let task = self.task(taskID), task.status != .running else { return }
+            self.setStatus(.running, of: task)
         }
         session.onApprovalChanged = { [weak self] waiting in
             guard let self, let task = self.task(taskID) else { return }
@@ -426,6 +433,20 @@ extension TaskWorkspace {
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
     }
 
+    /// The project's VS Code setup for an agent's briefing, so it builds, runs and debugs as the project does instead of
+    /// working out commands of its own (the user, 2026-12-15: agents got lost and started the wrong server).
+    func vscodeBriefing() -> String? {
+        let launches = debugger.compounds.map(\.name) + debugger.launchConfigurations.map(\.name)
+        let tasks = runs.configurations.filter { $0.source == .vscode }.map(\.title)
+        guard !launches.isEmpty || !tasks.isEmpty else { return nil }
+        let quoted = { (names: [String]) in names.map { "“\($0)”" }.joined(separator: ", ") }
+        var lines = ["The project is set up for VS Code (.vscode in its repositories): that is how it is built, run and debugged here. "
+            + "Read .vscode/launch.json, tasks.json and settings.json before working out commands of your own, and use what they give:"]
+        if !launches.isEmpty { lines.append("- Debug configurations (launch.json): \(quoted(launches)) — start one with start_debugging by its name.") }
+        if !tasks.isEmpty { lines.append("- Tasks (tasks.json): \(quoted(tasks)) — run one with run_configuration by its name.") }
+        return lines.joined(separator: "\n")
+    }
+
     /// Writes each repository's working copy as a git tree before an agent's turn, kept on the task to bring back.
     func checkpoint(_ taskID: ProjectTask.ID) async {
         let host = ProjectHosts.host(for: project)
@@ -491,7 +512,9 @@ extension TaskWorkspace {
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
                                                                          cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
-        if task.status == .running || task.status == .waiting {
+        // The user's next message, queued while the agent worked, starts the next turn at once: still at work.
+        let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true)
+        if task.status == .running || task.status == .waiting, !goesOn {
             // A finished turn is the user's turn — done is theirs to say, or the agent's when told (`finish_task`);
             // an automation's answer is read in the Feed: done, not one more task in the Inbox.
             let finished: TaskStatus = if case .automation = task.source { .done } else { .waiting }
