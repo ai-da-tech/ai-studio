@@ -80,7 +80,8 @@ final class ProjectKubernetes {
                 return
             }
             #endif
-            selection = found.first { !$0.context.looksLikeProduction }.map { KubeSelection(context: $0.context.name, kind: KubeSelection.overview) }
+            // Nothing opens by itself: the page waits for a cluster to be chosen in the panel.
+            selection = nil
         }
     }
 

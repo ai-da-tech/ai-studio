@@ -153,6 +153,19 @@ private struct CLIAgentCard: View {
                                      : "Optional: without a key it uses your ChatGPT login on that machine.")
                     .padding(.leading, 34)
             }
+            if agent == .claude {
+                Divider()
+                placeRow(symbol: "gauge.with.dots.needle.33percent", title: "Tokens",
+                         caption: "Its conversation is summed up when it grows, a long one goes on in a new session, and a turn stops at its limit.") {
+                    EmptyView()
+                } actions: {
+                    EmptyView()
+                }
+                Form { CompactWindowRow() }
+                    .formStyle(.columns)
+                    .font(.callout)
+                    .padding(.leading, 34)
+            }
         }
         .padding(16)
         .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))

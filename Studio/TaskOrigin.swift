@@ -13,6 +13,8 @@ struct TaskOrigin {
     let kind: String
     /// `shine !7318`: the repository's last name and the item's number.
     let label: String
+    /// `!7318`: the item's number alone, for the sidebar, where the title needs the room (the check of 2026-12-15).
+    let number: String
     /// `GitLab merge request base/lime/lime-shine/shine!7318`.
     let help: String
 
@@ -21,6 +23,7 @@ struct TaskOrigin {
         let sourceKind = sources.first { $0.id == sourceID }?.kind
         let path = reference.lastIndex(where: { $0 == "#" || $0 == "!" }).map { String(reference[..<$0]) } ?? ""
         let repository = path.split(separator: "/").last.map(String.init) ?? ""
+        self.number = number
         label = number == "CI" || repository.isEmpty ? [repository, number].filter { !$0.isEmpty }.joined(separator: " ") : "\(repository) \(number)"
         switch sourceKind {
         case .githubIssues?:
@@ -64,7 +67,8 @@ struct TaskOrigin {
 /// "Jira" — then `shine !7318`.
 struct TaskOriginBadge: View {
     let origin: TaskOrigin
-    /// Only the mark and the number, where a heading above already names the tracker, as the sidebar's groups do.
+    /// Only the mark and the item's number, where a heading above already names the tracker, as the sidebar's groups
+    /// do; the repository is in its help.
     var compact = false
 
     var body: some View {
@@ -85,7 +89,7 @@ struct TaskOriginBadge: View {
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(origin.color)
             }
-            Text(verbatim: origin.label)
+            Text(verbatim: compact ? origin.number : origin.label)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)

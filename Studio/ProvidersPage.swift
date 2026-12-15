@@ -74,8 +74,9 @@ private struct ProvidersPart: View {
     }
 }
 
-/// How agents on Claude Code keep their conversation small and their turns bounded, under its subscription's row.
-private struct CompactWindowRow: View {
+/// How agents on Claude Code keep their conversation small and their turns bounded: on Claude Code's card under
+/// Coding Agents, since they are the agent's and not the subscription's (the check of 2026-12-15).
+struct CompactWindowRow: View {
     @AppStorage(ProviderSettings.compactWindowKey) private var compactWindow = ProviderSettings.defaultCompactWindow
     @AppStorage(ProviderSettings.freshSessionKey) private var freshSession = ProviderSettings.defaultFreshSession
     @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
@@ -223,7 +224,6 @@ private struct APIProvidersForm: View {
                 Section {
                     ForEach(ProviderKind.allCases.filter { $0.subscription != nil }) { kind in
                         ProviderKeyRow(kind: kind) {}
-                        if kind == .claudeSubscription { CompactWindowRow() }
                     }
                 } header: {
                     Text("Subscriptions")

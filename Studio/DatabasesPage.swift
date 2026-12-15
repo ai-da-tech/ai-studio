@@ -176,7 +176,6 @@ final class ProjectDatabases {
                     selection = .s3(connection: browser.name, bucket: String(wanted.dropFirst(browser.name.count + 1)))
                 }
                 #endif
-                if selection == nil, let bucket = browser.buckets.first { selection = .s3(connection: browser.name, bucket: bucket.name) }
             }
         }
     }
@@ -197,9 +196,7 @@ final class ProjectDatabases {
                     selection = .vault(connection: browser.name, mount: String(wanted.dropFirst(browser.name.count + 1)))
                 }
                 #endif
-                if selection == nil {
-                    selection = .vault(connection: browser.name, mount: browser.mounts.first?.path ?? "")
-                } else if case .vault(browser.name, "")? = selection, let mount = browser.mounts.first {
+                if case .vault(browser.name, "")? = selection, let mount = browser.mounts.first {
                     selection = .vault(connection: browser.name, mount: mount.path)
                 }
             }
@@ -264,7 +261,6 @@ final class ProjectDatabases {
                     if browser.pickedQueue != nil { await browser.peek(3) }
                 }
                 #endif
-                if selection == nil, case .connected = browser.state { selection = .rabbit(connection: browser.name, part: .queues) }
             }
         }
     }
@@ -287,7 +283,6 @@ final class ProjectDatabases {
                     if browser.topic(pick) != nil { browser.openTopic = pick } else { browser.pickedGroup = pick }
                 }
                 #endif
-                if selection == nil, case .connected = browser.state { selection = .kafka(connection: browser.name, part: .topics) }
             }
         }
     }
@@ -322,7 +317,6 @@ final class ProjectDatabases {
                     }
                 }
                 #endif
-                if selection == nil, browser.session != nil { selection = .sqlConsole(connection: browser.name) }
             }
         }
         for browser in redis where browser.session == nil && !disconnected.contains(browser.name) {
@@ -333,7 +327,6 @@ final class ProjectDatabases {
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name + "/overview" { selection = .server(connection: browser.name) }
                 if UserDefaults.standard.string(forKey: "StudioDatabase") == browser.name + "/users" { selection = .redisUsers(connection: browser.name) }
                 #endif
-                if selection == nil, browser.session != nil { selection = .redis(connection: browser.name) }
             }
         }
     }
@@ -456,8 +449,6 @@ final class ProjectDatabases {
                     }
                 }
                 #endif
-                // Nothing chosen yet: the server's Overview; its databases stay closed until opened.
-                if selection == nil, browser.session != nil { selection = .server(connection: browser.name) }
             }
         }
     }
@@ -486,14 +477,6 @@ final class ProjectDatabases {
                     // The server's own databases last.
                     let system: Set = ["admin", "config", "local"]
                     databases[server.name] = names.filter { !system.contains($0) } + names.filter { system.contains($0) }
-                    // Nothing chosen yet: the first collection of the first database of the user's.
-                    if selection == nil, let first = names.first(where: { !system.contains($0) }) {
-                        let found = try await server.collections(in: first).sorted()
-                        collections["\(server.name)/\(first)"] = found
-                        if selection == nil, let collection = found.first {
-                            selection = .collection(server: server.name, database: first, name: collection)
-                        }
-                    }
                 }
                 errors[server.name] = nil
             } catch {
@@ -740,9 +723,8 @@ struct DatabasesPage: View {
             .task(id: servers.map(\.name)) {
                 for server in servers { model.load(server) }
                 let known = servers.map(\.name) + Array(model.reachedByHelpers)
-                if model.selection == nil || !known.contains(model.selection?.server ?? "") {
-                    model.selection = servers.first.map { $0.kind == .sql ? .console(server: $0.name) : nil } ?? nil
-                }
+                // Nothing opens by itself: only a choice whose server is gone is let go.
+                if let server = model.selection?.server, !known.contains(server) { model.selection = nil }
             }
         }
         }

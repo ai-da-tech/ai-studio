@@ -24994,12 +24994,12 @@
         }
       }
     },
-    "Runs open models on this Mac's GPU, privately; models are downloaded in Models": {
+    "Runs open models on this Mac's GPU, privately; models are downloaded in Local Models": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запускает открытые модели на GPU этого Мака, без передачи данных; модели скачиваются в разделе «Модели»"
+            "value": "Запускает открытые модели на GPU этого Мака, без передачи данных; модели скачиваются в разделе «Локальные модели»"
           }
         }
       }
@@ -53912,6 +53912,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Хранятся в связке ключей. Моделям на этом Mac ключ не нужен."
+          }
+        }
+      }
+    },
+    "Its conversation is summed up when it grows, a long one goes on in a new session, and a turn stops at its limit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разговор сжимается, когда разрастается, длинный продолжается в новой сессии, а ход останавливается на своём пределе."
           }
         }
       }

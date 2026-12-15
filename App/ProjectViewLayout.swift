@@ -607,17 +607,25 @@ extension ProjectView {
         }
         // With no tabs in the middle, what runs and the panels keep to the right.
         ToolbarSpacer(.flexible)
-        ToolbarItem(placement: .primaryAction) {
-            HStack(spacing: 8) {
-                // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
-                // Running and debugging belong to the code: the Tasks side has none of it (docs/DESIGN.md).
-                if showsRunning, let flutterRoot {
-                    FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
-                }
-                if showsRunning {
+        // Running and debugging in an item of their own, there or not as a whole: inside the panels' item they left
+        // it as wide as before when a database or cluster page hid them, the panels' buttons adrift in its middle
+        // (the user, 2026-12-15: «опять уехало»). NSToolbar keeps an item's width; it adds and removes items cleanly.
+        if showsRunning {
+            ToolbarItem(placement: .primaryAction) {
+                HStack(spacing: 8) {
+                    // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
+                    // Running and debugging belong to the code: the Tasks side has none of it (docs/DESIGN.md).
+                    if let flutterRoot {
+                        FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
+                    }
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                 }
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            HStack(spacing: 8) {
                 ControlGroupBox {
                     // Tasks | Code has the board at its bottom; the other layouts here. Git, Databases and Kubernetes
                     // are at the bottom in every layout.
