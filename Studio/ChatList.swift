@@ -209,7 +209,8 @@ struct ChatPage: View {
         let session = list.session(for: chat)
         let id = chat.id
         ChatView(session: session, agents: ChatList.agents, send: { list.ask($0, files: $1, in: chat) },
-                 commands: ChatCommandContext(newConversation: newChat, spend: { (try? list.usage?.spend(ofChat: id)) ?? [] })) {
+                 commands: ChatCommandContext(newConversation: newChat, spend: { (try? list.usage?.spend(ofChat: id)) ?? [] }),
+                 preview: PreviewPanels.chats) {
             // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
             // so nothing moves when it is kept.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })

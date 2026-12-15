@@ -21,6 +21,8 @@ struct ChatView<History: View>: View {
     var openTask: ((UUID) -> Void)?
     /// What the slash commands need from the page: a new conversation, the spend.
     var commands = ChatCommandContext()
+    /// The web page beside the conversation, where links to the project's servers open and elements are picked.
+    var preview: PreviewModel?
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
@@ -30,6 +32,14 @@ struct ChatView<History: View>: View {
     @State private var follow: Task<Void, Never>?
 
     var body: some View {
+        if let preview {
+            PreviewSplit(preview: preview, session: session) { conversation }
+        } else {
+            conversation
+        }
+    }
+
+    private var conversation: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
