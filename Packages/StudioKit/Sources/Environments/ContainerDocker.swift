@@ -120,6 +120,9 @@ public enum ContainerDocker {
     /// Before a run that uses docker in `container`: readies its engine and proxy; returns notes for the run's
     /// output when something is wrong.
     public static func prepare(in container: ContainerHost, folders: [String]) async -> [String] {
+        // The builds' way out: the gateway, started with AI Studio — but not in a copy started for screenshots, and
+        // gone with a process that made the container (a check run's second time timed out on its proxy).
+        _ = try? await ContainerNetworking.prepareGateway()
         let names = await names(in: folders, on: container)
         guard let result = try? await container.run(script(names: names), in: folders.first ?? "/", timeout: .seconds(120)) else {
             return [String(localized: "[Docker in the container couldn’t be checked]")]
