@@ -89,6 +89,9 @@ enum ProviderKind: String, CaseIterable, Identifiable {
 
     /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
     func contexts(for model: ModelChoice?) -> [Int] {
+        // A window set by hand for the model counts as its own.
+        var model = model
+        if let id = model?.id, let manual = ModelWindows().window(for: id) { model?.context = manual }
         switch self {
         case .claudeSubscription:
             return [SubscriptionBackend.millionTokens]
@@ -270,19 +273,27 @@ enum ProviderSettings {
         UserDefaults.standard.set(windows, forKey: windowsKey(for: provider))
     }
 
+    /// The window the provider's list gave for the model, as kept; nil when its list hasn't said.
+    static func reportedWindow(for provider: ProviderKind, model: String) -> Int? {
+        (UserDefaults.standard.dictionary(forKey: windowsKey(for: provider)) as? [String: Int])?[model]
+    }
+
     /// Providers whose list was asked for since AI Studio started: once each, as it may be slow or unreachable.
     @MainActor private static var asked: Set<ProviderKind> = []
 
-    /// A model's context window: from its provider's list, kept from Settings or asked for once; nil when unknown.
+    /// A model's context window: the one set by hand for its id in Agents → Providers, else from its provider's
+    /// list, kept from Settings or asked for once; nil when unknown. The engines on this Mac run with the context
+    /// set for them, which a window set by hand doesn't change.
     @MainActor
     static func window(for provider: ProviderKind, model: String) async -> Int? {
         switch provider {
         case .localEngine: return LocalEngineOptions.contextLength
         case .llamaCpp: return LocalEngineOptions.llamaContext ?? EngineSettings.llamaDefaultContext
-        // Claude Code's own window unless 1M is chosen, which then is the context.
-        case .claudeSubscription: return 200_000
         default: break
         }
+        if let manual = ModelWindows().window(for: model) { return manual }
+        // Claude Code's own window unless 1M is chosen, which then is the context.
+        if provider == .claudeSubscription { return 200_000 }
         func known() -> Int? {
             (UserDefaults.standard.dictionary(forKey: windowsKey(for: provider)) as? [String: Int])?[model]
         }

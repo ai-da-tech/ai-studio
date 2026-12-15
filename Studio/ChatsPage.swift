@@ -21,7 +21,7 @@ struct ChatsPage: View {
             ProjectNavigatorSplit(shown: $showsHistory) {
                 Group {
                     if let chat = current {
-                        ChatPage(chat: chat, list: list)
+                        ChatPage(chat: chat, list: list, newChat: newChat)
                     } else {
                         empty
                     }
