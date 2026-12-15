@@ -39,27 +39,35 @@ final class ProjectKubernetes {
         defer { isLoading = false }
         var found: [KubeCluster] = []
         error = nil
+        stamps = Self.stamps(of: targets)
+        // Every server's kubeconfig first: a server with no list leaves out what another shows (`KubeClusterChoice`).
+        var read: [[KubeContext]?] = []
         for target in targets {
             do {
-                let (contexts, _) = try await KubeConfig.load(path: target.kubeconfig)
-                let chosen = target.contexts.isEmpty ? contexts.filter { !$0.looksLikeProduction } : target.contexts.compactMap { name in contexts.first { $0.name == name } }
-                for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
-                    let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
-                    let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
-                    // Named as the user named its server; a server of several contexts adds the context's own.
-                    cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
-                    cluster.server = target.name
-                    found.append(cluster)
-                }
-                // A server whose contexts all look like production shows nothing: said, rather than left out quietly.
-                if chosen.isEmpty, target.contexts.isEmpty, !contexts.isEmpty {
-                    error = String(localized: "\(target.name): every context in its kubeconfig looks like production, and AI Studio doesn’t open those. Name the context in KUBE_CONTEXTS_ALLOWED if it isn’t.")
-                }
-                let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
-                if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
+                read.append(try await KubeConfig.load(path: target.kubeconfig).contexts)
             } catch {
+                read.append(nil)
                 self.error = error.localizedDescription
             }
+        }
+        let choices = KubeClusterChoice.choose(targets.indices.map { .init(allowed: targets[$0].contexts, contexts: read[$0] ?? []) })
+        for (index, target) in targets.enumerated() {
+            guard let contexts = read[index] else { continue }
+            let chosen = choices[index]
+            for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
+                let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
+                let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
+                // Named as the user named its server; a server of several contexts adds the context's own.
+                cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
+                cluster.server = target.name
+                found.append(cluster)
+            }
+            // A server whose contexts all look like production shows nothing: said, rather than left out quietly.
+            if chosen.isEmpty, target.contexts.isEmpty, !contexts.isEmpty, contexts.allSatisfy(\.looksLikeProduction) {
+                error = String(localized: "\(target.name): every context in its kubeconfig looks like production, and AI Studio doesn’t open those. Name the context in KUBE_CONTEXTS_ALLOWED if it isn’t.")
+            }
+            let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
+            if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
         }
         for cluster in clusters where !found.contains(where: { $0 === cluster }) { cluster.close() }
         clusters = found
@@ -80,6 +88,24 @@ final class ProjectKubernetes {
     func reload(_ targets: [ProjectMCP.KubeTarget]) async {
         self.targets = nil
         await sync(targets)
+    }
+
+    /// When each kubeconfig read last changed: a context added or removed by kubectl, a cloud CLI or another page
+    /// showed only once the servers changed.
+    private var stamps: [String: Date] = [:]
+
+    /// Reads the kubeconfigs again if one of them changed on disk since they were read.
+    func reloadIfChanged(_ targets: [ProjectMCP.KubeTarget]) async {
+        guard targets == self.targets, Self.stamps(of: targets) != stamps else { return }
+        await reload(targets)
+    }
+
+    private static func stamps(of targets: [ProjectMCP.KubeTarget]) -> [String: Date] {
+        var stamps: [String: Date] = [:]
+        for path in Set(targets.flatMap { KubeConfigFile.paths($0.kubeconfig) }) {
+            stamps[path] = (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate]) as? Date ?? .distantPast
+        }
+        return stamps
     }
 
     func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.context.name == name } }
@@ -544,6 +570,10 @@ struct KubernetesPage: View {
             // `-StudioDisconnect context` disconnects that cluster, for screenshots.
             if let name = UserDefaults.standard.string(forKey: "StudioDisconnect") { model.disconnect(name) }
             #endif
+        }
+        .onAppear { Task { await model.reloadIfChanged(mcp.kubeTargets()) } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.reloadIfChanged(mcp.kubeTargets()) }
         }
         .focusedSceneValue(\.goToResource, connectedCluster.map { cluster in ProjectMenuAction { goingTo = cluster } })
         .sheet(item: $makingCluster) { making in

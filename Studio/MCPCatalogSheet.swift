@@ -252,12 +252,14 @@ struct MCPCatalogSheet: View {
         return typed.isEmpty ? KubeConfigImport.defaultTarget : URL(filePath: (typed as NSString).expandingTildeInPath)
     }
 
-    /// Contexts added to the kubeconfig join the allowed ones when the field lists some.
+    /// Contexts added to the kubeconfig join the allowed ones when the field lists some. A new server with the field
+    /// empty takes just them: left empty, it showed every context of the shared ~/.kube/config, and one cluster
+    /// added made two appear (the user, 2026-12-15). A server saved with the field empty keeps showing them all.
     private func allow(_ outcome: KubeConfigImport.Outcome) {
         let allowed = (values["KUBE_CONTEXTS_ALLOWED"] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
-        if !allowed.isEmpty {
-            values["KUBE_CONTEXTS_ALLOWED"] = (allowed + outcome.added.filter { !allowed.contains($0) }).joined(separator: ", ")
-        }
+        guard !allowed.isEmpty || editing == nil else { return }
+        let all = allowed + outcome.added.filter { !allowed.contains($0) }
+        if !all.isEmpty { values["KUBE_CONTEXTS_ALLOWED"] = all.joined(separator: ", ") }
     }
 
     private func choose(_ preset: MCPPreset) {
