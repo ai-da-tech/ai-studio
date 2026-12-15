@@ -27,6 +27,43 @@ public final class BrowserLocation: Sendable {
     }
 }
 
+/// The way a browser of a project that lives elsewhere reaches its host: a proxy on this Mac's loopback whose
+/// connections go out through the host's tunnel, and the certificate authority of the host's own HTTPS proxy.
+struct BrowserTunnel {
+    let proxy: BrowserProxy
+    let authority: SecCertificate?
+
+    /// Starts the tunnel for `host` and points `store` at it; nil for a project on this Mac.
+    @MainActor static func start(for host: (any ProjectHost)?, store: WKWebsiteDataStore) async throws -> BrowserTunnel? {
+        guard let host, let proxy = BrowserProxy(host: host) else { return nil }
+        let exit = try? await host.run(BrowserPage.exitCommand, in: "/", timeout: .seconds(20))
+        let lines = (exit?.output ?? "").components(separatedBy: "\n")
+        proxy.upstream = lines.first.flatMap(BrowserProxy.proxyAddress)
+        let authority = lines.count > 1 ? BrowserPage.certificate(base64PEM: lines[1]) : nil
+        let port = try await proxy.start()
+        guard let endpointPort = NWEndpoint.Port(rawValue: port) else {
+            proxy.stop()
+            throw BrowserFailure("The browser's proxy has no port.")
+        }
+        store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: endpointPort))]
+        return BrowserTunnel(proxy: proxy, authority: authority)
+    }
+
+    /// Pages through a sandbox's proxy come signed by its authority: it is trusted for them, nothing else is changed.
+    static func answer(
+        _ challenge: URLAuthenticationChallenge,
+        authority: SecCertificate?
+    ) -> (URLSession.AuthChallengeDisposition, URLCredential?) {
+        guard let authority,
+              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
+        SecTrustSetAnchorCertificates(trust, [authority] as CFArray)
+        SecTrustSetAnchorCertificatesOnly(trust, false)
+        guard SecTrustEvaluateWithError(trust, nil) else { return (.performDefaultHandling, nil) }
+        return (.useCredential, URLCredential(trust: trust))
+    }
+}
+
 /// One browser window an agent drives for a project: a WebKit page of its own, without the user's cookies, that
 /// reaches the web the way the project's commands do — from this Mac for a local project, through the host's
 /// tunnel for one on a server, in a sandbox or in a container — shown so the user watches what the agent does.
@@ -65,15 +102,9 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
         let configuration = WKWebViewConfiguration()
         let store = WKWebsiteDataStore.nonPersistent()
-        if let host, let proxy = BrowserProxy(host: host) {
-            let exit = try? await host.run(Self.exitCommand, in: "/", timeout: .seconds(20))
-            let lines = (exit?.output ?? "").components(separatedBy: "\n")
-            proxy.upstream = lines.first.flatMap(BrowserProxy.proxyAddress)
-            if lines.count > 1 { proxyAuthority = Self.certificate(base64PEM: lines[1]) }
-            let port = try await proxy.start()
-            self.proxy = proxy
-            guard let endpointPort = NWEndpoint.Port(rawValue: port) else { throw BrowserFailure("The browser's proxy has no port.") }
-            store.proxyConfigurations = [ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: endpointPort))]
+        if let tunnel = try await BrowserTunnel.start(for: host, store: store) {
+            proxy = tunnel.proxy
+            proxyAuthority = tunnel.authority
         }
         configuration.websiteDataStore = store
         configuration.userContentController.addUserScript(
@@ -312,13 +343,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ webView: WKWebView,
         respondTo challenge: URLAuthenticationChallenge
     ) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-        guard let authority = proxyAuthority,
-              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
-        SecTrustSetAnchorCertificates(trust, [authority] as CFArray)
-        SecTrustSetAnchorCertificatesOnly(trust, false)
-        guard SecTrustEvaluateWithError(trust, nil) else { return (.performDefaultHandling, nil) }
-        return (.useCredential, URLCredential(trust: trust))
+        BrowserTunnel.answer(challenge, authority: proxyAuthority)
     }
 
     public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {

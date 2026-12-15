@@ -42,6 +42,8 @@ struct ChatsPage: View {
                 }
             }
         } accessory: {
+            PreviewToggle(preview: PreviewPanels.chats)
+                .buttonStyle(.borderless)
             PanelToggle(side: .navigator, shown: $showsHistory, help: "Show or hide the history (⌥⌘0)")
         }
     }

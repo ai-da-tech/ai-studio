@@ -94,6 +94,7 @@ struct TaskDetail: View {
     @State private var passingOn = false
 
     private var session: AgentSession { workspace.session(for: task) }
+    private var preview: PreviewModel { PreviewPanels.model(for: workspace.project) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -190,7 +191,7 @@ struct TaskDetail: View {
                  subtasks: workspace.subtasks(of: task.id).map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
-                 }, openTask: open) {
+                 }, openTask: open, preview: preview) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
             TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
@@ -267,6 +268,7 @@ struct TaskDetail: View {
             Spacer()
             TaskSpendChip(workspace: workspace, task: task)
             ControlGroupBox {
+                PreviewToggle(preview: preview)
                 Button { withAnimation(.snappy) { session.showsAgents.toggle() } } label: {
                     Image(systemName: "point.3.filled.connected.trianglepath.dotted")
                         .overlay(alignment: .topTrailing) {

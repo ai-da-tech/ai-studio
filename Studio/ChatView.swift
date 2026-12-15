@@ -19,6 +19,8 @@ struct ChatView<History: View>: View {
     /// A task's subtasks, for the agents' line over the message field.
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
+    /// The web page beside the conversation, where links to the project's servers open and elements are picked.
+    var preview: PreviewModel?
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
@@ -28,6 +30,14 @@ struct ChatView<History: View>: View {
     @State private var follow: Task<Void, Never>?
 
     var body: some View {
+        if let preview {
+            PreviewSplit(preview: preview, session: session) { conversation }
+        } else {
+            conversation
+        }
+    }
+
+    private var conversation: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
