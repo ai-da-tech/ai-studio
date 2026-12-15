@@ -181,6 +181,11 @@ private struct APIProvidersForm: View {
                         }
                     }
                     ModelOptionRows(provider: provider, model: chosenModel)
+                    if !provider.isOnThisMac {
+                        let id = model.isEmpty ? provider.defaultModel : model
+                        ModelWindowRow(model: id, reported: chosenModel?.context ?? ProviderSettings.reportedWindow(for: provider, model: id),
+                                       guess: provider == .claudeSubscription ? 200_000 : nil)
+                    }
                     LabeledContent("Subagents") {
                         HStack(spacing: 6) {
                             TextField("Subagents", text: $subagentModel, prompt: Text(verbatim: provider.subagentModel ?? String(localized: "The agent's own model")))
@@ -202,6 +207,7 @@ private struct APIProvidersForm: View {
                 } footer: {
                     Text("Chats, automations and agents set to “Default” use it; an agent can have its own on the Agents page or in a project’s team.")
                 }
+                ModelWindowsSection()
                 Section {
                     AgentLimitRows()
                 } header: {
@@ -343,7 +349,8 @@ struct ModelOptionRows: View {
             }
             if provider.offersContext {
                 Picker("Context", selection: $context) {
-                    Text(model?.context.map { String(localized: "Model’s window (\(Self.tokens($0)))") } ?? String(localized: "Model’s window")).tag(0)
+                    let window = model.flatMap { ManualModelWindows.shared.window(for: $0.id) } ?? model?.context
+                    Text(window.map { String(localized: "Model’s window (\(Self.tokens($0)))") } ?? String(localized: "Model’s window")).tag(0)
                     ForEach(provider.contexts(for: model), id: \.self) { Text(verbatim: Self.tokens($0)).tag($0) }
                     if context > 0, !provider.contexts(for: model).contains(context) { Text(verbatim: Self.tokens(context)).tag(context) }
                 }

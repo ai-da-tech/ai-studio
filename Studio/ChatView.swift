@@ -19,6 +19,8 @@ struct ChatView<History: View>: View {
     /// A task's subtasks, for the agents' line over the message field.
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
+    /// What the slash commands need from the page: a new conversation, the spend.
+    var commands = ChatCommandContext()
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
@@ -123,7 +125,7 @@ struct ChatView<History: View>: View {
                     .padding(.bottom, 8)
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
-            ChatComposer(session: session, agents: agents, send: send)
+            ChatComposer(session: session, agents: agents, send: send, commands: commands)
                 .frame(maxWidth: PageWidth.reading.rawValue)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
@@ -160,6 +162,7 @@ struct ChatComposer: View {
     let session: AgentSession
     let agents: [AgentProfile]
     var send: ((String, [URL]) -> Void)?
+    var commands = ChatCommandContext()
     /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
     /// (the user, 2026-12-14).
     private var draft: String {
@@ -181,12 +184,19 @@ struct ChatComposer: View {
     @FocusState private var composerFocused: Bool
     /// The suggestion picked with ↑ and ↓ while an @ is being typed.
     @State private var mentionPick = 0
+    /// The command picked with ↑ and ↓ while a / is being typed.
+    @State private var slashPick = 0
+    /// The draft the list of commands was closed for with Esc: it stays closed until the draft changes.
+    @State private var slashClosedFor: String?
+    /// What the last command said, over the field.
+    @State private var commandNote: ChatCommandNote?
 
     var body: some View {
         composer
             .onDrop(of: [.fileURL], isTargeted: $isDropTarget, perform: drop)
             .animation(.snappy, value: session.queued.map(\.id))
             .animation(.snappy, value: attachments)
+            .animation(.snappy, value: commandNote)
         .onAppear {
             voice.watchFnKey()
             // The message field takes the keys unless a list has them: going through the sidebar's tasks with the
@@ -230,6 +240,49 @@ struct ChatComposer: View {
         .onChange(of: voice.text) { _, heard in
             if voice.isListening || !heard.isEmpty { draft = draftBeforeVoice + heard }
         }
+    }
+
+    /// The commands there are for the agent now.
+    private var slashCommands: [SlashCommand] { ChatCommands.available(session, context: commands) }
+
+    /// The commands, or their argument's values, offered for what is typed; empty unless a / starts the message.
+    private var slashCompletions: [SlashCompletion] {
+        guard draft.hasPrefix("/"), slashClosedFor != draft else { return [] }
+        return SlashCommands.completions(for: draft, commands: slashCommands)
+    }
+
+    private func moveSlashPick(_ step: Int) -> KeyPress.Result {
+        let count = slashCompletions.count
+        guard count > 0 else { return .ignored }
+        slashPick = (slashPick + step + count) % count
+        return .handled
+    }
+
+    /// Puts the command picked in the field; `runs`: one that is whole runs at once, as Return does.
+    private func acceptSlash(runs: Bool) -> KeyPress.Result {
+        let completions = slashCompletions
+        guard !completions.isEmpty else { return .ignored }
+        take(completions[min(slashPick, completions.count - 1)], runs: runs)
+        return .handled
+    }
+
+    private func take(_ completion: SlashCompletion, runs: Bool) {
+        draft = completion.replacement
+        slashPick = 0
+        if runs, completion.isComplete { submit() }
+    }
+
+    /// Esc closes the list of commands, else what a command said.
+    private func escape() -> KeyPress.Result {
+        if !slashCompletions.isEmpty {
+            slashClosedFor = draft
+            return .handled
+        }
+        if commandNote != nil {
+            commandNote = nil
+            return .handled
+        }
+        return .ignored
     }
 
     /// The `@…` being typed at the end of the message, without its `@`; nil when none is.
@@ -315,7 +368,14 @@ struct ChatComposer: View {
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
+            if let note = commandNote {
+                ChatCommandNoteView(note: note) { commandNote = nil }
+            }
             VStack(alignment: .leading, spacing: 6) {
+                let completions = slashCompletions
+                if !completions.isEmpty {
+                    SlashCompletionList(completions: completions, picked: slashPick) { take($0, runs: true) }
+                }
                 mentionList
                     .animation(.snappy(duration: 0.2), value: mentionMatches.map(\.id))
                 if !attachments.isEmpty {
@@ -349,12 +409,22 @@ struct ChatComposer: View {
                         .lineLimit(1...8)
                         .focused($composerFocused)
                         .onSubmit(submit)
-                        // An @ being typed: ↑ and ↓ go through the agents, Tab or Return puts the one picked in.
-                        .onKeyPress(.upArrow) { moveMentionPick(-1) }
-                        .onKeyPress(.downArrow) { moveMentionPick(1) }
-                        .onKeyPress(.tab) { acceptMention() }
-                        .onKeyPress(.return) { acceptMention() }
+                        // An @ or a / being typed: ↑ and ↓ go through the agents or the commands, Tab puts the one
+                        // picked in, Return too — and runs a command that is whole —, Esc closes the list.
+                        .onKeyPress(.upArrow) { moveSlashPick(-1) == .handled ? .handled : moveMentionPick(-1) }
+                        .onKeyPress(.downArrow) { moveSlashPick(1) == .handled ? .handled : moveMentionPick(1) }
+                        .onKeyPress(.tab) { acceptSlash(runs: false) == .handled ? .handled : acceptMention() }
+                        .onKeyPress(.return) { acceptSlash(runs: true) == .handled ? .handled : acceptMention() }
+                        .onKeyPress(.escape) { escape() }
                         .onChange(of: mentionTyped) { mentionPick = 0 }
+                        .onChange(of: draft) {
+                            slashPick = 0
+                            if slashClosedFor != nil, slashClosedFor != draft { slashClosedFor = nil }
+                            // The models to offer after /model, asked of the providers once.
+                            if draft.hasPrefix("/mo"), ChatCommands.choosesModel(session) {
+                                ProviderModels.shared.load(ProviderKind.allCases.filter(\.isReady))
+                            }
+                        }
                         // ⇧Tab goes to the next mode, as in Claude Code, before the field moves the focus back.
                         .background(ShiftTabCatcher(isActive: composerFocused) { session.mode = session.mode.next })
                         .padding(.vertical, 6)
@@ -479,6 +549,26 @@ struct ChatComposer: View {
     private func submit() {
         guard canSend else { return }
         if voice.isListening { voice.stop() }
+        // A command runs here and isn't sent; `//` or a space before a / sends the text.
+        let available = slashCommands
+        switch SlashCommands.parse(draft, commands: available) {
+        case .command(let name, let argument):
+            let note = ChatCommands.run(name, argument: argument, session: session, context: commands, commands: available) { question, files in
+                if let send { send(question, files) } else { session.ask(question, files: files) }
+            }
+            commandNote = note
+            // A command that went wrong stays in the field, to be put right.
+            if case .error = note { return }
+            draft = ""
+            draftBeforeVoice = ""
+            return
+        case .unknown(let name):
+            commandNote = .error(String(localized: "No command /\(name). Type / for the list, or begin with // to send it as text."))
+            return
+        case .text(let text):
+            draft = text
+            commandNote = nil
+        }
         if let send { session.sendQueued = { send($0.text, $0.files) } }
         // While the agent works, the message waits its turn rather than being refused.
         if session.isRunning {
