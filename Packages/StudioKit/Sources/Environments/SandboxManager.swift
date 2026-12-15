@@ -121,8 +121,10 @@ public enum SandboxManager {
     // MARK: Changing
 
     /// Starts a stopped sandbox: sbx starts one to run a command in it.
+    /// Starts the sandbox and keeps it running while AI Studio is open (`SandboxKeepAlive`).
     public static func start(_ name: String) async throws {
         try await DockerSandboxes.checked(["exec", name, "true"], timeout: .seconds(120))
+        SandboxKeepAlive.shared.hold(name)
     }
 
     /// Whether AI Studio starts the sandboxes when it opens (Sandboxes → Start at Launch); on unless turned off.
@@ -146,11 +148,13 @@ public enum SandboxManager {
     }
 
     public static func stop(_ name: String) async throws {
+        SandboxKeepAlive.shared.release(name)
         try await DockerSandboxes.checked(["stop", name], timeout: .seconds(60))
     }
 
     /// Removes a sandbox with what's inside it; the folders it was made from stay on the Mac.
     public static func remove(_ name: String) async throws {
+        SandboxKeepAlive.shared.release(name)
         try await DockerSandboxes.checked(["rm", "--force", name], timeout: .seconds(120))
     }
 

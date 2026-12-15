@@ -1,3 +1,4 @@
+import Environments
 import Secrets
 import Store
 import SwiftUI
@@ -83,6 +84,11 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // The sandboxes the editor kept running stop by themselves, as sbx stops one without a session.
+        SandboxKeepAlive.shared.releaseAll()
+    }
 
     /// `AI Studio Code/editor.sqlite` in Application Support.
     private static var databaseURL: URL {

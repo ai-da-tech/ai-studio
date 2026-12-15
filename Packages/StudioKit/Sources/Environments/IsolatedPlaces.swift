@@ -9,6 +9,7 @@ public enum IsolatedPlaces {
 
     /// Stops whatever of AI Studio's runs, all at once; what doesn't stop in time is left.
     public static func stopAll(timeout: Duration = .seconds(30)) async {
+        SandboxKeepAlive.shared.releaseAll()
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await stopSandboxes(timeout: timeout) }
             group.addTask { await stopContainers(timeout: timeout) }
@@ -43,6 +44,7 @@ public enum IsolatedPlaces {
 
     /// Stops sandboxd and Apple's container services, with everything running in them, side by side.
     public static func stopEngines(timeout: Duration = .seconds(30)) async {
+        SandboxKeepAlive.shared.releaseAll()
         await withTaskGroup(of: Void.self) { group in
             group.addTask {
                 guard DockerSandboxes.executable != nil, await DockerSandboxes.status() == .running else { return }

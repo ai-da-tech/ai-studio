@@ -92,10 +92,38 @@ public enum ContainerImage {
         && echo 'agent ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/agent && chmod 440 /etc/sudoers.d/agent
     """
 
-    /// The whole Dockerfile for these kits.
-    public static func dockerfile(kits: [SandboxKits.Kit]) -> String {
+    /// Docker for a project that builds and runs images: docker:dind's static programs — the engine, its CLI with
+    /// compose and buildx — over the image, with iptables for its networks and a script that starts the engine when
+    /// the container does (see `ContainerDocker`).
+    static let dockerStage = "FROM docker.io/library/docker:dind AS ai-studio-docker"
+    static let dockerLayer = #"""
+    COPY --from=ai-studio-docker /usr/local/bin/docker /usr/local/bin/dockerd /usr/local/bin/docker-proxy /usr/local/bin/docker-init /usr/local/bin/runc /usr/local/bin/containerd-shim-runc-v2 /usr/local/bin/ctr /usr/local/bin/
+    COPY --from=ai-studio-docker /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
+    RUN apt-get update \
+        && apt-get install -y --no-install-recommends iptables \
+        && rm -rf /var/lib/apt/lists/* \
+        && groupadd -f docker && usermod -aG docker agent
+    COPY --chmod=755 <<'EOF' /usr/local/bin/ai-studio-docker
+    #!/bin/sh
+    # Starts Docker in AI Studio's Apple container, whose kernel is the container's own: /proc/sys made writable
+    # for Docker's networks, binfmt_misc shown (Rosetta's handler runs x86-64 images), dockerd started once.
+    docker info >/dev/null 2>&1 && exit 0
+    mount -o remount,rw /proc/sys 2>/dev/null
+    [ -e /proc/sys/fs/binfmt_misc/register ] || mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc 2>/dev/null
+    setsid dockerd >/var/log/dockerd.log 2>&1 </dev/null &
+    i=0
+    while [ $i -lt 120 ]; do
+        if docker info >/dev/null 2>&1; then chmod 666 /var/run/docker.sock; exit 0; fi
+        sleep 0.5; i=$((i + 1))
+    done
+    exit 1
+    EOF
+    """#
+
+    /// The whole Dockerfile for these kits; `docker`: with Docker in it.
+    public static func dockerfile(kits: [SandboxKits.Kit], docker: Bool = false) -> String {
         var globals: [String] = []
-        var stages: [String] = [base]
+        var stages: [String] = [base] + (docker ? [dockerStage] : [])
         var current = "ai-studio-base"
         var copies: [String] = []
         for kit in kits {
@@ -110,18 +138,19 @@ public enum ContainerImage {
                 current = "\(kit.name)-out"
             }
         }
-        let final = (["FROM \(current) AS ai-studio"] + copies + [
+        let final = (["FROM \(current) AS ai-studio"] + copies + (docker ? [dockerLayer] : []) + [
             "RUN git config --system --add safe.directory '*'",
             "USER agent",
             "WORKDIR /home/agent",
-            "CMD [\"sleep\", \"infinity\"]",
+            // The proxy of AI Studio's gateway kept for the engine, which pulls through it.
+            docker ? "CMD [\"sh\", \"-c\", \"sudo -E /usr/local/bin/ai-studio-docker; exec sleep infinity\"]" : "CMD [\"sleep\", \"infinity\"]",
         ]).joined(separator: "\n")
         return (["# syntax=docker/dockerfile:1"] + globals + stages + [final]).joined(separator: "\n\n") + "\n"
     }
 
     /// The tag of the image for these kits: it changes with the Dockerfile, so a changed kit builds anew.
-    public static func tag(kits: [SandboxKits.Kit]) -> String {
-        let digest = SHA256.hash(data: Data(dockerfile(kits: kits).utf8)).map { String(format: "%02x", $0) }.joined()
+    public static func tag(kits: [SandboxKits.Kit], docker: Bool = false) -> String {
+        let digest = SHA256.hash(data: Data(dockerfile(kits: kits, docker: docker).utf8)).map { String(format: "%02x", $0) }.joined()
         return "ai-studio-sandbox:\(digest.prefix(12))"
     }
 
@@ -261,9 +290,12 @@ public struct ProjectContainer: Sendable {
 
     /// The arguments of `container run` that make it.
     /// `gateway`: the address and port of AI Studio's gateway on its network, which the container joins.
+    /// `docker`: with Docker inside, which needs every capability in the container's own kernel, and Rosetta, when
+    /// `rosetta`, for images of x86-64.
     package func runArguments(image: String, folders: [(URL, isRepository: Bool)], defaults: SandboxDefaults = .current,
-                              gateway: (address: String, port: UInt16)? = nil) -> [String] {
+                              gateway: (address: String, port: UInt16)? = nil, docker: Bool = false, rosetta: Bool = ContainerDocker.hasRosetta) -> [String] {
         var arguments = ["run", "--detach", "--name", name] + defaults.containerArguments
+        if docker { arguments += ["--cap-add", "ALL"] + (rosetta ? ["--rosetta"] : []) }
         if let gateway {
             arguments += ["--network", ContainerNetworking.networkName]
             arguments += ContainerNetworking.proxyEnvironment(gateway: gateway.address, port: gateway.port).flatMap { ["--env", $0] }
@@ -303,17 +335,20 @@ public struct ProjectContainer: Sendable {
         }
         guard !folders.isEmpty else { throw AppleContainers.Failure(output: String(localized: "The project has no repository.")) }
         var image = self.image
+        // Docker inside for a project with Dockerfiles or compose files, in AI Studio's image.
+        let docker = image.isEmpty && SandboxDefaults.usesDocker(folders)
         if image.isEmpty {
             let kits = SandboxKits.needed(in: folders)
-            image = ContainerImage.tag(kits: kits)
+            image = ContainerImage.tag(kits: kits, docker: docker)
             let exists = try await AppleContainers.run(["image", "inspect", image], timeout: .seconds(30)).status == 0
             if !exists {
-                progress(kits.isEmpty ? String(localized: "Building the container’s image… The first time takes a while.")
-                         : String(localized: "Building the container’s image with \(kits.map(\.title).formatted(.list(type: .and)))… The first time takes a while."))
+                let parts = kits.map(\.title) + (docker ? ["Docker"] : [])
+                progress(parts.isEmpty ? String(localized: "Building the container’s image… The first time takes a while.")
+                         : String(localized: "Building the container’s image with \(parts.formatted(.list(type: .and)))… The first time takes a while."))
                 let context = FileManager.default.temporaryDirectory.appending(path: "ai-studio-image-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
                 try FileManager.default.createDirectory(at: context, withIntermediateDirectories: true)
                 defer { try? FileManager.default.removeItem(at: context) }
-                try ContainerImage.dockerfile(kits: kits).write(to: context.appending(path: "Dockerfile"), atomically: true, encoding: .utf8)
+                try ContainerImage.dockerfile(kits: kits, docker: docker).write(to: context.appending(path: "Dockerfile"), atomically: true, encoding: .utf8)
                 try await AppleContainers.checked(["build", "--progress", "plain", "--tag", image, "--file", context.appending(path: "Dockerfile").path(percentEncoded: false),
                                                    context.path(percentEncoded: false)], timeout: .seconds(3600))
             }
@@ -328,7 +363,7 @@ public struct ProjectContainer: Sendable {
             gateway = (network.gateway, try await ContainerNetworking.prepareGateway())
         }
         progress(String(localized: "Starting the container…"))
-        try await AppleContainers.checked(runArguments(image: image, folders: repositories, gateway: gateway), timeout: .seconds(600))
+        try await AppleContainers.checked(runArguments(image: image, folders: repositories, gateway: gateway, docker: docker), timeout: .seconds(600))
         if gateway != nil {
             _ = try? await ContainerHost(name: name).run(ContainerNetworking.sudoKeepsProxy, in: "/", timeout: .seconds(60))
         }

@@ -62,6 +62,8 @@ extension ProjectView {
             }
             _ = try await host.list(folders[0])
             // A clone made before its repository's ignored `.vscode/` was brought along.
+            // A sandbox stops by itself half a minute after its last session, and what a run left in it with it.
+            if let sandbox = host as? SandboxHost { SandboxKeepAlive.shared.hold(sandbox.name) }
             if host is SandboxHost || host is ContainerHost {
                 await WorkspaceSettings.bring(folders, to: host)
                 // Go's private modules as this Mac downloaded them, in the background: the first build there needs them.

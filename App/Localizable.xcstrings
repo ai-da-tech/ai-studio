@@ -55356,12 +55356,82 @@
         }
       }
     },
-    "[The sandbox runs the project’s %@ images through QEMU, but its kernel’s %lld KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs with this Mac’s Docker engine or on an SSH host.]": {
+    "[The sandbox runs the project’s %@ images through QEMU, but its kernel’s %lld KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs in an Apple container, which has Rosetta, with this Mac’s Docker engine or on an SSH host.]": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "[Образы проекта для %@ песочница запускает через QEMU, но страницы её ядра по %lld КБ не дают работать программам с нативными библиотеками — numpy, TensorFlow и подобные падают там с «failed to map segment». Такой образ работает на Docker-движке этого Mac или на SSH-хосте.]"
+            "value": "[Образы проекта для %@ песочница запускает через QEMU, но страницы её ядра по %lld КБ не дают работать программам с нативными библиотеками — numpy, TensorFlow и подобные падают там с «failed to map segment». Такой образ работает в контейнере Apple, где есть Rosetta, на Docker-движке этого Mac или на SSH-хосте.]"
+          }
+        }
+      }
+    },
+    "Starting Docker in the container…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск Docker в контейнере…"
+          }
+        }
+      }
+    },
+    "Bringing the localhost ports to the device…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порты localhost пробрасываются на устройство…"
+          }
+        }
+      }
+    },
+    "[The sandbox couldn’t make %@, which the project’s compose files give their containers: those containers won’t start]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Песочница не смогла создать %@, которые compose-файлы проекта передают своим контейнерам: эти контейнеры не запустятся]"
+          }
+        }
+      }
+    },
+    "[Docker in the container couldn’t be checked]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Не удалось проверить Docker в контейнере]"
+          }
+        }
+      }
+    },
+    "[The container was created without Docker, before the project had a Dockerfile or a compose file: Remove it and Create Container again in the project’s container panel, and its image brings Docker]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Контейнер создан без Docker — тогда у проекта ещё не было Dockerfile или compose-файла: удалите его и снова нажмите «Create Container» в панели контейнера проекта — новый образ будет с Docker]"
+          }
+        }
+      }
+    },
+    "[Docker’s engine didn’t start in the container; /var/log/dockerd.log inside tells why]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Движок Docker не запустился в контейнере; причина — в /var/log/dockerd.log внутри]"
+          }
+        }
+      }
+    },
+    "[Docker in the container couldn’t be readied: %@]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Не удалось подготовить Docker в контейнере: %@]"
           }
         }
       }

@@ -331,6 +331,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The model's memory goes with AI Studio.
         LocalEngine.shared.stop()
         LocalEngine.llama.stop()
+        // The sessions that kept the sandboxes running end: those quitting doesn't stop, stop by themselves.
+        SandboxKeepAlive.shared.releaseAll()
         let defaults = UserDefaults.standard
         let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
         // The engines themselves, sandboxd and Apple's services: off unless turned on, as they run the user's own

@@ -125,7 +125,7 @@ let package = Package(
         .testTarget(name: "EnvironmentsTests", dependencies: ["Environments", "Store", "AgentKit", "Secrets", "Providers"]),
         .testTarget(name: "AgentClientsTests", dependencies: ["AgentClients", "Environments", "AgentKit", "BuiltinTools", "Orchestration", "Store"], exclude: ["fake_acp_agent.py", "fake_codex_app_server.py"]),
         .testTarget(name: "BrowsingTests", dependencies: ["Browsing", "Environments", "AgentKit"]),
-        .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running"], exclude: ["fake_js_debug.py"]),
+        .testTarget(name: "DebuggingTests", dependencies: ["Debugging", "Environments", "AgentKit", "Running", "Store"], exclude: ["fake_js_debug.py"]),
         .testTarget(name: "TaskSourcesTests", dependencies: ["TaskSources", "Store", "Secrets", "AgentKit"]),
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),

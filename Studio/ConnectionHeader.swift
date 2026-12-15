@@ -5,6 +5,16 @@ import SwiftUI
 /// (`user@host:port/database`) in grey, what it is (engine, version) on hover, and a button that connects again.
 /// One look for every kind of database.
 struct ConnectionHeader: View {
+    /// Its icon's size: the rows' under it, as the sidebar draws them, so the connection's icon is no smaller than
+    /// what it holds (it was 15, a size smaller, 2026-12-15).
+    static let iconSize: CGFloat = 17
+    /// The room the icon takes: the rows', so the connection's name starts where their names do.
+    static let iconWidth: CGFloat = 26
+    /// The chevron's width with its spacing: the chevron sits in the list's margin, left of the rows' icons, so the
+    /// connection's icon stands in their column, as a folder's in Finder's sidebar; close to the icon, to leave it
+    /// room from the panel's edge.
+    static let chevronRoom: CGFloat = 12
+
     let icon: String
     let name: String
     var details: [String?] = []
@@ -39,12 +49,13 @@ struct ConnectionHeader: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                     .help(isExpanded.wrappedValue ? "Hide" : "Show")
+                    .padding(.trailing, Self.chevronRoom - 15)
                 }
                 // No smaller than the icons of the rows under it: the connection holds them.
                 Image(systemName: icon)
-                    .font(.system(size: 15))
+                    .font(.system(size: Self.iconSize))
                     .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-                    .frame(width: 20)
+                    .frame(width: Self.iconWidth)
                 // The size of the rows under it, as the left sidebar's project names are.
                 Text(verbatim: name)
                     .font(.body.weight(.semibold))
@@ -79,9 +90,10 @@ struct ConnectionHeader: View {
                     .font(.caption)
                     .foregroundStyle(StudioColor.failure)
                     .lineLimit(2)
-                    .padding(.leading, isExpanded == nil ? 25 : 40)
+                    .padding(.leading, isExpanded == nil ? 31 : 43)
             }
         }
+        .padding(.leading, isExpanded == nil ? 0 : -Self.chevronRoom)
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
         .padding(.vertical, 1)
@@ -219,11 +231,11 @@ struct DisconnectedConnection: View {
         } header: {
             HStack(spacing: 5) {
                 // Where the others' chevron is, so the icons and names line up.
-                Color.clear.frame(width: 10, height: 1)
+                Color.clear.frame(width: ConnectionHeader.chevronRoom - 5, height: 1)
                 Image(systemName: icon)
-                    .font(.system(size: 15))
+                    .font(.system(size: ConnectionHeader.iconSize))
                     .foregroundStyle(.tertiary)
-                    .frame(width: 20)
+                    .frame(width: ConnectionHeader.iconWidth)
                 Text(verbatim: name)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -242,6 +254,7 @@ struct DisconnectedConnection: View {
             }
             .textCase(nil)
             .padding(.vertical, 1)
+            .padding(.leading, -ConnectionHeader.chevronRoom)
             // The panel's edge cut Connect off: the list gives a section's head its whole width.
             .padding(.trailing, 8)
             .reorderable(orderID ?? name)
