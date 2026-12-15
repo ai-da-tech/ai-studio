@@ -545,7 +545,7 @@ private struct TrackerSyncControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("Move the item with the task’s status", isOn: $settings.isOn)
-                .help("A task’s status moves its item in the tracker. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.")
+                .help("A task’s status moves its item in the tracker, and for Jira the item’s status moves the task: closed there is Done, reopened or given back to you is Queued. Off, Jira changes no task’s status. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.")
             if settings.isOn, namesStates {
                 DisclosureGroup("States in the tracker") {
                     ForEach(TrackerSyncSettings.statuses, id: \.self) { status in

@@ -33,16 +33,22 @@ private func project(_ database: StudioDatabase) throws -> Project {
         let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS ORDER BY created DESC"))
         let reader = JiraMCPIssues(site: URL(string: "https://acme.atlassian.net")!, jql: "project = OPS ORDER BY created DESC", call: call)
 
-        let task = try #require(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks).created.first)
+        let task = try #require(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                                              settings: TrackerSyncSettings()).created.first)
         #expect(task.title == "Rotate keys")
         #expect(task.details == "Every 90 days.\n\nJira issue OPS-4: https://acme.atlassian.net/browse/OPS-4")
         #expect(calls.withLock { $0 } == ["jira_search (project = OPS) AND statusCategory != Done ORDER BY created DESC", "jira_get_user_profile "])
         // Assigned to the account the server reads with: mine.
         #expect(try database.tasks.tasks(from: source.id, in: project.id)["OPS-4"]?.trackerMine == true)
 
-        // Done in a Russian-speaking Jira: the colour tells, not the name.
+        // Done in a Russian-speaking Jira: the colour tells, not the name — once the source follows the tracker's
+        // statuses; without it the tracker sets none.
         issues.withLock { $0 = [] }
-        #expect(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks).closed == 1)
+        #expect(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                              settings: TrackerSyncSettings()).closed == 0)
+        #expect(try database.tasks.tasks(from: source.id, in: project.id)["OPS-4"]?.status == .queued)
+        #expect(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                              settings: TrackerSyncSettings(isOn: true)).closed == 1)
         #expect(calls.withLock { $0.last } == "jira_get_issue OPS-4")
     }
 

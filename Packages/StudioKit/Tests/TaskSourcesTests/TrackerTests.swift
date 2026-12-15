@@ -169,6 +169,10 @@ private func project(_ database: StudioDatabase) throws -> Project {
 
         jira.on("/rest/api/3/search/jql", ["issues": []])
         jira.on("/rest/api/3/issue/OPS-4", ["key": "OPS-4", "fields": ["summary": "Rotate keys", "status": ["statusCategory": ["key": "done"]]]])
+        // Jira's statuses set none of ours until the source is told to follow them.
+        #expect(try await sync().closed == 0)
+        TrackerSyncSettings(isOn: true).save(for: source.id)
+        defer { UserDefaults.standard.removeObject(forKey: "TrackerSync.\(source.id.uuidString)") }
         #expect(try await sync().closed == 1)
     }
 }

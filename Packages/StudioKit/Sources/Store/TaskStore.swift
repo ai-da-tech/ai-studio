@@ -256,7 +256,11 @@ public struct TaskStore: Sendable {
     /// one's is queued again. Items not given are left alone. `status` maps an item's state in its tracker to a
     /// status: a new task starts in it, and a task takes it when the state changes there — not otherwise, so what
     /// the user set in AI Studio stands — unless an agent is working on it.
-    public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID,
+    ///
+    /// `followsStatus` off (the source's "Move the item with the task's status" not turned on — the user,
+    /// 2026-12-15): the tracker sets no status here at all — no Done when the item closes, no Queued when it
+    /// reopens or comes back to the user, no state mapped — and new tasks start queued.
+    public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID, followsStatus: Bool = true,
                      status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
         try writer.write { db in
             var result = SourceSyncResult()
@@ -286,12 +290,12 @@ public struct TaskStore: Sendable {
                         changed = true
                         result.updated += 1
                     }
-                    if !item.isOpen, task.status != .done, try !Self.keptOpenByComment(task, state: item.state, db: db) {
+                    if followsStatus, !item.isOpen, task.status != .done, try !Self.keptOpenByComment(task, state: item.state, db: db) {
                         task.status = .done
                         try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
                         result.closed += 1
-                    } else if item.isOpen, task.status == .done, item.isMine != false,
+                    } else if followsStatus, item.isOpen, task.status == .done, item.isMine != false,
                               try Self.reopenedInTracker(task, state: item.state, db: db) || (item.isMine == true && wasMine == false) {
                         // Reopened there, or given back to the user: someone else's item stays done here.
                         task.status = .queued
@@ -303,7 +307,7 @@ public struct TaskStore: Sendable {
                         task.trackerState = state
                         changed = true
                         let agentWorks = task.assignee != nil && (task.status == .running || task.status == .waiting)
-                        if item.isOpen, !agentWorks, !(wasDone && item.isMine == false), let mapped = status(item), mapped != .done,
+                        if item.isOpen, !agentWorks, !(wasDone && item.isMine == false), followsStatus, let mapped = status(item), mapped != .done,
                            mapped != task.status {
                             task.status = mapped
                             try TaskEntry(taskID: task.id, kind: .status(mapped)).insert(db)
@@ -314,7 +318,7 @@ public struct TaskStore: Sendable {
                         try task.update(db)
                     }
                 } else if item.isOpen {
-                    let mapped = status(item).flatMap { $0 == .done ? nil : $0 }
+                    let mapped = followsStatus ? status(item).flatMap { $0 == .done ? nil : $0 } : nil
                     let task = ProjectTask(
                         projectID: projectID, title: item.title, details: item.details, status: mapped ?? .queued,
                         source: .item(source: source.id, reference: item.reference, url: item.url), trackerState: item.state,

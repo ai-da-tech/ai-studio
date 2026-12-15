@@ -87,14 +87,17 @@ public enum TaskSourceSync {
         }
     }
 
+    /// `settings` are the source's own unless given; with them off the tracker changes no task's status.
     static func sync(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-                     watchesDone: TimeInterval = KanbanSettings.watchesDone(), now: Date = .now) async throws -> SourceSyncResult {
+                     settings: TrackerSyncSettings? = nil, watchesDone: TimeInterval = KanbanSettings.watchesDone(),
+                     now: Date = .now) async throws -> SourceSyncResult {
+        let settings = settings ?? TrackerSyncSettings.load(for: source.id)
         var items = try await reader.open()
         let listed = Set(items.map(\.reference))
         let known = try tasks.tasks(from: source.id, in: project)
         // A done task on the Kanban whose item is the user's and has left the list: whether it was given to someone
         // else, so that given back it goes back to the queue. Only where the tracker says whose an item is.
-        if reader.knowsMine {
+        if settings.isOn || !source.kind.isJira, reader.knowsMine {
             for (reference, task) in known where task.status == .done && task.trackerMine != false && !listed.contains(reference)
                 && now.timeIntervalSince(task.updatedAt) < watchesDone {
                 if let mine = try await reader.current(reference)?.isMine { try tasks.noteMine(mine, of: task.id) }
@@ -108,8 +111,12 @@ public enum TaskSourceSync {
                 items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
             }
         }
-        let settings = TrackerSyncSettings.load(for: source.id)
-        return try tasks.sync(items, from: source, in: project) { TaskSourceReport.status(of: $0, settings: settings) }
+        // Jira's statuses set ours only when the source is told to follow them (the user, 2026-12-15); elsewhere an
+        // item's closing is what the task is about — a failing CI passing, a review answered.
+        let followsStatus = settings.isOn || !source.kind.isJira
+        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus) {
+            TaskSourceReport.status(of: $0, settings: settings)
+        }
     }
 
     /// `atlassianMCP` is the atlassian-mcp program Jira sources go through; nil for Jira's REST API.
@@ -166,5 +173,12 @@ public enum TaskSourceSync {
             guard let key = secret(redmineKeyAccount(server: server)) else { throw TaskSourceError("Add the Redmine API key for this server in Edit Project → Task Sources.") }
             return RedmineIssues(api: try RedmineAPI(server: server, project: project, key: key, transport: transport), labels: source.labels, assignee: source.assignee)
         }
+    }
+}
+
+extension TaskSourceConfig.Kind {
+    var isJira: Bool {
+        if case .jira = self { return true }
+        return false
     }
 }
