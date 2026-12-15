@@ -76,7 +76,9 @@
   на эмуляторе Medium_Phone_API_36.1 (`AndroidDebugLiveTests`, `STUDIO_ANDROID_PROJECT`/`STUDIO_ANDROID_DEVICE`):
   остановка на строке Java, значения; и из копии клона — изменение из «песочницы» видно, кадр по пути проекта.
   `SourceMap` переводит обратно обе формы пути копии (`/tmp` и `/private/tmp`). Kotlin-исходники так же не проверены.
-- [x] Релиз 0.5.11 был остановлен по просьбе пользователя и выпущен после этой работы. «The following build commands
+- [x] Релиз 0.5.11 был остановлен по просьбе пользователя и выпущен после этой работы (2026-12-15, 69091c1b: оба
+  релиза, по 4 файла, zip скачаны и сверены с .sha256; загрузку на GitHub пришлось повторить вручную — первая
+  упала по сетевому таймауту после сборки). «The following build commands
   failed: Running SwiftLint for CodeEditTextView / CodeEditSourceEditor (2 failures)» в журнале релиза — не ошибка:
   сборка BUILD SUCCEEDED, SwiftLint нашёл 0 нарушений; так `xcodebuild` отчитывается о шагах плагина.
 
