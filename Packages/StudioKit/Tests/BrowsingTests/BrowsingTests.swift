@@ -108,8 +108,14 @@ private final class FakeServer: ByteChannel, @unchecked Sendable {
     @Test func actingOnSomeoneElsesSiteIsExternal() async {
         let page = await BrowserPage(name: "Test", host: nil)
         let open = BrowserTools.tools(page).first { $0.spec.name == "browser_open" }!
-        #expect(open.spec(for: .object(["url": .string("localhost:3000")])).risk == .write)
+        // The project's own pages are every agent's, those that only read included.
+        #expect(open.spec.risk == .read)
+        #expect(open.spec(for: .object(["url": .string("localhost:3000")])).risk == .read)
+        #expect(open.spec(for: .object(["url": .string("Stock Operations/Retail-WMS-L126.html")])).risk == .read)
         #expect(open.spec(for: .object(["url": .string("https://example.com")])).risk == .external)
+        let click = BrowserTools.tools(page).first { $0.spec.name == "browser_click" }!
+        #expect(click.spec.risk == .read)
+        #expect(click.spec(for: .object(["ref": .number(1)])).risk == .read)
         let snapshot = BrowserTools.tools(page).first { $0.spec.name == "browser_snapshot" }!
         #expect(snapshot.spec.risk == .read)
     }

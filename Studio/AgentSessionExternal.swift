@@ -46,7 +46,7 @@ extension AgentSession {
         var text = "You work as @\(agent.id) in AI Studio."
         if !instructions.isEmpty { text += " Your instructions:\n" + instructions }
         if let own = roleRules(agent.id) { text += "\n\n" + own }
-        if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything." }
+        if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything. The project's browser is yours all the same: open its pages and HTML files, click and type in them to check how they work." }
         return text
     }
 

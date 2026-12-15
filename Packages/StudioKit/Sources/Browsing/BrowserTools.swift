@@ -4,8 +4,10 @@ import Foundation
 /// The tools that let an agent check its work in a browser: open the app it runs, read the page as numbered
 /// controls, click, type, choose, scroll, wait, read the console and take screenshots.
 ///
-/// Looking is `read`. Opening a page and acting on one are `write` on the project's own servers (localhost on its
-/// machine) and `external` anywhere else, since a click there can send something to other people's systems.
+/// Every agent may use the browser on the project's own pages — its files and its servers (localhost on its machine):
+/// opening, clicking and typing there are `read`, as looking is, so agents that only read or plan check their work
+/// too. Opening or acting on anything else is `external`, since a page there can send something to other people's
+/// systems.
 public enum BrowserTools {
     public static func tools(_ page: BrowserPage) -> [any Tool] {
         [
@@ -140,7 +142,7 @@ public enum BrowserTools {
 enum BrowserRisk {
     /// Reads the page or moves around it.
     case looking
-    /// Opens a page or acts on one: write on the project's own servers, external elsewhere.
+    /// Opens a page or acts on one: read on the project's own files and servers, external elsewhere.
     case acting
 }
 
@@ -173,13 +175,13 @@ struct BrowserTool: Tool {
     }
 
     var spec: ToolSpec {
-        ToolSpec(name: name, description: description, inputSchema: schema, risk: risk == .looking ? .read : .write)
+        ToolSpec(name: name, description: description, inputSchema: schema, risk: .read)
     }
 
     func spec(for arguments: JSONValue) -> ToolSpec {
         guard risk == .acting else { return spec }
         let url = target(arguments) ?? page.location.current
-        return ToolSpec(name: name, description: description, inputSchema: schema, risk: BrowserLocation.isLocal(url) ? .write : .external)
+        return ToolSpec(name: name, description: description, inputSchema: schema, risk: BrowserLocation.isLocal(url) ? .read : .external)
     }
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
