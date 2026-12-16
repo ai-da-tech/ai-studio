@@ -43,6 +43,18 @@ enum AppWindows {
         throw ToolFailure("AI Studio isn’t allowed to use other apps’ windows. Ask the user to turn AI Studio on in System Settings → Privacy & Security → Accessibility, then call again.")
     }
 
+    /// Runs `body`, which speaks to the app through Accessibility, where it may: on the main thread for AI Studio
+    /// itself — in its own process Accessibility calls SwiftUI's controls on the calling thread, and a button pressed
+    /// off the main thread ended the app (the user, 2026-12-16: an agent's app_press on AI Studio) — and elsewhere
+    /// off it, so another app that is slow to answer doesn't hold AI Studio's window.
+    static func speaking<T: Sendable>(to arguments: JSONValue, _ body: @escaping @Sendable (NSRunningApplication) throws -> T) async throws -> T {
+        let pid = try app(arguments).processIdentifier
+        if pid == ProcessInfo.processInfo.processIdentifier {
+            return try await MainActor.run { try body(try app(arguments)) }
+        }
+        return try body(try app(arguments))
+    }
+
     static func element(_ app: NSRunningApplication) -> AXUIElement {
         let element = AXUIElementCreateApplication(app.processIdentifier)
         // A busy app doesn't hold the agent for long.
@@ -227,15 +239,23 @@ struct AppWindowsTool: Tool {
             if app.isHidden { line += ", hidden" }
             lines.append(line)
             guard trusted else { continue }
-            let windows = (AppWindows.attribute(AppWindows.element(app), kAXWindowsAttribute) as? [AXUIElement]) ?? []
-            for window in windows {
-                let title = AppWindows.attribute(window, kAXTitleAttribute) as? String ?? ""
-                let size = AppWindows.frame(window).map { " \(Int($0.width))×\(Int($0.height))" } ?? ""
-                lines.append("  window “\(title)”\(size)")
-            }
+            // AI Studio's own windows are read on the main thread, as `AppWindows.speaking` does.
+            let pid = app.processIdentifier
+            lines += pid == ProcessInfo.processInfo.processIdentifier ? await MainActor.run { Self.windows(of: pid) } : Self.windows(of: pid)
         }
         if !trusted { lines.append("\nWindows aren’t listed: AI Studio isn’t allowed Accessibility (System Settings → Privacy & Security → Accessibility).") }
         return ToolResult(lines.joined(separator: "\n"))
+    }
+
+    static func windows(of pid: pid_t) -> [String] {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 3)
+        let windows = (AppWindows.attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        return windows.map { window in
+            let title = AppWindows.attribute(window, kAXTitleAttribute) as? String ?? ""
+            let size = AppWindows.frame(window).map { " \(Int($0.width))×\(Int($0.height))" } ?? ""
+            return "  window “\(title)”\(size)"
+        }
     }
 }
 
@@ -255,7 +275,10 @@ struct AppUITool: Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         try AppWindows.requireAccess()
-        let app = try AppWindows.app(arguments)
+        return try await AppWindows.speaking(to: arguments) { app in try Self.read(app, arguments) }
+    }
+
+    static func read(_ app: NSRunningApplication, _ arguments: JSONValue) throws -> ToolResult {
         let root: AXUIElement
         if arguments["menu_bar"] == .bool(true) {
             guard let bar = AppWindows.attribute(AppWindows.element(app), kAXMenuBarAttribute), CFGetTypeID(bar) == AXUIElementGetTypeID() else {
@@ -291,26 +314,27 @@ struct AppPressTool: Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         try AppWindows.requireAccess()
-        let app = try AppWindows.app(arguments)
-        let element = try AppControl.element(arguments, of: app)
         let action = arguments["action"]?.stringValue?.trimmingCharacters(in: .whitespaces).nonEmpty ?? kAXPressAction
-        var actions: CFArray?
-        AXUIElementCopyActionNames(element, &actions)
-        let offered = (actions as? [String]) ?? []
-        guard offered.contains(action) else {
-            // A list's or sidebar's row isn't pressed but chosen: the row it is, or the one it is in, is selected.
-            if action == kAXPressAction, let row = AppControl.selectable(from: element) {
-                let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
-                guard status == .success else { throw ToolFailure("The row couldn’t be chosen (\(status.rawValue)).") }
-                try await Task.sleep(for: .milliseconds(400))
-                return ToolResult("Chosen: the row is selected. Call app_ui or screenshot to see what changed.")
+        let result = try await AppWindows.speaking(to: arguments) { app in
+            let element = try AppControl.element(arguments, of: app)
+            var actions: CFArray?
+            AXUIElementCopyActionNames(element, &actions)
+            let offered = (actions as? [String]) ?? []
+            guard offered.contains(action) else {
+                // A list's or sidebar's row isn't pressed but chosen: the row it is, or the one it is in, is selected.
+                if action == kAXPressAction, let row = AppControl.selectable(from: element) {
+                    let status = AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue)
+                    guard status == .success else { throw ToolFailure("The row couldn’t be chosen (\(status.rawValue)).") }
+                    return "Chosen: the row is selected. Call app_ui or screenshot to see what changed."
+                }
+                throw ToolFailure("That control can’t \(action). It can: \(offered.isEmpty ? "nothing" : offered.joined(separator: ", ")).")
             }
-            throw ToolFailure("That control can’t \(action). It can: \(offered.isEmpty ? "nothing" : offered.joined(separator: ", ")).")
+            let status = AXUIElementPerformAction(element, action as CFString)
+            guard status == .success else { throw ToolFailure("\(action) didn’t go through (\(status.rawValue)); call app_ui again — the window may have changed.") }
+            return "Done: \(action). Call app_ui or screenshot to see what changed."
         }
-        let status = AXUIElementPerformAction(element, action as CFString)
-        guard status == .success else { throw ToolFailure("\(action) didn’t go through (\(status.rawValue)); call app_ui again — the window may have changed.") }
         try await Task.sleep(for: .milliseconds(400))
-        return ToolResult("Done: \(action). Call app_ui or screenshot to see what changed.")
+        return ToolResult(result)
     }
 }
 
@@ -325,19 +349,20 @@ struct AppSetValueTool: Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         try AppWindows.requireAccess()
-        let app = try AppWindows.app(arguments)
-        let element = try AppControl.element(arguments, of: app)
         let text = arguments["text"]?.stringValue ?? ""
-        AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
-        let status = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
-        guard status == .success else { throw ToolFailure("The field didn’t take the text (\(status.rawValue)): it may not be editable; app_ui shows what it is.") }
-        if arguments["submit"] == .bool(true) {
-            var actions: CFArray?
-            AXUIElementCopyActionNames(element, &actions)
-            if ((actions as? [String]) ?? []).contains(kAXConfirmAction) {
-                AXUIElementPerformAction(element, kAXConfirmAction as CFString)
-            } else {
-                try Keys.post(Keys.parse("return"), to: app.processIdentifier)
+        try await AppWindows.speaking(to: arguments) { app in
+            let element = try AppControl.element(arguments, of: app)
+            AXUIElementSetAttributeValue(element, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            let status = AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
+            guard status == .success else { throw ToolFailure("The field didn’t take the text (\(status.rawValue)): it may not be editable; app_ui shows what it is.") }
+            if arguments["submit"] == .bool(true) {
+                var actions: CFArray?
+                AXUIElementCopyActionNames(element, &actions)
+                if ((actions as? [String]) ?? []).contains(kAXConfirmAction) {
+                    AXUIElementPerformAction(element, kAXConfirmAction as CFString)
+                } else {
+                    try Keys.post(Keys.parse("return"), to: app.processIdentifier)
+                }
             }
         }
         try await Task.sleep(for: .milliseconds(300))
