@@ -103,8 +103,10 @@ struct KubeK3sSheet: View {
                 Text("A host, user@host or a host of ~/.ssh/config. The API address goes into the server’s certificate and the kubeconfig: the one this Mac reaches it at. Reading what the installer leaves needs a key login; sudo may ask its password in the terminal.")
             }
             Section {
-                Picker("k3s", selection: $version) {
+                Picker(selection: $version) {
                     ForEach(Version.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text(verbatim: "k3s")
                 }
                 if version == .specific {
                     TextField("Version", text: $specific, prompt: Text(verbatim: "v1.31.4+k3s1"))

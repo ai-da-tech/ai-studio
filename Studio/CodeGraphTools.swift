@@ -130,7 +130,12 @@ extension TaskWorkspace {
         guard let root = folders.first else { throw CodeGraphFailure.noCode }
         let trimmed = given.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { throw CodeGraphFailure.say("Name the file.") }
-        let path = trimmed.hasPrefix("/") ? trimmed : (root as NSString).appendingPathComponent(trimmed)
+        let path = ((trimmed.hasPrefix("/") ? trimmed : (root as NSString).appendingPathComponent(trimmed)) as NSString).standardizingPath
+        // The project's files only: these tools read without asking, and quote a line back when the symbol isn't on
+        // it — a file elsewhere (~/.aws/credentials) would be read past read_file's question about secrets.
+        guard folders.contains(where: { path.hasPrefix(($0 as NSString).standardizingPath + "/") }) else {
+            throw CodeGraphFailure.say("\(trimmed) is outside the project: these tools read only its files.")
+        }
         guard let data = try? await languages.host.read(path) else { throw CodeGraphFailure.say("There's no file \(trimmed).") }
         return (URL(filePath: path), String(decoding: data, as: UTF8.self))
     }

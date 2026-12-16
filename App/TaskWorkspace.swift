@@ -254,4 +254,14 @@ final class TaskWorkspaces {
         workspaces[project.id] = workspace
         return workspace
     }
+
+    /// A project removed from AI Studio: its trackers are no longer read with the user's tokens, its agents stop,
+    /// and its workspace goes — it stayed until the app quit (the check of 2026-12-16).
+    func forget(_ id: Project.ID) {
+        guard let workspace = workspaces.removeValue(forKey: id) else { return }
+        #if !EDITOR_ONLY
+        workspace.syncLoop?.cancel()
+        for session in workspace.sessions.values where session.isRunning { session.stop() }
+        #endif
+    }
 }

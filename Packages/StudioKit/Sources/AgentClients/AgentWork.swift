@@ -87,7 +87,8 @@ public struct ClaudeWorkReader: Sendable {
                 // An Agent call is a subagent from its first word: its description and prompt are in its input.
                 if Self.agentTools.contains(name), let id = block["id"]?.stringValue {
                     open.insert(id)
-                    awaited.insert(id)
+                    // A workflow always runs in the background: its call's result is that it started, not its end.
+                    if name != "Workflow" { awaited.insert(id) }
                     found.append(.started(AgentWork(id: id, kind: name == "Workflow" ? .workflow : .subagent,
                                                      title: input["description"]?.stringValue ?? name,
                                                      prompt: input["prompt"]?.stringValue ?? input["script"]?.stringValue ?? "",
@@ -225,7 +226,7 @@ public struct ACPWorkReader: Sendable {
             found.append(.started(work))
         }
         // Run within the turn, its call's result is its answer; launched in the background, the hand-back is.
-        if claude?["toolResponse"]?["isAsync"] == .bool(true) { launched.insert(id) }
+        if claude?["toolResponse"]?["isAsync"] == .bool(true) || tool == "Workflow" { launched.insert(id) }
         if status == "failed", open.contains(id) {
             open.remove(id)
             found.append(.ended(id: id, .failed, report: Self.text(update)))

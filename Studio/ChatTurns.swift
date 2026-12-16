@@ -20,7 +20,7 @@ struct TurnView: View, Equatable {
         MainActor.assumeIsolated {
             lhs.turn.id == rhs.turn.id && lhs.isLast == rhs.isLast && lhs.turn.transcript == rhs.turn.transcript
                 && lhs.turn.errorMessage == rhs.turn.errorMessage && lhs.turn.usage == rhs.turn.usage && lhs.turn.engine == rhs.turn.engine
-                && lhs.turn.files == rhs.turn.files
+                && lhs.turn.files == rhs.turn.files && lhs.turn.added == rhs.turn.added && lhs.turn.unprompted == rhs.turn.unprompted
         }
     }
 

@@ -225,7 +225,7 @@ enum MovedSetting: CaseIterable {
 
     private var keywords: [String] {
         switch self {
-        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek", "gemini", "grok",
+        case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek",
                           "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка"]
         case .skills: ["skills", "skill.md", "навыки"]
         case .memory: ["memory", "notes", "remember", "память", "заметки"]

@@ -41,6 +41,19 @@ import Testing
         #expect(reader.events(from: json(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"again"}]}}"#)).isEmpty)
     }
 
+    @Test func aWorkflowRunsOnPastTheResultThatSaysItStarted() {
+        var reader = ClaudeWorkReader()
+        _ = reader.events(from: json(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"w1","name":"Workflow","input":{"description":"Review all","script":"run"}}]}}"#))
+        // Its result, without isAsync, only says it began.
+        #expect(reader.events(from: json(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"w1","content":"Workflow started."}]}}"#)).isEmpty)
+        let step = reader.events(from: json(#"{"type":"assistant","parent_tool_use_id":"w1","message":{"content":[{"type":"tool_use","id":"x","name":"Read","input":{"file_path":"/a.swift"}}]}}"#))
+        #expect(step.count == 1)
+        var acp = ACPWorkReader()
+        _ = acp.events(from: json(#"{"sessionUpdate":"tool_call","toolCallId":"W","title":"Workflow","status":"pending","_meta":{"claudeCode":{"toolName":"Workflow"}},"rawInput":{"description":"Review all"}}"#))
+        let launched = acp.events(from: json(#"{"sessionUpdate":"tool_call_update","toolCallId":"W","status":"completed","_meta":{"claudeCode":{"toolName":"Workflow"}},"content":[{"type":"content","content":{"type":"text","text":"Workflow started"}}]}"#))
+        #expect(!launched.contains { if case .ended = $0 { true } else { false } })
+    }
+
     @Test func aBackgroundCommandIsWorkToo() {
         var reader = ClaudeWorkReader()
         let started = reader.events(from: json(#"{"type":"system","subtype":"task_started","task_id":"bep","tool_use_id":"toolu_S","description":"Sleep for 3 seconds","is_backgrounded":true,"task_type":"local_bash"}"#))

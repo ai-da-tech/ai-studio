@@ -102,15 +102,13 @@ macOS developers and tech leads, and small teams without a platform team, who us
 
 ## Where agents work, and what they can reach
 
-![How AI Studio works: the outside world, the AI Studio app on the Mac with the keychain, the permission gate and the container gateway, and the four places agents work — this Mac with no isolation, an SSH host, a Docker Sandbox microVM and an Apple container VM — with what an agent can reach in each](docs/images/how-it-works.png)
-
-Keys and decisions stay on the Mac: built-in agents call their models from AI Studio, a sandbox gets placeholders instead of keys, and code leaves only through your push from the Mac. In a Docker Sandbox or an Apple container the agent works on a private clone of the repository inside a VM of its own, behind the sandbox's network rules or AI Studio's gateway; on this Mac and on an SSH host the permission gate is what stands between it and everything else.
+Keys and decisions stay on the Mac: built-in agents call their models from AI Studio, a sandbox gets placeholders instead of keys, and code leaves only through your push from the Mac. In a Docker Sandbox the agent works on a private clone of the repository inside a microVM of its own, behind the sandbox's network rules; on this Mac and on an SSH host the permission gate is what stands between it and everything else.
 
 ## What works today
 
 Done and checked live, details in the roadmap:
 
-- Projects of one or more repositories, working on this Mac, over SSH, in a Docker Sandbox (`sbx`) or in an Apple container.
+- Projects of one or more repositories, working on this Mac, over SSH or in a Docker Sandbox (`sbx`).
 - Tasks passed from agent to agent with their context; a project team with a coordinator and per-agent models, tools and price limits; cost accounting.
 - Built-in tools for files, shell, git, runs and debugging; MCP servers per project, with a catalog; the permission gate with modes as in Claude Code (Manual, Accept edits, Plan, Auto; ⇧Tab), a starting mode per role and per-agent "always allow".
 - Claude Code, Codex and ACP agents as project agents, in their own sandbox or through their ACP adapters.
@@ -161,7 +159,7 @@ Packages/StudioKit/       the core, built and tested without the app
   Sources/Providers/      model providers
   Sources/AgentClients/   Claude Code, Codex and ACP agents
   Sources/Orchestration/  tasks, teams, hand-offs
-  Sources/Environments/   this Mac, SSH, Docker Sandboxes, Apple containers
+  Sources/Environments/   this Mac, SSH, Docker Sandboxes
   Sources/Running/, Debugging/, LanguageServers/, Terminals/, CodeEditing/
   Sources/MCPKit/, StudioServers/, TaskSources/, Store/, Secrets/, Updates/
   Sources/Databases/, Kube/, Kafka/, RabbitMQ/, S3/, Vault/, Containers/, LocalInference/

@@ -187,12 +187,6 @@ extension ProjectView {
             : Text("Save changes to \(closing.count) files?")
     }
 
-    /// The Databases page, or back to where the project was.
-    func toggleDatabases() { toggle(.databases) }
-
-    /// The Kubernetes page, or back to where the project was.
-    func toggleKubernetes() { toggle(.kubernetes) }
-
     /// A page of its own — Git, Databases, Kubernetes — or back to where the project was before any of them.
     func toggle(_ page: Mode) {
         if mode == page {

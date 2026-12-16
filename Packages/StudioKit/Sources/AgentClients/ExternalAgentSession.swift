@@ -118,8 +118,11 @@ public actor ExternalAgentSession {
     /// Whether the agent takes a prompt while one is at work, reading it into that turn (Claude Code's adapter says
     /// `promptQueueing`): the first prompt then ends, and the turn goes on under the second.
     private var queuesPrompts = false
-    /// Counts prompts sent: only the latest one's answer ends the turn.
-    private var prompts = 0
+    /// Counts the user's turns; each prompt belongs to one.
+    private var turn = 0
+    /// Prompts still unanswered, by turn: a turn ends when the last of its prompts is answered — the one that started
+    /// it or one sent while it worked, whichever ends last, and a failed one doesn't end it while another goes on.
+    private var openPrompts: [Int: Int] = [:]
     /// What the session's calls to the model take, guessed from what passes; kept between turns, as the
     /// conversation is.
     private var estimate = ACPUsageEstimate()
@@ -277,6 +280,7 @@ public actor ExternalAgentSession {
         if unprompted { finishUpdates("end_turn") }
         updates?.finish()
         updates = continuation
+        turn += 1
         send(text, in: sessionID)
         return stream
     }
@@ -284,8 +288,8 @@ public actor ExternalAgentSession {
     /// One prompt, its updates going to the turn open now; its answer ends the turn unless a later prompt went on
     /// with it.
     private func send(_ text: String, in sessionID: String) {
-        prompts += 1
-        let number = prompts
+        let turn = turn
+        openPrompts[turn, default: 0] += 1
         estimate.asked(text.count)
         Task {
             do {
@@ -295,17 +299,27 @@ public actor ExternalAgentSession {
                 ]))
                 // The turn's last words came as notifications before the answer: they go out before it ends.
                 await handled(notifications)
+                // A turn the user has since left (a new one began) is over already.
+                guard answered(turn) else { return }
                 if let usage = Self.usage(result["usage"]), usage.input + usage.output > 0 { updates?.yield(.usage(usage)) }
                 // A message sent while it worked carries the turn on.
-                guard number == prompts else { return }
+                guard openPrompts[turn] == nil else { return }
                 if let written = estimate.flush() { updates?.yield(.estimated(written)) }
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
-                guard number == prompts else { return }
+                guard answered(turn) else { return }
                 updates?.yield(.message("\n\(error.localizedDescription)"))
+                guard openPrompts[turn] == nil else { return }
                 finishUpdates("error")
             }
         }
+    }
+
+    /// One of `turn`'s prompts answered; whether `turn` is still the one under way.
+    private func answered(_ turn: Int) -> Bool {
+        let left = (openPrompts[turn] ?? 1) - 1
+        openPrompts[turn] = left > 0 ? left : nil
+        return turn == self.turn
     }
 
     public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
@@ -397,15 +411,18 @@ public actor ExternalAgentSession {
     private func quietCheck() {
         unpromptedQuiet?.cancel()
         guard unprompted else { return }
+        // A tool call under way gets longer; one that never says it ended doesn't keep the turn open for ever.
+        let quiet: Duration = unpromptedOpenTools.isEmpty ? .seconds(20) : .seconds(300)
         unpromptedQuiet = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(20))
+            try? await Task.sleep(for: quiet)
             guard !Task.isCancelled else { return }
             await self?.endQuietTurn()
         }
     }
 
     private func endQuietTurn() {
-        guard unprompted, unpromptedOpenTools.isEmpty else { return }
+        guard unprompted else { return }
+        unpromptedOpenTools.removeAll()
         if let written = estimate.flush() { updates?.yield(.estimated(written)) }
         finishUpdates("end_turn")
     }
@@ -436,8 +453,10 @@ public actor ExternalAgentSession {
         guard !replaying else { return }
         if let workHandler { for found in work.events(from: update) { workHandler(found) } }
         let kind = update["sessionUpdate"]?.stringValue
-        let turnContent = ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].contains(kind ?? "")
-        guard let updates = updates ?? (turnContent ? unpromptedTurn() : nil) else { return }
+        // Only something new opens a turn of the agent's own: an update of a call, or a plan, coming after a
+        // prompt's answer (or its cancel) belongs to the turn that ended, and would have opened one with nothing in it.
+        let opensTurn = ["agent_message_chunk", "agent_thought_chunk", "tool_call"].contains(kind ?? "")
+        guard let updates = updates ?? (opensTurn ? unpromptedTurn() : nil) else { return }
         defer { quietCheck() }
         switch kind {
         case "agent_message_chunk":

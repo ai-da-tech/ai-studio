@@ -251,7 +251,7 @@ final class ProjectRuns {
                 if emulation.failed {
                     notes.append(String(localized: "[The project names images of another processor, and their emulation couldn’t be installed in the sandbox: they will fail with “exec format error”]"))
                 } else if emulation.pagesTooLarge {
-                    notes.append(String(localized: "[The sandbox runs the project’s \(platforms) images through QEMU, but its kernel’s \(emulation.pageSize / 1024) KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs in an Apple container, which has Rosetta, with this Mac’s Docker engine or on an SSH host.]"))
+                    notes.append(String(localized: "[The sandbox runs the project’s \(platforms) images through QEMU, but its kernel’s \(emulation.pageSize / 1024) KB pages leave out programs with native libraries — numpy, TensorFlow and the like fail there with “failed to map segment”. Such an image runs with this Mac’s Docker engine, which has Rosetta, or on an SSH host.]"))
                 } else if !emulation.platforms.isEmpty {
                     notes.append(String(localized: "[The sandbox runs the project’s \(platforms) images through QEMU’s emulation, slower than its own]"))
                 }

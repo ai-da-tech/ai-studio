@@ -56,39 +56,3 @@ struct JumpBar: View {
         .truncationMode(.head)
     }
 }
-
-/// The navigator's panes as Xcode switches them: a row of icons, the chosen one in the accent colour.
-struct NavigatorBar<Pane: Hashable>: View {
-    struct Item {
-        let pane: Pane
-        let symbol: String
-        let title: LocalizedStringKey
-    }
-
-    @Binding var selection: Pane
-    let items: [Item]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(items, id: \.pane) { item in
-                Button {
-                    selection = item.pane
-                } label: {
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 13))
-                        .frame(width: 30, height: 24)
-                        .foregroundStyle(selection == item.pane ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .background(selection == item.pane ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear),
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(Text(item.title))
-                .accessibilityLabel(Text(item.title))
-                .accessibilityAddTraits(selection == item.pane ? .isSelected : [])
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 6)
-    }
-}

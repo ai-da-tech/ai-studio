@@ -219,7 +219,12 @@ final class AgentSession {
     /// The agent's program's background work by its id, to its helper on the map.
     @ObservationIgnored var workHelpers: [String: UUID] = [:]
     /// What the user wrote while AI Studio's own agent worked, not yet taken by it between its steps.
-    @ObservationIgnored var pendingInterjections: [String] = []
+    @ObservationIgnored var pendingInterjections: [Queued] = []
+    /// What AI Studio's own agent took of them in the turn under way, for the conversation kept if the turn stops.
+    @ObservationIgnored var takenInterjections: [String] = []
+    /// Whether AI Studio's own runtime is running the turn: only then do interjections wait for its next step —
+    /// an external agent kept from earlier in the conversation doesn't take them meanwhile.
+    @ObservationIgnored var runtimeTurnOpen = false
     /// Ends the listening to the last program's background work and its turns of its own.
     @ObservationIgnored var stopListening: () -> Void = {}
     /// The message being written and its files, not sent yet: kept while another task or chat is looked at.
@@ -233,7 +238,13 @@ final class AgentSession {
             if !isRunning { flushStream() }
             // What AI Studio's own agent didn't take before its run ended waits for the next turn, first.
             if oldValue, !isRunning, !pendingInterjections.isEmpty {
-                queued.insert(contentsOf: pendingInterjections.map { Queued(text: $0, files: []) }, at: 0)
+                // Not shown twice: they leave "Added while it worked" and go as the next question.
+                if let last = turns.indices.last {
+                    for left in pendingInterjections {
+                        if let at = turns[last].added.lastIndex(of: left.text) { turns[last].added.remove(at: at) }
+                    }
+                }
+                queued.insert(contentsOf: pendingInterjections, at: 0)
                 pendingInterjections = []
             }
             if oldValue, !isRunning { deliverQueued() }
@@ -305,6 +316,8 @@ final class AgentSession {
 
     func queue(_ text: String, files: [URL]) {
         queued.append(Queued(text: text, files: files))
+        // The turn ended while it was being given to it: nothing else would send it.
+        if !isRunning { deliverQueued() }
     }
 
     /// The next message waiting, after the turn's own follow-ups (a hand-off) have had their moment.
@@ -562,6 +575,9 @@ final class AgentSession {
             defer { subagentSink.finish(); spendSink.finish(); progressSink.finish() }
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             runtime.interjections = { await self.takeInterjections() }
+            runtimeTurnOpen = true
+            takenInterjections = []
+            defer { runtimeTurnOpen = false }
             do {
                 // The text of the model turn under way: a restart takes it back from what was answered.
                 var turnText = ""
@@ -595,7 +611,11 @@ final class AgentSession {
                 // The question stays in the conversation, with what came of it, so a follow-up has its context;
                 // the steps' tool calls are left out, since some have no results.
                 let note = turns[index].errorMessage.map { "[The answer stopped: \($0)]" } ?? "[The user stopped the answer.]"
-                let text = answered.isEmpty ? note : answered + "\n\n" + note
+                var text = answered.isEmpty ? note : answered + "\n\n" + note
+                // What the user added while it worked, which the model had read, stays in what it reads next.
+                if !takenInterjections.isEmpty {
+                    text += "\n\n[While I worked, the user also wrote:\n" + takenInterjections.joined(separator: "\n---\n") + "]"
+                }
                 messages = conversation + [ModelMessage(role: .assistant, parts: [.text(text)])]
             }
             isRunning = false

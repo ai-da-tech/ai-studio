@@ -42,7 +42,7 @@ struct MongoSidebarSection: View {
                         .tag(DatabaseItem.server(connection: browser.name))
                         .help("The server's numbers, its cluster and what runs on it now")
                     // The console has a row, as Overview has: found by looking, not only in a menu.
-                    Label("mongosh", systemImage: "terminal")
+                    Label { Text(verbatim: "mongosh") } icon: { Image(systemName: "terminal") }
                         .tag(DatabaseItem.mongoShell(connection: browser.name))
                         .help("Run a script with mongosh on this server")
                     Label("Users & Roles", systemImage: "person.2")

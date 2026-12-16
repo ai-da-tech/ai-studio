@@ -760,7 +760,7 @@ struct TeamEditor: View {
                     }
                 }
                 Section {
-                    TextField("Field", text: $fieldName, prompt: Text("Team[Team]"))
+                    TextField("Field", text: $fieldName, prompt: Text(verbatim: "Team[Team]"))
                     TextField("Value", text: $fieldValue, prompt: Text("The team's id, or the option chosen in a custom field"))
                 } header: {
                     Text("Team field")

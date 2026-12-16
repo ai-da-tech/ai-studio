@@ -34,8 +34,9 @@ final class PackLibrary {
     var base: Pack { Packs.base() }
 
     /// The packs a project links, in its order, AI Studio's own first; a name no longer installed is passed over.
+    /// Read from disk each time: a pack edited or pulled outside AI Studio reaches the next turn, as Library says.
     func linked(_ ids: [String]) -> [Pack] {
-        [base] + ids.compactMap { id in installed.first { $0.id == id } }
+        [base] + ids.compactMap { id in Packs.read(Self.folder.appending(path: id, directoryHint: .isDirectory)) }
     }
 
     /// The project's rules with its packs' under them.
@@ -87,7 +88,7 @@ final class PackLibrary {
         working[""] = String(localized: "Cloning \(address)…")
         defer { working[""] = nil }
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        if let failure = await Self.git(["clone", "--depth", "1", address, folder.path(percentEncoded: false)], in: Self.folder) {
+        if let failure = await Self.git(["clone", "--depth", "1", "--", address, folder.path(percentEncoded: false)], in: Self.folder) {
             problem = failure
             return
         }
@@ -121,25 +122,19 @@ final class PackLibrary {
         NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
 
-    /// Runs git; nil when it went, else what it said.
+    /// Runs git, five minutes at most; nil when it went, else what it said. Nothing waits for a question nobody
+    /// would see: no password prompt, no SSH host-key or passphrase question — an address that needs one fails with
+    /// git's message.
     private static func git(_ arguments: [String], in folder: URL) async -> String? {
-        await Task.detached {
-            let process = Process()
-            process.executableURL = URL(filePath: "/usr/bin/git")
-            process.arguments = arguments
-            process.currentDirectoryURL = folder
-            // No prompt for a password that nobody would see: an address that needs one fails with git's message.
-            process.environment = ProcessInfo.processInfo.environment.merging(["GIT_TERMINAL_PROMPT": "0"]) { $1 }
-            let output = Pipe()
-            process.standardOutput = output
-            process.standardError = output
-            do { try process.run() } catch { return error.localizedDescription }
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus != 0 else { return nil }
-            let said = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            return said.isEmpty ? "git \(arguments.first ?? "") failed (\(process.terminationStatus))." : said
-        }.value
+        let command = "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' git " + arguments.map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }.joined(separator: " ")
+        do {
+            let result = try await LocalHost().run(command, in: folder.path(percentEncoded: false), timeout: .seconds(300))
+            guard result.status != 0 else { return nil }
+            let said = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            return said.isEmpty ? "git \(arguments.first ?? "") failed (\(result.status))." : said
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     /// A name as a folder: letters, digits and dashes.

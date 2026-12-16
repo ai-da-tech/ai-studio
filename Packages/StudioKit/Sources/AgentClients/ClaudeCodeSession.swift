@@ -160,7 +160,12 @@ public actor ClaudeCodeSession: CodingAgentSession {
 
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
         let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
-        updates?.finish()
+        // A turn of Claude's own still open gives way to the user's: it ends as finished, as ACP's does, so it is
+        // kept with the others.
+        if let open = updates {
+            open.yield(.finished("end_turn"))
+            open.finish()
+        }
         updates = continuation
         answered = false
         try send(Self.userMessage(text))

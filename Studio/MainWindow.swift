@@ -523,7 +523,10 @@ private struct Sidebar: View {
                                         Button("Show in Finder") { projects.revealInFinder(project) }
                                     }
                                     Divider()
-                                    Button("Remove from AI Studio") { projects.remove(project) }
+                                    Button("Remove from AI Studio") {
+                                        workspaces.forget(project.id)
+                                        projects.remove(project)
+                                    }
                                 }
                         }
                         .tag(SidebarSelection.project(project.id))

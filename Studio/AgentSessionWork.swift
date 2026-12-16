@@ -89,20 +89,34 @@ extension AgentSession {
             Task { for await _ in stream {} }
             return
         }
-        turns.append(Turn(agentID: agent.id, question: "", engine: externalEngine, unprompted: true))
-        let index = turns.count - 1
-        isRunning = true
+        // After the user's turn that may still be closing — its last updates read, its end recorded — so the two
+        // don't overlap: the stream keeps what comes meanwhile.
+        let previous = task
         task = Task {
+            await previous?.value
+            guard !Task.isCancelled, (external as AnyObject?) === (session as AnyObject) else { return }
+            turns.append(Turn(agentID: agent.id, question: "", engine: externalEngine, unprompted: true))
+            let index = turns.count - 1
+            isRunning = true
             await consumeExternal(stream, in: index, session: session)
+            // A question asked meanwhile owns the running state now.
+            guard turns.count - 1 == index else {
+                onTurnFinished(turns[index])
+                return
+            }
             isRunning = false
             onTurnFinished(turns[index])
+            // A hand-off it made through the bridge goes on, as after a turn the user asked for.
+            passOn(finished: !Task.isCancelled)
         }
     }
 
     /// What AI Studio's own agent takes between its steps.
     func takeInterjections() -> [String] {
         defer { pendingInterjections = [] }
-        return pendingInterjections
+        let taken = pendingInterjections.map { MessageAttachments.prompt($0.text, files: $0.files.map(TaskAttachments.forAgent)) }
+        takenInterjections += taken
+        return taken
     }
 
     /// Gives the turn at work what the user wrote: AI Studio's own agent reads it before its next step, an agent's
@@ -110,15 +124,16 @@ extension AgentSession {
     /// take it (`codex exec`, an agent asking for approval in plan…): it then waits for the turn's end.
     func interject(_ text: String, files: [URL]) async -> Bool {
         guard isRunning, let index = turns.indices.last else { return false }
-        let message = MessageAttachments.prompt(text, files: files.map(TaskAttachments.forAgent))
         let taken: Bool
-        if let external {
-            // A program still starting has no turn to take it into: it waits for the turn's end.
-            guard externalTurnOpen || turns[index].unprompted else { return false }
+        if runtimeTurnOpen {
+            pendingInterjections.append(Queued(text: text, files: files))
+            taken = true
+        } else if let external, externalTurnOpen || turns[index].unprompted {
+            let message = MessageAttachments.prompt(text, files: files.map(TaskAttachments.forAgent))
             taken = (try? await external.steer(Interjection.text(message))) ?? false
         } else {
-            pendingInterjections.append(message)
-            taken = true
+            // A program still starting has no turn to take it into: it waits for the turn's end.
+            return false
         }
         guard taken, turns.indices.contains(index) else { return false }
         turns[index].added.append(text)

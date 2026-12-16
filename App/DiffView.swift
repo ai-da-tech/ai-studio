@@ -310,47 +310,6 @@ struct DiffRow: View {
     }
 }
 
-/// Two columns: the old file's line on the left, the new one's on the right.
-private struct SideBySideRow: View {
-    let row: SideBySide.Row
-    let shown: ProjectChanges.Shown
-
-    var body: some View {
-        if let hunk = row.hunk {
-            Text(verbatim: hunk.text)
-                .font(.code())
-                .foregroundStyle(.secondary)
-                .padding(.leading, 56)
-                .padding(.vertical, 1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(hunk.kind.background)
-        } else {
-            HStack(alignment: .top, spacing: 0) {
-                half(row.left, number: row.left?.oldNumber)
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                half(row.right, number: row.right?.newNumber)
-            }
-            .font(.code())
-        }
-    }
-
-    private func half(_ line: DiffLine?, number: Int?) -> some View {
-        HStack(alignment: .top, spacing: 0) {
-            DiffNumber(value: number)
-            if let line {
-                CodeText(text: line.text, runs: runs(for: line, in: shown))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Spacer()
-            }
-        }
-        .padding(.vertical, 1)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(line.map { $0.kind == .context ? Color.clear : $0.kind.background } ?? Color.secondary.opacity(0.05))
-    }
-}
-
 struct DiffNumber: View {
     let value: Int?
 

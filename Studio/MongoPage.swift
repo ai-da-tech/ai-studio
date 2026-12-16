@@ -310,12 +310,6 @@ final class MongoCollectionState {
 
     func show(_ message: String) { errors[section] = message }
 
-    /// Another target in Explain: its last plan was for the other one.
-    func clearExplained() {
-        explained = nil
-        errors[.explain] = nil
-    }
-
     // MARK: Validation
 
     func loadValidation(_ session: MongoSession) {
