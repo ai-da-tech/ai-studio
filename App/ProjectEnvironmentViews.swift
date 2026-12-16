@@ -62,6 +62,9 @@ struct EnvironmentCard: View {
             }
             Spacer()
             if !project.localFolders.isEmpty {
+                #if !EDITOR_ONLY
+                OpenInEditorButton(folders: project.localFolders)
+                #endif
                 Button { projects.revealInFinder(project) } label: { Image(systemName: "folder") }
                     .buttonStyle(.borderless)
                     .help("Show in Finder")

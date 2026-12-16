@@ -508,6 +508,7 @@ private struct Sidebar: View {
                                         workspaces.workspace(for: project).runs.showTerminal()
                                     }
                                     if !project.localFolders.isEmpty {
+                                        OpenInEditorItems(folders: project.localFolders)
                                         Button("Show in Finder") { projects.revealInFinder(project) }
                                     }
                                     Divider()
