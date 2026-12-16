@@ -56346,6 +56346,346 @@
         }
       }
     },
+    "A folder in ~/.ai-studio/packs, opened in Finder to fill." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка в ~/.ai-studio/packs; откроется в Finder, чтобы её заполнить."
+          }
+        }
+      }
+    },
+    "A project’s own rules and skills come on top of its packs’." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собственные правила и скиллы проекта идут поверх правил и скиллов его наборов."
+          }
+        }
+      }
+    },
+    "A team’s own roles, whose names AI Studio doesn’t know, get every one of these." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собственные роли команды, имён которых AI Studio не знает, получают их все."
+          }
+        }
+      }
+    },
+    "Add a Pack from Git" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить набор из Git"
+          }
+        }
+      }
+    },
+    "Add from Git…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить из Git…"
+          }
+        }
+      }
+    },
+    "Always" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всегда"
+          }
+        }
+      }
+    },
+    "Empty: add rules.md, roles/<role>.md or skills/<name>/SKILL.md to its folder." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пусто: добавьте в его папку rules.md, roles/<роль>.md или skills/<имя>/SKILL.md."
+          }
+        }
+      }
+    },
+    "Linked to" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключён к"
+          }
+        }
+      }
+    },
+    "New Pack" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый набор"
+          }
+        }
+      }
+    },
+    "New Pack…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новый набор…"
+          }
+        }
+      }
+    },
+    "No packs yet." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наборов пока нет."
+          }
+        }
+      }
+    },
+    "No projects yet." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проектов пока нет."
+          }
+        }
+      }
+    },
+    "Packs" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наборы"
+          }
+        }
+      }
+    },
+    "Projects linking it go on without it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проекты, к которым он подключён, продолжат работу без него."
+          }
+        }
+      }
+    },
+    "Pulls the pack’s repository" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Делает pull репозитория набора"
+          }
+        }
+      }
+    },
+    "Read the packs again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитать наборы заново"
+          }
+        }
+      }
+    },
+    "Rules and skills for every role, linked rather than copied: a change to a pack reaches this project at its agents’ next turn. This project’s own rules below come on top. Agents → Library → Packs adds packs." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила и скиллы для всех ролей. Наборы подключаются, а не копируются: изменение набора дойдёт до проекта при следующем ходе его агентов. Собственные правила проекта ниже идут поверх. Добавить наборы: Agents → Library → Packs."
+          }
+        }
+      }
+    },
+    "Rules for @%@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила для @%@"
+          }
+        }
+      }
+    },
+    "Rules for Every Role" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Правила для всех ролей"
+          }
+        }
+      }
+    },
+    "Show ~/.ai-studio/packs in Finder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать ~/.ai-studio/packs в Finder"
+          }
+        }
+      }
+    },
+    "The repository is cloned into ~/.ai-studio/packs with this Mac’s git and its keys; Update pulls it later." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Репозиторий клонируется в ~/.ai-studio/packs через git этого Мака и его ключи; кнопка Update потом подтягивает изменения."
+          }
+        }
+      }
+    },
+    "Unlink" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отключить"
+          }
+        }
+      }
+    },
+    "%@ is not on this Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набора %@ нет на этом Маке"
+          }
+        }
+      }
+    },
+    "A pack is a folder of rules and skills for every role: rules.md, roles/<role>.md, skills/<name>/SKILL.md. Kept in ~/.ai-studio/packs — clone one your company keeps in git, or make one. Projects link packs, so a change reaches every project that uses it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор — это папка с правилами и скиллами для всех ролей: rules.md, roles/<роль>.md, skills/<имя>/SKILL.md. Наборы лежат в ~/.ai-studio/packs: клонируйте набор, который ваша компания хранит в git, или создайте свой. Проекты подключают наборы, поэтому изменение набора доходит до всех проектов, где он используется."
+          }
+        }
+      }
+    },
+    "Every project has it: AI Studio’s skills, each given to the roles it helps. A pack or a project with a skill of the same name replaces it." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Есть в каждом проекте: скиллы AI Studio, каждый у тех ролей, которым он полезен. Скилл с тем же именем из набора или проекта заменяет встроенный."
+          }
+        }
+      }
+    },
+    "Your Team’s" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наборы команды"
+          }
+        }
+      }
+    },
+    "Every project" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все проекты"
+          }
+        }
+      }
+    },
+    "Projects: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проектов: %lld"
+          }
+        }
+      }
+    },
+    "Every role" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все роли"
+          }
+        }
+      }
+    },
+    "Move the pack “%@” to the Trash?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переместить набор «%@» в Корзину?"
+          }
+        }
+      }
+    },
+    "There is a pack named %@ already." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор с именем %@ уже есть."
+          }
+        }
+      }
+    },
+    "%@ is not a pack: it has no pack.md, rules.md, roles or skills." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ — не набор: в нём нет pack.md, rules.md, roles или skills."
+          }
+        }
+      }
+    },
+    "For" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Для"
+          }
+        }
+      }
+    },
+    "Packs, rules, skills, templates and memory: made once, given to projects" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Наборы, правила, скиллы, шаблоны и память: создаются один раз и передаются проектам"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

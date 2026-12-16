@@ -37,6 +37,8 @@ final class ProjectDraft {
     var rules = ProjectRules()
     /// Each role's skills, by handle, where they aren't every shared one.
     var roleSkills: [String: RoleSkills] = [:]
+    /// The packs it links, by folder name.
+    var packs: [String] = []
     /// Each task in its own git worktree.
     var worktrees = false
 
@@ -67,6 +69,7 @@ final class ProjectDraft {
         hooks = project.hooks
         rules = project.rules
         roleSkills = project.roleSkills
+        packs = project.packs
         worktrees = project.worktrees
     }
 

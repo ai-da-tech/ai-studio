@@ -120,6 +120,14 @@ private struct SkillInspector: View {
                         if isReplaced {
                             Text("A skill of yours of this name replaces it.").font(.caption).foregroundStyle(.secondary)
                         }
+                        // AI Studio's pack gives each built-in skill to the roles it helps; a team's own roles have them all.
+                        if let roles = Packs.base(disabled: []).skills.first(where: { $0.name == skill.name })?.roles, !roles.isEmpty {
+                            LabeledContent("For") {
+                                Text(verbatim: roles.filter { $0 != "default" }.map { "@" + $0 }.joined(separator: ", "))
+                            }
+                        } else {
+                            LabeledContent("For") { Text("Every role") }
+                        }
                     } else {
                         HStack {
                             Button("Open in Editor") { NSWorkspace.shared.open(URL(filePath: skill.path).appending(path: "SKILL.md")) }

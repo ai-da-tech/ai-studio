@@ -55,10 +55,16 @@ public enum Skills {
 
     /// Front matter's `name` and `description` (a plain, quoted or folded `>`/`|` value) and the text after it.
     static func parse(_ text: String) -> (name: String?, description: String?, body: String) {
+        let (fields, body) = frontMatter(text)
+        return (fields["name"], fields["description"], body)
+    }
+
+    /// Every field of the front matter, as `parse` reads them, and the text after it; no fields without one.
+    static func frontMatter(_ text: String) -> (fields: [String: String], body: String) {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard lines.first?.trimmingCharacters(in: .whitespaces) == "---",
               let end = lines.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) else {
-            return (nil, nil, text)
+            return ([:], text.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         var fields: [String: String] = [:]
         var index = 1
@@ -81,7 +87,7 @@ public enum Skills {
             fields[key] = value
         }
         let body = lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        return (fields["name"], fields["description"], body)
+        return (fields, body)
     }
 
     /// The skills in `folders` on `host` — each a folder with a `SKILL.md` — named for people by `origin(folder)`.
@@ -106,7 +112,12 @@ public enum Skills {
     /// This Mac's skills, then the built-in ones that are on; a skill of the user's replaces a built-in one of
     /// the same name.
     public static func onMac() async -> [Skill] {
-        await find(in: macFolders, on: LocalHost()) { $0.replacingOccurrences(of: NSHomeDirectory(), with: "~") } + BuiltInSkills.enabled()
+        await mine() + BuiltInSkills.enabled()
+    }
+
+    /// The user's skills on this Mac, without the built-in ones.
+    public static func mine() async -> [Skill] {
+        await find(in: macFolders, on: LocalHost()) { $0.replacingOccurrences(of: NSHomeDirectory(), with: "~") }
     }
 
     /// What one role of a project has: its own skills first, then the shared ones its settings give it — all, the

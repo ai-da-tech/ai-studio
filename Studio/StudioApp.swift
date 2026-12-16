@@ -485,6 +485,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: env)))
         }
         // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.
+        // `-StudioDemoPacks acme,infra` links those packs (with `-StudioPacksFolder` for a folder of the demo's own).
+        if let packs = UserDefaults.standard.string(forKey: "StudioDemoPacks") {
+            configured.packs = packs.split(separator: ",").map(String.init)
+        }
         if let address = UserDefaults.standard.string(forKey: "StudioDemoMongo") {
             configured.mcpServers.append(MCPServerConfig(name: "mongo", transport: .stdio(
                 command: MCPServerConfig.builtinCommand, args: ["mcp", "mongodb"], env: ["MDB_MCP_CONNECTION_STRING": address,

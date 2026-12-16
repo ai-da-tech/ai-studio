@@ -27,7 +27,8 @@ public enum BuiltInSkills {
         }
     }
 
-    static let texts = [codeReview, debugging, writingTests, committing, resolvingConflicts, planning, writingSkills]
+    static let texts = [codeReview, debugging, writingTests, committing, resolvingConflicts, planning, writingSkills,
+                        architectureReview, uiReview, deploying, breakingDownWork]
 
     static let codeReview = """
     ---
@@ -111,5 +112,53 @@ public enum BuiltInSkills {
     A skill is a folder with a SKILL.md: front matter with `name` (lowercase, hyphens) and `description`, then the instructions. Agents see only the name and description until they load it, so the description says what the skill does and when to use it, in the words a request would use.
 
     Put it in the project's `.claude/skills/<name>/SKILL.md` when it is about this project, or in `~/.claude/skills/<name>/` for every project. Write the body for a capable colleague: the goal and what done looks like, the facts they can't know (commands, paths, conventions, pitfalls), and why the rules exist — not a checklist of things any engineer would do. Keep it short; move long references into files beside it and say when to read them. Scripts that must run exactly as written go beside it too.
+    """
+
+    static let architectureReview = """
+    ---
+    name: architecture-review
+    description: Judge a design or a change for how it fits the system — module boundaries, dependencies, data flow, failure modes — before or after it is built. Use when asked to review an architecture, a design proposal or a change that crosses modules.
+    ---
+    The question is whether the system will still be easy to change and hard to break after this. Read how the code is laid out now — the modules, who depends on whom, where state lives and how it moves — before judging the change against it; the project's rules (CLAUDE.md, AGENTS.md, an architecture document) say what it is meant to be.
+
+    Look for: a dependency that points the wrong way or creates a cycle; logic in a layer that shouldn't know about it; state kept in two places that can disagree; a failure that isn't handled where it can happen (a timeout, a dropped connection, a partial write); concurrency without a clear owner; a public interface wider than its callers need; a new dependency or technology where an existing one would do.
+
+    Look at the running thing, not only the code, when it has a face: open the app or the page and check that what the design promises is what a user gets. For each concern give where it is, what it will cost later and under which change, and the smallest correction. Separate what blocks the change from what can be done later. Say plainly when the design is sound.
+    """
+
+    static let uiReview = """
+    ---
+    name: ui-review
+    description: Check a screen, a page or a UI change for layout, readability, consistency and accessibility, by looking at it running. Use when asked to review a design, a screen or a visual change.
+    ---
+    Judge what is on screen, not what the code suggests: run the app or open the page, and take a screenshot of each state that matters — empty, loading, full, an error, a long name, a narrow window, light and dark.
+
+    Check, in this order: can a user tell what the screen is for and what to do next; is the most important thing the most visible; do the same things look and behave the same as elsewhere in the product (sizes, spacing, icons, wording); is text readable (size, contrast, nothing cut off that matters); can it be used by keyboard and by a screen reader (labels on icon-only buttons, focus order); does it follow the platform's conventions.
+
+    Report each problem with a screenshot or the exact place, what a user would trip on, and a concrete fix (the size, the word, the control to use). Rank them by how much they get in the user's way. Say plainly when the screen works.
+    """
+
+    static let deploying = """
+    ---
+    name: deploying
+    description: Ship a change to an environment — build, release, roll out, migrate — and confirm it works there, or roll it back. Use when asked to deploy, release, roll out, or to change infrastructure or configuration of a running system.
+    ---
+    Know where you are before touching anything: which environment (test, staging, production), which cluster, host or account, and what is running there now. Production needs the user's explicit yes for this change, every time; when the target isn't clearly named, ask.
+
+    Prefer the project's own way of shipping (its pipeline, Makefile, Helm chart, Ansible playbook, the runbook in its docs) over commands of your own. Look at what a step will change before running it — a dry run, a diff, a plan — and keep the way back ready: the previous version, the rollback command, a backup before a migration that can't be undone.
+
+    After it is out, check that it works where it runs: the rollout finished, the pods or services are healthy, the logs show no new errors, the endpoint answers as it should. Report what was deployed where, how it was checked, and anything left half done. When a step fails, stop, say what state things are in, and don't improvise fixes on a live system.
+    """
+
+    static let breakingDownWork = """
+    ---
+    name: breaking-down-work
+    description: Split a task into steps for the team — who does what, in which order, and how each step is checked. Use when leading a task that needs more than one role or more than one change.
+    ---
+    Understand the task before splitting it: what done means for the user, what is already there, and what is unclear — ask about what you can't find out yourself before handing out work.
+
+    Split along what can be checked: each step ends in something that can be seen to work (a test passing, a screen showing it, a deploy answering), small enough for one agent to finish in one go. Give each step to the role that fits it, with what it needs to know — the goal, where to look, how it will be checked — and what it must not touch. Order the steps by what depends on what; let independent ones run side by side.
+
+    Follow the steps as they come back: read each result before starting what depends on it, send back what doesn't meet its check, and bring to the user what fails twice or what needs their decision. The task is done when its goal is met and checked, not when every step reported back.
     """
 }

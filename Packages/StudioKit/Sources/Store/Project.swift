@@ -26,6 +26,8 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
     public var rules: ProjectRules
     /// The skills of its roles — a team's agents and the built-in ones — by handle, where they aren't every shared one.
     public var roleSkills: [String: RoleSkills]
+    /// The packs it links, by folder name in `~/.ai-studio/packs`: their rules and skills come under its own.
+    public var packs: [String]
     /// Whether each task works in its own git worktree, on its own branch, so tasks run side by side without
     /// touching each other's files or the main working copy.
     public var worktrees: Bool
@@ -46,6 +48,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         engines: [String: AgentEngine] = [:],
         rules: ProjectRules = ProjectRules(),
         roleSkills: [String: RoleSkills] = [:],
+        packs: [String] = [],
         worktrees: Bool = false,
         peopleTeams: [PeopleTeam] = [],
         createdAt: Date = .now
@@ -62,6 +65,7 @@ public struct Project: Identifiable, Hashable, Sendable, Codable {
         self.engines = engines
         self.rules = rules
         self.roleSkills = roleSkills
+        self.packs = packs
         self.worktrees = worktrees
         self.peopleTeams = peopleTeams
         self.createdAt = createdAt

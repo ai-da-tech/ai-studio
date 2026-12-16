@@ -14,17 +14,18 @@ struct LibraryPage: View {
     let workspaces: TaskWorkspaces
 
     enum Part: String, CaseIterable {
-        case rules, skills, templates, memory
+        case packs, rules, skills, templates, memory
     }
 
     static let partKey = "library.part"
     @AppStorage(LibraryPage.partKey) private var part = Part.rules
 
     var body: some View {
-        SectionPage(title: "Library", subtitle: "Rules, skills, templates and memory: made once, given to projects") {
+        SectionPage(title: "Library", subtitle: "Packs, rules, skills, templates and memory: made once, given to projects") {
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
                     Picker("Section", selection: $part) {
+                        Text("Packs").tag(Part.packs)
                         Text("Rules").tag(Part.rules)
                         Text("Skills").tag(Part.skills)
                         Text("Templates").tag(Part.templates)
@@ -41,6 +42,7 @@ struct LibraryPage: View {
                 .frame(height: 40)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 switch part {
+                case .packs: PacksLibrary(projects: projects, workspaces: workspaces)
                 case .rules: RulesLibrary(projects: projects, workspaces: workspaces)
                 case .skills: SkillsLibrary(projects: projects, workspaces: workspaces)
                 case .templates: TemplatesLibrary(projects: projects, workspaces: workspaces)
@@ -49,7 +51,7 @@ struct LibraryPage: View {
             }
         }
         #if DEBUG
-        // `-StudioLibraryPart rules|skills|templates|memory` opens that part, for screenshots.
+        // `-StudioLibraryPart packs|rules|skills|templates|memory` opens that part, for screenshots.
         .onAppear { if let shown = UserDefaults.standard.string(forKey: "StudioLibraryPart").flatMap(Part.init(rawValue:)) { part = shown } }
         #endif
     }

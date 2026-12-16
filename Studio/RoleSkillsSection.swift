@@ -91,9 +91,14 @@ struct RoleSkillsSection: View {
         } footer: {
             Text("Kept in AI Studio with the project, not in the repository; only @\(shown) gets them.")
         }
-        .task(id: project.id) {
+        // What this role is offered: the repositories', the linked packs' for it, this Mac's and AI Studio's for it.
+        .task(id: "\(project.id) \(shown) \(draft.packs)") {
             let folders = ProjectHosts.folders(of: project)
-            shared = SkillBook(await Skills.inProject(folders, on: ProjectHosts.host(for: project)) + Skills.onMac()).skills
+            let packs = PackLibrary.shared.linked(draft.packs)
+            let roles = Set(AgentProfile.builtIn.map(\.id))
+            let team = Packs.skills(for: shown, packs: packs.filter { $0.layer != .base }, builtInRoles: roles)
+            let base = Packs.skills(for: shown, packs: packs.filter { $0.layer == .base }, builtInRoles: roles)
+            shared = SkillBook(await Skills.inProject(folders, on: ProjectHosts.host(for: project)) + team + Skills.mine() + base).skills
         }
         #if DEBUG
         // `-StudioSheet ownSkill` (with `-StudioEditSkills YES`) opens the role's first own skill, for screenshots.

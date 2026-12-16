@@ -278,3 +278,12 @@ func notRepositoryAddresses(text: String) {
     // Edited rules are kept too.
     #expect(stored.rules == project.rules)
 }
+
+@Test func projectsKeepThePacksTheyLink() throws {
+    let projects = try StudioDatabase().projects
+    var project = try projects.addLocal(folder: URL(filePath: "/tmp/packs-\(UUID().uuidString)"))
+    #expect(project.packs.isEmpty)
+    project.packs = ["acme", "infra"]
+    try projects.update(project)
+    #expect(try projects.all().first { $0.id == project.id }?.packs == ["acme", "infra"])
+}

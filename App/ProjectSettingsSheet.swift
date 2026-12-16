@@ -74,7 +74,7 @@ struct ProjectSettingsSheet: View {
         case .general: 0
         case .environment: 0
         case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
-        case .rules: 0
+        case .rules: draft.packs.count
         case .skills: draft.roleSkills.values.filter(\.isOverridden).count
         case .mcp: draft.mcpServers.count
         case .sources: draft.taskSources.count
@@ -139,6 +139,7 @@ struct ProjectSettingsSheet: View {
                         if draft.team.isEmpty { AgentsSection(draft: draft) }
                         TeamSection(draft: draft)
                     case .rules:
+                        ProjectPacksSection(draft: draft)
                         ProjectRulesSection(draft: draft)
                     case .skills:
                         RoleSkillsSection(draft: draft, project: project)
@@ -227,6 +228,7 @@ struct ProjectSettingsSheet: View {
             edited.team = draft.team
             edited.rules = draft.rules
             edited.roleSkills = draft.roleSkills.filter { $0.value.isOverridden }
+            edited.packs = draft.packs
             edited.worktrees = draft.worktrees
             edited.hooks = draft.hooks.filter { !$0.command.trimmingCharacters(in: .whitespaces).isEmpty }
             if projects.update(edited) {

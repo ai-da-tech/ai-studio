@@ -104,6 +104,9 @@ extension TaskWorkspace {
         if saveProject?(changed) ?? true { project = changed }
     }
 
+    /// The project's rules with those of the packs it links under them: what its agents and Commit & Pull Request go by.
+    var rules: ProjectRules { PackLibrary.shared.rules(of: project) }
+
     /// The project changed outside Edit Project — a rules template, a role's skill or a team template given to it from
     /// Library — saved the way Edit Project saves it.
     func changeProject(_ change: (inout Project) -> Void) {
@@ -374,7 +377,7 @@ extension TaskWorkspace {
             guard !folders.isEmpty else { return nil }
             return await ProjectInstructions.load(from: ProjectHosts.host(for: self.project), folders: folders)
         }
-        session.roleRules = { [weak self] agent in self?.project.rules.agentRules(for: agent) }
+        session.roleRules = { [weak self] agent in self?.rules.agentRules(for: agent) }
         session.hooks = { [weak self] in
             guard let self, let folder = self.folders(for: task.id).first else { return nil }
             return HookRunner(hooks: self.project.hooks, host: ProjectHosts.host(for: self.project), folder: folder)
@@ -382,7 +385,9 @@ extension TaskWorkspace {
         session.skills = { [weak self] handle in
             guard let self else { return [] }
             let folders = self.folders(for: task.id)
-            let shared = await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + Skills.onMac()
+            // The project's repositories', then its packs', then this Mac's, then AI Studio's own: the first of a name wins.
+            let packs = PackLibrary.shared.skills(for: handle, of: self.project)
+            let shared = await Skills.inProject(folders, on: ProjectHosts.host(for: self.project)) + packs.team + Skills.mine() + packs.base
             return Skills.forRole(handle, shared: shared, settings: self.project.roleSkills[handle])
         }
         session.setsSkills = { [weak self] handle in self?.project.roleSkills[handle]?.isOverridden == true }
@@ -399,7 +404,7 @@ extension TaskWorkspace {
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
             var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
-            if let rules = self.project.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
+            if let rules = self.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
                 briefing += "\n\n" + rules
             }
             if let vscode = self.vscodeBriefing() { briefing += "\n\n" + vscode }

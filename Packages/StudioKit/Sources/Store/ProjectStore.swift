@@ -88,6 +88,7 @@ public struct ProjectStore: Sendable {
             stored.engines = project.engines
             stored.rules = project.rules
             stored.roleSkills = project.roleSkills
+            stored.packs = project.packs
             stored.worktrees = project.worktrees
             stored.peopleTeams = project.peopleTeams
             let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }

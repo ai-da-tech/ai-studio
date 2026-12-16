@@ -280,7 +280,7 @@ struct PublishSheet: View {
             }
             // A task already on its branch keeps it; else the project's rules name it, else its title does.
             // A `{type}` the agent didn't fill by its branch is a feature until it is changed here.
-            let rules = workspace.project.rules
+            let rules = workspace.rules
             let key = task.source.label
             if let current = state.branch, current.hasPrefix("ai/") || rules.isBranch(current, key: key, title: task.title, id: task.id) {
                 branch = current

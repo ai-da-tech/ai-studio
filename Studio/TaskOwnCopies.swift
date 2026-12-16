@@ -28,7 +28,7 @@ extension TaskWorkspace {
 
     /// The branch a task's worktrees go on: the project's rules, else AI Studio's `ai/<id>-<title>`.
     func ownBranch(for task: ProjectTask) -> String {
-        project.rules.branch(key: task.source.label, title: task.title, id: task.id, type: "feat")
+        rules.branch(key: task.source.label, title: task.title, id: task.id, type: "feat")
             ?? GitPublish.branchName(taskID: task.id, title: task.title)
     }
 

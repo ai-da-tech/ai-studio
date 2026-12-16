@@ -334,6 +334,11 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "files", .jsonText).notNull().defaults(to: "[]")
             }
         }
+        migrator.registerMigration("v32: project packs") { db in
+            try db.alter(table: Project.databaseTableName) { table in
+                table.add(column: "packs", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }
