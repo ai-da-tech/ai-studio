@@ -257,9 +257,9 @@ extension TaskWorkspace {
         let id = task.id
         let change = statusChanges[id]
         Task {
-            // An agent's turn goes running → review and back each time; only a status that holds is sent, so the
-            // tracker's history and its watchers aren't flooded. A tracker already there takes no step.
-            try? await Task.sleep(for: Self.trackerSettle)
+            // An agent's turn goes running → review and back each time; only a status that holds for the source's
+            // time is sent, so the tracker's history and its watchers aren't flooded. A tracker already there takes no step.
+            try? await Task.sleep(for: .seconds(settings.settle))
             guard statusChanges[id] == change, let current = self.task(id), current.status == status else { return }
             // The tracker's item is there already, as when it moved there itself.
             if status != .done, TaskSourceReport.isAlready(status, state: current.trackerState, settings: settings) { return }
@@ -275,9 +275,6 @@ extension TaskWorkspace {
             }
         }
     }
-
-    /// How long a status must hold before the tracker hears of it.
-    static let trackerSettle: Duration = .seconds(90)
 
     /// Creates an item for the task in the source's tracker — Jira's in the project, of the type and given to the
     /// person chosen — and ties the task to it.
@@ -508,7 +505,10 @@ extension TaskWorkspace {
             let request = sessions[task.id].flatMap { $0.approval }.flatMap { $0.call.arguments["plan"]?.stringValue == nil ? $0 : nil }
             if request != nil, let session = sessions[task.id] { ApprovalDesk.keep(session, for: current.id, title: current.title) }
             let body = request.map { String(localized: "Run \($0.spec.name)?") } ?? String(localized: "An agent asks to go on.")
-            if case .automation = current.source {
+            // Chosen in Settings → General: the request in its floating window at once, without a notification.
+            if request != nil, ApprovalStyle.chosen == .window, let session = sessions[task.id] {
+                if !Notifier.isInView(current.id, shown: shownTask) { ApprovalPanel.show(session, task: current.id, title: current.title) }
+            } else if case .automation = current.source {
                 Notifier.post(title: current.title, body: body, needsYou: true, task: current.id, approval: request?.id)
             } else if Notifier.aboutAgents, !Notifier.isInView(current.id, shown: shownTask) {
                 Notifier.post(title: current.title, body: body, needsYou: true,

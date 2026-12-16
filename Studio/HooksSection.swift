@@ -15,8 +15,7 @@ struct HooksSection: View {
                             Text("After a call").tag(ToolHook.Event.afterTool)
                         }
                         .fixedSize()
-                        TextField("Tools", text: $hook.tools, prompt: Text(verbatim: "write_file|edit_file"))
-                            .font(.code())
+                        Spacer()
                         Toggle("On", isOn: $hook.isEnabled).labelsHidden()
                         Button(role: .destructive) {
                             draft.hooks.removeAll { $0.id == hook.id }
@@ -26,9 +25,19 @@ struct HooksSection: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Remove hook")
                     }
+                    // On a line of its own: beside the event it was cut to a few letters (the check of 2026-12-16).
+                    TextField("Tools", text: $hook.tools, prompt: Text(verbatim: "write_file|edit_file"))
+                        .font(.code())
                     TextField("Command", text: $hook.command, prompt: Text(verbatim: "swiftlint lint --quiet"), axis: .vertical)
                         .font(.code())
                         .labelsHidden()
+                    Picker("Stop it after", selection: Binding(get: { hook.runsAtMost }, set: { hook.timeout = $0 })) {
+                        ForEach(ToolHook.timeoutChoices, id: \.self) { seconds in
+                            Text(seconds < 60 ? String(localized: "\(seconds) seconds") : String(localized: "\(seconds / 60) min")).tag(seconds)
+                        }
+                    }
+                    .fixedSize()
+                    .help("A hook still running then is stopped, which counts as failing: before a call the call goes ahead, after a call the agent is told it ended with status 124.")
                 }
                 .padding(.vertical, 4)
             }

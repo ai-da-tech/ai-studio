@@ -17,8 +17,70 @@ final class PackLibrary {
     /// What a git command of a pack is doing or said, by the pack's id; "" for a new one being cloned.
     private(set) var working: [String: String] = [:]
     var problem: String?
+    /// What git said when a pack's update in the background failed, by its id, until one goes.
+    private(set) var failed: [String: String] = [:]
 
-    private init() { reload() }
+    /// When packs cloned from git are pulled by themselves; a pack's Update pulls it any time.
+    enum AutoUpdate: String, CaseIterable, Identifiable {
+        case off, launch, daily
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .off: String(localized: "Only with Update")
+            case .launch: String(localized: "When AI Studio opens")
+            case .daily: String(localized: "Once a day")
+            }
+        }
+    }
+
+    static let autoUpdateKey = "Packs.autoUpdate"
+    static let lastAutoUpdateKey = "Packs.lastAutoUpdate"
+
+    var autoUpdate: AutoUpdate {
+        didSet {
+            UserDefaults.standard.set(autoUpdate.rawValue, forKey: Self.autoUpdateKey)
+            // Chosen now, it is due now.
+            if autoUpdate != .off, autoUpdate != oldValue { Task { await updateAll() } }
+        }
+    }
+
+    private var autoUpdates: Task<Void, Never>?
+
+    private init() {
+        autoUpdate = UserDefaults.standard.string(forKey: Self.autoUpdateKey).flatMap(AutoUpdate.init) ?? .off
+        reload()
+    }
+
+    /// Pulls the packs as chosen: at launch, or at launch when a day has passed since the last time and then each
+    /// hour a day has. Called once, as AI Studio opens.
+    func startAutoUpdates() {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
+        #endif
+        guard autoUpdates == nil else { return }
+        autoUpdates = Task { [weak self] in
+            var launching = true
+            while !Task.isCancelled {
+                guard let self else { return }
+                let last = UserDefaults.standard.object(forKey: Self.lastAutoUpdateKey) as? Date ?? .distantPast
+                switch autoUpdate {
+                case .off: break
+                case .launch: if launching { await updateAll() }
+                case .daily: if Date.now.timeIntervalSince(last) >= 24 * 3600 { await updateAll() }
+                }
+                launching = false
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+    }
+
+    /// Pulls every pack cloned from git, one after another; a failure stays by its pack, not in an alert nobody asked for.
+    func updateAll() async {
+        UserDefaults.standard.set(Date.now, forKey: Self.lastAutoUpdateKey)
+        for pack in installed where pack.remote != nil && working[pack.id] == nil {
+            failed[pack.id] = await pull(pack)
+        }
+    }
 
     func reload() { installed = Packs.installed(in: Self.folder) }
 
@@ -102,11 +164,18 @@ final class PackLibrary {
 
     /// Pulls a pack cloned from git.
     func update(_ pack: Pack) async {
-        guard let folder = pack.folder, pack.remote != nil else { return }
+        if let failure = await pull(pack) { problem = failure }
+        failed[pack.id] = nil
+    }
+
+    /// Pulls the pack: nil when it went, else what git said.
+    private func pull(_ pack: Pack) async -> String? {
+        guard let folder = pack.folder, pack.remote != nil else { return nil }
         working[pack.id] = String(localized: "Updating…")
         defer { working[pack.id] = nil }
-        if let failure = await Self.git(["pull", "--ff-only"], in: folder) { problem = failure }
+        let failure = await Self.git(["pull", "--ff-only"], in: folder)
         reload()
+        return failure
     }
 
     /// Moves a pack's folder to the Trash; projects linking it go on without it.

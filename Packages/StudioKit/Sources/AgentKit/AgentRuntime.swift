@@ -271,6 +271,7 @@ public struct AgentRuntime: Sendable {
     /// `show`: its text and thinking go out as events.
     private func ask(_ request: ModelRequest, show: Bool = true, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
         var attempt = 0
+        let attempts = Retry.attempts
         while true {
             var turn: ModelTurn?
             do {
@@ -288,9 +289,9 @@ public struct AgentRuntime: Sendable {
                 try Task.checkCancellation()
                 // The turn had come whole before the connection dropped: it stands, already paid for.
                 if let turn { return turn }
-                guard let delay = Retry.delay(for: error, attempt: attempt) else { throw error }
+                guard let delay = Retry.delay(for: error, attempt: attempt, attempts: attempts) else { throw error }
                 attempt += 1
-                emit(.restarted(.failed(message: error.localizedDescription, attempt: attempt, of: Retry.attempts, after: delay)))
+                emit(.restarted(.failed(message: error.localizedDescription, attempt: attempt, of: attempts, after: delay)))
                 try await pause(delay)
             }
         }

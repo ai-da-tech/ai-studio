@@ -58,6 +58,12 @@ private final class Routes: Sendable {
         settings.save(for: source, to: defaults)
         #expect(TrackerSyncSettings.load(for: source, from: defaults) == settings)
         #expect(TrackerSyncSettings.load(for: UUID(), from: defaults).isOn == false)
+        // How long a status holds before it is sent is the source's own; 90 seconds where none was kept.
+        #expect(TrackerSyncSettings.load(for: source, from: defaults).settle == 90)
+        TrackerSyncSettings(isOn: true, settle: 30).save(for: source, to: defaults)
+        #expect(TrackerSyncSettings.load(for: source, from: defaults).settle == 30)
+        defaults.set(["on": true], forKey: "TrackerSync.\(source.uuidString)")
+        #expect(TrackerSyncSettings.load(for: source, from: defaults).settle == TrackerSyncSettings.defaultSettle)
     }
 
     @Test func trackerCommentsComeIntoTheHistoryOnceAndOursStayOut() async throws {

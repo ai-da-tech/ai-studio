@@ -74,25 +74,14 @@ private struct ProvidersPart: View {
     }
 }
 
-/// How agents on Claude Code keep their conversation small and their turns bounded: on Claude Code's card under
-/// Coding Agents, since they are the agent's and not the subscription's (the check of 2026-12-15).
+/// How agents on Claude Code keep their turns bounded: on Claude Code's card under Coding Agents, since they are the
+/// agent's and not the subscription's (the check of 2026-12-15). Where the conversation is summed up is set for every
+/// agent, Claude Code's too, on Providers.
 struct CompactWindowRow: View {
-    @AppStorage(ProviderSettings.compactWindowKey) private var compactWindow = ProviderSettings.defaultCompactWindow
     @AppStorage(ProviderSettings.freshSessionKey) private var freshSession = ProviderSettings.defaultFreshSession
     @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
 
     var body: some View {
-        LabeledContent("Sum the conversation up at") {
-            Picker("Sum the conversation up at", selection: $compactWindow) {
-                Text(verbatim: "150K").tag(150_000)
-                Text(verbatim: "200K").tag(200_000)
-                Text(verbatim: "300K").tag(300_000)
-                Text("Claude Code’s own (about 400K)").tag(0)
-            }
-            .labelsHidden()
-            .frame(width: 220)
-            .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail.")
-        }
         LabeledContent("New session for a turn after") {
             Picker("New session for a turn after", selection: $freshSession) {
                 Text(verbatim: "80K").tag(80_000)
@@ -226,7 +215,7 @@ private struct APIProvidersForm: View {
                 } header: {
                     Text("Every agent")
                 } footer: {
-                    Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page.")
+                    Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page. The conversation is summed up at the size chosen for agents on Claude Code too.")
                 }
             } else {
                 Section {

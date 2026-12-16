@@ -97,10 +97,17 @@ public struct TrackerSyncSettings: Equatable, Sendable {
     public var isOn: Bool
     /// The tracker's state or transition a status moves the item to, by name; empty picks one by its name.
     public var states: [TaskStatus: String]
+    /// How long, in seconds, a task's status must hold before its item moves: an agent's turn goes running → review
+    /// and back each time, and only a status that holds is sent, so the tracker's history and watchers aren't flooded.
+    public var settle: Int
 
-    public init(isOn: Bool = false, states: [TaskStatus: String] = [:]) {
+    public static let defaultSettle = 90
+    public static let settleChoices = [10, 30, 60, 90, 180, 300, 600]
+
+    public init(isOn: Bool = false, states: [TaskStatus: String] = [:], settle: Int = defaultSettle) {
         self.isOn = isOn
         self.states = states
+        self.settle = settle
     }
 
     /// The statuses that move the item; waiting for the user stays in AI Studio.
@@ -112,11 +119,12 @@ public struct TrackerSyncSettings: Equatable, Sendable {
         guard let stored = defaults.dictionary(forKey: key(source)) else { return TrackerSyncSettings() }
         var states: [TaskStatus: String] = [:]
         for status in statuses { if let name = stored[status.rawValue] as? String, !name.isEmpty { states[status] = name } }
-        return TrackerSyncSettings(isOn: stored["on"] as? Bool ?? false, states: states)
+        let settle = (stored["settle"] as? Int).map { max($0, 0) } ?? defaultSettle
+        return TrackerSyncSettings(isOn: stored["on"] as? Bool ?? false, states: states, settle: settle)
     }
 
     public func save(for source: UUID, to defaults: UserDefaults = .standard) {
-        var stored: [String: Any] = ["on": isOn]
+        var stored: [String: Any] = ["on": isOn, "settle": settle]
         for (status, name) in states { stored[status.rawValue] = name }
         defaults.set(stored, forKey: Self.key(source))
     }

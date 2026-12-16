@@ -15,14 +15,23 @@ public struct ToolHook: Identifiable, Hashable, Sendable, Codable {
     public var tools: String
     public var command: String
     public var isEnabled: Bool
+    /// Seconds it may run before it is stopped, which counts as failing; `defaultTimeout` when nil.
+    public var timeout: Int?
 
-    public init(id: UUID = UUID(), event: Event, tools: String, command: String, isEnabled: Bool = true) {
+    public static let defaultTimeout = 120
+    public static let timeoutChoices = [10, 30, 60, 120, 300, 600]
+
+    public init(id: UUID = UUID(), event: Event, tools: String, command: String, isEnabled: Bool = true, timeout: Int? = nil) {
         self.id = id
         self.event = event
         self.tools = tools
         self.command = command
         self.isEnabled = isEnabled
+        self.timeout = timeout
     }
+
+    /// The seconds it may run: its own, at least 1, else `defaultTimeout`.
+    public var runsAtMost: Int { max(timeout ?? Self.defaultTimeout, 1) }
 
     /// Whether it runs for the tool named `name`.
     public func matches(_ name: String) -> Bool {

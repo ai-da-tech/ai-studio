@@ -156,7 +156,7 @@ private struct CLIAgentCard: View {
             if agent == .claude {
                 Divider()
                 placeRow(symbol: "gauge.with.dots.needle.33percent", title: "Tokens",
-                         caption: "Its conversation is summed up when it grows, a long one goes on in a new session, and a turn stops at its limit.") {
+                         caption: "A long conversation goes on in a new session, and a turn stops at its limit; where it is summed up is set for every agent on Default Model.") {
                     EmptyView()
                 } actions: {
                     EmptyView()

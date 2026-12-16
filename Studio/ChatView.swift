@@ -201,6 +201,8 @@ struct ChatComposer: View {
     }
     @State private var choosesFiles = false
     @State private var isDropTarget = false
+    /// What Send does while the agent works, set in Settings → General.
+    @AppStorage(WhileWorking.key) private var whileWorking = WhileWorking.add
     /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
     @State private var pasteMonitor: Any?
     /// What was typed before dictation started; the dictated text follows it.
@@ -433,7 +435,7 @@ struct ChatComposer: View {
                         .textFieldStyle(.plain)
                         .lineLimit(1...8)
                         .focused($composerFocused)
-                        .onSubmit(submit)
+                        .onSubmit { submit() }
                         // An @ or a / being typed: ↑ and ↓ go through the agents or the commands, Tab puts the one
                         // picked in, Return too — and runs a command that is whole —, Esc closes the list.
                         .onKeyPress(.upArrow) { moveSlashPick(-1) == .handled ? .handled : moveMentionPick(-1) }
@@ -466,10 +468,10 @@ struct ChatComposer: View {
                     .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
                     .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
                     if session.isRunning, canSend {
-                        // Written while the agent works: a subtask of its own, beside this work…
-                        if startSubtask != nil {
-                            Button(action: submitAsSubtask) {
-                                Image(systemName: "arrow.triangle.branch")
+                        // Written while the agent works: the other way first, on ⌥⌘↩…
+                        if let other = otherWhileWorking {
+                            Button { submit(as: other) } label: {
+                                Image(systemName: other.symbol)
                                     .font(.body.weight(.semibold))
                                     .frame(width: 30, height: 30)
                                     .background(StudioColor.accent.opacity(0.15), in: Circle())
@@ -477,12 +479,12 @@ struct ChatComposer: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(StudioColor.accent)
                             .keyboardShortcut(.return, modifiers: [.command, .option])
-                            .help("Start it as a subtask, with an agent of its own beside this work (⌥⌘↩)")
-                            .accessibilityLabel("Start as a subtask")
+                            .help(other.help + " (⌥⌘↩)")
+                            .accessibilityLabel(other.title)
                         }
-                        // …or into the work under way: the agent reads it at its next step.
-                        Button(action: submit) {
-                            Image(systemName: "text.badge.plus")
+                        // …then the one chosen in Settings, on ⌘↩ and Return.
+                        Button { submit() } label: {
+                            Image(systemName: chosenWhileWorking.symbol)
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 30, height: 30)
@@ -490,8 +492,8 @@ struct ChatComposer: View {
                         }
                         .buttonStyle(.plain)
                         .keyboardShortcut(.return, modifiers: .command)
-                        .help("Add to the work under way: the agent reads it at its next step and takes it into account, or gives a separate job to a subagent (⌘↩)")
-                        .accessibilityLabel("Add to the work under way")
+                        .help(chosenWhileWorking.help + " (⌘↩)")
+                        .accessibilityLabel(chosenWhileWorking.title)
                     }
                     if session.isRunning {
                         Button(action: session.stop) {
@@ -502,7 +504,7 @@ struct ChatComposer: View {
                         .help("Stop the agent")
                         .accessibilityLabel("Stop the agent")
                     } else {
-                        Button(action: submit) {
+                        Button { submit() } label: {
                             Image(systemName: "arrow.up")
                                 .font(.body.weight(.semibold))
                                 .foregroundStyle(.white)
@@ -578,6 +580,14 @@ struct ChatComposer: View {
         return true
     }
 
+    /// What Send does now while the agent works: the choice in Settings, a subtask only where there are subtasks.
+    private var chosenWhileWorking: WhileWorking { whileWorking == .subtask && startSubtask == nil ? .add : whileWorking }
+
+    /// The second button's: a subtask beside the work, or into the work when subtasks are what Send makes.
+    private var otherWhileWorking: WhileWorking? {
+        chosenWhileWorking == .subtask ? .add : startSubtask != nil ? .subtask : nil
+    }
+
     /// What is written goes to a new subtask of the task, with its own agent, while this work goes on.
     private func submitAsSubtask() {
         guard canSend, let startSubtask else { return }
@@ -588,8 +598,10 @@ struct ChatComposer: View {
         attachments = []
     }
 
-    private func submit() {
+    /// Sends the draft; while the agent works, as `action` says, else as chosen in Settings.
+    private func submit(as action: WhileWorking? = nil) {
         guard canSend else { return }
+        let action = action ?? chosenWhileWorking
         if voice.isListening { voice.stop() }
         // A command runs here and isn't sent; `//` or a space before a / sends the text.
         let available = slashCommands
@@ -611,14 +623,24 @@ struct ChatComposer: View {
             draft = text
             commandNote = nil
         }
+        // A command ran above whatever Send does; text may make a subtask.
+        if session.isRunning, action == .subtask, startSubtask != nil {
+            submitAsSubtask()
+            return
+        }
         if let send { session.sendQueued = { send($0.text, $0.files) } }
-        // While the agent works, the message goes into its turn; where the turn can't take it, it waits for its end.
+        // While the agent works, the message goes into its turn — where the turn can't take it, it waits for its
+        // end — or waits for the end when Settings says so.
         if session.isRunning {
             let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), files = attachments
             draft = ""
             attachments = []
-            Task {
-                if await !session.interject(text, files: files) { session.queue(text, files: files) }
+            if action == .queue {
+                session.queue(text, files: files)
+            } else {
+                Task {
+                    if await !session.interject(text, files: files) { session.queue(text, files: files) }
+                }
             }
             return
         }

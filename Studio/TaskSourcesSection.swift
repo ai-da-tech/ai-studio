@@ -546,6 +546,14 @@ private struct TrackerSyncControls: View {
         VStack(alignment: .leading, spacing: 6) {
             Toggle("Move the item with the task’s status", isOn: $settings.isOn)
                 .help("A task’s status moves its item in the tracker, and for Jira the item’s status moves the task: closed there is Done, reopened or given back to you is Queued. Off, Jira changes no task’s status. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.")
+            if settings.isOn {
+                Picker("Move it once the status holds", selection: $settings.settle) {
+                    ForEach(TrackerSyncSettings.settleChoices, id: \.self) { seconds in
+                        Text(seconds < 60 ? String(localized: "\(seconds) seconds") : String(localized: "\(seconds / 60) min")).tag(seconds)
+                    }
+                }
+                .help("An agent’s turn moves its task to running and to review each time; a status is sent only after it held this long, so the tracker’s history and its watchers aren’t flooded.")
+            }
             if settings.isOn, namesStates {
                 DisclosureGroup("States in the tracker") {
                     ForEach(TrackerSyncSettings.statuses, id: \.self) { status in

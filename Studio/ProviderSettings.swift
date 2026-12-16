@@ -218,10 +218,9 @@ enum ProviderSettings {
     /// Where agents on Claude Code sum their conversation up, in tokens; 0 leaves Claude Code's own (about 400K on
     /// its 1M models). Each step reads the whole conversation again: a task of 150 steps grown to 300K read some 27M
     /// tokens (the user, 2026-12-14), so it is 200K unless chosen.
-    static let compactWindowKey = "claude.compactWindow"
-    static let defaultCompactWindow = 200_000
+    /// One setting with the agents AI Studio runs itself (`AgentProfile.defaultBudget`), on Providers → Every agent.
     static var compactWindow: Int? {
-        let chosen = UserDefaults.standard.object(forKey: compactWindowKey) as? Int ?? defaultCompactWindow
+        let chosen = UserDefaults.standard.object(forKey: AgentProfile.budgetKey) as? Int ?? AgentProfile.standardBudget
         return chosen >= ClaudeCodeSession.minimumCompactWindow ? chosen : nil
     }
     /// A Claude Code session whose conversation ended a turn above this many tokens isn't taken up again for the

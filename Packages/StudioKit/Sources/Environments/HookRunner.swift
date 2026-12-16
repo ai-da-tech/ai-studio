@@ -8,7 +8,6 @@ public struct HookRunner: ToolHooks {
     let hooks: [ToolHook]
     let host: any ProjectHost
     let folder: String
-    static let timeout = Duration.seconds(120)
     /// The most of a hook's output that reaches the agent.
     static let outputLimit = 8_000
 
@@ -32,7 +31,7 @@ public struct HookRunner: ToolHooks {
         do {
             try await host.write(Data(input.utf8), to: file)
             let script = "(" + hook.command + ") < " + Shell.quote(file) + "; status=$?; rm -f " + Shell.quote(file) + "; exit $status"
-            let result = try await host.run("sh -c " + Shell.quote(script), in: folder, timeout: Self.timeout)
+            let result = try await host.run("sh -c " + Shell.quote(script), in: folder, timeout: .seconds(hook.runsAtMost))
             let output = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
             return (result.timedOut ? 124 : result.status, String(output.suffix(Self.outputLimit)))
         } catch {

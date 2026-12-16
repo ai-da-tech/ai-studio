@@ -56706,6 +56706,336 @@
         }
       }
     },
+    "The model’s whole window" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всё окно модели"
+          }
+        }
+      }
+    },
+    "Subagents at once" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Субагентов одновременно"
+          }
+        }
+      }
+    },
+    "Ask again when a provider is busy" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторять, если провайдер занят"
+          }
+        }
+      }
+    },
+    "%lld times" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld раз"
+          }
+        }
+      }
+    },
+    "%lld seconds" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld с"
+          }
+        }
+      }
+    },
+    "Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail. With the whole window, Claude Code sums up at its own size, about 400K. A context chosen for a provider wins." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждый шаг агента заново читает весь разговор: если сжимать раньше, длинная задача тратит намного меньше токенов, но агент помнит меньше подробностей. При «Всё окно модели» Claude Code сжимает на своём размере, около 400K. Контекст, выбранный для провайдера, важнее."
+          }
+        }
+      }
+    },
+    "How many subagents an agent AI Studio runs may give jobs to at the same time. Claude Code and Codex run theirs as they decide." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скольким субагентам агент, которого запускает AI Studio, может одновременно дать задания. Claude Code и Codex запускают своих сами."
+          }
+        }
+      }
+    },
+    "A request the provider refused as overloaded or rate-limited, or that lost its connection, is asked again after a wait that grows each time, up to a minute, before the run stops with the error." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос, который провайдер отклонил из‑за перегрузки или лимита или который потерял соединение, повторяется с каждый раз растущей паузой, до минуты, прежде чем запуск остановится с ошибкой."
+          }
+        }
+      }
+    },
+    "A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page. The conversation is summed up at the size chosen for agents on Claude Code too." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуск приостанавливается после стольких шагов и продолжается по просьбе; ответ — не длиннее стольких токенов. У агента могут быть свои значения на странице Agents. Разговор сжимается на выбранном размере и у агентов на Claude Code."
+          }
+        }
+      }
+    },
+    "Add it to the work under way" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить в текущую работу"
+          }
+        }
+      }
+    },
+    "Send it when the agent is done" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить, когда агент закончит"
+          }
+        }
+      }
+    },
+    "Start a subtask" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать подзадачу"
+          }
+        }
+      }
+    },
+    "Add to the work under way: the agent reads it at its next step and takes it into account, or gives a separate job to a subagent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить в текущую работу: агент прочтёт это на следующем шаге и учтёт или отдаст отдельную работу субагенту"
+          }
+        }
+      }
+    },
+    "Send it when the agent is done with this turn" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить, когда агент закончит этот ход"
+          }
+        }
+      }
+    },
+    "Start it as a subtask, with an agent of its own beside this work" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать подзадачу со своим агентом рядом с этой работой"
+          }
+        }
+      }
+    },
+    "Floating window at once" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сразу плавающее окно"
+          }
+        }
+      }
+    },
+    "Notification, a click shows the window" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомление, по щелчку — окно"
+          }
+        }
+      }
+    },
+    "Notification, a click opens the task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Уведомление, по щелчку — задача"
+          }
+        }
+      }
+    },
+    "Send while an agent works" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправка, пока агент работает"
+          }
+        }
+      }
+    },
+    "An agent asks for a tool" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент просит инструмент"
+          }
+        }
+      }
+    },
+    "Agents at Work" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агенты за работой"
+          }
+        }
+      }
+    },
+    "⌥⌘↩ does the other of adding to the work and starting a subtask; a chat has no subtasks, so there the message goes into the work. The floating window takes no focus and stays above other apps; without it, Allow once and Deny are on the notification." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌥⌘↩ делает другое из двух: добавляет в работу или создаёт подзадачу; в чате подзадач нет, там сообщение идёт в работу. Плавающее окно не забирает фокус и остаётся поверх других приложений; без него «Разрешить один раз» и «Запретить» есть в уведомлении."
+          }
+        }
+      }
+    },
+    "Move it once the status holds" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переводить, когда статус продержится"
+          }
+        }
+      }
+    },
+    "An agent’s turn moves its task to running and to review each time; a status is sent only after it held this long, so the tracker’s history and its watchers aren’t flooded." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каждый ход агента переводит задачу в работу и на проверку; статус отправляется, только если продержался столько времени, чтобы не засыпать историю трекера и его наблюдателей."
+          }
+        }
+      }
+    },
+    "Stop it after" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить через"
+          }
+        }
+      }
+    },
+    "A hook still running then is stopped, which counts as failing: before a call the call goes ahead, after a call the agent is told it ended with status 124." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хук, который ещё работает, останавливается, и это считается неудачей: перед вызовом вызов выполняется, после вызова агенту сообщается, что хук завершился со статусом 124."
+          }
+        }
+      }
+    },
+    "Only with Update" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только кнопкой «Обновить»"
+          }
+        }
+      }
+    },
+    "When AI Studio opens" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При запуске AI Studio"
+          }
+        }
+      }
+    },
+    "Once a day" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Раз в день"
+          }
+        }
+      }
+    },
+    "Update from Git" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обновлять из Git"
+          }
+        }
+      }
+    },
+    "When packs cloned from git are pulled by themselves; Update on a pack pulls it any time. Once a day is checked at launch and every hour." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Когда наборы, склонированные из git, обновляются сами; кнопка «Обновить» у набора обновляет его в любой момент. «Раз в день» проверяется при запуске и каждый час."
+          }
+        }
+      }
+    },
+    "Not updated: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не обновлён: %@"
+          }
+        }
+      }
+    },
+    "A long conversation goes on in a new session, and a turn stops at its limit; where it is summed up is set for every agent on Default Model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Длинный разговор продолжается в новой сессии, а ход останавливается на своём лимите; где разговор сжимается, задаётся для всех агентов на вкладке «Модель по умолчанию»."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

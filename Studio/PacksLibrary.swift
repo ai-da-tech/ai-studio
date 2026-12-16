@@ -40,6 +40,10 @@ struct PacksLibrary: View {
                                 .help("Read the packs again")
                                 .accessibilityLabel("Reload")
                         }
+                        Picker("Update from Git", selection: $library.autoUpdate) {
+                            ForEach(PackLibrary.AutoUpdate.allCases) { Text($0.title).tag($0) }
+                        }
+                        .help("When packs cloned from git are pulled by themselves; Update on a pack pulls it any time. Once a day is checked at launch and every hour.")
                         if let work = library.working[""] {
                             HStack(spacing: 6) { ProgressView().controlSize(.small); Text(verbatim: work).foregroundStyle(.secondary) }
                         }
@@ -138,6 +142,11 @@ private struct PackInspector: View {
                         }
                         if let work = library.working[pack.id] {
                             HStack(spacing: 6) { ProgressView().controlSize(.small); Text(verbatim: work).foregroundStyle(.secondary) }
+                        } else if let failure = library.failed[pack.id] {
+                            Label { Text("Not updated: \(failure)") } icon: { Image(systemName: "exclamationmark.triangle") }
+                                .font(.callout)
+                                .foregroundStyle(StudioColor.waiting)
+                                .textSelection(.enabled)
                         }
                     }
                 }

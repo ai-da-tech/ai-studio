@@ -279,6 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // ending AI Studio.
         signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
+        PackLibrary.shared.startAutoUpdates()
         ToolUpdates.engine.checkInBackground()
         ToolUpdates.llama.checkInBackground()
         ToolUpdates.plantUML.checkInBackground()

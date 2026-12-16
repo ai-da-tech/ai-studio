@@ -178,11 +178,19 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         }
     }
 
+    /// What General has for agents at work, in AI Studio only.
+    #if EDITOR_ONLY
+    private static let agentWords: [String] = []
+    #else
+    private static let agentWords = ["send", "queue", "subtask", "approval", "permission", "floating window",
+                                     "отправка", "очередь", "подзадача", "разрешение", "плавающее окно"]
+    #endif
+
     /// What is on the page, for the search: in English and Russian, as the user may type either.
     var keywords: [String] {
         switch self {
         case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
-                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"]
+                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"] + Self.agentWords
         case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
         case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
                        "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
@@ -226,7 +234,8 @@ enum MovedSetting: CaseIterable {
     private var keywords: [String] {
         switch self {
         case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek",
-                          "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка"]
+                          "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "retries", "retry", "compact", "summed up", "steps", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка",
+                          "повторы", "сжатие", "субагенты", "шаги"]
         case .skills: ["skills", "skill.md", "навыки"]
         case .memory: ["memory", "notes", "remember", "память", "заметки"]
         case .docker: ["docker", "lima", "engine", "compose", "buildx", "qemu", "докер", "движок"]
@@ -281,6 +290,7 @@ private struct GeneralSettings: View {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
             #if !EDITOR_ONLY
+            AgentWorkSettings()
             NotificationSettings()
             DictationSettings()
             Section {
@@ -355,6 +365,27 @@ private struct NotificationSettings: View {
             Text("Notifications")
         } footer: {
             Text("Not for the task you're looking at. A click opens the task; the menu bar icon pulses while agents work and shows a dot while tasks wait for you.")
+        }
+    }
+}
+
+/// How the user works with agents at work: what Send does meanwhile, how a request for a tool reaches them.
+private struct AgentWorkSettings: View {
+    @AppStorage(WhileWorking.key) private var whileWorking = WhileWorking.add
+    @AppStorage(ApprovalStyle.key) private var approvals = ApprovalStyle.notification
+
+    var body: some View {
+        Section {
+            Picker("Send while an agent works", selection: $whileWorking) {
+                ForEach(WhileWorking.allCases) { Text($0.title).tag($0) }
+            }
+            Picker("An agent asks for a tool", selection: $approvals) {
+                ForEach(ApprovalStyle.allCases) { Text($0.title).tag($0) }
+            }
+        } header: {
+            Text("Agents at Work")
+        } footer: {
+            Text("⌥⌘↩ does the other of adding to the work and starting a subtask; a chat has no subtasks, so there the message goes into the work. The floating window takes no focus and stays above other apps; without it, Allow once and Deny are on the notification.")
         }
     }
 }

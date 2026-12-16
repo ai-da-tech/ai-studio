@@ -252,8 +252,8 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, Send
                 break
             default:
                 // A click on the banner itself leaves the main window as it is — an agent may be looking at it — and
-                // shows the question in a small window of its own.
-                if await MainActor.run(body: { ApprovalDesk.show(request, of: id) }) { return }
+                // shows the question in a small window of its own, unless Settings → General says to open the task.
+                if ApprovalStyle.chosen != .task, await MainActor.run(body: { ApprovalDesk.show(request, of: id) }) { return }
             }
         }
         await MainActor.run { AppDelegate.current?.openMainWindow() }

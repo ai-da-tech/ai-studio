@@ -167,6 +167,11 @@ struct ProjectSettingsSheet: View {
                 if UserDefaults.standard.bool(forKey: "StudioEditTeam") { part = .agents }
                 if UserDefaults.standard.bool(forKey: "StudioEditRules") { part = .rules }
                 if UserDefaults.standard.bool(forKey: "StudioEditSkills") { part = .skills }
+                // `-StudioEditHooks YES` opens Hooks, with a hook to show when the project has none.
+                if UserDefaults.standard.bool(forKey: "StudioEditHooks") {
+                    part = .hooks
+                    if draft.hooks.isEmpty { draft.hooks = [ToolHook(event: .afterTool, tools: "write_file|edit_file", command: "swiftlint lint --quiet", timeout: 30)] }
+                }
                 if UserDefaults.standard.bool(forKey: "StudioEditAutomations") || DebugSheet.wants("projectAutomation") || DebugSheet.wants("serverJob") { part = .automations }
                 // `-StudioSheet mcpCatalog|mcpServer` opens the MCP servers part with that sheet.
                 if DebugSheet.wants("mcpCatalog") || DebugSheet.wants("mcpServer") { part = .mcp }

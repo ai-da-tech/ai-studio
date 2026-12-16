@@ -87,6 +87,12 @@ private func collect(_ stream: AsyncThrowingStream<AgentEvent, any Error>) async
     #expect(backend.asked == Retry.attempts + 1)
 }
 
+@Test func theNumberOfTriesIsTheOneSet() {
+    #expect(Retry.delay(for: URLError(.timedOut), attempt: 0, attempts: 0) == nil)
+    #expect(Retry.delay(for: URLError(.timedOut), attempt: 1, attempts: 2) == 4)
+    #expect(Retry.delay(for: URLError(.timedOut), attempt: 2, attempts: 2) == nil)
+}
+
 @Test func aTurnCutOffByTheOutputLimitIsCountedAndTakenBack() async throws {
     let cut = ModelTurn(parts: [.text("Writing it"), .toolCall(ToolCall(id: "0", name: "echo"))], stopReason: .maxTokens,
                         usage: TokenUsage(input: 100, output: 32_000))

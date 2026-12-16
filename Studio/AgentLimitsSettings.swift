@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Orchestration
 import Observation
 import SwiftUI
 
@@ -53,6 +54,9 @@ final class AgentLimitsStore {
 /// The rows that set Settings' limits for every agent.
 struct AgentLimitRows: View {
     @Bindable private var store = AgentLimitsStore.shared
+    @AppStorage(AgentProfile.budgetKey) private var compactAt = AgentProfile.standardBudget
+    @AppStorage(Retry.attemptsKey) private var retries = Retry.defaultAttempts
+    @AppStorage(SubagentTool.limitKey) private var subagents = SubagentTool.defaultLimit
 
     var body: some View {
         LabeledContent("Steps per run") {
@@ -64,6 +68,24 @@ struct AgentLimitRows: View {
         Picker("Tokens per answer", selection: store.tokens) {
             ForEach(AgentLimits.tokenChoices, id: \.self) { Text(verbatim: AgentLimits.short($0)).tag($0) }
         }
+        Picker("Sum the conversation up at", selection: $compactAt) {
+            Text(verbatim: "100K").tag(100_000)
+            Text(verbatim: "150K").tag(150_000)
+            Text(verbatim: "200K").tag(200_000)
+            Text(verbatim: "300K").tag(300_000)
+            Text("The model’s whole window").tag(0)
+        }
+        .help("Every step of an agent reads its whole conversation again: summed up sooner, a long task costs far fewer tokens, and the agent keeps less of the detail. With the whole window, Claude Code sums up at its own size, about 400K. A context chosen for a provider wins.")
+        Picker("Subagents at once", selection: $subagents) {
+            ForEach(Array(SubagentTool.limitRange), id: \.self) { Text(verbatim: "\($0)").tag($0) }
+        }
+        .help("How many subagents an agent AI Studio runs may give jobs to at the same time. Claude Code and Codex run theirs as they decide.")
+        Picker("Ask again when a provider is busy", selection: $retries) {
+            ForEach(Retry.attemptChoices, id: \.self) { count in
+                if count == 0 { Text("Never").tag(count) } else { Text("\(count) times").tag(count) }
+            }
+        }
+        .help("A request the provider refused as overloaded or rate-limited, or that lost its connection, is asked again after a wait that grows each time, up to a minute, before the run stops with the error.")
     }
 }
 

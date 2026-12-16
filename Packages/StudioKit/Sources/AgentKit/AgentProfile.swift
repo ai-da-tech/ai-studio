@@ -1,3 +1,5 @@
+import Foundation
+
 /// An agent the user can address as `@id`: its model, instructions, tools and limits.
 public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     /// The handle after `@`, such as "dev" or "reviewer".
@@ -26,10 +28,22 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
     /// The most of a window taken when no context was chosen: Claude Code's own. Every step reads the whole
     /// conversation again, so one left to grow to a 1M window costs five times a step what it does kept here; a
     /// context chosen in the provider's settings takes more.
-    public static let defaultBudget = 200_000
+    /// Set on Agents → Providers for every agent, Claude Code's included (whence the key's name, which it had first);
+    /// 0 lets the conversation grow to the model's whole window.
+    public static let budgetKey = "claude.compactWindow"
+    public static let standardBudget = 200_000
+    public static var defaultBudget: Int {
+        let chosen = UserDefaults.standard.object(forKey: budgetKey) as? Int ?? standardBudget
+        return chosen > 0 ? max(chosen, 50_000) : 0
+    }
 
     /// The tokens the conversation keeps within: the context chosen, else the model's window up to `defaultBudget`.
-    public var budget: Int? { context ?? window.map { min($0, Self.defaultBudget) } }
+    public var budget: Int? {
+        context ?? window.map { window in
+            let most = Self.defaultBudget
+            return most > 0 ? min(window, most) : window
+        }
+    }
 
     public init(
         id: String,

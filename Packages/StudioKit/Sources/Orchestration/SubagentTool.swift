@@ -49,8 +49,15 @@ public struct SubagentTool: Tool {
         }
     }
 
-    /// At most this many jobs in one call.
-    public static let limit = 4
+    /// `UserDefaults` key: how many subagents an agent may run at once, set on Agents → Providers.
+    public static let limitKey = "Subagents.limit"
+    public static let defaultLimit = 4
+    public static let limitRange = 1...8
+    /// At most this many jobs in one call, which all run at the same time.
+    public static var limit: Int {
+        let chosen = UserDefaults.standard.object(forKey: limitKey) as? Int ?? defaultLimit
+        return min(max(chosen, limitRange.lowerBound), limitRange.upperBound)
+    }
     /// Tools a subagent never gets: no subagents of its own, no talking to the team.
     /// Nor passing work to another project, nor changing the agent's memory: those are the agent's to decide.
     static let held: Set<String> = ["run_subagents", "ask_agent", "hand_off", "hand_off_task", "create_task", "set_status", "present_plan",

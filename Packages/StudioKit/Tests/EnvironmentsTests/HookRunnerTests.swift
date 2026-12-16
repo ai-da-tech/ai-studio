@@ -31,4 +31,21 @@ import Testing
         #expect(!result.content.contains("`true`"))
         #expect(HookRunner(hooks: [ToolHook(event: .afterTool, tools: "*", command: "x", isEnabled: false)], host: LocalHost(), folder: "/") == nil)
     }
+
+    @Test func aHookIsStoppedAtItsOwnTimeout() async throws {
+        #expect(ToolHook(event: .afterTool, tools: "*", command: "x").runsAtMost == ToolHook.defaultTimeout)
+        let runner = try #require(HookRunner(hooks: [
+            ToolHook(event: .beforeTool, tools: "*", command: "sleep 20; exit 2", timeout: 1),
+        ], host: LocalHost(), folder: "/"))
+        let started = ContinuousClock.now
+        // Stopped, it fails without saying no: the call goes ahead.
+        #expect(await runner.before(call) == nil)
+        #expect(ContinuousClock.now - started < .seconds(10))
+    }
+
+    @Test func hooksSavedBeforeTimeoutsReadWithout() throws {
+        let saved = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","event":"afterTool","tools":"*","command":"true","isEnabled":true}"#
+        let hook = try JSONDecoder().decode(ToolHook.self, from: Data(saved.utf8))
+        #expect(hook.timeout == nil && hook.runsAtMost == 120)
+    }
 }
