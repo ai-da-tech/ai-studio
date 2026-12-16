@@ -1,4 +1,3 @@
-import CoreSpotlight
 import Databases
 import Environments
 import LocalInference
@@ -36,7 +35,7 @@ struct StudioApp: App {
 
     var body: some Scene {
         Window(Text(verbatim: "AIStudio"), id: "main") {
-            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, serverJobs: appDelegate.serverJobs, history: appDelegate.history)
+            MainWindow(projects: appDelegate.projects, workspaces: appDelegate.workspaces, chats: appDelegate.chats, automations: appDelegate.automations, calls: appDelegate.calls, serverJobs: appDelegate.serverJobs, history: appDelegate.history)
         }
         .defaultSize(width: 1240, height: 780)
         .windowResizability(.contentMinSize)
@@ -183,6 +182,13 @@ private struct StatusMenu: View {
             }
         }
         Divider()
+        if let calls = AppDelegate.current?.calls {
+            Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
+                calls.toggle()
+                AppDelegate.current?.callWatcher?.showForRecording()
+            }
+            Divider()
+        }
         Button("Open AI Studio") {
             openWindow(id: "main")
             NSApp.activate()
@@ -207,6 +213,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let chats: ChatList
     let softwareUpdate = SoftwareUpdate.shared
     let automations: Automations
+    /// Calls: recorded, hinted, summed up, made tasks.
+    let calls: CallRecorder
+    /// Offers to record a call when one starts, and shows the call's assistant panel; made at launch, after `calls`.
+    private(set) var callWatcher: CallWatcher?
     let serverJobs: ServerJobs
     /// Full-text search over past chats and tasks.
     let history: HistorySearch?
@@ -228,6 +238,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats.usage = database.usage
             automations = Automations(store: database.automations, projects: projects, workspaces: workspaces, chats: chats)
             serverJobs = ServerJobs(store: database.serverJobs)
+            calls = CallRecorder(store: database.meetings)
             history = database.history
             MemoryBook.store = database.memory
             _ = AgentLimitsStore.shared
@@ -239,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             chats = ChatList(store: nil)
             automations = Automations(store: nil, projects: projects, workspaces: workspaces, chats: chats)
             serverJobs = ServerJobs(store: nil)
+            calls = CallRecorder(store: nil)
             history = nil
         }
         super.init()
@@ -287,9 +299,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ToolUpdates.compose.checkInBackground()
         ToolUpdates.buildx.checkInBackground()
         ToolUpdates.axe.checkInBackground()
-        // Calls are gone (the user, 2026-12-13: "as if they had no place here"); the calls they had indexed in Spotlight
-        // go too. What was recorded stays in AI Studio's database, untouched.
-        CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["tech.ai-da.studio.meetings"])
+        // Calls are back (the user, 2026-12-16): a call starting is offered to be recorded, and one being recorded
+        // shows its assistant panel, however it was started.
+        let watcher = CallWatcher(calls: calls)
+        callWatcher = watcher
+        calls.stateChanged = { [weak watcher] in watcher?.update() }
+        watcher.start()
         // The engine and the Docker Sandboxes, started with AI Studio unless turned off in Sandboxes → For New
         // Sandboxes; not by a check copy, nor by one started for screenshots, which shares the real one's settings.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
@@ -631,6 +646,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.append(TaskEntry(taskID: night.id, kind: .turn(agentID: "dev", prompt: "What fell over in the cluster overnight?", answer: "One thing: `billing-worker` restarted 14 times since 02:10 — OOMKilled at its 512 Mi limit while the nightly export ran. The rest is quiet: no failed jobs, two warnings about a slow volume mount on `node-3`.", steps: ["kube_pods billing", "kube_events billing", "kube_logs billing-worker"], error: nil)))
         try database.tasks.setStatus(.done, of: night.id)
         try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "Scheduled", taskID: night.id))
+        // A call summed up, with the hints it was given, and the tasks it may make.
+        var standUp = try database.meetings.add(Meeting(title: "Release planning", startedAt: .now.addingTimeInterval(-5400), locale: "en_US",
+                                                        projectID: project.id, topic: "Shipping 2.4 and the billing worker"))
+        for (speaker, text, at) in [("others", "Morning. The 2.4 build is green, but billing-worker keeps getting OOMKilled during the nightly export.", 3.0),
+                                    ("me", "I saw it: 14 restarts since two. The limit is 512 megabytes, the export needs more.", 11.0),
+                                    ("others", "Can we raise it before Friday? And what about the sandbox network page — is the review done?", 19.0),
+                                    ("me", "I'll raise the limit to one gigabyte today and leave review comments on the network page by noon.", 27.0),
+                                    ("others", "Good. Then Anna writes the release notes and we ship on Friday.", 36.0)] {
+            try database.meetings.append(MeetingLine(meetingID: standUp.id, speaker: speaker, text: text, start: at, end: at + 6))
+        }
+        standUp.endedAt = standUp.startedAt.addingTimeInterval(45)
+        standUp.hints = [MeetingHint(text: "**OOMKilled** means the container used more memory than its limit and the kernel stopped it. Say: “The export peaks at about 800 MB; I'll set the limit to 1 Gi and add an alert at 80%.”",
+                                     quote: "billing-worker keeps getting OOMKilled", at: standUp.startedAt.addingTimeInterval(14))]
+        standUp.summary = "**In short**\nThe 2.4 build is green; billing-worker runs out of memory during the nightly export. Shipping is planned for Friday.\n\n**Decisions**\n- Raise billing-worker's memory limit to 1 Gi.\n- Ship 2.4 on Friday.\n\n**Action items**\n- Me: raise the limit today; review the sandbox network page by noon.\n- Anna: write the release notes."
+        try database.meetings.update(standUp)
         // Server jobs, for looking at: one waiting for the night, one that went back.
         var release = ServerJob(name: "Release 2.4 to production", projectID: project.id, server: "staging", folder: "~/deploy",
                                 runAt: Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: .now.addingTimeInterval(86_400)) ?? .now,

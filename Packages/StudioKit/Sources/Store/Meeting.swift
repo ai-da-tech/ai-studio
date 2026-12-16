@@ -11,19 +11,41 @@ public struct Meeting: Identifiable, Hashable, Sendable, Codable {
     public var locale: String
     /// What an agent made of it: decisions, action items; empty until then.
     public var summary: String
-    /// The project it belongs to, if one was picked.
+    /// The project it belongs to, if one was picked: where its tasks go first.
     public var projectID: UUID?
+    /// What the call is about, in the user's words, for better hints: "a job interview for an iOS role".
+    public var topic: String
+    /// What the agent hinted during the call, oldest first.
+    public var hints: [MeetingHint]
 
-    public init(id: UUID = UUID(), title: String, startedAt: Date = .now, locale: String, projectID: UUID? = nil) {
+    public init(id: UUID = UUID(), title: String, startedAt: Date = .now, locale: String, projectID: UUID? = nil,
+                topic: String = "", hints: [MeetingHint] = []) {
         self.id = id
         self.title = title
         self.startedAt = startedAt
         self.locale = locale
         self.summary = ""
         self.projectID = projectID
+        self.topic = topic
+        self.hints = hints
     }
 
     public var isRecording: Bool { endedAt == nil }
+}
+
+/// A hint an agent gave during a call: on what was said last, or on words the user selected (`quote`).
+public struct MeetingHint: Identifiable, Hashable, Sendable, Codable {
+    public var id: UUID
+    public var text: String
+    public var quote: String?
+    public var at: Date
+
+    public init(id: UUID = UUID(), text: String, quote: String? = nil, at: Date = .now) {
+        self.id = id
+        self.text = text
+        self.quote = quote
+        self.at = at
+    }
 }
 
 /// One finished stretch of speech in a meeting.
@@ -84,6 +106,10 @@ public struct MeetingStore: Sendable {
 
     public func append(_ line: MeetingLine) throws {
         try writer.write { db in try line.insert(db) }
+    }
+
+    public func meeting(_ id: Meeting.ID) throws -> Meeting? {
+        try writer.read { db in try Meeting.fetchOne(db, key: id) }
     }
 
     public func lines(of id: Meeting.ID) throws -> [MeetingLine] {

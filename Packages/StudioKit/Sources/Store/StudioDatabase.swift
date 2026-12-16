@@ -339,6 +339,12 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "packs", .jsonText).notNull().defaults(to: "[]")
             }
         }
+        migrator.registerMigration("v33: calls' topics and hints") { db in
+            try db.alter(table: Meeting.databaseTableName) { table in
+                table.add(column: "topic", .text).notNull().defaults(to: "")
+                table.add(column: "hints", .jsonText).notNull().defaults(to: "[]")
+            }
+        }
         return migrator
     }
 }

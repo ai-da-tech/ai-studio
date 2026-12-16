@@ -14,3 +14,15 @@ import Testing
     try database.meetings.remove(meeting.id)
     #expect(try database.meetings.lines(of: meeting.id).isEmpty)
 }
+
+@Test func callsKeepTheirTopicAndHints() throws {
+    let database = try StudioDatabase()
+    var meeting = try database.meetings.add(Meeting(title: "Interview", locale: "en_US", topic: "An iOS role"))
+    #expect(meeting.hints.isEmpty)
+    meeting.hints = [MeetingHint(text: "**Yes**, five years of Swift.", quote: "How long Swift?")]
+    try database.meetings.update(meeting)
+    let read = try #require(try database.meetings.meeting(meeting.id))
+    #expect(read.topic == "An iOS role")
+    #expect(read.hints.map(\.quote) == ["How long Swift?"])
+    #expect(read.hints.first?.text == "**Yes**, five years of Swift.")
+}

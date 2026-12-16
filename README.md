@@ -124,6 +124,8 @@ Done and checked live, details in the roadmap:
 
 New, tested but not yet tried live with two agents at once: tasks of one project side by side, each in its own git worktree on its own branch, made where the project runs (Edit Project → General).
 
+New, not yet tried on a real call: Calls — a call (Zoom, Teams, Meet in a browser, any app) transcribed on this Mac as it goes, both sides; select words and an agent of yours gives a hint, in the window or a floating panel kept out of screen sharing; when it ends, a summary and tasks you pick for a project.
+
 Not there yet: a full end-to-end check from issue to pull request in the app's window, a security review.
 
 ## Build
@@ -151,7 +153,7 @@ macOS forgets microphone and screen-recording permissions when an app's signatur
 
 ```
 App/                      shared by both apps: the project page, editor, Git, runs, debugger, terminal, settings
-Studio/                   AI Studio only: agents, tasks, chats, databases, Kubernetes, containers, menu bar
+Studio/                   AI Studio only: agents, tasks, chats, calls, databases, Kubernetes, containers, menu bar
 Editor/                   AI Studio Code only: its app and window
 Config/                   Info.plist and entitlements
 Packages/StudioKit/       the core, built and tested without the app
@@ -162,6 +164,7 @@ Packages/StudioKit/       the core, built and tested without the app
   Sources/Environments/   this Mac, SSH, Docker Sandboxes
   Sources/Running/, Debugging/, LanguageServers/, Terminals/, CodeEditing/
   Sources/MCPKit/, StudioServers/, TaskSources/, Store/, Secrets/, Updates/
+  Sources/Dictation/, Calls/
   Sources/Databases/, Kube/, Kafka/, RabbitMQ/, S3/, Vault/, Containers/, LocalInference/
 kits/                     sbx kits for sandboxes (published by scripts/publish-kits.sh)
 docs/                     product plan, roadmap, screen map

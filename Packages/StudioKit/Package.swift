@@ -54,6 +54,8 @@ let package = Package(
         .library(name: "Updates", targets: ["Updates"]),
         // Dictation: what is said into this Mac's microphone, transcribed on the Mac.
         .library(name: "Dictation", targets: ["Dictation"]),
+        // Calls: both sides of a call transcribed on this Mac, hints from an agent, the summary and the tasks after.
+        .library(name: "Calls", targets: ["Calls"]),
         // Language servers (LSP): completion, hover, definitions and diagnostics, on the project's host.
         .library(name: "LanguageServers", targets: ["LanguageServers"]),
         // Terminals inside AI Studio: a shell on this Mac, an SSH host or in a sandbox, in SwiftTerm's view.
@@ -102,6 +104,7 @@ let package = Package(
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
         .target(name: "Dictation"),
+        .target(name: "Calls", dependencies: ["Dictation"]),
         .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
         .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
@@ -134,6 +137,7 @@ let package = Package(
         .testTarget(name: "RunningTests", dependencies: ["Running", "Environments", "AgentKit"]),
         .testTarget(name: "UpdatesTests", dependencies: ["Updates"]),
         .testTarget(name: "DictationTests", dependencies: ["Dictation"]),
+        .testTarget(name: "CallsTests", dependencies: ["Calls", "Dictation"]),
         .testTarget(name: "LanguageServersTests", dependencies: ["LanguageServers", "Environments", "AgentKit"]),
         .testTarget(name: "LocalInferenceTests", dependencies: ["LocalInference", "AgentKit", "Updates"]),
         .testTarget(name: "ContainersTests", dependencies: ["Containers", "Updates", "AgentKit"]),

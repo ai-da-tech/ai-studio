@@ -57036,6 +57036,516 @@
         }
       }
     },
+    "Heard on this Mac; hints, summaries and tasks come from an agent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Распознаются на этом Mac; подсказки, итоги и задачи даёт агент"
+          }
+        }
+      }
+    },
+    "Start recording when a call begins: what you and the others say turns into text here, on this Mac. Select words to get a hint from the agent; when the call ends, it sums it up and finds the tasks." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начните запись, когда начнётся звонок: всё, что говорите вы и собеседники, превращается здесь в текст, прямо на этом Mac. Выделите слова, чтобы получить подсказку от агента; когда звонок закончится, он подведёт итог и найдёт задачи."
+          }
+        }
+      }
+    },
+    "Hear the Others In" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слушать собеседников в"
+          }
+        }
+      }
+    },
+    "The Whole Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Весь Mac"
+          }
+        }
+      }
+    },
+    "No One: the Microphone Only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нигде: только микрофон"
+          }
+        }
+      }
+    },
+    "Hints by Themselves" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсказки сами"
+          }
+        }
+      }
+    },
+    "Language and Glossary…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык и словарь…"
+          }
+        }
+      }
+    },
+    "Where the others are heard — an app’s sound or the whole Mac’s needs Screen & System Audio Recording permission — the agent that hints and sums up, the project the tasks go to, and the options" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Где слушать собеседников (для звука приложения или всего Mac нужно разрешение «Запись экрана и системного звука»), агент для подсказок и итогов, проект для задач и другие параметры"
+          }
+        }
+      }
+    },
+    "Record a call: %@, and your microphone" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записать звонок: %@ и ваш микрофон"
+          }
+        }
+      }
+    },
+    "the microphone only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "только микрофон"
+          }
+        }
+      }
+    },
+    "the whole Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "весь Mac"
+          }
+        }
+      }
+    },
+    "Summed up" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Итог подведён"
+          }
+        }
+      }
+    },
+    "What is said shows here as it is heard." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сказанное появляется здесь по мере распознавания."
+          }
+        }
+      }
+    },
+    "Nothing was heard" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ничего не распознано"
+          }
+        }
+      }
+    },
+    "No Project" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без проекта"
+          }
+        }
+      }
+    },
+    "The project the call belongs to: its tasks go there" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проект звонка: в него попадут задачи"
+          }
+        }
+      }
+    },
+    "What the call is about" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём звонок"
+          }
+        }
+      }
+    },
+    "What the call is about, for better hints: a job interview for an iOS role" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "О чём звонок, чтобы подсказки были точнее: собеседование на iOS-разработчика"
+          }
+        }
+      }
+    },
+    "Hint for Selection" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсказка по выделенному"
+          }
+        }
+      }
+    },
+    "The agent explains the words selected in the transcript, or gives an answer to say (⌘⇧H)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент объяснит выделенные в расшифровке слова или предложит, что ответить (⌘⇧H)"
+          }
+        }
+      }
+    },
+    "Hint on the Last Words" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсказка по последним словам"
+          }
+        }
+      }
+    },
+    "The agent reads what was said last and suggests what to answer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент читает последние сказанные слова и предлагает, что ответить"
+          }
+        }
+      }
+    },
+    "Select words to ask about them" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделите слова, чтобы спросить о них"
+          }
+        }
+      }
+    },
+    "%lld characters selected" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделено символов: %lld"
+          }
+        }
+      }
+    },
+    "Hints come when the others ask or bring something up, and when you select words and ask." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подсказки появляются, когда собеседники что-то спрашивают или о чём-то говорят, и когда вы выделяете слова и спрашиваете."
+          }
+        }
+      }
+    },
+    "Select words in the transcript and ask, and the agent explains them or gives an answer to say." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделите слова в расшифровке и спросите: агент объяснит их или предложит, что ответить."
+          }
+        }
+      }
+    },
+    "The agent reads the transcript and writes what came of the call. The transcript goes to its model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент читает расшифровку и пишет, чем закончился звонок. Расшифровка отправляется его модели."
+          }
+        }
+      }
+    },
+    "Nothing to sum up." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не по чему подводить итог."
+          }
+        }
+      }
+    },
+    "Not summed up yet." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Итог ещё не подведён."
+          }
+        }
+      }
+    },
+    "The agent finds the work that came of the call; you pick what becomes tasks, and in which project." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент находит работу, вытекающую из звонка; вы выбираете, что станет задачами и в каком проекте."
+          }
+        }
+      }
+    },
+    "Create Tasks…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать задачи…"
+          }
+        }
+      }
+    },
+    "Add a project first: tasks live in projects." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала добавьте проект: задачи живут в проектах."
+          }
+        }
+      }
+    },
+    "The transcript and the summary go to the agent’s model" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровка и итог отправляются модели агента"
+          }
+        }
+      }
+    },
+    "Hide the panel; the call goes on recording, on the Calls page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть панель; запись звонка продолжится на странице «Звонки»"
+          }
+        }
+      }
+    },
+    "Last Words" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние слова"
+          }
+        }
+      }
+    },
+    "Select words above and ask: @%@ explains them or gives an answer to say." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выделите слова выше и спросите: @%@ объяснит их или предложит, что ответить."
+          }
+        }
+      }
+    },
+    "Transcribe it on this Mac, with hints from @%@?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расшифровать его на этом Mac с подсказками от @%@?"
+          }
+        }
+      }
+    },
+    "Tasks from the Call" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задачи из звонка"
+          }
+        }
+      }
+    },
+    "@%@ reads the call…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "@%@ читает звонок…"
+          }
+        }
+      }
+    },
+    "No tasks came of the call. Ask again after changing the project or the summary, or add them on the project’s board." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из звонка задач не нашлось. Спросите снова, поменяв проект или итог, или добавьте их на доске проекта."
+          }
+        }
+      }
+    },
+    "Each task says which call it came from. Yours are ticked; what the others will do is left for you to choose." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В каждой задаче указано, из какого она звонка. Ваши отмечены; задачи собеседников выбирайте сами."
+          }
+        }
+      }
+    },
+    "Ask Again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спросить снова"
+          }
+        }
+      }
+    },
+    "The agent reads the call again for this project" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент перечитает звонок для этого проекта"
+          }
+        }
+      }
+    },
+    "Create Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать задачи"
+          }
+        }
+      }
+    },
+    "Create %lld Tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать задачи: %lld"
+          }
+        }
+      }
+    },
+    "Some tasks couldn’t be made." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Некоторые задачи создать не удалось."
+          }
+        }
+      }
+    },
+    "Make this task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать эту задачу"
+          }
+        }
+      }
+    },
+    "The agent found no tasks in the call." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент не нашёл в звонке задач."
+          }
+        }
+      }
+    },
+    "From the call “%@” on %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из звонка «%@» %@."
+          }
+        }
+      }
+    },
+    "Whose: %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чья: %@."
+          }
+        }
+      }
+    },
+    "Add an API key for %@ on Agents → Providers, or pick another agent for calls." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте API-ключ для %@ в разделе Agents → Providers или выберите для звонков другого агента."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

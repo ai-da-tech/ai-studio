@@ -6,7 +6,7 @@ import SwiftUI
 /// A section of the main window. Projects and their tasks are listed after Inbox.
 /// Feed, meetings, automations and memory return when their stages start (docs/ROADMAP.md).
 enum SidebarItem: String, CaseIterable, Identifiable {
-    case search, inbox, feed, chats, automations, agents, providers, library, tools, messengers, models, servers, containers, sandboxes
+    case search, inbox, feed, chats, calls, automations, agents, providers, library, tools, messengers, models, servers, containers, sandboxes
 
     var id: Self { self }
 
@@ -38,6 +38,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
+        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .providers: "Providers"
@@ -59,6 +60,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "Inbox"
         case .feed: "Feed"
         case .chats: "Chats"
+        case .calls: "Calls"
         case .automations: "Automations"
         case .agents: "Agents"
         case .providers: "Providers"
@@ -79,6 +81,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case .inbox: "tray"
         case .feed: "list.bullet.rectangle"
         case .chats: "bubble.left.and.bubble.right"
+        case .calls: "phone.and.waveform"
         case .automations: "clock.arrow.2.circlepath"
         case .agents: "person.2"
         case .providers: "key"
@@ -142,6 +145,7 @@ struct MainWindow: View {
     let workspaces: TaskWorkspaces
     let chats: ChatList
     let automations: Automations
+    let calls: CallRecorder
     let serverJobs: ServerJobs
     /// Full-text search over chats and tasks; nil without a database.
     let history: HistorySearch?
@@ -351,9 +355,13 @@ struct MainWindow: View {
                 selection = .section(.inbox)
             }
         }
-        // A chat chosen in Spotlight opens here.
+        // A chat or a call chosen in Spotlight opens here.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = ChatSpotlight.chatID(from: activity), chats.chat(id) != nil { selection = .chat(id) }
+            if let id = MeetingSpotlight.meetingID(from: activity) {
+                calls.selected = id
+                selection = .section(.calls)
+            }
         }
         .onChange(of: chats.chats) { old, new in
             // A deleted chat gives way to its neighbour in the history, or to the Chats page when none is left.
@@ -402,6 +410,8 @@ struct MainWindow: View {
             FeedView(automations: automations, jobs: serverJobs) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):
             AutomationsPage(automations: automations, jobs: serverJobs, projects: projects)
+        case .section(.calls):
+            CallsPage(calls: calls, projects: projects, workspaces: workspaces)
         case .section(.chats), .chat:
             ChatsPage(list: chats, selected: { if case .chat(let id) = selection { id } else { nil } }()) { selection = .chat($0) }
         case .project(let id), .task(let id, _):
@@ -429,6 +439,12 @@ struct MainWindow: View {
             },
             PaletteItem(id: "new-project", title: String(localized: "Add Project…"), subtitle: "⇧⌘N", symbol: "folder.badge.plus") { showsNewProject = true },
             PaletteItem(id: "settings", title: String(localized: "Settings…"), subtitle: "⌘,", symbol: "gearshape") { openSettings() },
+            PaletteItem(id: "record-call", title: calls.isRecording ? String(localized: "Stop Recording the Call") : String(localized: "Record a Call"),
+                        subtitle: "", symbol: calls.isRecording ? "stop.circle" : "record.circle") {
+                if !calls.isRecording { selection = .section(.calls) }
+                calls.toggle()
+                AppDelegate.current?.callWatcher?.showForRecording()
+            },
         ]
         for project in projects.projects {
             items.append(PaletteItem(id: "new-task-\(project.id)", title: String(localized: "New Task in \(project.name)…"), subtitle: "", symbol: "plus.circle") { newTaskProject = project })
@@ -497,6 +513,8 @@ private struct Sidebar: View {
                     row(.inbox)
                     row(.feed)
                     row(.chats)
+                    // Calls back as a module of their own (the user, 2026-12-16): heard, hinted, summed up, made tasks.
+                    row(.calls)
                     // Its own row beside Feed, where its results go: as a tab of Agents nobody found it (the user,
                     // 2026-12-14: "I didn't find where to create a new automation").
                     row(.automations)
