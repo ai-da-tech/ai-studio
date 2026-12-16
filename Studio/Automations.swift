@@ -94,7 +94,8 @@ final class Automations {
         let runID = UUID()
         if scheduled, let projectID = automation.projectID, let project = projects.project(projectID),
            workspaces.workspace(for: project).tasks.contains(where: { task in
-               if case .automation(automation.id, _) = task.source { task.status != .done } else { false }
+               // Done is the user's to set (2026-12-16): an earlier run's task left waiting doesn't stop the next.
+               if case .automation(automation.id, _) = task.source { task.status == .running || task.status == .queued } else { false }
            }) {
             return
         }

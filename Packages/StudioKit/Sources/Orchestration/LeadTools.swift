@@ -13,15 +13,20 @@ public struct LeadTools: Sendable {
     let agents: [String]
     let store: TaskStore
     let dispatch: Dispatch
+    let closes: @Sendable (ProjectTask) -> Bool
 
     /// - Parameters:
     ///   - goal: The task `@lead` was given; the tasks it creates belong to it.
     ///   - agents: Handles `@lead` may give work to.
     ///   - lead: The lead's own handle — `lead`, or a team's lead — which isn't one of them.
-    public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore, dispatch: @escaping Dispatch) {
+    ///   - closes: Whether `@lead` may mark this task done. Done is the user's to set (the user, 2026-12-16), unless
+    ///     the task's tracker syncs its statuses — there the tracker's item moves along.
+    public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore,
+                closes: @escaping @Sendable (ProjectTask) -> Bool = { _ in false }, dispatch: @escaping Dispatch) {
         self.goal = goal
         self.agents = agents.filter { $0 != lead }
         self.store = store
+        self.closes = closes
         self.dispatch = dispatch
     }
 
@@ -146,7 +151,7 @@ private struct SetStatus: Tool {
     let lead: LeadTools
     let spec = ToolSpec(
         name: "set_status",
-        description: "Set a task's status: done when it is finished and checked, waiting when the user must decide, queued to put it aside.",
+        description: "Set a task's status: waiting when the user must decide or look, queued to put it aside, done only where this tool allows it — otherwise done is the user's to set, so say in your answer that the task is finished.",
         inputSchema: object([
             ("task", "string", "The task's id from list_tasks."),
             ("status", "string", "One of: queued, waiting, review, done."),
@@ -158,6 +163,9 @@ private struct SetStatus: Tool {
         let task = try lead.task(arguments["task"]?.stringValue ?? "")
         guard let status = (arguments["status"]?.stringValue).flatMap(TaskStatus.init(rawValue:)), status != .running else {
             throw LeadFailure("The status must be one of: queued, waiting, review, done.")
+        }
+        if status == .done, !lead.closes(task) {
+            throw LeadFailure("Done is the user's to set for \(LeadTools.shortID(task.id)): leave it waiting and say in your answer that it is finished.")
         }
         try lead.store.setStatus(status, of: task.id)
         return ToolResult("\(LeadTools.shortID(task.id)) is now \(status.rawValue).")
@@ -171,7 +179,7 @@ extension ProjectTask {
         if let error { text += "\nIt failed: \(error)" }
         let answer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         if !answer.isEmpty { text += "\nIts answer:\n\(answer.count > 3000 ? String(answer.prefix(3000)) + "…" : answer)" }
-        text += "\nDecide what comes next: hand it on, mark it done, start the next task, or tell the user what you need."
+        text += "\nDecide what comes next: hand it on, start the next task, or tell the user what you need; done is the user's to set unless set_status allows it."
         return text
     }
 }

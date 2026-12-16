@@ -12,11 +12,14 @@ public struct GitLabTools: Sendable {
     let allowsWrites: Bool
     let session: URLSession
     let signIn: SignIn
+    /// The GitLab's own certificate authority, from GITLAB_CA_SHA256 or GITLAB_CA_FILE.
+    let trust: ServerTrust
     /// The GitLab the project's repositories are on, when it isn't `base`'s: named when the token is turned down.
     let projectHost: String?
 
     /// `gitPassword`: what git keeps for the host, asked once the token is missing or turned down.
-    public init(host: String, token: String, allowsWrites: Bool, projectHost: String? = nil, gitPassword: (@Sendable (String) -> String?)? = nil) {
+    public init(host: String, token: String, allowsWrites: Bool, projectHost: String? = nil, trust: ServerTrust = ServerTrust(),
+                gitPassword: (@Sendable (String) -> String?)? = nil) {
         var address = host.trimmingCharacters(in: .whitespacesAndNewlines)
         if address.isEmpty { address = "gitlab.com" }
         if !address.contains("://") { address = "https://" + address }
@@ -27,9 +30,8 @@ public struct GitLabTools: Sendable {
         self.projectHost = other
         signIn = SignIn(token: token.trimmingCharacters(in: .whitespacesAndNewlines), host: name, projectHost: other) { gitPassword?($0) }
         self.allowsWrites = allowsWrites
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        session = URLSession(configuration: configuration)
+        self.trust = trust
+        session = trust.session()
     }
 
     private static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
@@ -294,7 +296,13 @@ public struct GitLabTools: Sendable {
             case .git(let password, _): request.setValue("Bearer " + password, forHTTPHeaderField: "Authorization")
             case nil: break
             }
-            let (answer, response) = try await session.data(for: request)
+            let answer: Data, response: URLResponse
+            do {
+                (answer, response) = try await ServerTrust.data(for: request, in: session)
+            } catch {
+                if let why = trust.explain(error, host: url.host() ?? "GitLab", prefix: "GITLAB") { throw KafkaTools.Problem(why) }
+                throw error
+            }
             data = answer
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard status == 401 else { break }

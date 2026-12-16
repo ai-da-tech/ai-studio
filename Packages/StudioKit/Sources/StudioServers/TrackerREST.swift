@@ -10,8 +10,11 @@ struct TrackerREST: Sendable {
     let base: URL
     let headers: [String: String]
     let session: URLSession
+    /// The server's own certificate authority, from `<NAME>_CA_SHA256` or `<NAME>_CA_FILE` of the server's settings.
+    let trust: ServerTrust
 
-    init(name: String, server: String, path: String, headers: [String: String]) throws {
+    init(name: String, server: String, path: String, headers: [String: String],
+         trust: ServerTrust? = nil) throws {
         var address = server.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !address.isEmpty else { throw KafkaTools.Problem("Set the \(name) server's address.") }
         if !address.contains("://") { address = "https://" + address }
@@ -20,9 +23,10 @@ struct TrackerREST: Sendable {
         self.name = name
         base = url
         self.headers = headers
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        session = URLSession(configuration: configuration)
+        // The server's settings are the program's environment: YOUTRACK_CA_SHA256 and so on.
+        let trust = trust ?? ServerTrust.from(environment: ProcessInfo.processInfo.environment, prefix: name.uppercased())
+        self.trust = trust
+        session = trust.session()
     }
 
     func data(_ method: String, _ path: String, query: [String: String] = [:], body: Any? = nil) async throws -> Data {
@@ -37,7 +41,13 @@ struct TrackerREST: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await session.data(for: request)
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await ServerTrust.data(for: request, in: session)
+        } catch {
+            if let why = trust.explain(error, host: url.host() ?? name, prefix: name.uppercased()) { throw KafkaTools.Problem(why) }
+            throw error
+        }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON

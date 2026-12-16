@@ -172,6 +172,27 @@ extension TaskWorkspace {
         if inTracker { pushStatus(status, of: task) }
     }
 
+    /// Whether an agent may mark the task done: only where its tracker syncs statuses and has a state for done, so
+    /// the item moves with it. Elsewhere done is the user's to set (the user, 2026-12-16).
+    func closesInTracker(_ task: ProjectTask) -> Bool {
+        guard case .item(let sourceID, _, _) = task.source else { return false }
+        return closingSources().contains(sourceID)
+    }
+
+    /// The project's sources whose items move to done with their tasks.
+    func closingSources() -> Set<UUID> {
+        Set(project.taskSources.filter { source in
+            let settings = TrackerSyncSettings.load(for: source.id)
+            guard settings.isOn, TrackerSyncSettings.statuses.contains(.done) else { return false }
+            switch source.kind {
+            case .jira, .linear, .githubProject, .youTrack, .openProject, .redmine:
+                return !(settings.states[.done] ?? "").isEmpty
+            default:
+                return true
+            }
+        }.map(\.id))
+    }
+
     /// Moves the task's item in its tracker for the new status, in the background; what happened goes to the
     /// task's history, a failure to its source's row.
     func pushStatus(_ status: TaskStatus, of task: ProjectTask) {
@@ -369,14 +390,16 @@ extension TaskWorkspace {
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
-            let finish = FinishTaskTool { [weak self] in
+            // Done is the user's to set; an agent marks it only where the task's tracker syncs statuses, and moves
+            // the tracker's item with it (the user, 2026-12-16).
+            let finish: [any Tool] = self.task(taskID).map(self.closesInTracker) == true ? [FinishTaskTool { [weak self] in
                 await MainActor.run {
                     guard let self, let task = self.task(taskID) else { return "The task is gone." }
                     self.setStatus(.done, of: task)
                     return nil
                 }
-            }
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff, finish] + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
+            }] : []
+            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + finish + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.teamTools() + self.flagTools(for: taskID) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
@@ -518,16 +541,13 @@ extension TaskWorkspace {
         // The user's next message, queued while the agent worked, starts the next turn at once: still at work.
         let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true)
         if task.status == .running || task.status == .waiting, !goesOn {
-            // A finished turn is the user's turn — done is theirs to say, or the agent's when told (`finish_task`);
-            // an automation's answer is read in the Feed: done, not one more task in the Inbox.
-            // One whose agent flagged it for the user (`flag_for_user`) waits in the Inbox.
-            // An answer to the user's own message in the task is theirs to read, as in any task.
-            let finished: TaskStatus = if case .automation = task.source, flagged == nil, isRunTurn { .done } else { .waiting }
-            setStatus(turn.errorMessage == nil ? finished : .waiting, of: task)
+            // A finished turn is the user's turn: done is theirs to set, an automation's run included (the user,
+            // 2026-12-16: "I'll move them myself") — or the agent's when told, where the tracker syncs (`finish_task`).
+            setStatus(.waiting, of: task)
         }
         if isLead(turn.agentID) {
-            // A goal stays at work while the tasks the lead gave out are.
-            if turn.errorMessage == nil, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running || $0.status == .waiting }) {
+            // A goal stays at work while the tasks the lead gave out are; one waiting is the user's now, as the goal.
+            if turn.errorMessage == nil, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) {
                 setStatus(.running, of: task)
             }
             deliverReports(to: taskID)
@@ -713,7 +733,11 @@ extension TaskWorkspace {
     /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
     func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
         guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
-        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store) { [weak self] taskID, agent, note in
+        let synced = closingSources()
+        let closes: @Sendable (ProjectTask) -> Bool = { task in
+            if case .item(let sourceID, _, _) = task.source { synced.contains(sourceID) } else { false }
+        }
+        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, closes: closes) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }

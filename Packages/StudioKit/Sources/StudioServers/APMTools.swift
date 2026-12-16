@@ -51,13 +51,22 @@ public struct APMTools: Sendable {
         return nil
     }
 
-    private static let urlSession: Fetch = { request in
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 60
-        let session = URLSession(configuration: configuration)
-        defer { session.finishTasksAndInvalidate() }
-        let (data, response) = try await session.data(for: request)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    private static let urlSession: Fetch = fetching(trusting: ServerTrust())
+
+    /// Over HTTPS trusting the server's own authority as well as the Mac's; a certificate not trusted is told with
+    /// whose it is and how to trust it (`APM_CA_SHA256`).
+    public static func fetching(trusting trust: ServerTrust) -> Fetch {
+        { request in
+            let session = trust.session()
+            defer { session.finishTasksAndInvalidate() }
+            do {
+                let (data, response) = try await ServerTrust.data(for: request, in: session)
+                return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+            } catch {
+                if let why = trust.explain(error, host: request.url?.host() ?? "The server", prefix: "APM") { throw KafkaTools.Problem(why) }
+                throw error
+            }
+        }
     }
 
     /// Which backend answers at `url`: Jaeger's query service lists services at /api/services, anything else is

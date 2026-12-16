@@ -230,9 +230,10 @@ public enum MCPCatalog {
             .init("GITLAB_HOST", "GitLab host", placeholder: "the project’s repositories’ host, or gitlab.com"),
             .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api (api for writes); or git’s own sign-in"),
             .init("GITLAB_ALLOW_WRITES", "Allow new issues and comments", kind: .toggle(value: "true")),
-        ]
+        ] + caFields("GITLAB")
     ) { values in
-        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"], env: environment(values, ["GITLAB_HOST", "GITLAB_TOKEN", "GITLAB_ALLOW_WRITES"]))
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"],
+               env: environment(values, ["GITLAB_HOST", "GITLAB_TOKEN", "GITLAB_ALLOW_WRITES", "GITLAB_CA_SHA256", "GITLAB_CA_FILE"]))
     }
 
     static let atlassian = MCPPreset(
@@ -276,9 +277,10 @@ public enum MCPCatalog {
                 .init("\(prefix)_URL", "Server", placeholder: placeholder, required: true),
                 .init(key, keyLabel, kind: .secret, placeholder: keyHint, required: true),
                 .init("\(prefix)_ALLOW_WRITES", "Allow comments, status changes and new items", kind: .toggle(value: "true")),
-            ]
+            ] + caFields(prefix)
         ) { values in
-            .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", id], env: environment(values, ["\(prefix)_URL", key, "\(prefix)_ALLOW_WRITES"]))
+            .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", id],
+                   env: environment(values, ["\(prefix)_URL", key, "\(prefix)_ALLOW_WRITES", "\(prefix)_CA_SHA256", "\(prefix)_CA_FILE"]))
         }
     }
 
@@ -343,6 +345,15 @@ public enum MCPCatalog {
                                          "VAULT_SKIP_VERIFY", "VAULT_ALLOW_WRITES"]))
     }
 
+    /// A self-hosted server's own certificate authority (`ServerTrust`): its SHA-256, as the server's error names it,
+    /// or its certificate file — Elasticsearch under ECK signs with one this Mac doesn't know.
+    static func caFields(_ prefix: String) -> [MCPPreset.Field] {
+        [
+            .init("\(prefix)_CA_SHA256", "Trusted CA (SHA-256)", placeholder: "When the server signs with its own authority; Check names it", section: "Own certificate authority"),
+            .init("\(prefix)_CA_FILE", "Or its certificate file", placeholder: "/path/to/ca.pem", section: "Own certificate authority"),
+        ]
+    }
+
     static let apm = MCPPreset(
         id: "apm", name: "APM",
         summary: "Traces and errors with AI Studio’s own APM server — nothing to install. Elastic APM through Elasticsearch, or Jaeger, which OpenTelemetry sends to: services, their operations, slow and failed traces, one trace as a tree of spans, errors grouped. Read-only.",
@@ -355,10 +366,10 @@ public enum MCPCatalog {
             .init("APM_PASSWORD", "Password", kind: .secret),
             .init("APM_TOKEN", "Bearer token", kind: .secret, placeholder: "When a proxy in front of it wants one"),
             .init("APM_INDICES", "Indices", placeholder: "traces-apm*,logs-apm.error*,apm-* by default"),
-        ]
+        ] + caFields("APM")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "apm"],
-               env: environment(values, ["APM_URL", "APM_BACKEND", "APM_API_KEY", "APM_USERNAME", "APM_PASSWORD", "APM_TOKEN", "APM_INDICES"]))
+               env: environment(values, ["APM_URL", "APM_BACKEND", "APM_API_KEY", "APM_USERNAME", "APM_PASSWORD", "APM_TOKEN", "APM_INDICES", "APM_CA_SHA256", "APM_CA_FILE"]))
     }
 
     static let kafka = MCPPreset(

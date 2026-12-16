@@ -90,7 +90,9 @@ public enum StudioServers {
             let given = environment["GITLAB_HOST"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let tools = GitLabTools(host: given.isEmpty ? projectHost ?? "gitlab.com" : given, token: environment["GITLAB_TOKEN"] ?? "",
                                     allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true",
-                                    projectHost: projectHost) { host in GitSignIn.password(for: host, in: folder) }
+                                    projectHost: projectHost, trust: ServerTrust.from(environment: environment, prefix: "GITLAB")) { host in
+                GitSignIn.password(for: host, in: folder)
+            }
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "youtrack", "redmine", "openproject":
@@ -135,15 +137,18 @@ public enum StudioServers {
         case "apm":
             guard let url = environment["APM_URL"], !url.isEmpty else { return fail("Set APM_URL, Elasticsearch's address for Elastic APM or Jaeger's query service.") }
             let credentials = (apiKey: environment["APM_API_KEY"], token: environment["APM_TOKEN"], username: environment["APM_USERNAME"], password: environment["APM_PASSWORD"])
+            // Elasticsearch under ECK signs with its own authority: trusted when named.
+            let fetch = APMTools.fetching(trusting: ServerTrust.from(environment: environment, prefix: "APM"))
             let backend: APMTools.Backend
             if let given = environment["APM_BACKEND"]?.lowercased(), !given.isEmpty, given != "auto" {
                 guard let known = APMTools.Backend(rawValue: given) else { return fail("APM_BACKEND is elastic, jaeger or auto.") }
                 backend = known
             } else {
-                backend = await APMTools.detect(url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username, password: credentials.password)
+                backend = await APMTools.detect(url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username, password: credentials.password,
+                                                fetch: fetch)
             }
             let tools = APMTools(backend: backend, url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username,
-                                 password: credentials.password, indices: environment["APM_INDICES"])
+                                 password: credentials.password, indices: environment["APM_INDICES"], fetch: fetch)
             let source = backend == .elastic ? "Elastic APM" : "Jaeger"
             return await serve("apm", instructions: "\(source) through AI Studio, read-only: services, their operations, traces by service, operation, errors and duration, one trace as a tree of spans, and errors grouped. Start from apm_services or apm_errors; open a trace with apm_trace.",
                                tools: tools.tools) { await tools.call($0, $1) }

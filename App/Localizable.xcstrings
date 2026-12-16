@@ -55586,6 +55586,36 @@
         }
       }
     },
+    "Own certificate authority" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свой удостоверяющий центр"
+          }
+        }
+      }
+    },
+    "Trusted CA (SHA-256)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доверенный CA (SHA-256)"
+          }
+        }
+      }
+    },
+    "Or its certificate file" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Или файл его сертификата"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

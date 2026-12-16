@@ -9,12 +9,12 @@ private actor Dispatches {
     func add(_ call: (ProjectTask.ID, String, String)) { calls.append(call) }
 }
 
-private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any Tool]) {
+private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispatches, [String: any Tool]) {
     let database = try StudioDatabase()
     let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/lead-\(UUID().uuidString)"))
     let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Ship task sources", assignee: "lead"))
     let dispatches = Dispatches()
-    let tools = LeadTools(goal: goal, agents: ["default", "lead", "dev", "review"], store: database.tasks) { task, agent, note in
+    let tools = LeadTools(goal: goal, agents: ["default", "lead", "dev", "review"], store: database.tasks, closes: { _ in closes }) { task, agent, note in
         await dispatches.add((task, agent, note))
         return nil
     }
@@ -48,6 +48,17 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
     #expect(await dispatches.calls.last?.1 == "review")
     _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
     #expect(try store.task(task.id)?.status == .done)
+}
+
+@Test func doneIsTheUsersUnlessTheTrackerSyncs() async throws {
+    let (store, goal, _, tools) = try setUp(closes: false)
+    _ = try await tools["create_task"]!.call(.object(["title": .string("GitHub source")]))
+    let task = try #require(try store.subtasks(of: goal.id).first)
+    let id = LeadTools.shortID(task.id)
+    await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
+    #expect(try store.task(task.id)?.status != .done)
+    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("waiting")]))
+    #expect(try store.task(task.id)?.status == .waiting)
 }
 
 @Test func leadIsToldWhatItCannotDo() async throws {

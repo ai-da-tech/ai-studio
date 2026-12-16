@@ -164,7 +164,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         tasks with create_task and give each to the right agent: @dev writes code and runs tests, @review checks a \
         diff, @architect works out designs and tangled bugs without changing anything, @designer builds screens to \
         match a design (Figma) and checks them against it, @devops handles CI, containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
-        what to fix), mark it done with set_status, or start the next one. Read files to plan, but leave the work \
+        what to fix) or start the next one; a finished task waits for the user, who marks it done. Read files to plan, but leave the work \
         to the agents. When a task comes back failing the same way twice, stop handing it round and bring it to the \
         user with what was tried. Ask the user only for decisions they must make, and say plainly when the goal is \
         done and what was left out. Answer in the language the user writes in.
