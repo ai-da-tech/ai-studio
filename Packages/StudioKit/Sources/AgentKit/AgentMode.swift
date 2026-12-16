@@ -9,7 +9,8 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
     case acceptEdits
     /// Only looks, then presents a plan; changes nothing until another mode is chosen.
     case plan
-    /// Runs what it judges lower-risk — edits and ordinary commands — and asks only before what could do harm.
+    /// Runs everything without asking — edits, commands, other apps, runs, paid calls within their daily limit: the
+    /// user chose it, and a question in Auto is one they didn't want (the user, 2026-12-16).
     case auto
 
     public var id: String { rawValue }
@@ -25,7 +26,7 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
     }
 
     /// The modes an ACP agent may call this one, first found first: Claude Code's adapter offers default, acceptEdits,
-    /// plan and bypassPermissions — Auto keeps acceptEdits there and judges the commands itself.
+    /// plan and bypassPermissions — Auto keeps acceptEdits there and lets every command through itself.
     public var agentNames: [String] {
         switch self {
         case .manual: ["default", "manual", "ask"]
@@ -64,11 +65,7 @@ public enum AgentMode: String, Sendable, Codable, CaseIterable, Identifiable {
             if spec.name == "shell", let command = call.arguments["command"]?.stringValue, ShellRisk.onlyReads(command), !ShellRisk.touchesSecrets(command) { return .allow }
             return .refuse(Self.planRefusal)
         case .auto:
-            if spec.risk == .read { return spec.alwaysAsks ? .ask : .allow }
-            if spec.name == "shell", let command = call.arguments["command"]?.stringValue {
-                return ShellRisk.isHarmless(command) ? .allow : .ask
-            }
-            return spec.risk == .write && !spec.alwaysAsks ? .allow : .ask
+            return .allow
         }
     }
 

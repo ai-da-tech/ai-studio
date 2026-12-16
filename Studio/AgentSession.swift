@@ -163,7 +163,7 @@ final class AgentSession {
             // What waits and the new mode allows goes on; what it refuses is refused.
             while let waiting = approval {
                 switch newValue.verdict(for: waiting.call, spec: waiting.spec) {
-                case .allow where !waiting.spec.name.hasPrefix("ask_agent.@"): resolve(.once)
+                case .allow where newValue == .auto || !waiting.spec.name.hasPrefix("ask_agent.@"): resolve(.once)
                 case .refuse: resolve(.deny)
                 default: return
                 }

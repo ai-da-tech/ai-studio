@@ -66,6 +66,17 @@ extension TaskWorkspace {
                 guard task.assignee == nil || task.assignee == agentID else {
                     throw HostFailure("Only @\(task.assignee ?? ""), who has the task, can pass it on.")
                 }
+                // Not back where it came from: in Auto nobody is asked, and two projects must not pass a task to
+                // and fro on their own (the user, 2026-12-16).
+                var source = task.source
+                for _ in 0..<20 {
+                    guard case .passed(let from, let fromTask) = source else { break }
+                    if from == project.id {
+                        throw HostFailure("This task came from \(project.name): it isn't passed back there by an agent. Say what is left to the user instead.")
+                    }
+                    guard let earlier = hub.lookUp(fromTask) else { break }
+                    source = earlier.task.source
+                }
                 let made = try hub.pass(task, from: self, to: project, agent: agent, note: note, by: agentID)
                 return "Passed on: the task “\(made.task.title)” is now with @\(made.agent) in \(project.name), who has started on it. This task stays here."
             }

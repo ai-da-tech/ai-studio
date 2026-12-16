@@ -63,7 +63,7 @@ extension AgentMode {
         case .manual: "Asks before edits and most commands"
         case .acceptEdits: "Edits files without asking; asks before commands"
         case .plan: "Explores, then presents a plan before editing"
-        case .auto: "Runs what it judges lower-risk; rarely asks"
+        case .auto: "Runs everything without asking"
         }
     }
 

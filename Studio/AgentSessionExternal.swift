@@ -633,8 +633,8 @@ extension AgentSession {
             approval.reply.resume(returning: .allow)
         case .everything:
             approval.reply.resume(returning: .allow)
-            // Not for a paid call: switching to Auto doesn't spend money unasked.
-            if !approval.spec.name.hasPrefix("ask_agent.@") { mode = .auto }
+            // Auto: what else waits goes on too, and nothing asks again.
+            mode = .auto
             return
         case .deny:
             approval.reply.resume(returning: .deny)
@@ -653,9 +653,10 @@ extension AgentSession {
         closeExternal()
     }
 
-    /// `evenIfAllowed` asks whatever the mode: a paid call costs money.
+    /// `evenIfAllowed` asks whatever the mode but Auto: a paid call costs money, and only Auto, where the user chose
+    /// to be asked nothing, makes it unasked (within its daily limit).
     func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false) async -> PermissionDecision {
-        if !evenIfAllowed {
+        if !evenIfAllowed || mode == .auto {
             switch mode.verdict(for: call, spec: spec) {
             case .allow: return .allow
             case .refuse(let reason): return .refuse(reason)
@@ -668,7 +669,7 @@ extension AgentSession {
         }
     }
 
-    /// The agent asks to leave its plan mode with a plan: always the user's to approve, whatever the mode. Approved,
+    /// The agent asks to leave its plan mode with a plan: the user's to approve, in every mode but Auto. Approved,
     /// the conversation goes on in Accept edits — or Auto, if chosen — and the agent leaves its plan mode for the
     /// matching one; refused, it keeps planning.
     func approvePlan(_ request: AgentPermissionRequest, handle: String) async -> String? {
@@ -677,7 +678,8 @@ extension AgentSession {
         let name = "\(handle).switch_mode"
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
         let spec = ToolSpec(name: name, description: request.title, risk: .write, alwaysAsks: true)
-        let decision = await withCheckedContinuation { continuation in
+        // In Auto nothing asks, the agent's own plan mode left behind either (the user, 2026-12-16).
+        let decision: PermissionDecision = mode == .auto ? .allow : await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
         }
         guard decision == .allow else { return request.options.first { $0.kind.hasPrefix("reject") }?.id }

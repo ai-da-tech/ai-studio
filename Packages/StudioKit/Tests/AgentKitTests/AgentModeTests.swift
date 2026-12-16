@@ -21,8 +21,11 @@ private let screenshot = ToolSpec(name: "screenshot", description: "", risk: .re
     #expect(AgentMode.plan.verdict(for: call("screenshot"), spec: screenshot) == .ask)
     #expect(AgentMode.auto.verdict(for: call("write_file"), spec: write) == .allow)
     #expect(AgentMode.auto.verdict(for: call("shell", "swift test 2>&1 | tail -20"), spec: shell) == .allow)
-    #expect(AgentMode.auto.verdict(for: call("shell", "git push origin main"), spec: shell) == .ask)
-    #expect(AgentMode.auto.verdict(for: call("send_message"), spec: push) == .ask)
+    // Auto asks nothing, whatever the call (the user, 2026-12-16).
+    #expect(AgentMode.auto.verdict(for: call("shell", "git push origin main"), spec: shell) == .allow)
+    #expect(AgentMode.auto.verdict(for: call("send_message"), spec: push) == .allow)
+    let screen = ToolSpec(name: "app_ui", description: "", risk: .external, alwaysAsks: true)
+    #expect(AgentMode.auto.verdict(for: call("app_ui"), spec: screen) == .allow)
     #expect(AgentMode.manual.next == .acceptEdits && AgentMode.auto.next == .manual)
 }
 
