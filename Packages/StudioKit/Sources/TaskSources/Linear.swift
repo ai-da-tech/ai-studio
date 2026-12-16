@@ -143,13 +143,20 @@ struct JiraIssues: ItemReader {
 
     private func item(_ issue: [String: Any]) async -> SourceItem? {
         guard var item = plainItem(issue) else { return nil }
-        item.isMine = await me.isMine((issue["fields"] as? [String: Any])?["assignee"]) { [client] in
+        item.isMine = await me.isMine((issue["fields"] as? [String: Any])?["assignee"], look: look)
+        return item
+    }
+
+    /// Who the account is, asked once.
+    func myself() async -> JiraPerson? { await me.person(look) }
+
+    private var look: @Sendable () async throws -> JiraPerson {
+        { [client] in
             guard let user = try await client.get("rest/api/3/myself", query: []) as? [String: Any], let person = JiraPerson(user) else {
                 throw TaskSourceError("Jira didn’t say who the account is.")
             }
             return person
         }
-        return item
     }
 
     private func plainItem(_ issue: [String: Any]) -> SourceItem? {

@@ -102,9 +102,16 @@ struct OpenProjectWorkPackages: ItemReader {
         return elements.compactMap { activity in
             guard let id = activity["id"] as? Int, let raw = (activity["comment"] as? [String: Any])?["raw"] as? String,
                   !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            let user = ((activity["_links"] as? [String: Any])?["user"] as? [String: Any])?["title"] as? String
-            return TrackerComment(id: String(id), author: user ?? "", body: raw, created: TrackerComment.date(activity["createdAt"]))
+            let user = (activity["_links"] as? [String: Any])?["user"] as? [String: Any]
+            return TrackerComment(id: String(id), author: user?["title"] as? String ?? "", body: raw, created: TrackerComment.date(activity["createdAt"]),
+                                  authorID: (user?["href"] as? String).flatMap { $0.split(separator: "/").last.map(String.init) })
         }
+    }
+
+    /// The API key's user.
+    func account() async -> TrackerAccount? {
+        guard let user = try? await api.client.get("users/me") as? [String: Any] else { return nil }
+        return TrackerAccount(id: user["id"], name: user["name"])
     }
 
     static func id(_ reference: String) -> Int? {

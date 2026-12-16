@@ -10,12 +10,15 @@ public struct TrackerComment: Sendable, Equatable {
     public let body: String
     /// When it was written, as the tracker says; the task's history shows that time, not when AI Studio read it.
     public var created: Date?
+    /// The author's id in the tracker, to tell the user's own comments by (`TrackerAccount.wrote`).
+    public var authorID: String?
 
-    public init(id: String, author: String, body: String, created: Date? = nil) {
+    public init(id: String, author: String, body: String, created: Date? = nil, authorID: String? = nil) {
         self.id = id
         self.author = author
         self.body = body
         self.created = created
+        self.authorID = authorID
     }
 
     /// A day as trackers write a due date: `2026-12-20`, or a full time.
@@ -45,6 +48,26 @@ public struct TrackerComment: Sendable, Equatable {
     /// AI Studio's own reports end so; they aren't brought back as the tracker's comments.
     static let signature = "— AI Studio"
     var isOurs: Bool { body.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(Self.signature) }
+}
+
+/// The account a source reads its tracker with — the user's own, as a rule: a comment it wrote is the user's, not
+/// news for them.
+struct TrackerAccount: Sendable, Equatable {
+    var id: String?
+    var name: String?
+
+    init?(id: Any?, name: Any?) {
+        self.id = (id as? String) ?? (id as? Int).map(String.init)
+        self.name = (name as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if self.id == nil, self.name == nil { return nil }
+    }
+
+    /// By the ids where the tracker gives both, else by the name.
+    func wrote(_ comment: TrackerComment) -> Bool {
+        if let id, let author = comment.authorID { return id == author }
+        guard let name, !comment.author.isEmpty else { return false }
+        return name.caseInsensitiveCompare(comment.author) == .orderedSame
+    }
 }
 
 /// A file attached to a tracker's item.
@@ -197,12 +220,15 @@ extension TaskSourceSync {
         try await newComments(with: reader, source: source, project: project, tasks: tasks).values.reduce(0, +)
     }
 
-    /// The same, saying which tasks got new comments and how many.
+    /// The same, saying which tasks got new comments and how many. The user's own comments, written in the tracker
+    /// with the account the source reads with, go into the history too but are no news (the user, 2026-12-16).
     /// A done task still on the Kanban is read too (the user, 2026-12-15: a comment on it must not go unseen): its
     /// comments mark it, and only the tracker's status or the item given back to the user reopen it.
     static func newComments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
                             watchesDone: TimeInterval = KanbanSettings.watchesDone(), now: Date = .now) async throws -> [UUID: Int] {
         var added: [UUID: Int] = [:]
+        // Who the account is, asked once, at the first comment not seen before.
+        var account: TrackerAccount??
         for (reference, task) in try tasks.tasks(from: source.id, in: project)
         where task.status != .done || now.timeIntervalSince(task.updatedAt) < watchesDone {
             var known: [String: TaskEntry] = [:]
@@ -220,6 +246,8 @@ extension TaskSourceSync {
                 }
                 try tasks.append(TaskEntry(taskID: task.id, kind: .trackerComment(id: comment.id, author: comment.author, text: comment.body),
                                            at: comment.created ?? .now))
+                if account == nil { account = .some(await reader.account()) }
+                if account??.wrote(comment) == true { continue }
                 added[task.id, default: 0] += 1
             }
         }
@@ -233,57 +261,84 @@ extension GitHubIssues {
     func comments(of reference: String) async throws -> [TrackerComment] {
         try await api.comments(of: reference)
     }
+
+    func account() async -> TrackerAccount? { await api.account() }
 }
 
 extension GitHubPullRequests {
     func comments(of reference: String) async throws -> [TrackerComment] {
         try await api.comments(of: reference)
     }
+
+    func account() async -> TrackerAccount? { await api.account() }
 }
 
 extension GitHubAPI {
+    /// The token's user; nil without a token.
+    func account() async -> TrackerAccount? {
+        guard let user = try? await get("user") as? [String: Any] else { return nil }
+        return TrackerAccount(id: user["id"], name: user["login"])
+    }
+
     /// An issue's or pull request's conversation comments.
     func comments(of reference: String) async throws -> [TrackerComment] {
         guard let number = number(in: reference) else { return [] }
         let list = try await get("repos/\(repository)/issues/\(number)/comments", query: [URLQueryItem(name: "per_page", value: "100")]) as? [[String: Any]] ?? []
         return list.compactMap { comment in
             guard let id = comment["id"] as? Int, let body = comment["body"] as? String else { return nil }
-            return TrackerComment(id: String(id), author: (comment["user"] as? [String: Any])?["login"] as? String ?? "", body: body,
-                                  created: TrackerComment.date(comment["created_at"]))
+            let user = comment["user"] as? [String: Any]
+            return TrackerComment(id: String(id), author: user?["login"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(comment["created_at"]), authorID: (user?["id"] as? Int).map(String.init))
         }
     }
 }
 
 extension GitLabIssues {
     func comments(of reference: String) async throws -> [TrackerComment] { try await api.notes(of: reference, kind: "issues") }
+    func account() async -> TrackerAccount? { await api.account() }
 }
 
 extension GitLabMergeRequests {
     func comments(of reference: String) async throws -> [TrackerComment] { try await api.notes(of: reference, kind: "merge_requests") }
+    func account() async -> TrackerAccount? { await api.account() }
 }
 
 extension GitLabAPI {
+    /// The token's user; nil without a token.
+    func account() async -> TrackerAccount? {
+        guard let user = try? await client.get("user") as? [String: Any] else { return nil }
+        return TrackerAccount(id: user["id"], name: user["username"])
+    }
+
     /// People's notes, oldest first; GitLab's own system notes ("changed the description") left out.
     func notes(of reference: String, kind: String) async throws -> [TrackerComment] {
         guard let iid = Self.iid(in: reference) else { return [] }
         let list = try await client.get(path("\(kind)/\(iid)/notes"), query: [URLQueryItem(name: "sort", value: "asc"), URLQueryItem(name: "per_page", value: "100")]) as? [[String: Any]] ?? []
         return list.compactMap { note in
             guard note["system"] as? Bool != true, let id = note["id"] as? Int, let body = note["body"] as? String else { return nil }
-            return TrackerComment(id: String(id), author: (note["author"] as? [String: Any])?["username"] as? String ?? "", body: body,
-                                  created: TrackerComment.date(note["created_at"]))
+            let author = note["author"] as? [String: Any]
+            return TrackerComment(id: String(id), author: author?["username"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(note["created_at"]), authorID: (author?["id"] as? Int).map(String.init))
         }
     }
 }
 
 extension LinearIssues {
     func comments(of reference: String) async throws -> [TrackerComment] {
-        let data = try await query("query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt user { name } } } } }", ["id": reference])
+        let data = try await query("query($id: String!) { issue(id: $id) { comments(first: 100) { nodes { id body createdAt user { id name } } } } }", ["id": reference])
         let nodes = (((data["issue"] as? [String: Any])?["comments"] as? [String: Any])?["nodes"] as? [[String: Any]]) ?? []
         return nodes.compactMap { node in
             guard let id = node["id"] as? String, let body = node["body"] as? String else { return nil }
-            return TrackerComment(id: id, author: (node["user"] as? [String: Any])?["name"] as? String ?? "", body: body,
-                                  created: TrackerComment.date(node["createdAt"]))
+            let user = node["user"] as? [String: Any]
+            return TrackerComment(id: id, author: user?["name"] as? String ?? "", body: body,
+                                  created: TrackerComment.date(node["createdAt"]), authorID: user?["id"] as? String)
         }
+    }
+
+    /// The API key's user.
+    func account() async -> TrackerAccount? {
+        guard let viewer = try? await query("query { viewer { id name } }", [:])["viewer"] as? [String: Any] else { return nil }
+        return TrackerAccount(id: viewer["id"], name: viewer["name"])
     }
 }
 
@@ -292,10 +347,15 @@ extension JiraIssues {
         let found = try await client.get("rest/api/3/issue/\(reference)/comment", query: [URLQueryItem(name: "maxResults", value: "100")]) as? [String: Any]
         return (found?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String else { return nil }
-            let author = (comment["author"] as? [String: Any])?["displayName"] as? String ?? ""
-            return TrackerComment(id: id, author: author, body: Self.plainText(comment["body"]).trimmingCharacters(in: .whitespacesAndNewlines),
-                                  created: TrackerComment.date(comment["created"]))
+            let author = comment["author"] as? [String: Any]
+            return TrackerComment(id: id, author: author?["displayName"] as? String ?? "",
+                                  body: Self.plainText(comment["body"]).trimmingCharacters(in: .whitespacesAndNewlines),
+                                  created: TrackerComment.date(comment["created"]), authorID: author.flatMap(JiraPerson.init)?.id)
         }
+    }
+
+    func account() async -> TrackerAccount? {
+        await myself().flatMap { TrackerAccount(id: $0.id, name: $0.name) }
     }
 }
 
@@ -331,10 +391,15 @@ extension JiraMCPIssues {
         let issue = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]
         return (issue?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String, !id.isEmpty else { return nil }
-            let author = (comment["author"] as? [String: Any])?["display_name"] as? String ?? ""
-            return TrackerComment(id: id, author: author, body: (comment["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                                  created: TrackerComment.date(comment["created"]))
+            let author = comment["author"] as? [String: Any]
+            return TrackerComment(id: id, author: author?["display_name"] as? String ?? "",
+                                  body: (comment["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
+                                  created: TrackerComment.date(comment["created"]), authorID: author.flatMap(JiraPerson.init)?.id)
         }
+    }
+
+    func account() async -> TrackerAccount? {
+        await myself().flatMap { TrackerAccount(id: $0.id, name: $0.name) }
     }
 }
 

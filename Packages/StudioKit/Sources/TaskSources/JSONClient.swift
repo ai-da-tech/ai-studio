@@ -34,6 +34,8 @@ protocol ItemReader: Sendable {
     func attachments(of reference: String) async throws -> [TrackerAttachment]
     /// Whether its items say if they are the user's own (`SourceItem.isMine`).
     var knowsMine: Bool { get }
+    /// The account it reads with, to tell the user's own comments by; nil where the tracker won't say.
+    func account() async -> TrackerAccount?
 }
 
 extension ItemReader {
@@ -41,6 +43,7 @@ extension ItemReader {
     func close() async {}
     func comments(of reference: String) async throws -> [TrackerComment] { [] }
     func attachments(of reference: String) async throws -> [TrackerAttachment] { [] }
+    func account() async -> TrackerAccount? { nil }
 }
 
 /// JSON over HTTP to one service, with its headers and what to say when it refuses.

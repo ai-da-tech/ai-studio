@@ -102,9 +102,17 @@ struct RedmineIssues: ItemReader {
         return journals.compactMap { journal in
             guard let id = journal["id"] as? Int, let notes = journal["notes"] as? String,
                   !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return TrackerComment(id: String(id), author: (journal["user"] as? [String: Any])?["name"] as? String ?? "", body: notes,
-                                  created: TrackerComment.date(journal["created_on"]))
+            let user = journal["user"] as? [String: Any]
+            return TrackerComment(id: String(id), author: user?["name"] as? String ?? "", body: notes,
+                                  created: TrackerComment.date(journal["created_on"]), authorID: (user?["id"] as? Int).map(String.init))
         }
+    }
+
+    /// The API key's user.
+    func account() async -> TrackerAccount? {
+        guard let user = (try? await api.client.get("users/current.json") as? [String: Any])?["user"] as? [String: Any] else { return nil }
+        let name = [user["firstname"] as? String, user["lastname"] as? String].compactMap { $0 }.joined(separator: " ")
+        return TrackerAccount(id: user["id"], name: name)
     }
 
     static func id(_ reference: String) -> Int? {

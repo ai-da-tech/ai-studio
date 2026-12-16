@@ -89,14 +89,22 @@ struct YouTrackIssues: ItemReader {
 
     func comments(of reference: String) async throws -> [TrackerComment] {
         let found = try await api.client.get("issues/\(reference)/comments", query: [
-            URLQueryItem(name: "fields", value: "id,text,created,author(login,fullName)"), URLQueryItem(name: "$top", value: "100"),
+            URLQueryItem(name: "fields", value: "id,text,created,author(id,login,fullName)"), URLQueryItem(name: "$top", value: "100"),
         ])
         return (found as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String, let text = comment["text"] as? String else { return nil }
             let author = comment["author"] as? [String: Any]
             let created = (comment["created"] as? Double).map { Date(timeIntervalSince1970: $0 / 1000) }
-            return TrackerComment(id: id, author: author?["fullName"] as? String ?? author?["login"] as? String ?? "", body: text, created: created)
+            return TrackerComment(id: id, author: author?["fullName"] as? String ?? author?["login"] as? String ?? "", body: text, created: created,
+                                  authorID: author?["id"] as? String)
         }
+    }
+
+    /// The token's user.
+    func account() async -> TrackerAccount? {
+        guard let user = try? await api.client.get("users/me", query: [URLQueryItem(name: "fields", value: "id,login,fullName")]) as? [String: Any]
+        else { return nil }
+        return TrackerAccount(id: user["id"], name: user["fullName"] ?? user["login"])
     }
 
     private func item(_ issue: [String: Any]) -> SourceItem? {

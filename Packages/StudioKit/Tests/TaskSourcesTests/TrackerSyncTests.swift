@@ -106,6 +106,43 @@ private final class Routes: Sendable {
         #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks).isEmpty)
     }
 
+    @Test func myOwnCommentsComeIntoTheHistoryButAreNoNews() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-mine-\(UUID().uuidString)"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        _ = try database.tasks.sync([SourceItem(reference: "acme/app#6", title: "Crash", details: "", url: "", isOpen: true),
+                                     SourceItem(reference: "acme/app#7", title: "Mine only", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        let routes = Routes([
+            "GET /user": ["id": 7, "login": "me"],
+            "GET /repos/acme/app/issues/6/comments": [
+                ["id": 300, "body": "Looking at it", "user": ["login": "me", "id": 7]],
+                ["id": 301, "body": "Still crashes", "user": ["login": "ann", "id": 8]],
+            ],
+            "GET /repos/acme/app/issues/7/comments": [["id": 302, "body": "A note to myself", "user": ["login": "me", "id": 7]]],
+        ])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: routes.transport)
+        let tasks = try database.tasks.tasks(from: source.id, in: project.id)
+        let crash = try #require(tasks["acme/app#6"]), mine = try #require(tasks["acme/app#7"])
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks) == [crash.id: 1])
+        let kept = try database.tasks.entries(of: mine.id).filter { if case .trackerComment = $0.kind { true } else { false } }
+        #expect(kept.count == 1)
+        // Who I am is asked once a sync.
+        #expect(routes.calls.filter { $0 == "GET /user" }.count == 1)
+    }
+
+    @Test func jiraTellsMyCommentsByMyAccount() async throws {
+        let routes = Routes([
+            "GET /rest/api/3/myself": ["accountId": "me-1", "displayName": "Andrey"],
+            "GET /rest/api/3/issue/SHN-1/comment": ["comments": [
+                ["id": "1", "author": ["accountId": "me-1", "displayName": "Andrey"], "body": "Mine", "created": "2026-12-16T10:00:00.000+0300"],
+                ["id": "2", "author": ["accountId": "ann-2", "displayName": "Andrey"], "body": "A namesake's", "created": "2026-12-16T10:01:00.000+0300"],
+            ]],
+        ])
+        let reader = try JiraIssues(site: "https://acme.atlassian.net", email: "me@acme.dev", token: "t", jql: "", transport: routes.transport)
+        let account = try #require(await reader.account())
+        #expect(try await reader.comments(of: "SHN-1").map(account.wrote) == [true, false])
+    }
+
     @Test func aCommentOnADoneTaskOnlyMarksIt() async throws {
         let database = try StudioDatabase()
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-done-\(UUID().uuidString)"))

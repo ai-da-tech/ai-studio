@@ -23,7 +23,14 @@ struct JiraMCPIssues: ItemReader {
     var knowsMine: Bool { true }
 
     private func mine(_ issue: [String: Any]) async -> Bool? {
-        await me.isMine(issue["assignee"]) { [call] in
+        await me.isMine(issue["assignee"], look: look)
+    }
+
+    /// Who the account is, asked once.
+    func myself() async -> JiraPerson? { await me.person(look) }
+
+    private var look: @Sendable () async throws -> JiraPerson {
+        { [call] in
             let result = try await call("jira_get_user_profile", .object(["user_identifier": .string("currentUser()")]))
             guard !result.isError, let found = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any],
                   let person = (found["user"] as? [String: Any]).flatMap(JiraPerson.init) else {
