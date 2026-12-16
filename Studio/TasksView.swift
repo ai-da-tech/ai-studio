@@ -234,6 +234,14 @@ struct TaskDetail: View {
         HStack(alignment: .center, spacing: 10) {
             statusMenu
             assigneeMenu
+            // The task's title stays in sight while the conversation scrolls (an audit, 2026-12-16): as much of it
+            // as there is room for, the rest on hover.
+            Text(verbatim: task.title)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(minWidth: 40, idealWidth: 60, maxWidth: .infinity, alignment: .leading)
+                .help(Text(verbatim: task.title))
             if full {
                 if let key = task.source.label, key != "CI" {
                     TaskKeyChip(key: key, title: task.title, url: task.source.url)
@@ -270,7 +278,11 @@ struct TaskDetail: View {
                         .accessibilityLabel("Commit & Pull Request…")
                 }
                 if task.status != .done {
-                    Button { markDone() } label: { Image(systemName: "checkmark.circle") }
+                    // In words where there is room: done is the user's to set (2026-12-16), and among the icons it
+                    // was hard to tell (an audit, 2026-12-16).
+                    Button { markDone() } label: {
+                        if full { Label("Done", systemImage: "checkmark.circle").labelStyle(.titleAndIcon) } else { Image(systemName: "checkmark.circle") }
+                    }
                         .keyboardShortcut(.return, modifiers: [.command, .shift])
                         .help("Mark done (⇧⌘↩)")
                         .accessibilityLabel("Mark done")

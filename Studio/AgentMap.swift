@@ -103,7 +103,7 @@ struct AgentDock: View {
             session.showsAgents.toggle()
         } label: {
             HStack(spacing: 10) {
-                WorkDot(working: session.isRunning, failed: false)
+                WorkDot(working: session.isRunning && session.approval == nil, failed: false, waiting: session.approval != nil)
                 Text(verbatim: "@\(session.agent.id)").fontWeight(.semibold)
                 Text(verbatim: activity).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
@@ -118,15 +118,13 @@ struct AgentDock: View {
                     chip(symbol: "checklist", tint: done == subtasks.count ? StudioColor.success : nil,
                          text: String(localized: "\(done)/\(subtasks.count) tasks"))
                 }
-                let spent = total
                 if let turn = session.turns.last?.usage, session.isRunning, turn.input + turn.output >= Self.costlyTurn {
                     // Each step sends the whole conversation again: a long turn grows dearer with every step.
                     chip(symbol: "exclamationmark.triangle.fill", tint: StudioColor.waiting,
                          text: String(localized: "This turn: \(AgentMapFormat.tokens(turn))"))
                         .help("A long turn: every step sends the whole conversation again, so each costs more than the last. Stop it, or compact the conversation, if it has gone astray.")
-                } else if spent.input + spent.output > 0 {
-                    chip(symbol: "circle.hexagongrid", tint: nil, text: AgentMapFormat.tokens(spent))
                 }
+                // The task's tokens are the header's and the panel's: not a third time here (an audit, 2026-12-16).
                 Image(systemName: "chevron.up")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
@@ -163,10 +161,6 @@ struct AgentDock: View {
             return String(localized: "Working") + " · " + (step.subject.isEmpty ? step.tool : "\(step.tool) \(step.subject)")
         }
         return String(localized: "Thinking…")
-    }
-
-    private var total: TokenUsage {
-        session.turns.reduce(TokenUsage(input: 0, output: 0)) { $0 + $1.usage }
     }
 
     // MARK: The panel
@@ -298,9 +292,13 @@ private struct RowButtonStyle: ButtonStyle {
 struct WorkDot: View {
     let working: Bool
     let failed: Bool
+    /// Waiting for the user's approval: the colour of a task waiting for them.
+    var waiting = false
 
     var body: some View {
-        let color = working ? StudioColor.success : failed ? StudioColor.failure : Color.secondary.opacity(0.5)
+        // The task's colours: at work is Running's accent, waiting is Waiting for You's — green is Done's, and an
+        // agent at work in green beside a task waiting for the user read as two states at once (an audit, 2026-12-16).
+        let color = waiting ? StudioColor.waiting : working ? StudioColor.accent : failed ? StudioColor.failure : Color.secondary.opacity(0.5)
         Circle()
             .fill(color)
             .frame(width: 8, height: 8)

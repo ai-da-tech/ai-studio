@@ -128,6 +128,23 @@ private struct SimulatorButton: View {
 
 /// The menu bar menu: what AI Studio is doing, then the ways in.
 private struct StatusMenu: View {
+    /// The MCP servers connected in the projects open now, by name, and whether Xcode's bridge is one.
+    static func connectedServers(_ workspaces: TaskWorkspaces) -> (names: [String], xcode: Bool) {
+        var names: [String] = []
+        var xcode = false
+        for workspace in workspaces.workspaces.values {
+            for server in workspace.mcp.servers {
+                guard case .connected = workspace.mcp.statuses[server.name] else { continue }
+                if !names.contains(server.name) { names.append(server.name) }
+                if case .stdio(let command, let args, _) = server.transport,
+                   command.hasSuffix("mcpbridge") || (command.hasSuffix("xcrun") && args.first == "mcpbridge") {
+                    xcode = true
+                }
+            }
+        }
+        return (names.sorted(), xcode)
+    }
+
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
@@ -151,6 +168,17 @@ private struct StatusMenu: View {
                     openWindow(id: "main")
                     NSApp.activate()
                     NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.inbox.rawValue)
+                }
+            }
+            // What else runs for the agents now: the projects' MCP servers that are connected. Xcode's bridge puts a
+            // hammer of its own in the menu bar, Xcode's and not to be renamed: said here what it is (the user,
+            // 2026-12-16: "write what it does and what is going on").
+            let connected = StatusMenu.connectedServers(app.workspaces)
+            if !connected.names.isEmpty {
+                Divider()
+                Text("Connected for the agents: \(connected.names.joined(separator: ", "))")
+                if connected.xcode {
+                    Text("The hammer in the menu bar is Xcode’s: its tools answer AI Studio’s agents — builds, tests, previews.")
                 }
             }
         }

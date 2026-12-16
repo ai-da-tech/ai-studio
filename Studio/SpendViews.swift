@@ -17,7 +17,8 @@ struct TaskSpendChip: View {
     var body: some View {
         let spend = workspace.spend(of: task.id)
         if !spend.isEmpty {
-            let tokens = spend.reduce(0) { $0 + $1.tokens }
+            // Without the tokens read back from the cache, which cost a tenth: the number that reads as the cost.
+            let tokens = spend.reduce(0) { $0 + $1.tokens - $1.cachedTokens }
             Button {
                 showsDetail.toggle()
             } label: {
@@ -30,7 +31,7 @@ struct TaskSpendChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("The task’s tokens by model and over time")
+            .help("The task’s tokens, without those read from the cache; by model and over time")
             .popover(isPresented: $showsDetail, arrowEdge: .bottom) {
                 TaskSpendDetail(workspace: workspace, task: task)
             }
@@ -63,6 +64,13 @@ struct TaskSpendDetail: View {
         var id: Int { index }
     }
 
+    private func spendRow(_ title: LocalizedStringKey, _ value: String) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(.secondary)
+            Text(verbatim: value).monospacedDigit().gridColumnAlignment(.trailing)
+        }
+    }
+
     var body: some View {
         let spend = workspace.spend(of: task.id)
         let records = workspace.usage(of: task.id)
@@ -71,20 +79,25 @@ struct TaskSpendDetail: View {
              cached: items.reduce(0) { $0 + $1.cachedTokens }, written: items.reduce(0) { $0 + $1.cacheWriteTokens })
         }.sorted { $0.input + $0.output > $1.input + $1.output }
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Spend on this task").font(.headline)
-                Spacer()
-                Text(verbatim: shortTokens(spend.reduce(0) { $0 + $1.tokens }))
-                    .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            Text("\(records.count) model turns")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            Text("Spend on this task").font(.headline)
+            // Each number named for what it counts, none of them a total that reads as the price: the cache's tokens,
+            // most of them, cost a tenth (an audit, 2026-12-16).
             let cached = spend.reduce(0) { $0 + $1.cachedTokens }
             let written = spend.reduce(0) { $0 + $1.cacheWriteTokens }
+            let input = spend.reduce(0) { $0 + $1.inputTokens }
+            let output = spend.reduce(0) { $0 + $1.outputTokens }
+            let answers = (workspace.entries[task.id] ?? []).filter { if case .turn = $0.kind { true } else { false } }.count
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                if answers > 0 { spendRow("Agents' answers", "\(answers)") }
+                spendRow("Model calls", "\(records.count)")
+                spendRow("Read anew", shortTokens(max(input - cached - written, 0)))
+                if written > 0 { spendRow("Written to the cache", shortTokens(written)) }
+                if cached > 0 { spendRow("From the cache", shortTokens(cached)) }
+                spendRow("Generated", shortTokens(output))
+            }
+            .font(.callout)
             if cached > 0 {
-                Text("\(shortTokens(cached)) of it read back from the prompt cache: an agent reads its conversation again at every step, and the cache serves it at about a tenth of the price.")
+                Text("An agent reads its conversation again at every call; the cache serves it at about a tenth of the price.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

@@ -212,10 +212,11 @@ struct BottomPanelHandle: View {
 /// Two panes side by side — or, `vertical`, one above the other, the trailing one below as the terminal is — with a
 /// draggable divider; the trailing pane's share of the width (height) is remembered.
 struct RememberedSplit<Leading: View, Trailing: View>: View {
-    /// A side panel (docs/DESIGN.md): its width in points, 320 until dragged, kept between 260 and 480 whatever
-    /// the window's width, rather than a share of the window.
+    /// A side panel (docs/DESIGN.md): its width in points, 300 until dragged, kept between 260 and 420 whatever
+    /// the window's width, rather than a share of the window — the conversation between them had under half the
+    /// window (an audit, 2026-12-16).
     enum Panel { case leading, trailing }
-    static var panelWidths: ClosedRange<Double> { 260...480 }
+    static var panelWidths: ClosedRange<Double> { 260...420 }
 
     let minLeading: CGFloat
     let minTrailing: CGFloat
@@ -235,7 +236,7 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, panel: Panel? = nil, hidesLeading: Bool = false,
          hidesTrailing: Bool = false, vertical: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
-        _panelWidth = AppStorage(wrappedValue: 320, storageKey + "Width")
+        _panelWidth = AppStorage(wrappedValue: 300, storageKey + "Width")
         self.panel = panel
         self.minLeading = minLeading
         self.minTrailing = minTrailing

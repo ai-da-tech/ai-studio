@@ -744,10 +744,11 @@ final class AgentSession {
                     said.append(text)
                 case .tool(let id, let title, let kind, let status):
                     if calls[id] == nil {
-                        let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
+                        let shown = Self.shownCall(kind: kind, title: title)
+                        let call = ToolCall(id: id, name: shown.name, arguments: .object(["name": .string(shown.subject)]))
                         calls[id] = call
                         showTeammate(other.id, .toolStarted(call))
-                    } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
+                    } else if let title, !title.isEmpty, !Self.genericTitles.contains(title), Self.shownCall(kind: kind, title: title).name == (kind ?? "tool") {
                         runningTranscript { $0.describe("@\(other.id)·" + id, as: title) }
                     }
                     if let call = calls[id], status == "completed" || status == "failed" {

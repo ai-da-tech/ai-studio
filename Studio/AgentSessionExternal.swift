@@ -162,10 +162,11 @@ extension AgentSession {
                         turns[index].transcript.detail(id, input: input, output: output, changes: changes)
                     case .tool(let id, let title, let kind, let status):
                         if calls[id] == nil {
-                            let call = ToolCall(id: id, name: kind ?? "tool", arguments: .object(["name": .string(title ?? "")]))
+                            let shown = Self.shownCall(kind: kind, title: title)
+                            let call = ToolCall(id: id, name: shown.name, arguments: .object(["name": .string(shown.subject)]))
                             calls[id] = call
                             record(.toolStarted(call), in: index)
-                        } else if let title, !title.isEmpty, !Self.genericTitles.contains(title) {
+                        } else if let title, !title.isEmpty, !Self.genericTitles.contains(title), Self.shownCall(kind: kind, title: title).name == (kind ?? "tool") {
                             // The first word is often only "Terminal" or "Read": the command or file comes after.
                             turns[index].transcript.describe(id, as: title)
                         }
@@ -543,6 +544,25 @@ extension AgentSession {
 
     /// Titles an agent gives a tool call before it says what the call does.
     static let genericTitles: Set<String> = ["Terminal", "Read", "Write", "Edit", "Preparing file…", "Search", "Fetch"]
+
+    /// A program's tool call as the chat names it: an MCP tool by its own name — `app_windows`, not “other
+    /// ai-studio.app_windows” (an audit, 2026-12-16) — with its server, other than AI Studio's own, as the subject.
+    static func shownCall(kind: String?, title: String?) -> (name: String, subject: String) {
+        let title = title ?? ""
+        if kind == nil || kind == "other" {
+            var parts: [Substring] = []
+            if title.hasPrefix("mcp__") {
+                parts = title.dropFirst(5).split(separator: "__", maxSplits: 1, omittingEmptySubsequences: false).map { $0 }
+            } else if !title.contains(" "), title.split(separator: ".").count == 2 {
+                parts = title.split(separator: ".")
+            }
+            if parts.count == 2, !parts[1].isEmpty {
+                let server = String(parts[0])
+                return (String(parts[1]), server == "ai-studio" ? "" : server)
+            }
+        }
+        return (kind ?? "tool", title)
+    }
 
     /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
     /// after being asked to is closed, so the next question starts it again instead of waiting behind it.

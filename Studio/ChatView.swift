@@ -505,16 +505,9 @@ struct ChatComposer: View {
                     Text(verbatim: error)
                         .foregroundStyle(StudioColor.waiting)
                         .lineLimit(2)
-                } else {
-                    // Only where there is room for it on one line; a narrow chat drops it.
-                    ViewThatFits(in: .horizontal) {
-                        Text("Fn — dictate · ⌘↩ — send")
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                            .fixedSize()
-                        Color.clear.frame(width: 0, height: 0)
-                    }
                 }
+                // The keys are the send and dictation buttons' help now: a line of its own under the composer was one
+                // thing too many around it (an audit, 2026-12-16).
             }
             .font(.caption)
             .padding(.horizontal, 6)

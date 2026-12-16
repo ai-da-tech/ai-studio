@@ -16,6 +16,9 @@ struct RunView: View {
                         case .step(let step):
                             StepRow(step: step)
                                 .transition(.opacity.combined(with: .move(edge: .leading)))
+                        case .quiet(let steps):
+                            QuietStepsRow(steps: steps)
+                                .transition(.opacity)
                         case .thought(let thought):
                             ThoughtRow(thought: thought)
                                 .transition(.opacity)
@@ -45,24 +48,43 @@ extension RunView {
     /// A step or a thought, in the order they came.
     enum Entry: Identifiable {
         case step(RunTranscript.Step)
+        /// Steps in a row that went well and changed no file, folded into one line.
+        case quiet([RunTranscript.Step])
         case thought(RunTranscript.Thought)
 
         var id: String {
             switch self {
             case .step(let step): "step-" + step.id
+            case .quiet(let steps): "quiet-" + (steps.first?.id ?? "")
             case .thought(let thought): "thought-\(thought.id)"
             }
         }
+    }
+
+    /// A step that needs no look: it went well and changed no file. Failures, denials, steps at work and edits stay
+    /// open in the chat; the rest fold (an audit, 2026-12-16: tool calls with their JSON filled the conversation).
+    static func isQuiet(_ step: RunTranscript.Step) -> Bool {
+        step.state == .done && step.changes.isEmpty
     }
 
     /// The steps with the thoughts that came between them; one still streaming shows in the thinking line instead.
     var entries: [Entry] {
         let thoughts = transcript.thoughts.filter { $0.duration != nil }
         var entries: [Entry] = []
-        for index in 0...transcript.steps.count {
-            entries += thoughts.filter { $0.afterSteps == index }.map(Entry.thought)
-            if index < transcript.steps.count { entries.append(.step(transcript.steps[index])) }
+        var quiet: [RunTranscript.Step] = []
+        func flush() {
+            if quiet.count > 1 { entries.append(.quiet(quiet)) } else { entries += quiet.map(Entry.step) }
+            quiet = []
         }
+        for index in 0...transcript.steps.count {
+            let between = thoughts.filter { $0.afterSteps == index }
+            if !between.isEmpty { flush() }
+            entries += between.map(Entry.thought)
+            guard index < transcript.steps.count else { break }
+            let step = transcript.steps[index]
+            if Self.isQuiet(step) { quiet.append(step) } else { flush(); entries.append(.step(step)) }
+        }
+        flush()
         return entries
     }
 
@@ -75,6 +97,58 @@ extension RunView {
             answer += caret
         }
         return answer
+    }
+}
+
+/// Steps that went well, as one line — how many, which tools, how long — opened to each step's own row.
+private struct QuietStepsRow: View {
+    let steps: [RunTranscript.Step]
+    @State private var isOpen = false
+
+    private var tools: String {
+        var seen: [String] = []
+        for step in steps where !seen.contains(step.tool) { seen.append(step.tool) }
+        return seen.prefix(4).joined(separator: ", ") + (seen.count > 4 ? "…" : "")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Button {
+                withAnimation(.snappy) { isOpen.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(StudioColor.success)
+                        .frame(width: 16)
+                    Text("\(steps.count) steps")
+                        .fontWeight(.medium)
+                    Text(verbatim: tools)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 8)
+                    let total = steps.compactMap(\.duration).reduce(0, +)
+                    if total > 0 {
+                        Text(Duration.seconds(total), format: .units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 1)))
+                            .foregroundStyle(.secondary)
+                    }
+                    Image(systemName: "chevron.right")
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .foregroundStyle(.tertiary)
+                        .frame(width: 10)
+                }
+                .font(.code(-2))
+                .lineLimit(1)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(isOpen ? "Hide the steps" : "Show each step")
+            if isOpen {
+                ForEach(steps) { step in StepRow(step: step) }
+                    .padding(.leading, 12)
+            }
+        }
+        .padding(.vertical, 3)
     }
 }
 
@@ -96,15 +170,21 @@ private struct StepRow: View {
         !step.output.isEmpty && (step.changes.isEmpty || step.state == .failed)
     }
 
+    private var hasInput: Bool { !(step.input ?? "").isEmpty }
+
+    /// The input in full shows while the step runs, when it went wrong, or when opened: a call that went well is
+    /// its line (an audit, 2026-12-16: every call's JSON filled the conversation).
+    private var showsInput: Bool { hasInput && (isOpen || step.state != .done) }
+
     private var canOpen: Bool {
-        hasOutput || step.changes.contains { $0.lines.count > DiffBlock.shortLines }
+        hasOutput || (hasInput && step.state == .done) || step.changes.contains { $0.lines.count > DiffBlock.shortLines }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             header
             VStack(alignment: .leading, spacing: 4) {
-                if let input = step.input, !input.isEmpty {
+                if showsInput, let input = step.input {
                     CodeBlock(label: "IN", text: input, lineLimit: isOpen ? nil : 8)
                 }
                 ForEach(Array(step.changes.enumerated()), id: \.offset) { _, change in
@@ -140,16 +220,17 @@ private struct StepRow: View {
                         }
                     }
                     .foregroundStyle(.secondary)
-                } else if !subjectIsInput, !step.subject.isEmpty {
-                    Text(verbatim: step.subject)
+                } else if !step.subject.isEmpty, !subjectIsInput || !showsInput {
+                    // A command is its input: on the line while its block is folded.
+                    Text(verbatim: step.subject.split(separator: "\n").first.map(String.init) ?? step.subject)
                         .foregroundStyle(.secondary)
                         .truncationMode(.middle)
                 }
                 Spacer(minLength: 8)
                 summary
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 clock
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 if canOpen {
                     Image(systemName: "chevron.right")
                         .rotationEffect(.degrees(isOpen ? 90 : 0))

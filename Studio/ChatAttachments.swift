@@ -107,7 +107,8 @@ struct TurnEngineLabel: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.tertiary)
+        // Secondary, not tertiary: it was hard to read on the dark backdrop (an audit, 2026-12-16).
+        .foregroundStyle(.secondary)
         .lineLimit(1)
     }
 }

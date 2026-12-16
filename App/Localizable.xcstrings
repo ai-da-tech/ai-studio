@@ -55636,6 +55636,166 @@
         }
       }
     },
+    "Answers: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответов: %lld"
+          }
+        }
+      }
+    },
+    "As a helper" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как помощник"
+          }
+        }
+      }
+    },
+    "No answer yet" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответов ещё нет"
+          }
+        }
+      }
+    },
+    "%@ tokens, +%@ from the cache" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ токенов, +%@ из кеша"
+          }
+        }
+      }
+    },
+    "Agents' answers" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответы агентов"
+          }
+        }
+      }
+    },
+    "Model calls" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обращения к модели"
+          }
+        }
+      }
+    },
+    "Read anew" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прочитано заново"
+          }
+        }
+      }
+    },
+    "Written to the cache" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Записано в кеш"
+          }
+        }
+      }
+    },
+    "Generated" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сгенерировано"
+          }
+        }
+      }
+    },
+    "An agent reads its conversation again at every call; the cache serves it at about a tenth of the price." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент перечитывает разговор при каждом обращении к модели; кеш отдаёт его примерно за десятую часть цены."
+          }
+        }
+      }
+    },
+    "The task’s tokens, without those read from the cache; by model and over time" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены задачи без прочитанных из кеша; по моделям и во времени"
+          }
+        }
+      }
+    },
+    "%lld steps" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шагов: %lld"
+          }
+        }
+      }
+    },
+    "Hide the steps" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрыть шаги"
+          }
+        }
+      }
+    },
+    "Show each step" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать каждый шаг"
+          }
+        }
+      }
+    },
+    "Connected for the agents: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключено для агентов: %@"
+          }
+        }
+      }
+    },
+    "The hammer in the menu bar is Xcode’s: its tools answer AI Studio’s agents — builds, tests, previews." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Молоточек в меню-баре — это Xcode: её инструменты отвечают агентам AI Studio — сборки, тесты, превью."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

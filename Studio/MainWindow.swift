@@ -170,7 +170,7 @@ struct MainWindow: View {
                 editProject: { editedProject = $0 },
                 newTask: { newTaskProject = $0 }
             )
-            .navigationSplitViewColumnWidth(min: 220, ideal: 280, max: 520)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
         } detail: {
             detail
                 .environment(\.titleInTabs, {

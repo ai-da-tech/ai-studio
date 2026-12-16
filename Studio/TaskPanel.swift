@@ -12,7 +12,10 @@ struct TaskPanel: View {
     struct Part: Identifiable, Equatable {
         let agentID: String
         var turns = 0
+        /// Tokens without those read back from the prompt cache: what the agent's work cost anew.
         var tokens = 0
+        /// Tokens read back from the prompt cache, at about a tenth of the price.
+        var cached = 0
         var last: Date?
         var id: String { agentID }
     }
@@ -32,7 +35,10 @@ struct TaskPanel: View {
                 break
             }
         }
-        for item in spend { parts[item.agentID, default: Part(agentID: item.agentID)].tokens += item.tokens }
+        for item in spend {
+            parts[item.agentID, default: Part(agentID: item.agentID)].tokens += item.tokens - item.cachedTokens
+            parts[item.agentID]?.cached += item.cachedTokens
+        }
         if let assignee, parts[assignee] == nil { parts[assignee] = Part(agentID: assignee) }
         return parts.values.sorted { a, b in
             if (a.agentID == assignee) != (b.agentID == assignee) { return a.agentID == assignee }
@@ -83,15 +89,21 @@ struct TaskPanel: View {
                             .background(AgentLook.color(part.agentID).opacity(0.15), in: Capsule())
                     }
                 }
+                // Its answers in the conversation — not the model calls under them, which the spend below counts — and
+                // its tokens without the cache's, which only cost a tenth (an audit, 2026-12-16: "Turns 12" beside
+                // "79 model turns", and 5.1M of which 4.9M from the cache, read as the same kind of number).
                 Group {
-                    if part.turns > 0, part.tokens > 0 {
-                        Text("Turns: \(part.turns) · \(shortTokens(part.tokens)) tokens")
-                    } else if part.turns > 0 {
-                        Text("Turns: \(part.turns)")
+                    if part.turns > 0 {
+                        Text("Answers: \(part.turns)")
                     } else if part.tokens > 0 {
-                        Text("As a helper · \(shortTokens(part.tokens)) tokens")
+                        Text("As a helper")
                     } else {
-                        Text("No turn yet")
+                        Text("No answer yet")
+                    }
+                    if part.tokens > 0, part.cached > 0 {
+                        Text("\(shortTokens(part.tokens)) tokens, +\(shortTokens(part.cached)) from the cache")
+                    } else if part.tokens > 0 {
+                        Text("\(shortTokens(part.tokens)) tokens")
                     }
                 }
                 .font(.caption.monospacedDigit())
@@ -99,7 +111,7 @@ struct TaskPanel: View {
                 if let last = part.last {
                     Text(last, format: .relative(presentation: .named))
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
