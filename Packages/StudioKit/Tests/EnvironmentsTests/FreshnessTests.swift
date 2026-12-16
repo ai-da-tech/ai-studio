@@ -13,5 +13,5 @@ import Environments
 @Test func hostsSayWhichPlaceTheyAre() {
     #expect(LocalHost().identity == "local")
     #expect(SandboxHost(name: "a").identity != SandboxHost(name: "b").identity)
-    #expect(ContainerHost(name: "a").identity != SandboxHost(name: "a").identity)
+    #expect(SandboxHost(name: "a").identity != LocalHost().identity)
 }

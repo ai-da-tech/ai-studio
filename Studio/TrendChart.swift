@@ -22,6 +22,8 @@ struct TrendChart: View {
     let series: [Series]
     let format: (Double) -> String
     var height: CGFloat = 120
+    /// How many times the time axis names; fewer on a narrow chart, where they ran into each other.
+    var timeLabels = 4
     /// On its own card; off inside a form's section, which is a card already.
     var boxed = true
 
@@ -71,6 +73,20 @@ struct TrendChart: View {
         let times = series.flatMap { $0.points.map(\.time) }
         guard let first = times.min(), let last = times.max(), last.timeIntervalSince(first) < 300 else { return .dateTime.hour().minute() }
         return .dateTime.hour().minute().second()
+    }
+
+    /// Where the time axis names its moments: Charts' own choice, which on a narrow chart gave five that ran into each
+    /// other; fewer asked for, that many spread evenly over the span.
+    private var timeTicks: [Date]? {
+        let times: [Date] = series.flatMap { $0.points.map(\.time) }
+        guard timeLabels < 4, let first = times.min(), let last = times.max(), last > first else { return nil }
+        let span: TimeInterval = last.timeIntervalSince(first)
+        let count = Double(timeLabels)
+        var ticks: [Date] = []
+        for index in 0..<timeLabels {
+            ticks.append(first.addingTimeInterval(span * (Double(index) + 0.5) / count))
+        }
+        return ticks
     }
 
     /// Under the pointer, the value at that moment; otherwise the latest.
@@ -130,8 +146,14 @@ struct TrendChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                AxisValueLabel(format: timeFormat).font(.caption2)
+            if let timeTicks {
+                AxisMarks(values: timeTicks) { _ in
+                    AxisValueLabel(format: timeFormat).font(.caption2)
+                }
+            } else {
+                AxisMarks(values: .automatic(desiredCount: timeLabels)) { _ in
+                    AxisValueLabel(format: timeFormat).font(.caption2)
+                }
             }
         }
         .chartOverlay { proxy in

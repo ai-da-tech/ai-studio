@@ -27,8 +27,6 @@ final class ProjectDraft {
     /// Where repositories go on the SSH host, each into a folder named after it, unless given its own path.
     var sshBase = "~/src"
     var sandboxKit = ""
-    /// An Apple container's image; empty for AI Studio's own.
-    var containerImage = ""
     var agentIDs: Set<String> = Set(AgentProfile.builtIn.map(\.id))
     var mcpServers: [MCPServerConfig] = []
     var taskSources: [TaskSourceConfig] = []
@@ -57,7 +55,6 @@ final class ProjectDraft {
             sshMethod = login?.method ?? .agent
             if let file = login?.keyFile { sshKeyFile = file }
         case .sandbox(let kit): sandboxKit = kit
-        case .container(let image): containerImage = image
         }
         #if EDITOR_ONLY
         agentIDs = Set(project.agentIDs)
@@ -81,7 +78,6 @@ final class ProjectDraft {
             let host = sshHost.trimmingCharacters(in: .whitespaces)
             return host.isEmpty ? nil : .ssh(host: host, login: sshLogin)
         case .sandbox: return .sandbox(kit: sandboxKit.trimmingCharacters(in: .whitespaces))
-        case .container: return .container(image: containerImage.trimmingCharacters(in: .whitespaces))
         }
     }
 
@@ -303,7 +299,6 @@ struct EnvironmentSection: View {
                 Text("This Mac").tag(ProjectEnvironment.Kind.local)
                 Text("SSH").tag(ProjectEnvironment.Kind.ssh)
                 Text("Docker Sandbox").tag(ProjectEnvironment.Kind.sandbox)
-                Text("Apple Container").tag(ProjectEnvironment.Kind.container)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -311,7 +306,6 @@ struct EnvironmentSection: View {
             case .local: local
             case .ssh: ssh
             case .sandbox: sandbox
-            case .container: container
             }
         }
     }
@@ -428,12 +422,6 @@ struct EnvironmentSection: View {
         SandboxesStatusRow()
         note("A Docker Sandbox (sbx): a microVM with private clones of the repositories, so agents may run anything inside; their commits come back through the sandbox’s git remote. Create it from the project’s page.")
     }
-
-    @ViewBuilder private var container: some View {
-        TextField("Image", text: $draft.containerImage, prompt: Text("AI Studio’s, with the project’s languages"))
-        ContainersStatusRow()
-        note("An Apple container: a lightweight Linux VM of its own with private clones of the repositories, so agents may run anything inside; their commits come back when you publish. Create it from the project’s page.")
-    }
 }
 
 /// Whether Docker Sandboxes is installed and its daemon runs, with a button to start it.
@@ -481,54 +469,6 @@ struct SandboxesStatusRow: View {
             self.error = error.localizedDescription
         }
         status = await DockerSandboxes.status()
-    }
-}
-
-/// Whether Apple's container tool is installed and its services run, with a button to start them.
-struct ContainersStatusRow: View {
-    @State private var status: AppleContainers.Status?
-    @State private var isStarting = false
-    @State private var error: String?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            switch status {
-            case nil:
-                ProgressView().controlSize(.small)
-                Text("Checking Apple’s containers…").foregroundStyle(.secondary)
-            case .running:
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success)
-                Text("Apple’s containers are running")
-            case .notInstalled:
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting)
-                Text("Apple’s container tool isn’t installed.")
-                Spacer()
-                Link("How to install", destination: URL(string: "https://github.com/apple/container/releases")!)
-            case .stopped:
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting)
-                Text("Apple’s container services aren’t running.")
-                Spacer()
-                if isStarting { ProgressView().controlSize(.small) }
-                Button("Start") { Task { await start() } }
-                    .disabled(isStarting)
-            }
-        }
-        .task { status = await AppleContainers.status() }
-        if let error {
-            Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
-        }
-    }
-
-    private func start() async {
-        isStarting = true
-        defer { isStarting = false }
-        do {
-            try await AppleContainers.startSystem()
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-        status = await AppleContainers.status()
     }
 }
 

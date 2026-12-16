@@ -8,7 +8,7 @@
 
 ![A task in AI Studio: the lead agent splits the goal into subtasks for other agents, the tracker's comments and status come in](docs/images/tasks.png)
 
-AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox, an Apple container) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
+AI Studio is not another chat window. It lets agents work on real projects — their code, runs, debugger, terminals, and the places those projects live (this Mac, an SSH host, a Docker Sandbox) — while you keep control: every action that writes or reaches outside is shown with its tool, arguments and environment and waits for your approval, and everything agents do is kept in the task's history.
 
 <p align="center"><img src="docs/images/at-a-glance.png" alt="At a glance: one native process; about 60 MB at rest and 115 MB with a project open; a 72 MB download; four places to run, two of them VMs; three risk levels behind one permission gate"></p>
 
@@ -44,7 +44,7 @@ flowchart LR
 ```
 
 1. **Tasks come in.** You write them, or a project's task sources bring them: GitHub issues, pull requests waiting for review and failing CI, GitLab, Jira and Linear. A task made here can go to Jira too, assigned to a person there. Comments and status changes in the tracker keep arriving in the task's history.
-2. **Work happens in a sandbox.** A project can live in a Docker Sandbox or an Apple container: a virtual machine with its own clone of the repository, its own processes and a network that reaches only what its rules allow. Agents build, run, test, debug and open the app in a browser there — your Mac's files, keys and other projects are out of their reach. Everything they do is kept in the task's history.
+2. **Work happens in a sandbox.** A project can live in a Docker Sandbox: a virtual machine with its own clone of the repository, its own processes and a network that reaches only what its rules allow. Agents build, run, test, debug and open the app in a browser there — your Mac's files, keys and other projects are out of their reach. Everything they do is kept in the task's history.
 3. **Results come out with your consent.** Every action that writes or reaches outside waits for your approval with its tool, arguments and environment; you accept the diff, and only then it becomes a branch, a commit and a pull request. The answer and the new status go back to the tracker.
 4. **Agents keep watching.** Task sources follow what happens next — CI failing on the branch, changes asked in a review — and bring it back to the queue as a task; automations are scenarios an agent answers on a schedule, only reading, such as what fell over in a cluster overnight, their answers in the Feed. A task done in one project can be passed on to another, such as the code to the project that deploys it.
 

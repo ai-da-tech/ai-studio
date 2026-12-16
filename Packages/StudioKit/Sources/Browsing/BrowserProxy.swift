@@ -3,7 +3,7 @@ import Foundation
 import Network
 
 /// An HTTP CONNECT proxy on this Mac's loopback for the browser of a project that lives elsewhere — an SSH host, a
-/// Docker Sandbox, an Apple container: each connection the page opens goes out from the project's host through its
+/// Docker Sandbox: each connection the page opens goes out from the project's host through its
 /// tunnel, so `localhost:3000` is the server running there, and a sandbox's network rules hold for the page as for
 /// the agent's own commands.
 public final class BrowserProxy: @unchecked Sendable {

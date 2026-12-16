@@ -2,7 +2,7 @@ import Foundation
 import Network
 import Synchronization
 
-/// Ports of a project's host — an SSH host, a Docker Sandbox, an Apple container — on this Mac's loopback, for an
+/// Ports of a project's host — an SSH host, a Docker Sandbox — on this Mac's loopback, for an
 /// app that runs here though its project is there: a Flutter app on a simulator or emulator of the Mac's calls
 /// `http://localhost:8080`, and that is the server the project's run brought up there. Each connection goes through
 /// the host's tunnel. One forward a port, kept while AI Studio runs; another host asking for the port takes it over.

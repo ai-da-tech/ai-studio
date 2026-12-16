@@ -54,7 +54,7 @@ public enum MacBuildCopy {
         switch project.environment {
         case .local:
             return nil
-        case .sandbox, .container:
+        case .sandbox:
             // sbx and containers keep each repository at the path it has here.
             guard FileManager.default.fileExists(atPath: (repository as NSString).appendingPathComponent(".git")) else { return folder }
             return try await sync(folder, on: host, into: repository, task: task)
@@ -67,7 +67,7 @@ public enum MacBuildCopy {
     public static func homes(for project: Project) -> [String] {
         let folders: [String] = switch project.environment {
         case .local: []
-        case .sandbox, .container: ProjectHosts.folders(of: project)
+        case .sandbox: ProjectHosts.folders(of: project)
         case .ssh: ProjectHosts.folders(of: project).map { homeFolder(for: project, repository: $0).path(percentEncoded: false) }
         }
         return folders.filter { FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent(".git")) }

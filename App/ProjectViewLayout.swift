@@ -64,7 +64,7 @@ extension ProjectView {
             // A clone made before its repository's ignored `.vscode/` was brought along.
             // A sandbox stops by itself half a minute after its last session, and what a run left in it with it.
             if let sandbox = host as? SandboxHost { SandboxKeepAlive.shared.hold(sandbox.name) }
-            if host is SandboxHost || host is ContainerHost {
+            if host is SandboxHost {
                 await WorkspaceSettings.bring(folders, to: host)
                 // Go's private modules as this Mac downloaded them, in the background: the first build there needs them.
                 let repositories = folders
@@ -706,9 +706,6 @@ extension ProjectView {
                     if project.environment.kind == .sandbox {
                         SandboxPanel(project: project, waiting: workspace.network.approvals.count) { showsNetwork = true }
                     }
-                    if project.environment.kind == .container {
-                        ContainerPanel(project: project)
-                    }
                     ChipGroup(title: "Agents", items: project.team.isEmpty ? project.agentIDs.map { "@\($0)" } : project.team.map { "@\($0.handle)" + ($0.isCoordinator ? " ★" : "") }, empty: "No agents")
                     MCPStatusList(servers: project.mcpServers, mcp: workspace.mcp)
                     TaskSourcesStatus(workspace: workspace)
@@ -804,22 +801,7 @@ extension ProjectView {
                         .lineLimit(6)
                         .textSelection(.enabled)
                     HStack {
-                        // Apple's container services stopped (after a restart, or on their own): started here, rather
-                        // than told to run a command (the user, 2026-12-14).
-                        if case .container = project.environment, rootsError.contains("container system start") {
-                            Button(startingContainers ? "Starting Apple’s Container Services…" : "Start Apple’s Container Services") {
-                                startingContainers = true
-                                Task {
-                                    do { try await AppleContainers.startSystem() } catch { self.rootsError = error.localizedDescription }
-                                    startingContainers = false
-                                    await loadRoots()
-                                }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(startingContainers)
-                        }
                         Button("Try Again") { Task { await loadRoots() } }
-                            .disabled(startingContainers)
                     }
                     .controlSize(.small)
                 } else {

@@ -1,5 +1,4 @@
 import AgentKit
-import CryptoKit
 import Debugging
 import Environments
 import Foundation
@@ -30,32 +29,15 @@ import Testing
     @Test(.enabled(if: environment["STUDIO_DEBUG_FOLDERS"] != nil), .timeLimit(.minutes(240)))
     func aProjectsOwnConfigurationStops() async throws {
         let folders = Self.environment["STUDIO_DEBUG_FOLDERS"]!.split(separator: ":").map(String.init)
-        var chosen: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) }
+        let host: any ProjectHost = Self.environment["STUDIO_DEBUG_SANDBOX"].map { SandboxHost(name: $0) }
             ?? Self.environment["STUDIO_DEBUG_SSH"].map { SSHHost(host: $0) } ?? LocalHost()
-        if let name = Self.environment["STUDIO_DEBUG_CONTAINER"] {
-            // The same container each run: its project's id made from the name.
-            let digest = Array(SHA256.hash(data: Data(name.utf8)))
-            let id = UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
-                                 digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
-            let project = Project(id: id, name: name, repositories: folders.map { ProjectRepository(name: ($0 as NSString).lastPathComponent, source: .folder(path: $0), path: $0) },
-                                  environment: .container(image: ""))
-            let container = ProjectContainer(project: project)
-            switch try await container.state() {
-            case .notCreated: try await container.create { print("·", $0) }
-            case .running: break
-            default: try await container.start()
-            }
-            print("== container \(container.name)")
-            chosen = ContainerHost(name: container.name)
-        }
-        let host = chosen
         // As the project's page does: the sandbox kept running, or sbx stops it half a minute after a command.
         for sandbox in [Self.environment["STUDIO_DEBUG_SANDBOX"], Self.environment["STUDIO_DEBUG_SERVICES_IN"]].compactMap({ $0 }) {
             SandboxKeepAlive.shared.hold(sandbox)
         }
         defer { SandboxKeepAlive.shared.releaseAll() }
         // As the project's page does: an ignored `.vscode/` comes from this Mac into a sandbox's clone.
-        if host is SandboxHost || host is ContainerHost {
+        if host is SandboxHost {
             print("== brought: \(await WorkspaceSettings.bring(folders, to: host))")
             print("== private Go modules: \(await GoPrivateModules.bring(to: host))")
             print("== pub git packages: \(await PubGitPackages.bring(folders, to: host))")
@@ -99,9 +81,6 @@ import Testing
             if let sandbox = host as? SandboxHost, ForeignPlatforms.usesDocker(task.script) {
                 print("== devices not made: \(await SandboxDevices.ensure(in: sandbox.name, folders: folders))")
                 print("== emulated platforms: \(await ForeignPlatforms.prepare(in: sandbox.name, folders: folders))")
-            }
-            if let container = host as? ContainerHost, ForeignPlatforms.usesDocker(task.script) {
-                print("== container's docker: \(await ContainerDocker.prepare(in: container, folders: folders))")
             }
             let begun = ContinuousClock.now
             var status: Int32 = -1

@@ -588,11 +588,9 @@ extension TaskWorkspace {
     // MARK: Where the project runs
 
     /// A command-line agent's place: in a sandbox project its own sandbox of its kit over the same
-    /// repositories, made the first time; in an Apple container the container itself, if the agent is installed
-    /// there; elsewhere the project's host, where it only reads.
+    /// repositories, made the first time; elsewhere the project's host, where it only reads.
     func cliPlace(_ agent: CLIAgent, task taskID: ProjectTask.ID, note: @escaping @MainActor (String) -> Void) async throws -> (host: any ProjectHost, folder: String, freely: Bool) {
         guard let folder = folders(for: taskID).first else { throw HostFailure(String(localized: "The project has no repository.")) }
-        if project.environment.kind == .container { return (ProjectHosts.host(for: project), folder, true) }
         guard project.environment.kind == .sandbox else { return (ProjectHosts.host(for: project), folder, false) }
         let sandbox = ProjectSandbox(project: project, agentKit: agent.kit)
         if try await sandbox.state() == .notCreated {
@@ -608,7 +606,7 @@ extension TaskWorkspace {
         let place: HostTools.Place = switch project.environment {
         case .local: .local
         case .ssh: .ssh
-        case .sandbox, .container: .sandbox
+        case .sandbox: .sandbox
         }
         // A task in its own worktrees works there; the project's runs stay with the main working copy.
         let folders = task.map { self.folders(for: $0.id) } ?? ProjectHosts.folders(of: project)
@@ -713,7 +711,6 @@ extension TaskWorkspace {
         case .local: "on this Mac"
         case .ssh(let host, _): "on the SSH host \(host); your file and shell tools work there"
         case .sandbox: "in a Docker Sandbox; your file and shell tools work inside it, and only its copy changes"
-        case .container: "in an Apple container, a Linux VM of its own; your file and shell tools work inside it, and only its copy changes"
         }
         // A task's own worktrees are named by the task; the repositories keep their own names in the list.
         let own = taskID.flatMap(ownCopy(of:))

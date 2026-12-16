@@ -1,11 +1,11 @@
 import Foundation
 
-/// What every new Docker Sandbox and Apple container gets unless its project says otherwise: processors, memory,
+/// What every new Docker Sandbox gets unless its project says otherwise: processors, memory,
 /// hosts it may or may not reach, and environment variables. Set in Sandboxes → Defaults; read when one is made.
 public struct SandboxDefaults: Codable, Sendable, Equatable {
-    /// Processors; 0 leaves it to sbx (all of this Mac's) or 4 for a container.
+    /// Processors; 0 leaves it to sbx (all of this Mac's).
     public var cpus: Int
-    /// Memory in GiB; 0 leaves it to sbx (half of this Mac's) or 8 for a container.
+    /// Memory in GiB; 0 leaves it to sbx (half of this Mac's).
     public var memoryGiB: Int
     /// Hosts a new sandbox may reach on top of sbx's global policy, as sbx's patterns (`api.example.com`, `*.corp.io`).
     public var allowedHosts: [String]
@@ -13,10 +13,6 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
     public var deniedHosts: [String]
     /// `KEY=VALUE` lines given to every new one; not for secrets, which stay in the keychain.
     public var environment: [String]
-    /// How a new Apple container reaches the internet.
-    public var containerNetwork: ContainerNetwork
-    /// Through the gateway, only the allowed hosts (and the package registries) rather than all but the blocked.
-    public var onlyAllowedHosts: Bool
     /// The room a new Docker Sandbox's own Docker has for images, containers and volumes, in GiB; 0 is automatic:
     /// `projectDockerGiB` for a project with a Dockerfile or a compose file, sbx's own (10 GiB) for any other.
     public var dockerGiB: Int
@@ -25,26 +21,17 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
     /// services, a model's runtime — outgrow sbx's 10 GiB at once (t.project's deepface alone, 2026-12-15).
     public static let projectDockerGiB = 64
 
-    public enum ContainerNetwork: String, Codable, Sendable, CaseIterable {
-        /// On a network that reaches only this Mac, everything through AI Studio's gateway and its hosts.
-        case gateway
-        /// On the default network, straight to the internet.
-        case open
-    }
-
     public init(cpus: Int = 0, memoryGiB: Int = 0, allowedHosts: [String] = [], deniedHosts: [String] = [], environment: [String] = [],
-                containerNetwork: ContainerNetwork = .gateway, onlyAllowedHosts: Bool = false, dockerGiB: Int = 0) {
+                dockerGiB: Int = 0) {
         self.cpus = cpus
         self.memoryGiB = memoryGiB
         self.allowedHosts = allowedHosts
         self.deniedHosts = deniedHosts
         self.environment = environment
-        self.containerNetwork = containerNetwork
-        self.onlyAllowedHosts = onlyAllowedHosts
         self.dockerGiB = dockerGiB
     }
 
-    /// Settings saved before the container network was one read as they were, with the gateway.
+    /// Settings saved before any of them was one read as they were; those of Apple containers, gone, left out.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cpus = try container.decodeIfPresent(Int.self, forKey: .cpus) ?? 0
@@ -52,14 +39,7 @@ public struct SandboxDefaults: Codable, Sendable, Equatable {
         allowedHosts = try container.decodeIfPresent([String].self, forKey: .allowedHosts) ?? []
         deniedHosts = try container.decodeIfPresent([String].self, forKey: .deniedHosts) ?? []
         environment = try container.decodeIfPresent([String].self, forKey: .environment) ?? []
-        containerNetwork = try container.decodeIfPresent(ContainerNetwork.self, forKey: .containerNetwork) ?? .gateway
-        onlyAllowedHosts = try container.decodeIfPresent(Bool.self, forKey: .onlyAllowedHosts) ?? false
         dockerGiB = try container.decodeIfPresent(Int.self, forKey: .dockerGiB) ?? 0
-    }
-
-    /// What the gateway lets through.
-    public var gatewayPolicy: GatewayPolicy {
-        GatewayPolicy(allowed: allowedHosts, denied: deniedHosts, onlyAllowed: onlyAllowedHosts)
     }
 
     public static let key = "SandboxDefaults"

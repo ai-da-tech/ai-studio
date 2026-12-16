@@ -13,7 +13,7 @@ extension AgentSession {
     /// AI Studio's tools as an MCP server for the agent's program — Claude Code, Codex, any ACP agent — so each works by
     /// the same scenario: the project's tasks and MCP servers, `present_plan` in Plan, every call through this
     /// conversation's mode and permission gate. On this Mac the program starts `AIStudio mcp tools` itself; on an SSH
-    /// host, in a Docker Sandbox or an Apple container it reaches one here through `HostSocketRelay`.
+    /// host, in a Docker Sandbox it reaches one here through `HostSocketRelay`.
     func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
         guard let executable = Bundle.main.executablePath else { return nil }
         if bridgeToken == nil {

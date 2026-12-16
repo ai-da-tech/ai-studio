@@ -55816,6 +55816,316 @@
         }
       }
     },
+    "What new sandboxes are made with" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С чем создаются новые песочницы"
+          }
+        }
+      }
+    },
+    "Automatic: a sandbox gets all of this Mac’s processors and half its memory, as sbx decides. Room for Docker is the sandbox’s own Docker: its images, containers and volumes — automatically 64 GB for a project with a Dockerfile or a compose file, 10 GB for any other. It takes on this Mac only what it holds, and applies to sandboxes made after the change." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически: песочница получает все процессоры этого Mac и половину памяти, как решает sbx. Место для Docker — для собственного Docker песочницы: образов, контейнеров и томов; автоматически 64 ГБ для проекта с Dockerfile или compose-файлом, 10 ГБ для остальных. На этом Mac оно занимает только то, что в нём лежит, и действует для песочниц, созданных после изменения."
+          }
+        }
+      }
+    },
+    "A new Docker Sandbox reaches the internet as sbx’s global policy allows, plus these hosts; blocked hosts it never reaches, whatever else allows them. A sandbox’s own rules, and every host it reached or was refused, are on its Network tab in Docker Sandboxes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новая песочница Docker выходит в интернет так, как разрешает глобальная политика sbx, плюс эти хосты; запрещённые хосты недоступны ей, даже если что-то другое их разрешает. Собственные правила песочницы и все хосты, к которым она обращалась или в которых ей отказали, — на её вкладке «Сеть» в Docker Sandboxes."
+          }
+        }
+      }
+    },
+    "KEY=VALUE, one per line, given to every new sandbox. Not for secrets: they are kept in plain settings." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KEY=VALUE, по одной на строку; передаются каждой новой песочнице. Не для секретов: они хранятся в обычных настройках."
+          }
+        }
+      }
+    },
+    "Opening starts sandboxd with every stopped sandbox of AI Studio. Quitting stops AI Studio’s Docker Sandboxes and sbx’s kit builder, so their virtual machines give back their memory; they keep their files and start again when a project needs them. Stopping the engines stops sandboxd as well, with everything running in it — your own sandboxes outside AI Studio too." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При открытии запускается sandboxd со всеми остановленными песочницами AI Studio. При выходе останавливаются Docker Sandboxes AI Studio и сборщик наборов sbx — их виртуальные машины отдают память; файлы остаются, и они снова запускаются, когда понадобятся проекту. Остановка движков останавливает и sandboxd со всем, что в нём работает, — в том числе ваши собственные песочницы вне AI Studio."
+          }
+        }
+      }
+    },
+    "A project gives them tasks as @claude, @codex… Where they work depends on the project: in a Docker Sandbox — a sandbox of its own, where it acts freely, logged in through sbx — or on this Mac or an SSH host, where it asks before changing anything and uses its own login. Each card shows both, and what is still to do." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проект даёт им задачи как @claude, @codex… Где они работают, зависит от проекта: в Docker Sandbox — в своей песочнице, где действуют свободно, со входом через sbx, — или на этом Mac либо SSH-хосте, где спрашивают перед любым изменением и используют свой собственный вход. На каждой карточке видно оба места и что ещё нужно сделать."
+          }
+        }
+      }
+    },
+    "On this Mac and SSH hosts" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На этом Mac и SSH-хостах"
+          }
+        }
+      }
+    },
+    "%@ is stopped" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ остановлена"
+          }
+        }
+      }
+    },
+    "Start it to watch its processes and network." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запустите её, чтобы видеть процессы и сеть."
+          }
+        }
+      }
+    },
+    "Processor" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Процессор"
+          }
+        }
+      }
+    },
+    "Busy" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Занят"
+          }
+        }
+      }
+    },
+    "Memory of %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Память из %@"
+          }
+        }
+      }
+    },
+    "Used" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Занято"
+          }
+        }
+      }
+    },
+    "Sent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправлено"
+          }
+        }
+      }
+    },
+    "Network (%lld waiting)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сеть (ждут: %lld)"
+          }
+        }
+      }
+    },
+    "With network only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только с сетью"
+          }
+        }
+      }
+    },
+    "Processes with open connections or listening ports" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Процессы с открытыми соединениями или слушающие порты"
+          }
+        }
+      }
+    },
+    "Name, command or port" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Имя, команда или порт"
+          }
+        }
+      }
+    },
+    "It ends at once, with no chance to save anything: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Он завершится сразу, ничего не успев сохранить: %@"
+          }
+        }
+      }
+    },
+    "It is asked to finish, as Ctrl-C or a shutdown asks: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Его попросят завершиться, как просят Ctrl-C или выключение: %@"
+          }
+        }
+      }
+    },
+    "Force stop %@ (%lld)?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Принудительно завершить %@ (%lld)?"
+          }
+        }
+      }
+    },
+    "Stop %@ (%lld)?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить %@ (%lld)?"
+          }
+        }
+      }
+    },
+    "Process" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Процесс"
+          }
+        }
+      }
+    },
+    "Conn." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Соед."
+          }
+        }
+      }
+    },
+    "Down/s" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приём/с"
+          }
+        }
+      }
+    },
+    "Up/s" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отдача/с"
+          }
+        }
+      }
+    },
+    "Copy Command" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать команду"
+          }
+        }
+      }
+    },
+    "Copy PID" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать PID"
+          }
+        }
+      }
+    },
+    "Reading the processes…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Читаю процессы…"
+          }
+        }
+      }
+    },
+    "No process uses the network now." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас ни один процесс не пользуется сетью."
+          }
+        }
+      }
+    },
+    "No processes match." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет подходящих процессов."
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

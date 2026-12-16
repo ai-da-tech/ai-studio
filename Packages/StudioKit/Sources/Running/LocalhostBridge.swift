@@ -4,7 +4,7 @@ import Foundation
 /// What an app on a device of this Mac's needs to reach `localhost` as its run means it — the API the project's own
 /// run serves, named as `--dart-define=API_BASE_URL=http://localhost:8080`, say:
 /// - on an Android emulator or phone, `localhost` is the device itself: `adb reverse` gives it the Mac's port;
-/// - with the project elsewhere — an SSH host, a Docker Sandbox, an Apple container — the server is there: the Mac's
+/// - with the project elsewhere — an SSH host, a Docker Sandbox — the server is there: the Mac's
 ///   port is forwarded to the host's (`HostPortForwards`).
 public enum LocalhostBridge {
     /// The ports `localhost`, `127.0.0.1` or `[::1]` name with a port in `texts`, in order.

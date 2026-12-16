@@ -224,24 +224,18 @@ final class ProjectRuns {
         // and the emulation of an image of another processor the project names is installed.
         let sandbox = ForeignPlatforms.usesDocker(configuration.script) ? (host as? SandboxHost)?.name : nil
         let builds = DockerfileHosts.builds(configuration.script)
-        // Docker in an Apple container: its engine started, the gateway's proxy given to it.
-        let container = ForeignPlatforms.usesDocker(configuration.script) ? host as? ContainerHost : nil
         // An app on an Android device of this Mac's: the localhost ports it names are this Mac's there.
         let device = host is LocalHost ? configuration.device : nil
-        guard !missing.isEmpty || sandbox != nil || container != nil || device != nil else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
+        guard !missing.isEmpty || sandbox != nil || device != nil else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
         let host = self.host
         let folders = self.folders
         session.preparing(!missing.isEmpty ? String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…")
                           : sandbox != nil ? String(localized: "Checking the hosts the images’ builds need…")
-                          : container != nil ? String(localized: "Starting Docker in the container…")
                           : String(localized: "Bringing the localhost ports to the device…"))
         Task { [notes] in
             var notes = notes
             if let device {
                 notes += await LocalhostBridge.prepare(texts: configuration.texts, device: device, projectHost: nil)
-            }
-            if let container {
-                notes += await ContainerDocker.prepare(in: container, folders: folders)
             }
             if let sandbox {
                 let allowed = builds ? await DockerfileHosts.allowForBuild(in: sandbox, folders: folders) : []
@@ -302,9 +296,6 @@ final class ProjectRuns {
         case let sandbox as SandboxHost:
             profiles.append(TerminalProfile(id: "sandbox", title: String(localized: "bash · Sandbox"), symbol: "checkerboard.shield",
                                             launch: HostTerminal.sandbox(sandbox.name, in: folder)))
-        case let container as ContainerHost:
-            profiles.append(TerminalProfile(id: "container", title: String(localized: "bash · Container"), symbol: "shippingbox",
-                                            launch: HostTerminal.container(container.name, in: folder)))
         default:
             break
         }

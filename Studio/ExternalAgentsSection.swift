@@ -17,7 +17,7 @@ struct ExternalAgentsSection: View {
                 Text("Claude Code, Codex and other coding agents").font(.title3.weight(.semibold))
                 // What there is to set up and why, before the cards: each agent works in two kinds of places and
                 // logs in to each separately (the user, 2026-12-11: the cards didn't say what was set up for what).
-                Text("A project gives them tasks as @claude, @codex… Where they work depends on the project: in a Docker Sandbox — a sandbox of its own, where it acts freely, logged in through sbx — or on this Mac, an SSH host or an Apple container, where it asks before changing anything and uses its own login. Each card shows both, and what is still to do.")
+                Text("A project gives them tasks as @claude, @codex… Where they work depends on the project: in a Docker Sandbox — a sandbox of its own, where it acts freely, logged in through sbx — or on this Mac or an SSH host, where it asks before changing anything and uses its own login. Each card shows both, and what is still to do.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -142,7 +142,7 @@ private struct CLIAgentCard: View {
             }
             if let adapter = ExternalAgents.shared.adapter(for: agent) {
                 Divider()
-                placeRow(symbol: "laptopcomputer", title: "On this Mac, SSH hosts and Apple containers",
+                placeRow(symbol: "laptopcomputer", title: "On this Mac and SSH hosts",
                          caption: "Other projects. It runs through \(adapter.name) \(adapter.version), installed where the project is when a task first goes to it, and uses its own login there.") {
                     EmptyView()
                 } actions: {

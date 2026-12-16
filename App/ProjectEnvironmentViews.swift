@@ -113,7 +113,6 @@ extension ProjectEnvironment {
         case .local: String(localized: "This Mac")
         case .ssh(let host, let login): "ssh · \(login?.user.map { "\($0)@" } ?? "")\(host)"
         case .sandbox(let kit): "sbx · \(kit.isEmpty ? "shell" : kit)"
-        case .container(let image): "container · \(image.isEmpty ? "ai-studio" : image)"
         }
     }
 
@@ -122,7 +121,6 @@ extension ProjectEnvironment {
         case .local: "This Mac"
         case .ssh: "SSH"
         case .sandbox: "Docker Sandbox"
-        case .container: "Apple Container"
         }
     }
 
@@ -131,7 +129,6 @@ extension ProjectEnvironment {
         case .local: "laptopcomputer"
         case .ssh: "server.rack"
         case .sandbox: "checkerboard.shield"
-        case .container: "shippingbox"
         }
     }
 }

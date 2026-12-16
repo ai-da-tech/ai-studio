@@ -70,7 +70,7 @@ final class ExternalAgents {
     static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp",
                                                  .opencode: "opencode", .kiro: "kiro", .cursor: "cursor"]
 
-    /// The ACP adapter a command-line agent runs through on this Mac, an SSH host or an Apple container.
+    /// The ACP adapter a command-line agent runs through on this Mac or an SSH host.
     func adapter(for agent: CLIAgent) -> ExternalAgent? {
         // Codex speaks its own app-server instead (`startCodex`).
         if agent == .codex { return AgentCatalog.codex }
@@ -152,7 +152,7 @@ final class ExternalAgents {
         }
         var agent = agent
         if !installed.contains("yes") || isNPX(agent, on: platform) {
-            guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost || host is ContainerHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
+            guard let script = agent.installScript(platform: platform, bringingNode: host is SandboxHost) else { throw HostFailure(String(localized: "\(agent.name) has no build for \(platform).")) }
             // A new version while an earlier one is unpacked: the earlier one starts now, the new one downloads for next time.
             if let listing = agent.installedVersionsScript(platform: platform),
                let earlier = agent.newestEarlier(of: (try? await host.run(listing, in: folder, timeout: .seconds(30)))?.output.split(separator: "\n").map(String.init) ?? []) {
@@ -181,19 +181,9 @@ final class ExternalAgents {
             try await DockerSandboxes.setPlaceholderSecret(key, host: apiHost, variable: variable, placeholder: agent.keyPlaceholder)
             command = "env \(variable)=\(agent.keyPlaceholder) " + command
         }
-        // In an Apple container the key stays on the Mac with AI Studio's gateway: the agent holds a placeholder and
-        // sends its requests to the gateway, which puts the key in and passes them on to its API.
-        if let container = host as? ContainerHost, let variable = agent.apiKeyVariable, let route = agent.gatewayRoute, let key = apiKey(for: agent) {
-            let port = try await ContainerNetworking.prepareGateway()
-            guard let address = await ContainerNetworking.gateway(of: container.name) else {
-                throw HostFailure(String(localized: "Can’t find how the container reaches this Mac."))
-            }
-            ContainerGateway.shared.setKey(key, placeholder: agent.keyPlaceholder)
-            command = "env \(variable)=\(agent.keyPlaceholder) \(route.variable)=http://\(address):\(port)/\(route.path) " + command
-        }
         var launch = host.launch(command, in: folder)
         // An API key reaches the agent through its environment, on this Mac only: over SSH it would travel in a
-        // command line. In a sandbox or container it is a placeholder above; elsewhere the agent logs in its own way.
+        // command line. In a sandbox it is a placeholder above; elsewhere the agent logs in its own way.
         if host is LocalHost, let variable = agent.apiKeyVariable, let key = apiKey(for: agent) {
             launch = ProcessLaunch(executable: launch.executable, arguments: launch.arguments, environment: launch.environment.merging([variable: key]) { _, new in new }, directory: launch.directory)
         }

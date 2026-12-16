@@ -178,7 +178,7 @@ struct ProjectTitle: View {
         switch project.environment.kind {
         case .local: .secondary
         case .ssh: .orange
-        case .sandbox, .container: StudioColor.accent
+        case .sandbox: StudioColor.accent
         }
     }
 }

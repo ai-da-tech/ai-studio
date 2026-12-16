@@ -25,7 +25,6 @@ struct AgentsSection: View {
                     if agent.model.hasPrefix("cli:") {
                         switch draft.environment {
                         case .sandbox: Text("\(agent.displayName), in its own sandbox of the “\(agent.id)” kit")
-                        case .container: Text("\(agent.displayName), installed in the container; asks before it changes anything")
                         case .local, .ssh: Text("\(agent.displayName), installed on the host; asks before it changes anything")
                         }
                     } else if agent.model.hasPrefix("acp:") {

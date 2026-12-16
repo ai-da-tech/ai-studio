@@ -288,20 +288,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Calls are gone (the user, 2026-12-13: "as if they had no place here"); the calls they had indexed in Spotlight
         // go too. What was recorded stays in AI Studio's database, untouched.
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: ["tech.ai-da.studio.meetings"])
-        // Apple containers made with the gateway have no other way out; started if their services run.
-        // Not in a copy started for screenshots: it shares the real one's settings, the gateway's port among them.
+        // The engine and the Docker Sandboxes, started with AI Studio unless turned off in Sandboxes → For New
+        // Sandboxes; not by a check copy, nor by one started for screenshots, which shares the real one's settings.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
-        if AppleContainers.executable != nil, !isDemo {
-            Task { _ = try? await ContainerNetworking.prepareGateway() }
-        }
-        // The engines and the Docker Sandboxes, started with AI Studio unless turned off in Sandboxes → For New
-        // Sandboxes; not by a check copy. Apple's services started now get the gateway their containers go out by.
         if !isDemo, Bundle.main.bundleIdentifier?.hasSuffix(".check") != true, UserDefaults.standard.object(forKey: SandboxManager.startAtLaunchKey) as? Bool ?? true {
             Task.detached(priority: .utility) {
-                async let sandboxes = SandboxManager.startAll()
-                async let apple: Void = IsolatedPlaces.startAppleServices()
-                _ = await (sandboxes, apple)
-                if AppleContainers.executable != nil { _ = try? await ContainerNetworking.prepareGateway() }
+                _ = await SandboxManager.startAll()
                 await SandboxesModel.shared.refresh()
             }
         }

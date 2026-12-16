@@ -6,9 +6,10 @@ import SwiftUI
 import Terminals
 
 /// Every Docker Sandbox on this Mac, AI Studio's projects' and others: a row each with its state, size and folder and
-/// its actions at hand — start or stop, a shell, the network, remove — and shells inside in terminal tabs under the
-/// list. Beside it the chosen one's details and the disk sbx takes: stopped sandboxes, unused images and the kit
-/// builder's cache to clear.
+/// its actions at hand — start or stop, a shell, the network, remove. Under the list the chosen one's workbench: its
+/// processor, memory and traffic, its processes and its network (`SandboxWorkbench`); shells inside in terminal tabs
+/// under that. Beside it the chosen one's details and the disk sbx takes: stopped sandboxes, unused images and the
+/// kit builder's cache to clear.
 struct SandboxesPage: View {
     let projects: ProjectList
     private let model = SandboxesModel.shared
@@ -17,7 +18,7 @@ struct SandboxesPage: View {
     @State private var pruning: [String]?
     @State private var clearingCache = false
     @State private var showsImages = false
-    @State private var network: String?
+    @AppStorage("SandboxWorkbenchTab") private var tab = SandboxWorkbench.Tab.processes
     @AppStorage("SandboxTerminalHeight") private var terminalHeight = 280.0
     @AppStorage("ShowsSandboxInspector") private var showsInspector = true
     /// The terminals under the list, hidden without ending their shells.
@@ -79,9 +80,13 @@ struct SandboxesPage: View {
                 if first { Self.snapshot() }
                 // `-StudioSheet sandboxImages|sandboxNetwork` opens the images or the first sandbox's network.
                 if first, DebugSheet.wants("sandboxImages") { showsImages = true }
-                if first, DebugSheet.wants("sandboxNetwork") { network = model.sandboxes.first?.name ?? "demo" }
+                if first, DebugSheet.wants("sandboxNetwork") { showNetwork(of: model.sandboxes.first?.name ?? "demo") }
                 #endif
                 first = false
+                // The first running sandbox chosen, so its workbench shows at once.
+                if selection == nil || !model.sandboxes.contains(where: { $0.name == selection }) {
+                    selection = model.sandboxes.first { $0.isRunning && !$0.isBuilder }?.name ?? model.sandboxes.first { !$0.isBuilder }?.name
+                }
                 try? await Task.sleep(for: .seconds(10))
             }
         }
@@ -108,9 +113,6 @@ struct SandboxesPage: View {
         }
         .sheet(isPresented: $showsImages) {
             SandboxImagesSheet(model: model) { showsImages = false }
-        }
-        .sheet(item: Binding(get: { network.map(NetworkTarget.init) }, set: { network = $0?.id })) { target in
-            SandboxNetworkSheet(sandbox: target.id, watch: target.watch) { network = nil }
         }
     }
 
@@ -153,6 +155,12 @@ struct SandboxesPage: View {
                 ContentUnavailableView("No sandboxes", systemImage: "checkerboard.shield",
                                        description: Text("A project set to run in a Docker Sandbox makes its own when it opens."))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let chosen {
+                list
+                    .frame(height: listHeight)
+                Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                SandboxWorkbench(sandbox: chosen, tab: $tab) { Task { await model.start(chosen.name) } }
+                    .id(chosen.name)
             } else {
                 list
             }
@@ -169,6 +177,15 @@ struct SandboxesPage: View {
         // The terminals slide in and out as the project's run panel does, however they open or close.
         .animation(.snappy, value: showsTerminals && !model.terminals.sessions.isEmpty)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private var chosen: SandboxManager.Sandbox? {
+        selection.flatMap { name in model.sandboxes.first { $0.name == name && !$0.isBuilder } }
+    }
+
+    /// The list over the workbench: its rows, up to five, the workbench below taking the rest.
+    private var listHeight: CGFloat {
+        CGFloat(min(max(model.sandboxes.count, 1), 5)) * 48 + 12
     }
 
     /// The chosen sandbox's details and the disk sbx takes.
@@ -306,7 +323,7 @@ struct SandboxesPage: View {
         }
         iconButton("Open a Terminal", "terminal") { openTerminal(sandbox.name) }
         if !sandbox.isBuilder {
-            iconButton("Network…", "network") { network = sandbox.name }
+            iconButton("Network", "network") { showNetwork(of: sandbox.name) }
             iconButton("Remove…", "trash", tint: StudioColor.failure) { removing = sandbox }
         }
     }
@@ -330,7 +347,7 @@ struct SandboxesPage: View {
             Button("Start") { Task { await model.start(sandbox.name) } }
         }
         Button("Open a Terminal") { openTerminal(sandbox.name) }
-        Button("Network…") { network = sandbox.name }
+        Button("Network") { showNetwork(of: sandbox.name) }
             .disabled(sandbox.isBuilder)
         if let folder = sandbox.workspaces.first {
             Button("Show Folder in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: folder)]) }
@@ -387,6 +404,12 @@ struct SandboxesPage: View {
         }
     }
 
+    /// The sandbox's Network tab under the list.
+    private func showNetwork(of name: String) {
+        selection = name
+        tab = .network
+    }
+
     /// Ends the shells in a sandbox about to go.
     private func closeTerminals(_ name: String) {
         for session in model.terminals.sessions where session.name == name { model.terminals.close(session) }
@@ -419,11 +442,6 @@ struct SandboxesPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
             .task(id: sandbox.name) { await model.loadDetails(sandbox.name) }
-            if !sandbox.isBuilder {
-                Divider()
-                SandboxNetworkSummary(sandbox: sandbox.name) { network = sandbox.name }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
         } else {
             Text("Select a sandbox to see its details. Double-click opens a shell in it.")
                 .font(.callout)
@@ -543,16 +561,6 @@ struct SandboxesPage: View {
         }
     }
     #endif
-
-    private struct NetworkTarget: Identifiable {
-        let id: String
-        let watch: SandboxNetworkWatch
-        @MainActor init(_ name: String) {
-            id = name
-            watch = SandboxNetworkWatch()
-            watch.sandbox = name
-        }
-    }
 }
 
 

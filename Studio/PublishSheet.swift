@@ -24,7 +24,7 @@ extension TaskWorkspace {
     }
 
     /// For a sandbox project, where its commits go out from: the repository on this Mac, which reaches the
-    /// sandbox's private clone through sbx's `sandbox-<name>` remote (an Apple container's through a git bundle),
+    /// sandbox's private clone through sbx's `sandbox-<name>` remote,
     /// and pushes with the user's own credentials.
     var sandboxHome: (host: any ProjectHost, folder: String, remote: String)? {
         guard project.environment.isIsolated else { return nil }
@@ -76,13 +76,7 @@ extension TaskWorkspace {
         if let home = sandboxHome {
             // Committed in the sandbox, brought to this Mac, pushed from here: no credentials enter the sandbox.
             commit = try await GitPublish.commit(plan, in: place.folder, on: place.host, progress: report)
-            if project.environment.kind == .container {
-                let bundle = try await ProjectContainer(project: project).bundle(plan.branch, in: place.folder)
-                defer { try? FileManager.default.removeItem(at: bundle) }
-                try await GitPublish.fetch(plan.branch, fromRemote: bundle.path(percentEncoded: false), in: home.folder, on: home.host)
-            } else {
-                try await GitPublish.fetch(plan.branch, fromRemote: home.remote, in: home.folder, on: home.host)
-            }
+            try await GitPublish.fetch(plan.branch, fromRemote: home.remote, in: home.folder, on: home.host)
             try await GitPublish.push(plan.branch, in: home.folder, on: home.host)
             await report(.pushed)
         } else {

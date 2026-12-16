@@ -85,50 +85,19 @@ struct SandboxApprovalBar: View {
     }
 }
 
-/// The sandbox's network: what waits for an answer, every host it reached or was refused, and its rules —
-/// this sandbox's own to add and take away, and sbx's for every sandbox to read.
+/// The sandbox's network in a sheet, for a project's page: what waits, the hosts it reached or was refused, its rules.
 struct SandboxNetworkSheet: View {
     let sandbox: String
     let watch: SandboxNetworkWatch
     let finish: () -> Void
 
-    private enum Page: Hashable { case requests, rules }
-    @State private var page = Page.requests
-    @State private var requests: [SandboxNetwork.Request] = []
-    @State private var rules: [SandboxNetwork.Rule] = []
-    @State private var blockedOnly = false
-    @State private var newHost = ""
-    @State private var newDecision = SandboxNetwork.Decision.allow
-    @State private var error: String?
-    @State private var loaded = false
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: "Sandbox Network", subtitle: "What \(sandbox) may reach, and what it tried")
             Divider()
-            VStack(alignment: .leading, spacing: 12) {
-                if !watch.approvals.isEmpty { waiting }
-                Picker("Show", selection: $page) {
-                    Text("Requests").tag(Page.requests)
-                    Text("Rules").tag(Page.rules)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                switch page {
-                case .requests: requestList
-                case .rules: ruleList
-                }
-                if let error {
-                    Text(verbatim: error)
-                        .font(.code(-2))
-                        .foregroundStyle(StudioColor.failure)
-                        .textSelection(.enabled)
-                        .lineLimit(4)
-                }
-            }
-            .padding(16)
-            .frame(maxHeight: .infinity, alignment: .top)
+            SandboxNetworkPanel(sandbox: sandbox, watch: watch)
+                .padding(16)
+                .frame(maxHeight: .infinity, alignment: .top)
             Divider()
             HStack {
                 Text("Rules match the host a connection goes to. A rule added here applies to this sandbox only.")
@@ -141,8 +110,52 @@ struct SandboxNetworkSheet: View {
             .padding(16)
         }
         .frame(width: 720, height: 620)
-        .task {
-            // Live while open: sbx counts requests as they happen.
+    }
+}
+
+/// The sandbox's network: what waits for an answer, every host it reached or was refused, and its rules —
+/// this sandbox's own to add and take away, and sbx's for every sandbox to read. In the sheet above and on the
+/// Sandboxes page's Network tab.
+struct SandboxNetworkPanel: View {
+    let sandbox: String
+    let watch: SandboxNetworkWatch
+
+    private enum Page: Hashable { case requests, rules }
+    @State private var page = Page.requests
+    @State private var requests: [SandboxNetwork.Request] = []
+    @State private var rules: [SandboxNetwork.Rule] = []
+    @State private var blockedOnly = false
+    @State private var newHost = ""
+    @State private var newDecision = SandboxNetwork.Decision.allow
+    @State private var error: String?
+    @State private var loaded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !watch.approvals.isEmpty { waiting }
+            Picker("Show", selection: $page) {
+                Text("Requests").tag(Page.requests)
+                Text("Rules").tag(Page.rules)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            switch page {
+            case .requests: requestList
+            case .rules: ruleList
+            }
+            if let error {
+                Text(verbatim: error)
+                    .font(.code(-2))
+                    .foregroundStyle(StudioColor.failure)
+                    .textSelection(.enabled)
+                    .lineLimit(4)
+            }
+        }
+        .task(id: sandbox) {
+            // Live while shown: sbx counts requests as they happen.
+            watch.sandbox = sandbox
+            loaded = false
             while !Task.isCancelled {
                 await load()
                 try? await Task.sleep(for: .seconds(3))
@@ -369,110 +382,4 @@ struct AnyButtonStyle: PrimitiveButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View { make(configuration) }
-}
-
-/// A sandbox's network at a glance, in the Sandboxes page's details: how many requests went through and how many
-/// were blocked, the latest blocked hosts with Allow, the latest allowed ones, and the whole traffic and rules a
-/// click away. Kept current while shown.
-struct SandboxNetworkSummary: View {
-    let sandbox: String
-    let openAll: () -> Void
-    @State private var requests: [SandboxNetwork.Request] = []
-    @State private var error: String?
-    @State private var loaded = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label("Network", systemImage: "network").font(.headline)
-                Spacer()
-                if loaded {
-                    let blocked = requests.filter { !$0.isAllowed }.count
-                    Text("\(requests.count - blocked) allowed · \(blocked) blocked")
-                        .font(.caption)
-                        .foregroundStyle(blocked > 0 ? StudioColor.failure : .secondary)
-                }
-            }
-            if !loaded {
-                ProgressView().controlSize(.small)
-            } else if requests.isEmpty {
-                Text("No requests yet.").font(.caption).foregroundStyle(.secondary)
-            } else {
-                hosts(requests.filter { !$0.isAllowed }, allowed: false)
-                hosts(requests.filter(\.isAllowed), allowed: true)
-            }
-            if let error {
-                Text(verbatim: error).font(.code(-2)).foregroundStyle(StudioColor.failure).lineLimit(3)
-            }
-            Button("All Traffic and Rules…", systemImage: "list.bullet.rectangle", action: openAll)
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-        }
-        .padding(14)
-        .task(id: sandbox) {
-            loaded = false
-            while !Task.isCancelled {
-                await load()
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
-    }
-
-    /// The five latest hosts of one kind, each once: sbx may log a host under more than one rule.
-    @ViewBuilder private func hosts(_ list: [SandboxNetwork.Request], allowed: Bool) -> some View {
-        let merged = Dictionary(grouping: list, by: \.host).map { host, entries in
-            SandboxNetwork.Request(host: host, isAllowed: allowed, count: entries.reduce(0) { $0 + $1.count },
-                                   firstSeen: entries.compactMap(\.firstSeen).min(), lastSeen: entries.compactMap(\.lastSeen).max(),
-                                   reason: entries.compactMap(\.reason).first)
-        }
-        let latest = merged.sorted { ($0.lastSeen ?? .distantPast) > ($1.lastSeen ?? .distantPast) }.prefix(5)
-        if !latest.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(allowed ? LocalizedStringKey("Latest allowed") : LocalizedStringKey("Latest blocked"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                ForEach(Array(latest)) { request in
-                    HStack(spacing: 6) {
-                        Image(systemName: allowed ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                            .foregroundStyle(allowed ? StudioColor.success : StudioColor.failure)
-                            .font(.caption)
-                        Text(verbatim: request.host)
-                            .font(.code(-2))
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .help(Text(verbatim: request.reason ?? request.host))
-                        Spacer(minLength: 4)
-                        Text(verbatim: "×\(request.count)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                        if !allowed {
-                            Button("Allow") { allow(request.host) }
-                                .buttonStyle(.borderless)
-                                .controlSize(.small)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func allow(_ host: String) {
-        Task {
-            do {
-                try await SandboxNetwork.add(.allow, [host], to: sandbox)
-                error = nil
-            } catch {
-                self.error = error.localizedDescription
-            }
-            await load()
-        }
-    }
-
-    private func load() async {
-        do {
-            requests = try await SandboxNetwork.requests(of: sandbox)
-            error = nil
-        } catch {
-            self.error = error.localizedDescription
-        }
-        loaded = true
-    }
 }

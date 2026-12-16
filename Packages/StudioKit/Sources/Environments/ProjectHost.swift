@@ -3,7 +3,7 @@ import Foundation
 import Secrets
 import Store
 
-/// Where a project's files live and its commands run: this Mac, an SSH host, a Docker Sandbox or an Apple container. Agent tools,
+/// Where a project's files live and its commands run: this Mac, an SSH host or a Docker Sandbox. Agent tools,
 /// the file tree and the editor work through it, so they behave the same wherever the project is.
 public protocol ProjectHost: Sendable {
     /// Runs `command` in a login shell in `folder`.
@@ -27,12 +27,10 @@ public protocol ProjectHost: Sendable {
 
 extension ProjectHost {
     /// Copies a file of the host to `local` on this Mac. Through `read` unless the host has its own way, for files
-    /// of any size: a sandbox's or a container's `cp`.
+    /// of any size: a sandbox's `cp`.
     public func download(_ path: String, to local: URL) async throws {
         if let sandbox = self as? SandboxHost {
             _ = try await DockerSandboxes.checked(["cp", "\(sandbox.name):\(path)", local.path(percentEncoded: false)], timeout: .seconds(600))
-        } else if let container = self as? ContainerHost {
-            _ = try await AppleContainers.checked(["cp", "\(container.name):\(path)", local.path(percentEncoded: false)], timeout: .seconds(600))
         } else {
             try await read(path).write(to: local)
         }
@@ -70,7 +68,6 @@ public enum ProjectHosts {
         case .local: LocalHost()
         case .ssh(let host, let login): SSHHost(host: host, login: login, vault: vault)
         case .sandbox: SandboxHost(name: ProjectSandbox(project: project).name)
-        case .container: ContainerHost(name: ProjectContainer(project: project).name)
         }
     }
 
@@ -79,8 +76,8 @@ public enum ProjectHosts {
         switch project.environment {
         case .local, .ssh:
             project.repositories.map(\.path).filter { !$0.isEmpty }
-        case .sandbox, .container:
-            // sbx mounts or clones workspaces at the paths they have on the Mac, and so does a container.
+        case .sandbox:
+            // sbx mounts or clones workspaces at the paths they have on the Mac.
             ProjectSandbox(project: project).hostFolders.map { $0.path(percentEncoded: false) }
         }
     }

@@ -111,12 +111,9 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
     /// A Docker Sandbox (`sbx`): a microVM with private clones of the repositories, built from an sbx kit
     /// (`shell` when empty).
     case sandbox(kit: String)
-    /// An Apple container (`container`): a lightweight VM with private clones of the repositories, from an OCI
-    /// image (AI Studio's own, with kits for the project's languages, when empty).
-    case container(image: String)
 
     public enum Kind: String, CaseIterable, Sendable {
-        case local, ssh, sandbox, container
+        case local, ssh, sandbox
     }
 
     public var kind: Kind {
@@ -124,15 +121,47 @@ public enum ProjectEnvironment: Hashable, Sendable, Codable {
         case .local: .local
         case .ssh: .ssh
         case .sandbox: .sandbox
-        case .container: .container
         }
     }
 
-    /// A sandbox of either kind: the project's own copy in a VM, where agents may act freely.
+    /// The project's own copy in a sandbox, where agents may act freely.
     public var isIsolated: Bool {
+        if case .sandbox = self { true } else { false }
+    }
+
+    // Written as Swift wrote it before, `{"sandbox":{"kit":""}}`; an Apple container, which AI Studio no longer offers
+    // (the user, 2026-12-16: it is containerisation, not a sandbox), is read as a Docker Sandbox, still apart from the Mac.
+    private enum CodingKeys: String, CodingKey { case local, ssh, sandbox, container }
+    private enum SSHKeys: String, CodingKey { case host, login }
+    private enum SandboxKeys: String, CodingKey { case kit }
+
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        if values.contains(.ssh) {
+            let ssh = try values.nestedContainer(keyedBy: SSHKeys.self, forKey: .ssh)
+            self = .ssh(host: try ssh.decode(String.self, forKey: .host), login: try ssh.decodeIfPresent(SSHLogin.self, forKey: .login))
+        } else if values.contains(.sandbox) {
+            let sandbox = try values.nestedContainer(keyedBy: SandboxKeys.self, forKey: .sandbox)
+            self = .sandbox(kit: try sandbox.decodeIfPresent(String.self, forKey: .kit) ?? "")
+        } else if values.contains(.container) {
+            self = .sandbox(kit: "")
+        } else {
+            self = .local
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
         switch self {
-        case .sandbox, .container: true
-        case .local, .ssh: false
+        case .local:
+            _ = values.nestedContainer(keyedBy: SandboxKeys.self, forKey: .local)
+        case .ssh(let host, let login):
+            var ssh = values.nestedContainer(keyedBy: SSHKeys.self, forKey: .ssh)
+            try ssh.encode(host, forKey: .host)
+            try ssh.encodeIfPresent(login, forKey: .login)
+        case .sandbox(let kit):
+            var sandbox = values.nestedContainer(keyedBy: SandboxKeys.self, forKey: .sandbox)
+            try sandbox.encode(kit, forKey: .kit)
         }
     }
 }
