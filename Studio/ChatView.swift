@@ -23,6 +23,11 @@ struct ChatView<History: View>: View {
     var commands = ChatCommandContext()
     /// The web page beside the conversation, where links to the project's servers open and elements are picked.
     var preview: PreviewModel?
+    /// What came after a turn of this session, drawn under it: a task's comments from its tracker that arrived
+    /// while the conversation went on (the user, 2026-12-16: a new comment from Jira at the bottom, with its text).
+    var afterTurn: ((AgentSession.Turn.ID) -> AnyView?)?
+    /// How many such things there are, so the end is followed when one comes.
+    var afterCount = 0
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
@@ -57,6 +62,7 @@ struct ChatView<History: View>: View {
                                 session.ask(String(localized: "Continue."))
                             }
                             .equatable()
+                            if let after = afterTurn?(turn.id) { after }
                         }
                     }
                     .pageWidth(.reading, alignment: .leading)
@@ -115,6 +121,11 @@ struct ChatView<History: View>: View {
                     proxy.scrollTo("top", anchor: .top)
                 }
                 #endif
+                // Something new under the turns — a comment from the tracker — is followed only from the end.
+                .onChange(of: afterCount) { old, new in
+                    guard new > old, atEnd else { return }
+                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
+                }
                 // A new question goes to the end, wherever the reader was.
                 .onChange(of: session.turns.count) {
                     atEnd = true

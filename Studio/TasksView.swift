@@ -193,15 +193,47 @@ struct TaskDetail: View {
                  subtasks: workspace.subtasks(of: task.id).map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
-                 }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview) {
+                 }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
+                 afterTurn: comments(after:), afterCount: laterComments.count) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
+            let later = Set(laterComments.map(\.id))
             TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
-                guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return true }
+                guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return !later.contains(entry.id) }
                 return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
-            }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace) { addingSubtask = true }
+            }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
+                         tracker: tracker) { addingSubtask = true }
                 .equatable()
         }
+    }
+
+    /// The tracker the task came from, by name: a comment says it was written in Jira.
+    private var tracker: String? { workspace.origin(of: task)?.source.trackerName }
+
+    /// The tracker's comments that came after this conversation began: they go under the turn they followed, at
+    /// the bottom as they arrive, not into the history above the conversation (the user, 2026-12-16).
+    private var laterComments: [TaskEntry] {
+        guard let start = session.turns.first?.asked else { return [] }
+        return (workspace.entries[task.id] ?? []).filter { entry in
+            guard case .trackerComment = entry.kind else { return false }
+            return entry.at >= start
+        }
+    }
+
+    /// The comments that came after the turn and before the next one.
+    private func comments(after turn: AgentSession.Turn.ID) -> AnyView? {
+        let turns = session.turns
+        guard let index = turns.firstIndex(where: { $0.id == turn }) else { return nil }
+        let next = turns.indices.contains(index + 1) ? turns[index + 1].asked : nil
+        let shown = laterComments.filter { entry in entry.at >= turns[index].asked && next.map { entry.at < $0 } ?? true }
+        guard !shown.isEmpty else { return nil }
+        return AnyView(VStack(alignment: .leading, spacing: 22) {
+            ForEach(shown) { entry in
+                if case .trackerComment(_, let author, let text) = entry.kind {
+                    TrackerCommentRow(author: author, text: text, at: entry.at, task: task.id, tracker: tracker)
+                }
+            }
+        })
     }
 
     /// A finished task back in work offers to reopen its item where the tracker was told it was done.
@@ -514,6 +546,8 @@ private struct TaskTimeline: View, Equatable {
     var open: (ProjectTask.ID) -> Void = { _ in }
     /// Where checkpoints are brought back from; without it they aren't shown.
     var workspace: TaskWorkspace?
+    /// The tracker the task came from, by name, for its comments.
+    var tracker: String?
     var addSubtask: () -> Void = {}
     /// The task's files, read from disk when the task changes, not on every redraw.
     @State private var files: [URL] = []
@@ -527,6 +561,7 @@ private struct TaskTimeline: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         MainActor.assumeIsolated {
             lhs.task == rhs.task && lhs.entries == rhs.entries && lhs.subtasks == rhs.subtasks && lhs.parent == rhs.parent && lhs.workspace === rhs.workspace
+                && lhs.tracker == rhs.tracker
         }
     }
 
@@ -709,11 +744,7 @@ private struct TaskTimeline: View, Equatable {
                         folders.values.sorted().joined(separator: "\n")
                     }
                 case .trackerComment(_, let author, let text):
-                    EventRow(symbol: "text.bubble", tint: .secondary, at: entry.at, content: AnyView(TrackerText(text: text, task: task.id))) {
-                        Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in the tracker")
-                    } note: {
-                        ""
-                    }
+                    TrackerCommentRow(author: author, text: text, at: entry.at, task: task.id, tracker: tracker)
                 case .passedOn(_, let project, let passed, let agent, let note, let by):
                     EventRow(symbol: "arrow.right.to.line", tint: AgentLook.color(agent), at: entry.at) {
                         HStack(spacing: 6) {
@@ -896,6 +927,28 @@ private struct CheckpointRow: View {
         }
         .padding(14)
         .frame(width: 380)
+    }
+}
+
+/// A comment written in the task's tracker: who, where — Jira, GitHub — and its text with its pictures.
+private struct TrackerCommentRow: View {
+    let author: String
+    let text: String
+    let at: Date
+    let task: UUID
+    var tracker: String?
+
+    var body: some View {
+        EventRow(symbol: "text.bubble", tint: .secondary, at: at, content: AnyView(TrackerText(text: text, task: task))) {
+            let who = Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)
+            if let tracker {
+                Text("\(who) commented in \(Text(verbatim: tracker).fontWeight(.semibold))")
+            } else {
+                Text("\(who) commented in the tracker")
+            }
+        } note: {
+            ""
+        }
     }
 }
 

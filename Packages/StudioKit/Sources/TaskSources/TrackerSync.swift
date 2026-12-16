@@ -413,6 +413,19 @@ protocol ItemCreator: ItemReader {
 }
 
 extension TaskSourceConfig {
+    /// The tracker's name, as a comment from it is said to come: Jira, GitHub, Linear.
+    public var trackerName: String {
+        switch kind {
+        case .githubIssues, .githubPullRequests, .githubFailingCI, .githubProject: "GitHub"
+        case .gitlabIssues, .gitlabMergeRequests: "GitLab"
+        case .linear: "Linear"
+        case .jira: "Jira"
+        case .youTrack: "YouTrack"
+        case .openProject: "OpenProject"
+        case .redmine: "Redmine"
+        }
+    }
+
     /// Where its items live, for a menu: `owner/repo`, a Linear team, a Jira site.
     public var place: String {
         switch kind {

@@ -33,6 +33,8 @@ final class AgentSession {
     /// One question and how the agent answered it.
     struct Turn: Identifiable {
         let id = UUID()
+        /// When it was asked: what came meanwhile — a comment from the tracker — goes after it in the conversation.
+        let asked = Date.now
         let agentID: String
         let question: String
         /// The files given with the question, as copied into AI Studio's attachments.

@@ -406,6 +406,13 @@ extension TaskWorkspace {
         #if DEBUG
         // `-StudioDemoRun YES`: a task's chat opens on a run caught mid-work, to see how steps look.
         if let run = UserDefaults.standard.string(forKey: "StudioDemoRun"), run != "NO" { session.showDemoRun() }
+        // `-StudioDemoComment <text>`: a comment comes from the tracker a few seconds into the conversation.
+        if let text = UserDefaults.standard.string(forKey: "StudioDemoComment"), let store {
+            Task { [taskID = task.id] in
+                try? await Task.sleep(for: .seconds(4))
+                try? store.append(TaskEntry(taskID: taskID, kind: .trackerComment(id: UUID().uuidString, author: "Anna Petrova", text: text)))
+            }
+        }
         #endif
         watchEntries(of: task.id)
         return session
