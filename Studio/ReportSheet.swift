@@ -127,6 +127,11 @@ struct ReportSheet: View {
                                 Text(name(of: outcome)).tag(Optional(outcome.id))
                             }
                         }
+                        if marksDone, let outcome = outcomes.first(where: { $0.id == outcomeID }), !outcome.isDone {
+                            Text("The task stays open here: the item doesn’t move to a finished state.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if let writer, writer.canAssign, !loading {
@@ -277,7 +282,9 @@ struct ReportSheet: View {
             // The item is where the report put it, or kept: a status change still waiting to reach the tracker
             // would move it on after.
             if outcome != nil { workspace.statusChanges[task.id, default: 0] += 1 }
-            if marksDone { workspace.setStatus(.done, of: task, inTracker: false) }
+            // Done only as far as the report says so: an item sent on to review or back to work keeps the task open —
+            // its agent may still have questions (the user, 2026-12-16: a task went done with @devops' questions open).
+            if marksDone, outcome?.isDone ?? true { workspace.setStatus(.done, of: task, inTracker: false) }
             close()
         } catch {
             errorMessage = error.localizedDescription

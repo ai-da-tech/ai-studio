@@ -752,6 +752,12 @@ private struct TaskTimeline: View, Equatable {
                     } note: {
                         ""
                     }
+                case .closedWithGoal(let goal):
+                    EventRow(symbol: "checkmark.circle.fill", tint: TaskStatus.done.color, at: entry.at) {
+                        Text("Done with its main task \(Text(verbatim: goal).fontWeight(.semibold))")
+                    } note: {
+                        ""
+                    }
                 case .reopenedByComment(let tracker, let author, _):
                     EventRow(symbol: "arrow.uturn.backward.circle", tint: TaskStatus.queued.color, at: entry.at) {
                         Text("\(Text(verbatim: author.isEmpty ? String(localized: "Someone") : author).fontWeight(.semibold)) commented in \(Text(verbatim: tracker).fontWeight(.semibold)) after it was done: \(Text(TaskStatus.queued.title).fontWeight(.semibold))")

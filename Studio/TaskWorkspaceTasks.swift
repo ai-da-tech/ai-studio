@@ -119,10 +119,36 @@ extension TaskWorkspace {
         return (try? usage?.spend(ofTask: taskID)) ?? []
     }
 
-    /// A task's model turns one by one, the earliest first.
-    func usage(of taskID: ProjectTask.ID) -> [UsageRecord] {
+    /// A task's model turns one by one, the earliest first; with its subtasks', a goal's.
+    func usage(of taskID: ProjectTask.ID, withSubtasks: Bool = false) -> [UsageRecord] {
         _ = spendVersion
-        return (try? usage?.records(ofTask: taskID)) ?? []
+        guard withSubtasks else { return (try? usage?.records(ofTask: taskID)) ?? [] }
+        return (try? usage?.records(ofTasks: [taskID] + subtaskTree(of: taskID).map(\.id))) ?? []
+    }
+
+    /// The tasks under a goal, at every level, each after its parent; read straight, not through `perform`, which
+    /// changes what views watch.
+    func subtaskTree(of taskID: ProjectTask.ID) -> [ProjectTask] {
+        (try? store?.allSubtasks(of: taskID)) ?? []
+    }
+
+    /// A goal's tokens with all its subtasks' (the user, 2026-12-16: "the main task sums up its subtasks").
+    func totalSpend(of taskID: ProjectTask.ID) -> [AgentSpend] {
+        _ = spendVersion
+        let subtasks = subtaskTree(of: taskID)
+        guard !subtasks.isEmpty else { return spend(of: taskID) }
+        return (try? usage?.spend(ofTasks: [taskID] + subtasks.map(\.id))) ?? []
+    }
+
+    /// The goal's own spend and each subtask's, the goal first, then the subtasks in their order; nil for a task
+    /// without subtasks.
+    func spendBreakdown(of taskID: ProjectTask.ID) -> [(task: ProjectTask, spend: TaskSpend?)]? {
+        _ = spendVersion
+        let subtasks = subtaskTree(of: taskID)
+        guard !subtasks.isEmpty, let goal = task(taskID) else { return nil }
+        let all = [goal] + subtasks
+        let byTask = Dictionary(((try? usage?.spendByTask(all.map(\.id))) ?? []).compactMap { item in item.taskID.map { ($0, item) } }) { first, _ in first }
+        return all.map { ($0, byTask[$0.id]) }
     }
 
     /// The project's spend this month, by agent and model.
@@ -165,11 +191,24 @@ extension TaskWorkspace {
     /// `inTracker` is false, as when a report has just moved it.
     func setStatus(_ status: TaskStatus, of task: ProjectTask, inTracker: Bool = true) {
         let changed = (self.task(task.id)?.status ?? task.status) != status
-        perform { try $0.setStatus(status, of: task.id) }
+        let closed = perform { try $0.setStatus(status, of: task.id) } ?? []
         guard changed else { return }
         if status == .done { Task { await releaseOwnCopy(task.id) } }
         statusChanges[task.id, default: 0] += 1
         if inTracker { pushStatus(status, of: task) }
+        closedWithGoal(closed, inTracker: inTracker)
+    }
+
+    /// The tasks a done one closed under it: their agents stop — a report of one would start the goal's lead again —
+    /// their own copies go, and their trackers' items move as their own Done would move them.
+    func closedWithGoal(_ subtasks: [ProjectTask], inTracker: Bool = true) {
+        for subtask in subtasks {
+            sessions[subtask.id]?.stop()
+            pendingReports[subtask.id] = nil
+            Task { await releaseOwnCopy(subtask.id) }
+            statusChanges[subtask.id, default: 0] += 1
+            if inTracker { pushStatus(.done, of: subtask) }
+        }
     }
 
     /// Whether an agent may mark the task done: only where its tracker syncs statuses and has a state for done, so
@@ -395,6 +434,13 @@ extension TaskWorkspace {
             let finish: [any Tool] = self.task(taskID).map(self.closesInTracker) == true ? [FinishTaskTool { [weak self] in
                 await MainActor.run {
                     guard let self, let task = self.task(taskID) else { return "The task is gone." }
+                    // Not while a task under it is at work or waits with questions: the user answers them first, and
+                    // Done would close them unanswered (the user, 2026-12-16).
+                    let open = (self.perform { try $0.subtasks(of: taskID) } ?? []).filter { $0.status == .running || $0.status == .waiting }
+                    if !open.isEmpty {
+                        return "Not done: " + open.map { "“\($0.title)” (@\($0.assignee ?? "nobody"), \($0.status.rawValue))" }.joined(separator: ", ")
+                            + " is still at work or waits for the user. Say in your answer what is left; the user closes the task."
+                    }
                     self.setStatus(.done, of: task)
                     return nil
                 }
@@ -554,11 +600,11 @@ extension TaskWorkspace {
         }
         if isLead(turn.agentID) {
             // A goal stays at work while the tasks the lead gave out are; one waiting is the user's now, as the goal.
-            if turn.errorMessage == nil, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) {
+            if turn.errorMessage == nil, task.status != .done, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) {
                 setStatus(.running, of: task)
             }
             deliverReports(to: taskID)
-        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, isLead(goal.assignee) {
+        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
         }
     }
@@ -772,6 +818,11 @@ extension TaskWorkspace {
 
     func deliverReports(to goalID: ProjectTask.ID) {
         guard var queue = pendingReports[goalID], !queue.isEmpty, let goal = perform({ try $0.task(goalID) }) ?? nil else { return }
+        // A goal done meanwhile takes no more reports: they would set its lead to work again.
+        guard goal.status != .done else {
+            pendingReports[goalID] = nil
+            return
+        }
         let session = session(for: goal)
         guard !session.isRunning, session.approval == nil else { return }
         let next = queue.removeFirst()
@@ -840,6 +891,8 @@ extension TaskWorkspace {
                                                      attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     }
                     sourceErrors[source.id] = nil
+                    // A task closed in its tracker closed the ones under it here.
+                    closedWithGoal(result.closedSubtasks)
                     // New comments mark their tasks, unless open now; a source read the first time brings its
                     // items' old comments, which are nothing new.
                     if !isFirst {

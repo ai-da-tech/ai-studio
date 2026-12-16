@@ -167,6 +167,15 @@ private struct SetStatus: Tool {
         if status == .done, !lead.closes(task) {
             throw LeadFailure("Done is the user's to set for \(LeadTools.shortID(task.id)): leave it waiting and say in your answer that it is finished.")
         }
+        // Not while its agent works, or a task under it works or waits with questions: Done would close them
+        // unanswered (the user, 2026-12-16).
+        if status == .done {
+            let open = ([task] + (try lead.store.subtasks(of: task.id))).filter { $0.status == .running || ($0.id != task.id && $0.status == .waiting) }
+            if !open.isEmpty {
+                throw LeadFailure("\(LeadTools.shortID(task.id)) isn't done: " + open.map { "“\($0.title)” is \($0.status.rawValue)" }.joined(separator: ", ")
+                                  + ". Say in your answer what is left; the user closes it.")
+            }
+        }
         try lead.store.setStatus(status, of: task.id)
         return ToolResult("\(LeadTools.shortID(task.id)) is now \(status.rawValue).")
     }

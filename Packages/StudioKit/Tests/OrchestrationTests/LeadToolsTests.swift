@@ -92,3 +92,21 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     _ = try await create.call(.object(["title": .string("Plan"), "agent": .string("planner")]))
     await #expect(throws: (any Error).self) { try await create.call(.object(["title": .string("X"), "agent": .string("boss")])) }
 }
+
+/// Done isn't set over work going on: a task its agent still works on, or one with a task under it at work or
+/// waiting with questions (the user, 2026-12-16: a task went done while @devops' questions were open).
+@Test func leadClosesNothingWithWorkOrQuestionsOpen() async throws {
+    let (store, goal, _, tools) = try setUp()
+    _ = try await tools["create_task"]!.call(.object(["title": .string("Deploy")]))
+    let task = try #require(try store.subtasks(of: goal.id).first)
+    let id = LeadTools.shortID(task.id)
+    try store.setStatus(.running, of: task.id)
+    await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
+    #expect(try store.task(task.id)?.status == .running)
+    try store.setStatus(.waiting, of: task.id)
+    let question = try store.add(ProjectTask(projectID: goal.projectID, title: "Which cluster?", status: .waiting, assignee: "devops", parentID: task.id))
+    await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
+    try store.setStatus(.done, of: question.id)
+    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
+    #expect(try store.task(task.id)?.status == .done)
+}

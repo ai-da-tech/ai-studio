@@ -56126,6 +56126,76 @@
         }
       }
     },
+    "Done with its main task %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Готово вместе с основной задачей %@"
+          }
+        }
+      }
+    },
+    "The task stays open here: the item doesn’t move to a finished state." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача здесь останется открытой: элемент не переходит в завершённое состояние."
+          }
+        }
+      }
+    },
+    "Spend on this task and its subtasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расход на задачу и её подзадачи"
+          }
+        }
+      }
+    },
+    "The task’s tokens with its subtasks’, without those read from the cache; by task, by model and over time" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены задачи вместе с подзадачами, без прочитанных из кэша; по задачам, по моделям и во времени"
+          }
+        }
+      }
+    },
+    "By task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По задачам"
+          }
+        }
+      }
+    },
+    "This task" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сама задача"
+          }
+        }
+      }
+    },
+    "%@ more read from the cache" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "И ещё %@ прочитано из кэша"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

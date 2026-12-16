@@ -88,6 +88,28 @@ public struct UsageStore: Sendable {
         try totals(Column("taskID") == id)
     }
 
+    /// Several tasks' tokens together, as a goal's with its subtasks'.
+    public func spend(ofTasks ids: [UUID]) throws -> [AgentSpend] {
+        try totals(ids.contains(Column("taskID")))
+    }
+
+    /// Each task's tokens, by task: a goal's own and each subtask's. Tasks that spent nothing are left out.
+    public func spendByTask(_ ids: [UUID]) throws -> [TaskSpend] {
+        try writer.read { db in
+            try Row.fetchAll(db, UsageRecord.filter(ids.contains(Column("taskID")))
+                .select(Column("taskID"), sum(Column("inputTokens")).forKey("input"), sum(Column("outputTokens")).forKey("output"),
+                        sum(Column("cachedTokens")).forKey("cached"), sum(Column("cacheWriteTokens")).forKey("written"), Self.guessed)
+                .group(Column("taskID")))
+            .map { TaskSpend(taskID: $0["taskID"], inputTokens: $0["input"] ?? 0, outputTokens: $0["output"] ?? 0, cachedTokens: $0["cached"] ?? 0,
+                             cacheWriteTokens: $0["written"] ?? 0, estimatedTokens: $0["guessed"] ?? 0) }
+        }
+    }
+
+    /// Several tasks' model turns, the earliest first.
+    public func records(ofTasks ids: [UUID]) throws -> [UsageRecord] {
+        try writer.read { db in try UsageRecord.filter(ids.contains(Column("taskID"))).order(Column("at")).fetchAll(db) }
+    }
+
     /// Each of a task's model turns, the earliest first: for its spend over time.
     public func records(ofTask id: UUID) throws -> [UsageRecord] {
         try writer.read { db in try UsageRecord.filter(Column("taskID") == id).order(Column("at")).fetchAll(db) }

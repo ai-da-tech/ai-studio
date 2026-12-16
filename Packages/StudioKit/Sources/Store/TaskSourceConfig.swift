@@ -197,6 +197,8 @@ public struct SourceSyncResult: Sendable, Equatable {
     public var created: [ProjectTask] = []
     public var updated = 0
     public var closed = 0
+    /// The tasks under the ones closed, done with them.
+    public var closedSubtasks: [ProjectTask] = []
     public var reopened = 0
     /// Tasks whose items were cancelled in their tracker, taken away.
     public var cancelled = 0

@@ -192,6 +192,8 @@ final class TaskWorkspace {
         guard let store else { return }
         // The demo's sample tasks show as running, with nobody behind them.
         if !UserDefaults.standard.bool(forKey: "StudioDemo") { _ = try? store.interruptRunning(in: project.id) }
+        // Subtasks left open under a goal done before they closed with it (the user, 2026-12-16).
+        _ = try? store.closeSubtasksOfDoneGoals(in: project.id)
         syncLoop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.syncSources()

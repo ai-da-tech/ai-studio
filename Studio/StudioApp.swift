@@ -548,6 +548,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task source settings", details: "Turn sources on per project, with label filters.", parentID: goal.id))
         try database.tasks.handOff(settings.id, to: "review", note: "Check the settings screen.")
         try database.tasks.setStatus(.waiting, of: settings.id)
+        // The goal's tokens and its subtasks', for its spend by task.
+        for (taskID, agent, input, cached) in [(goal.id, "lead", 96_000, 70_000), (source.id, "dev", 640_000, 590_000), (settings.id, "review", 48_000, 30_000)] {
+            try database.usage.record(UsageRecord(projectID: project.id, taskID: taskID, agentID: agent, provider: "anthropic", model: "claude-opus-5-5",
+                                                  inputTokens: input, outputTokens: input / 40, cachedTokens: cached))
+        }
         try database.tasks.append(TaskEntry(taskID: goal.id, kind: .turn(agentID: "lead", prompt: "Plan it and see it through.", answer: "Split the goal into two tasks: the GitHub issues server for @dev, and the settings, now with @review.", steps: ["list_files Packages/StudioKit/Sources", "create_task GitHub issues MCP server", "create_task Task source settings"], error: nil)))
         let sessions = try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
         // `-StudioDemoDeploy <folder>` adds a second project, the one that deploys, with a task passed on to it.

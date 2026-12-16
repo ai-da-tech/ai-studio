@@ -15,7 +15,8 @@ struct TaskSpendChip: View {
     @State private var showsDetail = false
 
     var body: some View {
-        let spend = workspace.spend(of: task.id)
+        // A goal's with its subtasks' (the user, 2026-12-16).
+        let spend = workspace.totalSpend(of: task.id)
         if !spend.isEmpty {
             // Without the tokens read back from the cache, which cost a tenth: the number that reads as the cost.
             let tokens = spend.reduce(0) { $0 + $1.tokens - $1.cachedTokens }
@@ -31,10 +32,16 @@ struct TaskSpendChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("The task’s tokens, without those read from the cache; by model and over time")
+            .help(workspace.subtaskTree(of: task.id).isEmpty
+                  ? "The task’s tokens, without those read from the cache; by model and over time"
+                  : "The task’s tokens with its subtasks’, without those read from the cache; by task, by model and over time")
             .popover(isPresented: $showsDetail, arrowEdge: .bottom) {
                 TaskSpendDetail(workspace: workspace, task: task)
             }
+            #if DEBUG
+            // `-StudioSheet taskSpend` opens it, for screenshots.
+            .task { if DebugSheet.wants("taskSpend") { try? await Task.sleep(for: .seconds(1)); showsDetail = true } }
+            #endif
         }
     }
 }
@@ -72,21 +79,24 @@ struct TaskSpendDetail: View {
     }
 
     var body: some View {
-        let spend = workspace.spend(of: task.id)
-        let records = workspace.usage(of: task.id)
+        let spend = workspace.totalSpend(of: task.id)
+        let records = workspace.usage(of: task.id, withSubtasks: true)
+        let breakdown = workspace.spendBreakdown(of: task.id)
         let models = Dictionary(grouping: spend, by: \.model).map { model, items in
             (model: model, input: items.reduce(0) { $0 + $1.inputTokens }, output: items.reduce(0) { $0 + $1.outputTokens },
              cached: items.reduce(0) { $0 + $1.cachedTokens }, written: items.reduce(0) { $0 + $1.cacheWriteTokens })
         }.sorted { $0.input + $0.output > $1.input + $1.output }
         VStack(alignment: .leading, spacing: 14) {
-            Text("Spend on this task").font(.headline)
+            Text(breakdown == nil ? "Spend on this task" : "Spend on this task and its subtasks").font(.headline)
             // Each number named for what it counts, none of them a total that reads as the price: the cache's tokens,
             // most of them, cost a tenth (an audit, 2026-12-16).
             let cached = spend.reduce(0) { $0 + $1.cachedTokens }
             let written = spend.reduce(0) { $0 + $1.cacheWriteTokens }
             let input = spend.reduce(0) { $0 + $1.inputTokens }
             let output = spend.reduce(0) { $0 + $1.outputTokens }
-            let answers = (workspace.entries[task.id] ?? []).filter { if case .turn = $0.kind { true } else { false } }.count
+            let answers = ([task] + (breakdown?.dropFirst().map(\.task) ?? [])).reduce(0) { count, item in
+                count + (workspace.entries[item.id] ?? (try? workspace.store?.entries(of: item.id)) ?? []).filter { if case .turn = $0.kind { true } else { false } }.count
+            }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
                 if answers > 0 { spendRow("Agents' answers", "\(answers)") }
                 spendRow("Model calls", "\(records.count)")
@@ -110,6 +120,8 @@ struct TaskSpendDetail: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            if let breakdown { byTask(breakdown) }
 
             Text("By model").font(.subheadline.weight(.semibold))
             // A row per model, its name over its bar: the chart's own labels sat on the bars in the narrow panel (the
@@ -184,6 +196,48 @@ struct TaskSpendDetail: View {
         }
         .padding(16)
         .frame(width: width)
+    }
+
+    /// The goal's own tokens and each subtask's, without the cache's, each with a bar on one scale.
+    @ViewBuilder private func byTask(_ breakdown: [(task: ProjectTask, spend: TaskSpend?)]) -> some View {
+        let tokens = breakdown.map { item in item.spend.map { $0.tokens - $0.cachedTokens } ?? 0 }
+        let most = max(tokens.max() ?? 0, 1)
+        Text("By task").font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(breakdown.enumerated()), id: \.element.task.id) { index, item in
+                let isGoal = index == 0
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        if isGoal {
+                            Image(systemName: "flag.fill").font(.caption2).foregroundStyle(.secondary)
+                            Text("This task").font(.callout.weight(.medium))
+                        } else {
+                            StatusDot(status: item.task.status)
+                            Text(verbatim: item.task.title).font(.callout).lineLimit(1).truncationMode(.tail)
+                                .help(Text(verbatim: item.task.title))
+                            if let assignee = item.task.assignee {
+                                Text(verbatim: "@" + assignee).font(.caption).foregroundStyle(AgentLook.color(assignee))
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Text(verbatim: tokens[index] > 0 ? shortTokens(tokens[index]) : "—")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(tokens[index] > 0 ? .primary : .secondary)
+                            .help(item.spend.map { Text("\(shortTokens($0.cachedTokens)) more read from the cache") } ?? Text(""))
+                    }
+                    GeometryReader { geometry in
+                        Capsule().fill(StudioColor.track)
+                            .overlay(alignment: .leading) {
+                                Capsule().fill(isGoal ? StudioColor.accent : StudioColor.accent.opacity(0.6))
+                                    .frame(width: tokens[index] > 0 ? max(4, geometry.size.width * CGFloat(tokens[index]) / CGFloat(most)) : 0)
+                            }
+                    }
+                    .frame(height: 4)
+                    .padding(.leading, isGoal ? 0 : 14)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Each model's running total after each of its turns, from nothing at the task's first turn.

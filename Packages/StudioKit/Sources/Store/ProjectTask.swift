@@ -146,6 +146,9 @@ public struct TaskEntry: Identifiable, Hashable, Sendable, Codable {
         /// The item was closed (or gone) in its tracker, and the task done with it: an open item seen there after this
         /// is reopened at once, unlike after a Done pressed here, which takes a while to reach the tracker.
         case closedInTracker(tracker: String)
+        /// The goal the task was part of, `goal` by its title, became done, and the task with it (the user, 2026-12-16:
+        /// a subtask stayed open under its finished goal). Counts as a Done pressed here.
+        case closedWithGoal(goal: String)
         /// `author` commented on the item after the task was done, and the task went back to the queue: an item
         /// still closed in the tracker, in `state` there (when it has states), doesn't make it done again until
         /// that changes. Only 0.5.12 wrote these; a comment no longer reopens a task.
@@ -217,6 +220,8 @@ extension ProjectTask {
                 break
             case .closedInTracker(let tracker):
                 history.append("- The item was closed in \(tracker), and the task became done.")
+            case .closedWithGoal(let goal):
+                history.append("- The goal «\(Self.clip(goal, 200))» became done, and this task with it.")
             case .reopenedByComment(let tracker, let author, _):
                 history.append("- \(author.isEmpty ? "Someone" : author) commented in \(tracker) after the task was done, and it went back to the queue.")
             case .createdInTracker(let tracker, let reference, let assignee):

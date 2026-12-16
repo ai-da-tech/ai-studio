@@ -12,12 +12,14 @@ public struct TaskStore: Sendable {
         if let state, let known = task.trackerState { return state != known }
         // Closed by the tracker itself, not here: open again there is reopened, whenever it is seen.
         let lastDone = try String.fetchOne(db, sql: """
-            SELECT kind FROM taskEntry WHERE taskID = ? AND (kind LIKE '%"status"%done%' OR kind LIKE '%"closedInTracker"%')
+            SELECT kind FROM taskEntry WHERE taskID = ? AND (kind LIKE '%"status"%done%' OR kind LIKE '%"closedInTracker"%'
+                OR kind LIKE '%"closedWithGoal"%')
             ORDER BY at DESC, rowid DESC LIMIT 1
             """, arguments: [task.id])
         if lastDone?.contains("\"closedInTracker\"") == true { return true }
-        let done = try Date.fetchOne(db, sql: "SELECT MAX(at) FROM taskEntry WHERE taskID = ? AND kind LIKE '%\"status\"%done%'",
-                                     arguments: [task.id])
+        let done = try Date.fetchOne(db, sql: """
+            SELECT MAX(at) FROM taskEntry WHERE taskID = ? AND (kind LIKE '%"status"%done%' OR kind LIKE '%"closedWithGoal"%')
+            """, arguments: [task.id])
         return done.map { Date().timeIntervalSince($0) > reopenAfter } ?? true
     }
 
@@ -98,15 +100,38 @@ public struct TaskStore: Sendable {
         }
     }
 
-    /// Sets the status, recording the change in the task's history; nothing happens if it is already so.
-    public func setStatus(_ status: TaskStatus, of id: ProjectTask.ID) throws {
+    /// Sets the status, recording the change in the task's history; nothing happens if it is already so. A task
+    /// done closes the tasks under it, down every level; they are returned.
+    @discardableResult
+    public func setStatus(_ status: TaskStatus, of id: ProjectTask.ID) throws -> [ProjectTask] {
         try writer.write { db in
-            guard var task = try ProjectTask.fetchOne(db, key: id), task.status != status else { return }
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.status != status else { return [] }
             task.status = status
             task.updatedAt = .now
             try task.update(db)
             try TaskEntry(taskID: id, kind: .status(status)).insert(db)
+            return status == .done ? try Self.closeSubtasks(of: task, db: db) : []
         }
+    }
+
+    /// The tasks under a done one, at every level, done with it (the user, 2026-12-16: "if the main task is done,
+    /// the subtask automatically"); each one's history says why. Returns those it closed.
+    static func closeSubtasks(of goal: ProjectTask, db: Database) throws -> [ProjectTask] {
+        var closed: [ProjectTask] = []
+        var parents = [goal]
+        var seen: Set<ProjectTask.ID> = [goal.id]
+        while let parent = parents.popLast() {
+            for var child in try ProjectTask.filter(Column("parentID") == parent.id).fetchAll(db) where seen.insert(child.id).inserted {
+                parents.append(child)
+                guard child.status != .done else { continue }
+                child.status = .done
+                child.updatedAt = .now
+                try child.update(db)
+                try TaskEntry(taskID: child.id, kind: .closedWithGoal(goal: parent.title)).insert(db)
+                closed.append(child)
+            }
+        }
+        return closed
     }
 
     /// Tasks left running when AI Studio quit have nobody working on them any more: they wait for the user,
@@ -124,6 +149,18 @@ public struct TaskStore: Sendable {
                 try TaskEntry(taskID: task.id, kind: .status(.waiting)).insert(db)
             }
             return stale.count
+        }
+    }
+
+    /// Tasks left open under a goal done before its subtasks closed with it: done now. Returns them.
+    @discardableResult
+    public func closeSubtasksOfDoneGoals(in projectID: Project.ID) throws -> [ProjectTask] {
+        try writer.write { db in
+            let goals = try ProjectTask.fetchAll(db, sql: """
+                SELECT DISTINCT goal.* FROM task goal JOIN task sub ON sub.parentID = goal.id
+                WHERE goal.projectID = ? AND goal.status = ? AND sub.status != ?
+                """, arguments: [projectID, TaskStatus.done.rawValue, TaskStatus.done.rawValue])
+            return try goals.flatMap { try Self.closeSubtasks(of: $0, db: db) }
         }
     }
 
@@ -171,6 +208,21 @@ public struct TaskStore: Sendable {
     }
 
     /// The tasks a goal was split into, oldest first.
+    /// Every task under this one, at every level, each after its parent.
+    public func allSubtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
+        var found: [ProjectTask] = []
+        var seen: Set<ProjectTask.ID> = [id]
+        var parents = [id]
+        while !parents.isEmpty {
+            let parent = parents.removeFirst()
+            for child in try subtasks(of: parent) where seen.insert(child.id).inserted {
+                found.append(child)
+                parents.append(child.id)
+            }
+        }
+        return found
+    }
+
     public func subtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
         try writer.read { db in try ProjectTask.filter(Column("parentID") == id).order(Column("createdAt"), Column("rowid")).fetchAll(db) }
     }
@@ -324,6 +376,12 @@ public struct TaskStore: Sendable {
                         try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
                         result.closed += 1
+                        let subtasks = try Self.closeSubtasks(of: task, db: db)
+                        result.closedSubtasks += subtasks
+                        // A subtask of the same source further on is written as it now is, not as it was read.
+                        for subtask in subtasks {
+                            if case .item(let id, let reference, _) = subtask.source, id == source.id { known[reference] = subtask }
+                        }
                     } else if followsStatus, item.isOpen, task.status == .done, item.isMine != false,
                               try Self.reopenedInTracker(task, state: item.state, db: db) || (item.isMine == true && wasMine == false) {
                         // Reopened there, or given back to the user: someone else's item stays done here.

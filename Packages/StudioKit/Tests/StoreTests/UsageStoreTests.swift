@@ -58,3 +58,29 @@ import Testing
     try database.usage.record(UsageRecord(taskID: task, agentID: "dev", provider: "claudeSubscription", model: "opus", inputTokens: 0, outputTokens: 0, cachedTokens: 5))
     #expect(try database.usage.records(ofTask: task).map(\.cachedTokens) == [5])
 }
+
+/// A goal's spend sums its subtasks' at every level, and comes apart by task (the user, 2026-12-16).
+@Test func aGoalSumsItsSubtasksSpend() throws {
+    let database = try StudioDatabase()
+    let owner = try database.projects.addLocal(folder: URL(filePath: "/tmp/goal-spend-\(UUID().uuidString)"))
+    let goal = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Goal", assignee: "lead"))
+    let child = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Code", assignee: "dev", parentID: goal.id))
+    let grandchild = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Deploy", assignee: "devops", parentID: child.id))
+    let quiet = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Docs", parentID: goal.id))
+    let elsewhere = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Other"))
+    for (task, agent, input, cached) in [(goal, "lead", 100, 50), (child, "dev", 1000, 900), (grandchild, "devops", 10, 0), (elsewhere, "dev", 7, 0)] {
+        try database.usage.record(UsageRecord(projectID: owner.id, taskID: task.id, agentID: agent, provider: "anthropic", model: "opus",
+                                              inputTokens: input, outputTokens: 1, cachedTokens: cached))
+    }
+    let tree = try database.tasks.allSubtasks(of: goal.id)
+    #expect(tree.map(\.id) == [child.id, quiet.id, grandchild.id])
+    let ids = [goal.id] + tree.map(\.id)
+    #expect(try database.usage.spend(ofTasks: ids).reduce(0) { $0 + $1.tokens } == 1113)
+    let byTask = Dictionary(uniqueKeysWithValues: try database.usage.spendByTask(ids).compactMap { item in item.taskID.map { ($0, item) } })
+    #expect(byTask[goal.id]?.tokens == 101)
+    #expect(byTask[child.id]?.cachedTokens == 900)
+    #expect(byTask[grandchild.id]?.tokens == 11)
+    #expect(byTask[quiet.id] == nil)
+    #expect(byTask[elsewhere.id] == nil)
+    #expect(try database.usage.records(ofTasks: ids).count == 3)
+}
