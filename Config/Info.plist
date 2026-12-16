@@ -29,5 +29,13 @@
     <key>StudioFigmaClientSecret</key><string>$(STUDIO_FIGMA_CLIENT_SECRET)</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
+    <!-- AI Studio talks to the user's own servers: Elasticsearch under ECK, a company GitLab, Vault, over http too.
+         ATS refused them past any trust the user gave (a 20-year certificate, a skipped check, 2026-12-16);
+         the system still checks every certificate unless the server's settings say otherwise. -->
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
 </dict>
 </plist>
