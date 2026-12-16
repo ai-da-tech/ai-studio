@@ -51,6 +51,27 @@ struct TurnView: View, Equatable {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 80)
             }
+            // What the user wrote while it worked, taken into this turn.
+            ForEach(Array(turn.added.enumerated()), id: \.offset) { _, text in
+                VStack(alignment: .trailing, spacing: 3) {
+                    Label("Added while it worked", systemImage: "text.badge.plus")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(verbatim: text)
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.leading, 80)
+            }
+            if turn.unprompted {
+                Label("Went on by itself: work it left running came back", systemImage: "arrow.uturn.backward.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack(alignment: .top, spacing: 10) {
             AgentAvatar(agentID: turn.agentID, size: 24)
             VStack(alignment: .leading, spacing: 8) {
@@ -187,7 +208,7 @@ struct ApprovalCard: View {
             HStack(spacing: 8) {
                 Button("Allow once") { resolve(.once) }
                     .buttonStyle(.borderedProminent)
-                if !approval.spec.alwaysAsks {
+                if approval.spec.canBeGranted {
                     Button("Allow for @\(agent.id)") { resolve(.forAgent) }
                 }
                 if !approval.spec.name.hasPrefix("ask_agent.@") {

@@ -250,7 +250,7 @@ private struct ToolRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if spec.alwaysAsks {
-                Label("asks every time", systemImage: "hand.raised")
+                Label(spec.grantable ? "asks until allowed for an agent" : "asks every time", systemImage: "hand.raised")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize()

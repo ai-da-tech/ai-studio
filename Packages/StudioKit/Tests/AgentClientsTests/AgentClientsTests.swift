@@ -92,6 +92,30 @@ import Testing
         await agent.close()
     }
 
+    /// Background work the agent started comes back after its turn ended: that turn of the agent's own is given to
+    /// `onUnprompted`, ended by its cost, rather than dropped for want of a prompt.
+    @Test(.timeLimit(.minutes(1))) func aTurnTheAgentTakesByItselfIsShown() async throws {
+        let host = LocalHost()
+        let agent = try ExternalAgentSession(name: "Fake", launch: host.launch("python3 -u '\(Self.script)'", in: "/tmp"), host: host, folder: "/tmp") { _ in nil }
+        let (turns, delivered) = AsyncStream.makeStream(of: AsyncStream<AgentUpdate>.self)
+        await agent.onUnprompted { delivered.yield($0) }
+        try await agent.connect()
+        try await agent.startSession()
+        var first: [AgentUpdate] = []
+        for await update in try await agent.prompt("background") { first.append(update) }
+        #expect(first.contains(.background(id: "b1")))
+        #expect(first.firstIndex(of: .background(id: "b1"))! > first.firstIndex { if case .tool(id: "b1", _, _, _) = $0 { true } else { false } }!)
+        #expect(first.last == .finished("end_turn"))
+        var later: [AgentUpdate] = []
+        for await turn in turns {
+            for await update in turn { later.append(update) }
+            break
+        }
+        #expect(later.contains(.message("finished")))
+        #expect(later.last == .finished("end_turn"))
+        await agent.close()
+    }
+
     @Test func refusingPicksTheAgentsRejectOption() async throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(atPath: folder) }
@@ -182,11 +206,39 @@ import Testing
             print(json.dumps({"type": "assistant", "parent_tool_use_id": None, "message": {"content": [{"type": "text", "text": "The subagent found two failing tests."}]}}), flush=True)
             print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done", "stop_reason": "end_turn"}), flush=True)
             continue
+        if text == "background":
+            print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w1", "name": "Workflow", "input": {"script": "..."}}]}}), flush=True)
+            print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "w1", "is_error": False, "content": "Workflow launched in background."}]}}), flush=True)
+            print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "started", "stop_reason": "end_turn"}), flush=True)
+            print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "The workflow is done."}]}}), flush=True)
+            print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done", "stop_reason": "end_turn"}), flush=True)
+            continue
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
         print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False, "content": "On branch main"}]}}), flush=True)
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "echo: " + text}]}}), flush=True)
         print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "echo: " + text, "stop_reason": "end_turn"}), flush=True)
     """
+
+    /// A workflow runs on after Claude's turn; the turn Claude takes when it is done comes to `onUnprompted`.
+    @Test(.timeLimit(.minutes(1))) func aWorkflowsResultComesInATurnOfClaudesOwn() async throws {
+        let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
+        try Self.fake.write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        let session = try ClaudeCodeSession(launch: LocalHost().launch("python3 -u '\(script.path(percentEncoded: false))'", in: "/tmp"))
+        let (turns, delivered) = AsyncStream.makeStream(of: AsyncStream<AgentUpdate>.self)
+        await session.onUnprompted { delivered.yield($0) }
+        var first: [AgentUpdate] = []
+        for await update in try await session.prompt("background") { first.append(update) }
+        #expect(first.contains(.background(id: "w1")))
+        #expect(first.last == .finished("end_turn"))
+        var later: [AgentUpdate] = []
+        for await turn in turns {
+            for await update in turn { later.append(update) }
+            break
+        }
+        #expect(later == [.message("The workflow is done."), .finished("end_turn")])
+        await session.close()
+    }
 
     @Test func turnsInOneProcess() async throws {
         let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
@@ -421,7 +473,7 @@ struct LiveSandboxAgentTests {
                 titles[id] = title
             case .plan(let steps): plan = steps
             case .finished(let reason): finished = reason
-            case .usage, .estimated: break
+            case .usage, .estimated, .background: break
             case .toolDetail(let id, _, let output, let changed):
                 if let output { outputs[id] = output }
                 changes += changed

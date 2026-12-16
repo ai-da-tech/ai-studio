@@ -499,11 +499,15 @@ extension TaskWorkspace {
         guard let current = self.task(task.id) else { return }
         if isWaiting, current.status == .running {
             setStatus(.waiting, of: current)
+            // A tool's request carries Allow and Deny in its notification; a plan is read in the task first.
+            let request = sessions[task.id].flatMap { $0.approval }.flatMap { $0.call.arguments["plan"]?.stringValue == nil ? $0 : nil }
+            if request != nil, let session = sessions[task.id] { ApprovalDesk.keep(session, for: current.id, title: current.title) }
+            let body = request.map { String(localized: "Run \($0.spec.name)?") } ?? String(localized: "An agent asks to go on.")
             if case .automation = current.source {
-                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true, task: current.id)
+                Notifier.post(title: current.title, body: body, needsYou: true, task: current.id, approval: request?.id)
             } else if Notifier.aboutAgents, !Notifier.isInView(current.id, shown: shownTask) {
-                Notifier.post(title: current.title, body: String(localized: "An agent asks to go on."), needsYou: true,
-                              subtitle: project.name + " · " + String(localized: "Needs you"), task: current.id)
+                Notifier.post(title: current.title, body: body, needsYou: true,
+                              subtitle: project.name + " · " + String(localized: "Needs you"), task: current.id, approval: request?.id)
             }
         }
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }

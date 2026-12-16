@@ -75,6 +75,11 @@ public final class ProjectGit {
     /// Called after anything that changes the working copy, so the Changes panel reads it again.
     public var changed: () -> Void = {}
     private var host: (any ProjectHost)?
+    /// Which host the page reads on, and a count of the project's moves to another: an answer, or an error, of a read
+    /// or an action begun on the last host isn't shown over the new one (the same folders on a sandbox are another
+    /// repository).
+    @ObservationIgnored private var hostIdentity: String?
+    @ObservationIgnored private var hostMoves = Freshness()
 
     public var repository: GitRepository? {
         guard let host, let root else { return nil }
@@ -97,8 +102,26 @@ public final class ProjectGit {
     public var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }
 
     public func configure(host: any ProjectHost, roots: [String]) {
+        let moved = hostIdentity != nil && hostIdentity != host.identity
+        hostIdentity = host.identity
         self.host = host
         self.roots = roots
+        if moved {
+            hostMoves.invalidate()
+            reads.invalidate()
+            summaryReads.invalidate()
+            loadingLog = false
+            busy = nil
+            log = []
+            graph = []
+            branches = []
+            state = GitState()
+            stashes = []
+            tags = []
+            defaultBranch = nil
+            summaries = [:]
+            error = nil
+        }
         if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
         Task { await refreshSummaries() }
         startFetching()
@@ -136,6 +159,7 @@ public final class ProjectGit {
     public func refreshSummaries() async {
         guard let host else { return }
         let ticket = summaryReads.begin()
+        let moves = hostMoves.latest
         let roots = roots
         let known = summaries
         let read = await withTaskGroup(of: (String, GitSummary?).self) { group in
@@ -149,7 +173,7 @@ public final class ProjectGit {
             return read
         }
         // An older read ending after a newer one — a fetch's, a commit's — doesn't put back what was before it.
-        guard summaryReads.isLatest(ticket), roots == self.roots else { return }
+        guard summaryReads.isLatest(ticket), hostMoves.isLatest(moves), roots == self.roots else { return }
         if read != summaries { summaries = read }
     }
     @ObservationIgnored private var summaryReads = Freshness()
@@ -218,12 +242,21 @@ public final class ProjectGit {
     /// what failed is listed by repository.
     public func performAll(_ title: @escaping (_ done: Int, _ total: Int) -> String, skips: @escaping (GitSummary?) -> Bool = { _ in false },
                     _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
-        guard let host, busy == nil else { return }
+        guard let host else {
+            error = Self.unreachable
+            return
+        }
+        guard busy == nil else {
+            error = Self.stillBusy
+            return
+        }
         error = nil
         let roots = roots
+        let moves = hostMoves.latest
         Task {
             var failures: [String] = []
             for (index, root) in roots.enumerated() {
+                guard hostMoves.isLatest(moves) else { return }
                 busy = title(index + 1, roots.count)
                 if skips(summaries[root]) { continue }
                 do {
@@ -232,6 +265,8 @@ public final class ProjectGit {
                     failures.append("\((root as NSString).lastPathComponent): \(error.localizedDescription)")
                 }
             }
+            // The project moved to another host meanwhile: what the last one answered isn't shown on this one.
+            guard hostMoves.isLatest(moves) else { return }
             busy = nil
             if !failures.isEmpty { self.error = failures.joined(separator: "\n") }
             await refresh()
@@ -240,14 +275,29 @@ public final class ProjectGit {
         }
     }
 
-    /// Runs `action` on the repository, then reads everything again; a failure shows in the tab.
-    public func perform(_ title: String, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
-        guard let repository, busy == nil else { return }
+    static var unreachable: String { String(localized: "The repository can’t be reached: nothing was done.") }
+    static var stillBusy: String { String(localized: "Git is still busy with another operation: try again when it ends.") }
+
+    /// Runs `action` on the repository (the page's, or `root`, another of the project's), then reads everything again;
+    /// a failure shows in the tab. One that can't start — no repository, git busy — is said, not dropped.
+    public func perform(_ title: String, in root: String? = nil, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
+        guard let repository = root.map({ repository(at: $0) }) ?? repository else {
+            error = Self.unreachable
+            return
+        }
+        guard busy == nil else {
+            error = Self.stillBusy
+            return
+        }
         busy = title
         error = nil
+        let moves = hostMoves.latest
         Task {
-            do { try await action(repository) } catch { self.error = error.localizedDescription }
+            var failure: String?
+            do { try await action(repository) } catch { failure = error.localizedDescription }
+            guard hostMoves.isLatest(moves) else { return }
             busy = nil
+            if let failure { self.error = failure }
             await refresh()
             await refreshSummaries()
             changed()

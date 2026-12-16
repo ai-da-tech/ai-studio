@@ -285,7 +285,7 @@ struct SandboxesPage: View {
                 HStack(spacing: 6) {
                     Text(verbatim: sandbox.name).font(.code()).lineLimit(1)
                     Text(Self.statusTitle(sandbox.status))
-                        .font(.caption2.weight(.medium))
+                        .font(.caption.weight(.medium))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
                         .background(Capsule().fill(sandbox.isRunning ? StudioColor.success.opacity(0.18) : Color.secondary.opacity(0.15)))

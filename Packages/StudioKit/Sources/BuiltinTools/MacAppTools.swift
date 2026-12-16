@@ -270,7 +270,8 @@ struct AppUITool: Tool {
             """,
         inputSchema: schema([AppWindows.appProperty, AppWindows.windowProperty, ("menu_bar", "boolean", "The app's menu bar and its menus, not a window.")], required: ["app"]),
         risk: .read,
-        alwaysAsks: true
+        alwaysAsks: true,
+        grantable: true
     )
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {

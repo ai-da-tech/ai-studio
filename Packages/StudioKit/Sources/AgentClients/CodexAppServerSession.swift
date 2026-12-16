@@ -31,6 +31,23 @@ public actor CodexAppServerSession: CodingAgentSession {
     /// Whether the app-server is gone, and who wants to know when it goes.
     private var gone = false
     private var onEnd: (@Sendable () -> Void)?
+    /// Its subagents (`spawnAgent`), each in a thread of its own, told to `onWork`.
+    private var work = CodexWorkReader()
+    private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
+
+    public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
+        workHandler = handler
+    }
+
+    /// `turn/steer`: the message joins the turn at work, which Codex reads at its next step.
+    public func steer(_ text: String) async throws -> Bool {
+        guard let threadID, let turnID, updates != nil else { return false }
+        _ = try await connection.request("turn/steer", .object([
+            "threadId": .string(threadID), "expectedTurnId": .string(turnID),
+            "input": .array([.object(["type": .string("text"), "text": .string(text)])]),
+        ]))
+        return true
+    }
 
     /// Starts `launch` (a `codex app-server`) in `folder`. `permission` answers each request to act with an option
     /// id — `accept`, `acceptForSession` — or nil to decline it.
@@ -186,7 +203,16 @@ public actor CodexAppServerSession: CodingAgentSession {
     // MARK: What Codex says
 
     private func received(_ method: String, _ params: JSONValue) {
-        if let thread = params["threadId"]?.stringValue, thread != threadID { return }
+        if let thread = params["threadId"]?.stringValue, thread != threadID {
+            // A subagent's thread: its items are its steps and its answer, not this turn's.
+            if method == "item/started" || method == "item/completed", let workHandler {
+                for found in work.events(inThread: thread, item: params["item"] ?? .null, completed: method == "item/completed") { workHandler(found) }
+            }
+            return
+        }
+        if method == "item/started" || method == "item/completed", let workHandler {
+            for found in work.events(fromItem: params["item"] ?? .null) { workHandler(found) }
+        }
         switch method {
         case "turn/started":
             started(params["turn"]?["id"]?.stringValue)

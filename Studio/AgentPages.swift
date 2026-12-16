@@ -475,7 +475,7 @@ private struct BuiltInAgentRow: View {
                  engine: AgentEngineText.summary(provider: providerID, model: model, effort: effort),
                  mode: AgentModes.shared.mode(for: agent.id), isPicked: isPicked, pick: pick) {
             if isMade {
-                Text("Yours").font(.caption2).foregroundStyle(.secondary)
+                Text("Yours").font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
             }
         }

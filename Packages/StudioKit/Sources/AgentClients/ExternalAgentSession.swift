@@ -17,8 +17,22 @@ public enum AgentUpdate: Sendable, Equatable {
     /// Tokens guessed while the turn runs, a call to the model at a time (`ACPUsageEstimate`): the agent's own
     /// count at the end, where it gives one, replaces them.
     case estimated(TokenUsage)
+    /// The tool call started work that goes on in the background (`run_in_background`, a workflow): the agent's
+    /// turn may end before it does, and the agent comes back with its result in a turn of its own.
+    case background(id: String)
     /// The turn ended: `end_turn`, `max_tokens`, `refusal`, `cancelled`…
     case finished(String)
+}
+
+extension AgentUpdate {
+    /// Whether a Claude Code tool call, as ACP or stream-json gives it, left work running in the background: its
+    /// input asked for it, its answer names a background task, or it is a workflow, which always runs so.
+    static func startsBackground(tool: String?, input: JSONValue?, response: JSONValue?) -> Bool {
+        if tool == "Workflow" { return true }
+        if input?["run_in_background"] == .bool(true) { return true }
+        if let id = response?["backgroundTaskId"]?.stringValue, !id.isEmpty { return true }
+        return false
+    }
 }
 
 /// A way the agent offers to log in, from its `initialize` answer.
@@ -91,6 +105,21 @@ public actor ExternalAgentSession {
     /// Whether a session closed can be continued in a new process.
     public var canContinue: Bool { resumes || loads }
     private var updates: AsyncStream<AgentUpdate>.Continuation?
+    /// Who takes a turn the agent starts by itself, between prompts (`onUnprompted`).
+    private var unpromptedHandler: (@Sendable (AsyncStream<AgentUpdate>) -> Void)?
+    /// Whether `updates` is such a turn, not a prompt's; with its tool calls not yet finished, and its last word.
+    private var unprompted = false
+    private var unpromptedOpenTools: Set<String> = []
+    private var unpromptedQuiet: Task<Void, Never>?
+    /// Tool calls that said they run on in the background, not yet finished: told as such when they finish well.
+    private var backgroundCandidates: Set<String> = []
+    private var work = ACPWorkReader()
+    private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
+    /// Whether the agent takes a prompt while one is at work, reading it into that turn (Claude Code's adapter says
+    /// `promptQueueing`): the first prompt then ends, and the turn goes on under the second.
+    private var queuesPrompts = false
+    /// Counts prompts sent: only the latest one's answer ends the turn.
+    private var prompts = 0
     /// What the session's calls to the model take, guessed from what passes; kept between turns, as the
     /// conversation is.
     private var estimate = ACPUsageEstimate()
@@ -154,6 +183,7 @@ public actor ExternalAgentSession {
             "clientInfo": .object(["name": .string("ai-studio"), "title": .string("AI Studio"), "version": .string("0.1")]),
         ]))
         let capabilities = result["agentCapabilities"]
+        queuesPrompts = capabilities?["_meta"]?["claudeCode"]?["promptQueueing"] == .bool(true)
         loads = capabilities?["loadSession"] == .bool(true)
         resumes = capabilities?["sessionCapabilities"]?["resume"] != nil
         if let info = result["agentInfo"] {
@@ -243,8 +273,19 @@ public actor ExternalAgentSession {
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
         guard let sessionID else { throw ACPConnection.RemoteError(code: -32603, message: "No session yet.") }
         let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        // A turn the agent took by itself ends where the user's begins.
+        if unprompted { finishUpdates("end_turn") }
         updates?.finish()
         updates = continuation
+        send(text, in: sessionID)
+        return stream
+    }
+
+    /// One prompt, its updates going to the turn open now; its answer ends the turn unless a later prompt went on
+    /// with it.
+    private func send(_ text: String, in sessionID: String) {
+        prompts += 1
+        let number = prompts
         estimate.asked(text.count)
         Task {
             do {
@@ -254,15 +295,28 @@ public actor ExternalAgentSession {
                 ]))
                 // The turn's last words came as notifications before the answer: they go out before it ends.
                 await handled(notifications)
+                if let usage = Self.usage(result["usage"]), usage.input + usage.output > 0 { updates?.yield(.usage(usage)) }
+                // A message sent while it worked carries the turn on.
+                guard number == prompts else { return }
                 if let written = estimate.flush() { updates?.yield(.estimated(written)) }
-                if let usage = Self.usage(result["usage"]) { updates?.yield(.usage(usage)) }
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
+                guard number == prompts else { return }
                 updates?.yield(.message("\n\(error.localizedDescription)"))
                 finishUpdates("error")
             }
         }
-        return stream
+    }
+
+    public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
+        workHandler = handler
+    }
+
+    /// A message for the turn at work, where the agent queues prompts into it; its updates go on in the same turn.
+    public func steer(_ text: String) async throws -> Bool {
+        guard queuesPrompts, let sessionID, updates != nil, !unprompted else { return false }
+        send(text, in: sessionID)
+        return true
     }
 
     public func cancel() async throws {
@@ -316,6 +370,44 @@ public actor ExternalAgentSession {
         updates?.yield(.finished(reason))
         updates?.finish()
         updates = nil
+        unprompted = false
+        unpromptedOpenTools = []
+        unpromptedQuiet?.cancel()
+        unpromptedQuiet = nil
+    }
+
+    /// Called with each turn the agent takes by itself between prompts.
+    public func onUnprompted(_ handler: @escaping @Sendable (AsyncStream<AgentUpdate>) -> Void) {
+        unpromptedHandler = handler
+    }
+
+    /// What the agent says with no prompt open is a turn of its own — its background work came back — given to
+    /// `onUnprompted`; nil when no one takes such turns.
+    private func unpromptedTurn() -> AsyncStream<AgentUpdate>.Continuation? {
+        guard let unpromptedHandler else { return nil }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        updates = continuation
+        unprompted = true
+        unpromptedHandler(stream)
+        return continuation
+    }
+
+    /// Claude Code says a turn's cost as it ends it; another agent's turn of its own ends when it has gone quiet for
+    /// a while with no tool call under way.
+    private func quietCheck() {
+        unpromptedQuiet?.cancel()
+        guard unprompted else { return }
+        unpromptedQuiet = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            await self?.endQuietTurn()
+        }
+    }
+
+    private func endQuietTurn() {
+        guard unprompted, unpromptedOpenTools.isEmpty else { return }
+        if let written = estimate.flush() { updates?.yield(.estimated(written)) }
+        finishUpdates("end_turn")
     }
 
     // MARK: What the agent says
@@ -331,13 +423,23 @@ public actor ExternalAgentSession {
             return
         case "usage_update":
             if let used = update["used"]?.intValue { estimate.told(used: used) }
+            // Claude Code tells what a turn cost as the turn ends; a prompt's ends with the prompt's answer.
+            if unprompted, update["cost"] != nil {
+                if let written = estimate.flush() { updates?.yield(.estimated(written)) }
+                finishUpdates("end_turn")
+            }
             return
         default:
             break
         }
         // A loaded session's history replayed: it was shown when it happened.
-        guard let updates, !replaying else { return }
-        switch update["sessionUpdate"]?.stringValue {
+        guard !replaying else { return }
+        if let workHandler { for found in work.events(from: update) { workHandler(found) } }
+        let kind = update["sessionUpdate"]?.stringValue
+        let turnContent = ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].contains(kind ?? "")
+        guard let updates = updates ?? (turnContent ? unpromptedTurn() : nil) else { return }
+        defer { quietCheck() }
+        switch kind {
         case "agent_message_chunk":
             if let text = update["content"]?["text"]?.stringValue {
                 spoke(text.count)
@@ -355,6 +457,20 @@ public actor ExternalAgentSession {
             }
             if let status = update["status"]?.stringValue, status == "completed" || status == "failed" {
                 if let written = estimate.returned(Self.resultSize(update)) { updates.yield(.estimated(written)) }
+                unpromptedOpenTools.remove(id)
+            } else if unprompted {
+                unpromptedOpenTools.insert(id)
+            }
+            // Its input, its answer or its name may tell it runs on in the background; once it has started well, it is said.
+            let claude = update["_meta"]?["claudeCode"]
+            if AgentUpdate.startsBackground(tool: claude?["toolName"]?.stringValue, input: update["rawInput"], response: claude?["toolResponse"]) {
+                backgroundCandidates.insert(id)
+            }
+            defer {
+                let status = update["status"]?.stringValue
+                if status == "completed" || status == "failed", backgroundCandidates.remove(id) != nil, status == "completed" {
+                    updates.yield(.background(id: id))
+                }
             }
             // What it is about, once the agent says: what a command is for, or the file, from its input, else its title.
             let input = update["rawInput"]

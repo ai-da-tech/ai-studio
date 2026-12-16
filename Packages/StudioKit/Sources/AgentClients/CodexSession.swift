@@ -18,6 +18,13 @@ public actor CodexSession: CodingAgentSession {
     private var failure: String?
     /// Counts turns, so a finished turn's process can't touch the next one's updates.
     private var turn = 0
+    /// Its subagents (`spawn_agent`), told to `onWork`; `codex exec` has no way to take a message mid-turn.
+    private var work = CodexWorkReader()
+    private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
+
+    public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
+        workHandler = handler
+    }
 
     /// `skipApprovals` runs commands without asking and without Codex's own sandbox, which only a Docker
     /// Sandbox around it allows; otherwise Codex only reads.
@@ -93,6 +100,7 @@ public actor CodexSession: CodingAgentSession {
         case "thread.started":
             threadID = event["thread_id"]?.stringValue ?? threadID
         case "item.started", "item.updated", "item.completed":
+            if let workHandler { for found in work.events(fromItem: event["item"] ?? .null) { workHandler(found) } }
             item(event["item"] ?? .null, done: event["type"]?.stringValue == "item.completed")
         case "turn.completed":
             if let usage = event["usage"], let output = usage["output_tokens"]?.intValue {

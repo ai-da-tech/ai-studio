@@ -47,6 +47,10 @@ final class AgentSession {
         var usage = TokenUsage(input: 0, output: 0)
         /// `usage` is guessed (an ACP agent that tells its tokens only at the end, or never), shown with ≈.
         var estimated = false
+        /// The agent went on by itself, with no question: its background work came back.
+        var unprompted = false
+        /// What the user wrote while it worked, which it took into the turn.
+        var added: [String] = []
     }
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
@@ -211,7 +215,13 @@ final class AgentSession {
     var onTurnFinished: (Turn) -> Void = { _ in }
     var turns: [Turn] = []
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
-    private(set) var helpers: [AgentHelper] = []
+    var helpers: [AgentHelper] = []
+    /// The agent's program's background work by its id, to its helper on the map.
+    @ObservationIgnored var workHelpers: [String: UUID] = [:]
+    /// What the user wrote while AI Studio's own agent worked, not yet taken by it between its steps.
+    @ObservationIgnored var pendingInterjections: [String] = []
+    /// Ends the listening to the last program's background work and its turns of its own.
+    @ObservationIgnored var stopListening: () -> Void = {}
     /// The message being written and its files, not sent yet: kept while another task or chat is looked at.
     var draft = ""
     var draftFiles: [URL] = []
@@ -221,6 +231,11 @@ final class AgentSession {
         didSet {
             // A turn ending writes out what it streamed last, before anything reads its answer.
             if !isRunning { flushStream() }
+            // What AI Studio's own agent didn't take before its run ended waits for the next turn, first.
+            if oldValue, !isRunning, !pendingInterjections.isEmpty {
+                queued.insert(contentsOf: pendingInterjections.map { Queued(text: $0, files: []) }, at: 0)
+                pendingInterjections = []
+            }
             if oldValue, !isRunning { deliverQueued() }
             if !oldValue, isRunning { onTurnStarted() }
         }
@@ -354,7 +369,14 @@ final class AgentSession {
     var checkpoint: () async -> Void = {}
     var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
-    var external: (any CodingAgentSession)?
+    var external: (any CodingAgentSession)? {
+        didSet {
+            guard (external as AnyObject?) !== (oldValue as AnyObject?) else { return }
+            stopListening()
+            stopListening = {}
+            if let external { listen(to: external) }
+        }
+    }
     var externalAgentID: String?
     /// Whether the external session has had a question yet.
     var externalAsked = false
@@ -538,7 +560,8 @@ final class AgentSession {
                 }
             }
             defer { subagentSink.finish(); spendSink.finish(); progressSink.finish() }
-            let runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
+            var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
+            runtime.interjections = { await self.takeInterjections() }
             do {
                 // The text of the model turn under way: a restart takes it back from what was answered.
                 var turnText = ""
@@ -620,7 +643,19 @@ final class AgentSession {
                         model: "Claude Pro/Max · Claude Code · opus", startedAt: now.addingTimeInterval(-90), endedAt: now.addingTimeInterval(-52),
                         usage: TokenUsage(input: 61_000, output: 1_400), steps: ["read_file PLAN.md"],
                         report: "Yes, for now: templates carry them, and SSH projects need no file written."),
+            AgentHelper(id: UUID(), kind: .subagent, title: "Review the migration", prompt: "Read the new migration and the code that uses the column; report anything that breaks old rows.",
+                        model: "claude-haiku-5-5", startedAt: now.addingTimeInterval(-25), usage: TokenUsage(input: 31_200, output: 0),
+                        steps: ["Read Sources/Store/Migrations.swift", "Grep payment_kind"], activity: "Running Read Sources/Store/TaskStore.swift"),
+            AgentHelper(id: UUID(), kind: .command, title: "Run the test suite", prompt: "swift test --package-path Packages/StudioKit",
+                        model: "", startedAt: now.addingTimeInterval(-70)),
         ]
+        // `-StudioAgentMapRunning YES`: the agent at work, a message written while it works, one taken into its turn.
+        if UserDefaults.standard.bool(forKey: "StudioAgentMapRunning") {
+            turns.append(Turn(agentID: agent.id, question: "Сделай миграцию для способа оплаты", added: ["И проверь, что старые платежи без способа оплаты читаются"]))
+            turns.append(Turn(agentID: agent.id, question: "", unprompted: true))
+            isRunning = true
+            draft = "Ещё обнови README"
+        }
     }
     #endif
 

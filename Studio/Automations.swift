@@ -194,7 +194,7 @@ enum Notifier {
     /// Whether new comments and tasks from trackers do.
     static var aboutTracker: Bool { UserDefaults.standard.object(forKey: trackerKey) as? Bool ?? true }
 
-    static func post(title: String, body: String, needsYou: Bool, subtitle: String? = nil, task: UUID? = nil) {
+    static func post(title: String, body: String, needsYou: Bool, subtitle: String? = nil, task: UUID? = nil, approval: UUID? = nil) {
         guard FocusSettings.allows(needsYou: needsYou) else { return }
         #if DEBUG
         // A copy started for screenshots says nothing.
@@ -212,6 +212,12 @@ enum Notifier {
                 content.userInfo = ["task": task.uuidString]
                 // One notification per task: a newer one replaces the older.
                 content.threadIdentifier = task.uuidString
+                // A request for a tool is answered from the notification itself — Allow once or Deny — so the window
+                // keeps the page it shows, and its approval stays bound to this task and this request.
+                if let approval {
+                    content.categoryIdentifier = ApprovalDesk.category
+                    content.userInfo["approval"] = approval.uuidString
+                }
             }
             try? await center.add(UNNotificationRequest(identifier: task.map { $0.uuidString + "." + UUID().uuidString } ?? UUID().uuidString, content: content, trigger: nil))
         }
@@ -232,10 +238,70 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, Send
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let id = (response.notification.request.content.userInfo["task"] as? String).flatMap(UUID.init) else { return }
+        let info = response.notification.request.content.userInfo
+        guard let id = (info["task"] as? String).flatMap(UUID.init) else { return }
+        if let request = (info["approval"] as? String).flatMap(UUID.init) {
+            switch response.actionIdentifier {
+            case ApprovalDesk.allowAction:
+                await MainActor.run { ApprovalDesk.resolve(request, of: id, .once) }
+                return
+            case ApprovalDesk.denyAction:
+                await MainActor.run { ApprovalDesk.resolve(request, of: id, .deny) }
+                return
+            case ApprovalDesk.openAction:
+                break
+            default:
+                // A click on the banner itself leaves the main window as it is — an agent may be looking at it — and
+                // shows the question in a small window of its own.
+                if await MainActor.run(body: { ApprovalDesk.show(request, of: id) }) { return }
+            }
+        }
         await MainActor.run { AppDelegate.current?.openMainWindow() }
         // The window, just opened, listens a moment later.
         try? await Task.sleep(for: .milliseconds(400))
         await MainActor.run { NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: id) }
+    }
+}
+
+/// Requests for a tool, answered without opening the task: the notification's Allow and Deny act on the session that
+/// asked. Only this one request is answered — a notification left from an earlier one does nothing — and nothing
+/// here allows more than the one call.
+@MainActor
+enum ApprovalDesk {
+    nonisolated static let category = "tool-approval"
+    static let allowAction = "tool-approval.allow"
+    static let denyAction = "tool-approval.deny"
+    static let openAction = "tool-approval.open"
+
+    private struct Waiting {
+        weak var session: AgentSession?
+        let title: String
+    }
+    private static var sessions: [UUID: Waiting] = [:]
+
+    static func register() {
+        let actions = [
+            UNNotificationAction(identifier: allowAction, title: String(localized: "Allow once"), options: []),
+            UNNotificationAction(identifier: denyAction, title: String(localized: "Deny"), options: [.destructive]),
+            UNNotificationAction(identifier: openAction, title: String(localized: "Open Task"), options: [.foreground]),
+        ]
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: category, actions: actions, intentIdentifiers: [], options: [])
+        ])
+    }
+
+    /// Notes the session whose task asks, to answer from its notification.
+    static func keep(_ session: AgentSession, for task: UUID, title: String) { sessions[task] = Waiting(session: session, title: title) }
+
+    /// Shows the request in its own window, if it still waits; false when it was answered meanwhile.
+    static func show(_ request: UUID, of task: UUID) -> Bool {
+        guard let waiting = sessions[task], let session = waiting.session, session.approval?.id == request else { return false }
+        ApprovalPanel.show(session, task: task, title: waiting.title)
+        return true
+    }
+
+    static func resolve(_ request: UUID, of task: UUID, _ choice: AgentSession.Choice) {
+        guard let session = sessions[task]?.session, let approval = session.approval, approval.id == request else { return }
+        session.resolve(choice)
     }
 }

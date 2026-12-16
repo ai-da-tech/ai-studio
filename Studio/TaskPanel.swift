@@ -83,7 +83,7 @@ struct TaskPanel: View {
                         .foregroundStyle(AgentLook.color(part.agentID))
                     if hasIt {
                         Text("Has the task")
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption.weight(.semibold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
                             .background(AgentLook.color(part.agentID).opacity(0.15), in: Capsule())

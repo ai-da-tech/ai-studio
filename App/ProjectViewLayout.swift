@@ -628,13 +628,14 @@ extension ProjectView {
         }
         ToolbarItem(placement: .primaryAction) {
             HStack(spacing: 8) {
-                ControlGroupBox {
+                ControlGroupBox(spacing: 0) {
                     // Tasks | Code has the board at its bottom; the other layouts here. Git, Databases and Kubernetes
                     // are at the bottom in every layout.
                     if layout != .modes {
                         Button(action: showBoard) {
                             Image(systemName: "rectangle.split.3x1")
                                 .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
+                                .toolbarIcon()
                         }
                         .help("Kanban (⇧⌘B)")
                         .accessibilityLabel("Kanban")
@@ -644,6 +645,7 @@ extension ProjectView {
                     } label: {
                         Image(systemName: "rectangle.bottomthird.inset.filled")
                             .foregroundStyle(workspace.runs.showsPanel ? StudioColor.accent : .secondary)
+                            .toolbarIcon()
                     }
                     .keyboardShortcut("j")
                     .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
@@ -654,6 +656,7 @@ extension ProjectView {
                         } label: {
                             Image(systemName: "bubble.left.and.text.bubble.right")
                                 .foregroundStyle(showsChat ? StudioColor.accent : .secondary)
+                                .toolbarIcon()
                         }
                         .keyboardShortcut("0", modifiers: [.command, .control])
                         .help("Show or hide the task’s chat (⌃⌘0)")
@@ -666,6 +669,7 @@ extension ProjectView {
                         } label: {
                             Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
                                 .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                                .toolbarIcon()
                         }
                         .keyboardShortcut("0", modifiers: [.command, .option])
                         .help("Show or hide the files panel (⌥⌘0)")

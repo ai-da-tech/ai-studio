@@ -10,12 +10,13 @@ struct DebugControls: View {
 
     var body: some View {
         if debugger.hasConfigurations {
-            ControlGroupBox {
+            ControlGroupBox(spacing: 0) {
                 Button {
                     if let chosen = debugger.chosen { start(chosen) }
                 } label: {
                     Image(systemName: "ladybug.fill")
                         .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
+                        .toolbarIcon()
                         .overlay(alignment: .topTrailing) {
                             // Something is being debugged: a pulsing dot, seen with the panel closed too.
                             if debugger.isActive {
@@ -61,7 +62,7 @@ struct DebugControls: View {
                         Button("Remove All Breakpoints", systemImage: "circle.slash") { debugger.clearBreakpoints() }
                     }
                 } label: {
-                    Image(systemName: "list.bullet")
+                    Image(systemName: "list.bullet").toolbarIcon()
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.visible)
@@ -146,7 +147,10 @@ private struct DebugToolbar: View {
                 HStack(spacing: 6) {
                     SessionDot(color: color(session.state), pulses: session.state == .starting || session.state == .running || session.isStopping)
                     Text(verbatim: session.name).font(.caption).lineLimit(1)
-                    Button { debugger.close(session) } label: { Image(systemName: "xmark").font(.caption2) }
+                    Button { debugger.close(session) } label: {
+                        Image(systemName: "xmark").font(.caption2).frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                        .buttonStyle(.borderless)
                         .help("Stop and close")
                         .accessibilityLabel("Close")
                 }
@@ -303,7 +307,7 @@ private struct FramesList: View {
                             .lineLimit(1)
                         if let path = frame.path {
                             Text(verbatim: "\((path as NSString).lastPathComponent):\(frame.line)")
-                                .font(.caption2)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -344,7 +348,7 @@ private struct VariablesList: View {
                         Button {
                             debugger.watches.removeAll { $0 == expression }
                         } label: {
-                            Image(systemName: "xmark").font(.caption2)
+                            Image(systemName: "xmark").font(.caption2).frame(width: 24, height: 24).contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
                         .help("Stop watching")
@@ -413,8 +417,8 @@ private struct VariableRow: View {
             if let type = node.type, !type.isEmpty {
                 Spacer(minLength: 4)
                 Text(verbatim: type)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }

@@ -56196,6 +56196,156 @@
         }
       }
     },
+    "An Agent Asks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Агент спрашивает"
+          }
+        }
+      }
+    },
+    "Answered." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответ дан."
+          }
+        }
+      }
+    },
+    "Stopped before it answered." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановлен, не успев ответить."
+          }
+        }
+      }
+    },
+    "Added while it worked" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавлено во время работы"
+          }
+        }
+      }
+    },
+    "Went on by itself: work it left running came back" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжил сам: вернулась работа, оставленная в фоне"
+          }
+        }
+      }
+    },
+    "Start it as a subtask, with an agent of its own beside this work (⌥⌘↩)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запустить отдельной подзадачей со своим агентом, параллельно этой работе (⌥⌘↩)"
+          }
+        }
+      }
+    },
+    "Start as a subtask" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запустить подзадачей"
+          }
+        }
+      }
+    },
+    "Add to the work under way: the agent reads it at its next step and takes it into account, or gives a separate job to a subagent (⌘↩)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить к текущей работе: агент прочтёт это на следующем шаге и учтёт, а отдельную работу отдаст субагенту (⌘↩)"
+          }
+        }
+      }
+    },
+    "Add to the work under way" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавить к текущей работе"
+          }
+        }
+      }
+    },
+    "Subtask" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подзадача"
+          }
+        }
+      }
+    },
+    "Connection failed" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключение не удалось"
+          }
+        }
+      }
+    },
+    "Prod" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прод"
+          }
+        }
+      }
+    },
+    "Preprod" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Препрод"
+          }
+        }
+      }
+    },
+    "asks until allowed for an agent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "спрашивает, пока не разрешено агенту"
+          }
+        }
+      }
+    },
+    "Server %@. Connect again" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сервер %@. Подключиться снова"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {
@@ -56462,6 +56612,206 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ — этот Mac"
+          }
+        }
+      }
+    },
+    "Choose a database": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите базу данных"
+          }
+        }
+      }
+    },
+    "Pick a table, collection or key in the panel on the side to read it here, or add another connection.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите таблицу, коллекцию или ключ в боковой панели, чтобы открыть их здесь, или добавьте ещё одно подключение."
+          }
+        }
+      }
+    },
+    "Show the rows that match (⌘↩, or ↩ in a field)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать подходящие строки (⌘↩ или ↩ в поле)"
+          }
+        }
+      }
+    },
+    "Production": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прод"
+          }
+        }
+      }
+    },
+    "Preproduction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Препрод"
+          }
+        }
+      }
+    },
+    "Test": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тест"
+          }
+        }
+      }
+    },
+    "Choose a Cluster": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите кластер"
+          }
+        }
+      }
+    },
+    "Open a cluster in the panel and pick Overview, Pods or another kind.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте кластер в панели и выберите Обзор, Поды или другой вид."
+          }
+        }
+      }
+    },
+    "Add Clusters…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить кластеры…"
+          }
+        }
+      }
+    },
+    "Open Task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть задачу"
+          }
+        }
+      }
+    },
+    "The repository can’t be reached: nothing was done.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий недоступен: ничего не сделано."
+          }
+        }
+      }
+    },
+    "Git is still busy with another operation: try again when it ends.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Git ещё занят другой операцией: повторите, когда она закончится."
+          }
+        }
+      }
+    },
+    "the repository can’t be reached": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "репозиторий недоступен"
+          }
+        }
+      }
+    },
+    "The repository can’t be reached: nothing can be pushed.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Репозиторий недоступен: пушить нечего."
+          }
+        }
+      }
+    },
+    "Unaccept: untick this file, so the next commit leaves it out": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снять приёмку: убрать отметку с файла, и следующий коммит его не возьмёт"
+          }
+        }
+      }
+    },
+    "Accept: tick this file for the next commit (it goes into the index). Nothing is committed until you press Commit": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять: отметить файл для следующего коммита (он попадает в индекс). Пока не нажат Commit, ничего не коммитится"
+          }
+        }
+      }
+    },
+    "Commit the ticked files, the ones Accepted in the diff (⌘↩)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Закоммитить отмеченные файлы, принятые в диффе (⌘↩)"
+          }
+        }
+      }
+    },
+    "The model needs nearly all of this Mac's free memory: other apps may slow down while it runs.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели нужна почти вся свободная память этого Mac: другие приложения могут тормозить, пока она работает."
+          }
+        }
+      }
+    },
+    "The model needs more memory than this Mac has, even quantized.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели нужно больше памяти, чем есть у этого Mac, даже в квантованном виде."
+          }
+        }
+      }
+    },
+    "Hides search results that need more memory than this Mac has. Models marked \"tight on memory\" stay: they run, but nearly fill the free memory.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрывает результаты поиска, которым нужно больше памяти, чем есть у этого Mac. Модели с пометкой «впритык по памяти» остаются: они запускаются, но занимают почти всю свободную память."
           }
         }
       }

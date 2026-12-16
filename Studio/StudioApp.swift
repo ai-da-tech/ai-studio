@@ -272,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
+        ApprovalDesk.register()
         InlineSuggestions.install()
         pulse.start(projects: projects, workspaces: workspaces)
         // Writing to a program that has quit — an adapter, an MCP server, sbx — fails with EPIPE instead of

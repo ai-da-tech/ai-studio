@@ -8,6 +8,23 @@ public protocol CodingAgentSession: Actor {
     func prompt(_ text: String) throws -> AsyncStream<AgentUpdate>
     func cancel() async throws
     func close()
+    /// Called with a turn the agent takes by itself, between the user's — its background work (a command, a
+    /// subagent, a workflow) finished and it goes on with the result. Its stream ends with `.finished`.
+    func onUnprompted(_ handler: @escaping @Sendable (AsyncStream<AgentUpdate>) -> Void)
+    /// Called with what the agent's subagents, workflows and background commands do, as it comes — between turns too.
+    func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void)
+    /// Gives the turn at work more from the user: the agent reads it at its next step and takes it into account
+    /// in the same turn. False when the agent can't take a message in the middle of a turn, or no turn is at work.
+    func steer(_ text: String) async throws -> Bool
+}
+
+extension CodingAgentSession {
+    /// An agent that never works between turns.
+    public func onUnprompted(_ handler: @escaping @Sendable (AsyncStream<AgentUpdate>) -> Void) {}
+    /// An agent that tells nothing of work beside its own.
+    public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {}
+    /// An agent that takes nothing in the middle of a turn.
+    public func steer(_ text: String) async throws -> Bool { false }
 }
 
 extension ExternalAgentSession: CodingAgentSession {}
@@ -19,7 +36,45 @@ public actor ClaudeCodeSession: CodingAgentSession {
     private var buffer = Data()
     private var updates: AsyncStream<AgentUpdate>.Continuation?
     private var answered = false
+    /// Who takes a turn Claude starts by itself, its background work done (`onUnprompted`).
+    private var unpromptedHandler: (@Sendable (AsyncStream<AgentUpdate>) -> Void)?
+    /// Tool calls that run on in the background, by id: told as such when their result comes.
+    private var backgroundCalls: Set<String> = []
+    private var work = ClaudeWorkReader()
+    private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
     public private(set) var sessionID: String?
+
+    public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
+        workHandler = handler
+    }
+
+    /// Claude Code reads a message sent while it works at its next step, within the same turn (tried on 2.1.341:
+    /// one `result`, the message answered in it).
+    public func steer(_ text: String) async throws -> Bool {
+        guard updates != nil else { return false }
+        try send(Self.userMessage(text))
+        return true
+    }
+
+    static func userMessage(_ text: String) -> JSONValue {
+        .object([
+            "type": .string("user"),
+            "message": .object(["role": .string("user"), "content": .array([.object(["type": .string("text"), "text": .string(text)])])]),
+        ])
+    }
+
+    public func onUnprompted(_ handler: @escaping @Sendable (AsyncStream<AgentUpdate>) -> Void) {
+        unpromptedHandler = handler
+    }
+
+    /// Claude speaking with no prompt open: a turn of its own, given to `onUnprompted`; ended by its `result`.
+    private func openUnprompted() {
+        guard updates == nil, let unpromptedHandler else { return }
+        let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
+        updates = continuation
+        answered = false
+        unpromptedHandler(stream)
+    }
     public private(set) var model: String?
 
     /// What Claude Code runs with, as `env` assignments (the user, 2026-12-14: tokens spent): MCP tools' descriptions
@@ -108,11 +163,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
         updates?.finish()
         updates = continuation
         answered = false
-        let message: JSONValue = .object([
-            "type": .string("user"),
-            "message": .object(["role": .string("user"), "content": .array([.object(["type": .string("text"), "text": .string(text)])])]),
-        ])
-        try send(message)
+        try send(Self.userMessage(text))
         return stream
     }
 
@@ -149,6 +200,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
     }
 
     func handle(_ event: JSONValue) {
+        if let workHandler { for found in work.events(from: event) { workHandler(found) } }
         switch event["type"]?.stringValue {
         case "system":
             if event["subtype"]?.stringValue == "init" {
@@ -159,6 +211,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
             // A subagent's messages (Claude's Agent tool) name the call that started it: its words are the work
             // under that call, not the answer, and its tools show under it.
             let fromSubagent = event["parent_tool_use_id"]?.stringValue != nil
+            if !fromSubagent { openUnprompted() }
             for block in event["message"]?["content"]?.arrayValue ?? [] {
                 switch block["type"]?.stringValue {
                 case "text":
@@ -176,6 +229,9 @@ public actor ClaudeCodeSession: CodingAgentSession {
                     let name = StudioToolsServer.displayName(block["name"]?.stringValue ?? "tool")
                     let title = Self.title(name, block["input"] ?? .null)
                     updates?.yield(.tool(id: id, title: fromSubagent ? "↳ " + title : title, kind: name, status: "in_progress"))
+                    if AgentUpdate.startsBackground(tool: block["name"]?.stringValue, input: block["input"], response: nil) {
+                        backgroundCalls.insert(id)
+                    }
                     let call = ToolCall(id: id, name: name, arguments: block["input"] ?? .null)
                     let input = RunTranscript.input(of: call.arguments, subject: title)
                     let changes = RunTranscript.changes(of: call)
@@ -192,7 +248,9 @@ public actor ClaudeCodeSession: CodingAgentSession {
                 let output = block["content"]?.stringValue
                     ?? (block["content"]?.arrayValue ?? []).compactMap { $0["text"]?.stringValue }.joined(separator: "\n")
                 if !output.isEmpty { updates?.yield(.toolDetail(id: id, input: nil, output: output, changes: [])) }
-                updates?.yield(.tool(id: id, title: nil, kind: nil, status: block["is_error"] == .bool(true) ? "failed" : "completed"))
+                let failed = block["is_error"] == .bool(true)
+                updates?.yield(.tool(id: id, title: nil, kind: nil, status: failed ? "failed" : "completed"))
+                if backgroundCalls.remove(id) != nil, !failed { updates?.yield(.background(id: id)) }
             }
         case "result":
             if let usage = event["usage"], let output = usage["output_tokens"]?.intValue {

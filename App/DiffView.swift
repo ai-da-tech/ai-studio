@@ -191,7 +191,7 @@ struct DiffView: View {
                         .controlSize(.small)
                         .buttonStyle(.borderedProminent)
                         .tint(shown.file.isStaged ? .secondary : StudioColor.success)
-                        .help(shown.file.isStaged ? "Take it out of the index" : "Keep it: add it to the index")
+                        .help(shown.file.isStaged ? "Unaccept: untick this file, so the next commit leaves it out" : "Accept: tick this file for the next commit (it goes into the index). Nothing is committed until you press Commit")
                 }
     }
 

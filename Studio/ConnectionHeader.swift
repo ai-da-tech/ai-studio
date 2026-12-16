@@ -29,6 +29,9 @@ struct ConnectionHeader: View {
     var ownMenu = true
     /// What it is known by when dragged into another place: its name unless given (a cluster's context).
     var orderID: String?
+    /// What it is, in a word, a symbol and a color, after its name — a cluster's environment, so production never
+    /// looks like test (the user's review, 2026-12-16).
+    var tag: ConnectionTag?
     let reload: () -> Void
 
     var body: some View {
@@ -63,19 +66,40 @@ struct ConnectionHeader: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(problem == nil ? .primary : .secondary)
                     .lineLimit(1)
+                    // Names that differ at the end (…-preprod, …-prod) stay told apart when cut.
+                    .truncationMode(.middle)
                     .layoutPriority(1)
                 // Its state right after the name, as Servers has its hosts': green connected, red not (the user,
                 // 2026-12-13: a red dot at the line's far end, its reason only on hover).
                 Circle()
                     .fill(problem == nil ? StudioColor.success : StudioColor.failure)
-                    .frame(width: 6, height: 6)
+                    .frame(width: 8, height: 8)
                     .help(problem == nil ? Text("Connection open") : Text(verbatim: problem ?? ""))
+                    .accessibilityLabel(problem == nil ? Text("Connection open") : Text("Connection failed"))
+                if let tag {
+                    // Short, so the name keeps its room; the whole word on hover and for VoiceOver.
+                    HStack(spacing: 3) {
+                        Image(systemName: tag.symbol).symbolRenderingMode(.monochrome).imageScale(.small)
+                        Text(verbatim: tag.short)
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(tag.color)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(tag.color.opacity(0.16), in: Capsule())
+                    .fixedSize()
+                    .help(Text(verbatim: tag.title))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: tag.title))
+                }
                 if let place = shown.last {
                     Text(verbatim: place)
                         .font(.subheadline)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .help(Text(verbatim: place))
+                        .accessibilityLabel(Text(verbatim: place))
                 }
                 }
                 // A click on the icon or name opens it, as the chevron does.
@@ -83,6 +107,8 @@ struct ConnectionHeader: View {
                 Spacer(minLength: 2)
                 Button(action: reload) {
                     Image(systemName: "arrow.clockwise").font(.callout)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
@@ -100,7 +126,7 @@ struct ConnectionHeader: View {
         }
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
-        .padding(.vertical, 1)
+        .padding(.vertical, 3)
         .padding(.trailing, 8)
         .reorderTarget(orderID ?? name)
         .contextMenu {
@@ -270,4 +296,13 @@ struct DisconnectedConnection: View {
             }
         }
     }
+}
+
+/// A word about a connection with its symbol and color: the color never says it alone.
+struct ConnectionTag {
+    let title: String
+    /// The word in short, as it shows: "Prod".
+    let short: String
+    let symbol: String
+    let color: Color
 }

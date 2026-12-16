@@ -124,8 +124,9 @@ struct CommitSheet: View {
             .frame(height: 56)
             Divider()
             HSplitView {
-                fileList.frame(minWidth: 220, idealWidth: 340, maxWidth: 520)
-                hunks.frame(minWidth: 320, maxWidth: .infinity)
+                // The list takes what its names need and no more: the hunks have the rest of the window.
+                fileList.frame(minWidth: 220, idealWidth: 300, maxWidth: 420)
+                hunks.frame(minWidth: 400, maxWidth: .infinity)
             }
             // Nothing is changed while the commits are made: they are made from what was chosen when it began.
             .disabled(working)
@@ -425,7 +426,7 @@ struct CommitSheet: View {
                         .allowsHitTesting(false)
                 }
             }
-            .frame(height: 96)
+            .frame(height: 72)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(StudioColor.hairline))
             ForEach([actionError, loadError].compactMap { $0 }, id: \.self) { error in
@@ -493,7 +494,11 @@ struct CommitSheet: View {
         var failures: [String] = []
         await withTaskGroup(of: (String, Result<([ChangedFile], GitChangelists), Error>).self) { group in
             for root in listed {
-                guard let repository = git.repository(at: root) else { continue }
+                // Out of reach is a failure said, not a repository left out as if it were clean.
+                guard let repository = git.repository(at: root) else {
+                    failures.append("\(name(root)): \(String(localized: "the repository can’t be reached"))")
+                    continue
+                }
                 group.addTask {
                     do {
                         let files = try await repository.changedFiles()
@@ -545,7 +550,7 @@ struct CommitSheet: View {
             // Only the files with hunks picked are read again, side by side: those merely looked at are read when shown
             // again — reading every one looked at, one after another, slowed a reload over SSH (@architect, 2026-12-15).
             let recheck = partial.keys.filter { key in
-                present.contains(key) && file(key) == before[key.root]?.first(where: { $0.path == key.path }) && patches[key] != nil
+                partial[key]?.isEmpty == false && present.contains(key) && file(key) == before[key.root]?.first(where: { $0.path == key.path }) && patches[key] != nil
             }
             var kept: [Key: FilePatch] = [:]
             await withTaskGroup(of: (Key, FilePatch?).self) { group in
@@ -576,6 +581,8 @@ struct CommitSheet: View {
             guard shown == key, self.file(key) == file else { return }
             patches[key] = patch
             patchErrors[key] = nil
+        } catch is CancellationError {
+            // Another file picked while this one was read: not a failure, and its own read follows.
         } catch {
             patchErrors[key] = error.localizedDescription
         }

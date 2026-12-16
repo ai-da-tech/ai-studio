@@ -60,8 +60,9 @@ final class ProjectKubernetes {
             for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
                 let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
                 let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
-                // Named as the user named its server; a server of several contexts adds the context's own.
-                cluster.title = chosen.count == 1 ? target.name : "\(target.name) · \(context.name)"
+                // Named as the user named its server; a server of several contexts names each by its context — the
+                // server's name, the same on every row, pushed the part that tells them apart out of sight.
+                cluster.title = chosen.count == 1 ? target.name : context.name
                 cluster.server = target.name
                 found.append(cluster)
             }
@@ -485,11 +486,12 @@ struct KubernetesPage: View {
         HStack(spacing: 8) {
             Image(systemName: "lock.fill").foregroundStyle(StudioColor.waiting)
             Text("\(cluster.context.name) is read only in this project: Scale, Restart, Delete, Apply and Helm are off.")
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Allow Changes…") { allowing = cluster }
                 .controlSize(.small)
         }
+        .accessibilityElement(children: .combine)
         .font(.callout)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
@@ -535,14 +537,28 @@ struct KubernetesPage: View {
                                 }
                             }
                         } else {
-                            note("Choose a cluster and a kind in the panel.")
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            VStack(spacing: 10) {
+                                Image(systemName: "helm").font(.largeTitle).foregroundStyle(.tertiary)
+                                Text("Choose a Cluster").font(.headline)
+                                Text("Open a cluster in the panel and pick Overview, Pods or another kind.")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                Button("Add Clusters…") { addingClusters = true }
+                            }
+                            .frame(maxWidth: 420)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaInset(edge: .top, spacing: 0) {
-                        if let cluster = model.selection.flatMap({ model.cluster($0.context) }), case .connected = cluster.state, !cluster.allowsChanges {
-                            readOnlyBanner(cluster)
+                        if let cluster = model.selection.flatMap({ model.cluster($0.context) }), case .connected = cluster.state {
+                            VStack(spacing: 0) {
+                                if let environment = cluster.context.environment {
+                                    KubeEnvironmentStrip(name: cluster.context.name, environment: environment)
+                                }
+                                if !cluster.allowsChanges { readOnlyBanner(cluster) }
+                            }
                         }
                     }
                 } navigator: {
@@ -687,7 +703,9 @@ struct KubernetesPage: View {
             } else {
                 Text("No clusters in this project")
                     .font(.headline)
-                note("Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only.")
+                Text("Add the Kubernetes MCP server to the project and list the contexts it may use. Agents work with the clusters through it, and you see them here, read only.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 460)
                 Button("Add a Cluster…", action: editProject)
@@ -746,10 +764,13 @@ struct KubernetesPage: View {
                     // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
                     ConnectionHeader(icon: "helm", name: cluster.title,
                                      details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
-                                     help: cluster.title == cluster.context.name ? "Connect again" : "Context \(cluster.context.name). Connect again",
+                                     help: cluster.title != cluster.context.name ? "Context \(cluster.context.name). Connect again"
+                                        : cluster.server.isEmpty || cluster.server == cluster.title ? "Connect again" : "Server \(cluster.server). Connect again",
                                      problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
                                      isExpanded: folding.binding("kube", cluster.context.name),
-                                     ownMenu: false, orderID: cluster.context.name) {
+                                     ownMenu: false, orderID: cluster.context.name,
+                                     // The environment, only where the name says it plainly.
+                                     tag: cluster.context.environment.map { ConnectionTag(title: $0.title, short: $0.short, symbol: $0.symbol, color: $0.color) }) {
                         Task { await cluster.reconnect() }
                     }
                     .onTreeAll { open in
@@ -780,20 +801,26 @@ struct KubernetesPage: View {
                 HStack(alignment: .top) {
                     Text(verbatim: removeNote).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     Spacer()
-                    Button { self.removeNote = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless)
-                        .controlSize(.mini)
-                        .help("Close")
+                    Button { self.removeNote = nil } label: {
+                        Image(systemName: "xmark").frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help("Close")
+                    .accessibilityLabel("Close")
                 }
             }
             if let madeCluster {
                 HStack(alignment: .top) {
                     Text(verbatim: madeCluster).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                     Spacer()
-                    Button { self.madeCluster = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless)
-                        .controlSize(.mini)
-                        .help("Close")
+                    Button { self.madeCluster = nil } label: {
+                        Image(systemName: "xmark").frame(width: 20, height: 20).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .controlSize(.small)
+                    .help("Close")
+                    .accessibilityLabel("Close")
                 }
             }
         }
@@ -1374,5 +1401,61 @@ private struct KubeCustomKindsTree: View {
         } label: {
             Label("Custom Resources (\(cluster.customKinds.count))", systemImage: "puzzlepiece.extension")
         }
+    }
+}
+
+extension KubeEnvironment {
+    /// The word that says it: the badge never leans on its color alone.
+    var title: String {
+        switch self {
+        case .production: String(localized: "Production")
+        case .preproduction: String(localized: "Preproduction")
+        case .test: String(localized: "Test")
+        }
+    }
+
+    /// As the tag in the clusters' list shows it, where the name needs the room.
+    var short: String {
+        switch self {
+        case .production: String(localized: "Prod")
+        case .preproduction: String(localized: "Preprod")
+        case .test: String(localized: "Test")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .production: "exclamationmark.octagon.fill"
+        case .preproduction: "flag.fill"
+        case .test: "testtube.2"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .production: StudioColor.failure
+        case .preproduction: StudioColor.waiting
+        case .test: StudioColor.success
+        }
+    }
+}
+
+/// Over a cluster's pages: what the cluster is, when its name says so plainly — a word, a symbol and a color.
+private struct KubeEnvironmentStrip: View {
+    let name: String
+    let environment: KubeEnvironment
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(environment.title, systemImage: environment.symbol)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(environment.color)
+            Text(verbatim: name).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(environment.color.opacity(0.10))
+        .accessibilityElement(children: .combine)
     }
 }

@@ -1,6 +1,6 @@
 # An ACP agent for tests: on a prompt it streams a message, reads a file, asks permission, runs a command in a
 # terminal, writes a file and reports what it saw. JSON-RPC 2.0, one message per line.
-import json, os, sys
+import json, os, sys, time
 
 next_id = 1000
 
@@ -47,6 +47,19 @@ for line in sys.stdin:
             # The history replayed before the answer, as ACP has it.
             update(params["sessionId"], sessionUpdate="agent_message_chunk", content={"type": "text", "text": "old answer"})
         send({"jsonrpc": "2.0", "id": ident, "result": {"modes": {"currentModeId": method, "availableModes": [{"id": method, "name": method}]}}})
+    elif method == "session/prompt" and params["prompt"][0]["text"] == "background":
+        # Claude Code's way: a command left running, the turn ends; its result comes later in a turn of the agent's
+        # own, which ends with what it cost.
+        session = params["sessionId"]
+        update(session, sessionUpdate="tool_call", toolCallId="b1", title="Terminal", kind="execute", status="pending",
+               rawInput={"command": "sleep 1", "run_in_background": True}, _meta={"claudeCode": {"toolName": "Bash"}})
+        update(session, sessionUpdate="tool_call_update", toolCallId="b1", status="completed", _meta={"claudeCode": {"toolName": "Bash"}})
+        update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "started"})
+        send({"jsonrpc": "2.0", "id": ident, "result": {"stopReason": "end_turn"}})
+        time.sleep(0.3)
+        update(session, sessionUpdate="usage_update", used=10, size=100)
+        update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": "finished"})
+        update(session, sessionUpdate="usage_update", used=12, size=100, cost={"amount": 0.1, "currency": "USD"})
     elif method == "session/prompt":
         session = params["sessionId"]
         text = params["prompt"][0]["text"]

@@ -102,7 +102,7 @@ struct DockButton: View {
             }
             .padding(.horizontal, isChosen ? 10 : 7)
             .frame(minWidth: 28)
-            .frame(height: 24)
+            .frame(height: 28)
             .background {
                 if isChosen {
                     Capsule().fill(.quaternary)

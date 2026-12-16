@@ -188,7 +188,8 @@ struct FileTree: View {
         let count = changes[Self.key(root)] ?? 0
         return HStack(spacing: 6) {
             Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent).frame(width: 16)
-            Text(verbatim: root.lastPathComponent).fontWeight(.semibold).lineLimit(1)
+            Text(verbatim: root.lastPathComponent).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                .help(Text(verbatim: root.path(percentEncoded: false)))
             if let summary {
                 HStack(spacing: 3) {
                     Image(systemName: "arrow.triangle.branch").imageScale(.small)
@@ -196,13 +197,15 @@ struct FileTree: View {
                     if summary.ahead > 0 { Text(verbatim: "↑\(summary.ahead)").foregroundStyle(StudioColor.success) }
                     if summary.behind > 0 { Text(verbatim: "↓\(summary.behind)").foregroundStyle(StudioColor.accent) }
                 }
-                .font(.caption.monospacedDigit())
+                .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .help(Text(verbatim: [summary.branch ?? String(localized: "detached HEAD"), summary.ahead > 0 ? "↑\(summary.ahead)" : nil, summary.behind > 0 ? "↓\(summary.behind)" : nil].compactMap { $0 }.joined(separator: "  ")))
+                .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 4)
             if count > 0 {
                 Text(verbatim: "\(count)")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    .font(.caption.weight(.semibold).monospacedDigit())
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
                     .background(Capsule().fill(StudioColor.waiting.opacity(0.2)))
@@ -244,6 +247,7 @@ struct FileTree: View {
                         Text(verbatim: row.entry.url.lastPathComponent)
                             .lineLimit(1)
                             .truncationMode(.middle)
+                            .help(Text(verbatim: row.entry.url.lastPathComponent))
                             .foregroundStyle(kind.map { AnyShapeStyle($0.color) }
                                              ?? (decorations.isIgnored(Self.key(row.entry.url)) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)))
                         if let kind {

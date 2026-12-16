@@ -474,39 +474,71 @@ private struct SQLRowsView: View {
     /// Fits the pane at any width: the fields give way (WHERE first keeps the most), the buttons keep their words — a bar
     /// wider than the pane widened the whole page, which then showed centred with its first columns cut off.
     private var bar: some View {
-        HStack(spacing: 8) {
-            Text(verbatim: "WHERE").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
-            TextField("Filter", text: $state.filter, prompt: Text(verbatim: "id > 100 AND status = 'new'"))
-                .font(.code())
-                .frame(minWidth: 80, maxWidth: .infinity)
-                .layoutPriority(1)
-            Text(verbatim: "ORDER BY").font(.code(-1, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
-            TextField("Order", text: $state.orderBy, prompt: Text(verbatim: "id DESC"))
-                .font(.code())
-                .frame(minWidth: 60, maxWidth: 180)
-            Picker("Rows", selection: $state.pageSize) {
-                ForEach([50, 100, 500, 1000], id: \.self) { Text("\($0) rows").tag($0) }
+        ViewThatFits(in: .horizontal) {
+            barRow(compact: false)
+            barRow(compact: true)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) { whereField; orderField }
+                HStack(spacing: 8) { rowsPicker; Spacer(minLength: 0); actions }
             }
-            .labelsHidden()
-            .fixedSize()
-            .help("Rows a page")
-            Group {
-                if state.work.isRunning {
-                    Button("Stop") { state.work.cancel() }
-                } else {
-                    Button("Explain") { state.explain(session) }
-                        .help("The database's plan for these rows: the indexes it uses, what it reads")
-                    Button("Apply", systemImage: "line.3.horizontal.decrease") { state.apply(session) }
-                        .keyboardShortcut(.return, modifiers: .command)
-                        .help("Show the rows that match (↩)")
-                }
-            }
-            .fixedSize()
+            .padding(10)
         }
         .textFieldStyle(.roundedBorder)
         .controlSize(.small)
         .onSubmit { state.apply(session) }
+    }
+
+    private func barRow(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            whereField
+            orderField
+            if !compact { rowsPicker }
+            actions
+        }
         .padding(10)
+    }
+
+    private var whereField: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: "WHERE").font(.code(0, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
+            TextField("Filter", text: $state.filter, prompt: Text(verbatim: "id > 100 AND status = 'new'"))
+                .font(.code())
+                .frame(minWidth: 80, maxWidth: .infinity)
+                .layoutPriority(1)
+        }
+    }
+
+    private var orderField: some View {
+        HStack(spacing: 8) {
+            Text(verbatim: "ORDER BY").font(.code(0, weight: .semibold)).foregroundStyle(.secondary).fixedSize()
+            TextField("Order", text: $state.orderBy, prompt: Text(verbatim: "id DESC"))
+                .font(.code())
+                .frame(minWidth: 60, maxWidth: 180)
+        }
+    }
+
+    private var rowsPicker: some View {
+        Picker("Rows", selection: $state.pageSize) {
+            ForEach([50, 100, 500, 1000], id: \.self) { Text("\($0) rows").tag($0) }
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("Rows a page")
+    }
+
+    private var actions: some View {
+        Group {
+            if state.work.isRunning {
+                Button("Stop") { state.work.cancel() }
+            } else {
+                Button("Explain") { state.explain(session) }
+                    .help("The database's plan for these rows: the indexes it uses, what it reads")
+                Button("Apply", systemImage: "line.3.horizontal.decrease") { state.apply(session) }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .help("Show the rows that match (⌘↩, or ↩ in a field)")
+            }
+        }
+        .fixedSize()
     }
 
     private var footer: some View {
@@ -559,7 +591,7 @@ private struct SQLRowsView: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .padding(.horizontal, 8)
-        .frame(height: 24)
+        .frame(height: 28)
     }
 }
 
@@ -889,7 +921,7 @@ struct SQLConsolePage: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
-                    .frame(height: 22)
+                    .frame(height: 28)
                 }
             } else {
                 note("Write a query and press ⌘↩.").frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -12,7 +12,7 @@ public struct ScreenshotTool: Tool {
         name: "screenshot",
         description: """
             A screenshot, as a picture and the text on it, top to bottom: of one app's window when app is given (it \
-            needn't be in front), or of the main display. The user approves every screenshot. To find what to press \
+            needn't be in front), or of the main display. The user approves screenshots, every one or all of yours. To find what to press \
             in an app, app_ui is cheaper and exact; a screenshot shows how it looks.
             """,
         inputSchema: schema([
@@ -20,7 +20,8 @@ public struct ScreenshotTool: Tool {
             (name: "window", type: "string", description: "Part of that window's title; the app's front window when not given."),
         ], required: []),
         risk: .read,
-        alwaysAsks: true
+        alwaysAsks: true,
+        grantable: true
     )
 
     public init() {}

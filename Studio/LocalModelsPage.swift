@@ -423,8 +423,12 @@ struct LocalModelsSettings: View {
     @ViewBuilder private func fitLabel(_ fit: MemoryEstimate.Fit) -> some View {
         switch fit {
         case .fits: EmptyView()
-        case .tight: Text("· tight on memory").foregroundStyle(StudioColor.waiting)
-        case .tooLarge: Text("· too large for this Mac's memory").foregroundStyle(StudioColor.failure)
+        case .tight:
+            Text("· tight on memory").foregroundStyle(StudioColor.waiting)
+                .help("The model needs nearly all of this Mac's free memory: other apps may slow down while it runs.")
+        case .tooLarge:
+            Text("· too large for this Mac's memory").foregroundStyle(StudioColor.failure)
+                .help("The model needs more memory than this Mac has, even quantized.")
         }
     }
 
@@ -446,6 +450,7 @@ struct LocalModelsSettings: View {
                 .fixedSize()
             }
             Toggle("Only models that fit this Mac", isOn: $onlyFitting)
+                .help("Hides search results that need more memory than this Mac has. Models marked \"tight on memory\" stay: they run, but nearly fill the free memory.")
             if let searchProblem {
                 Text(verbatim: searchProblem).font(.caption).foregroundStyle(StudioColor.failure)
             }
@@ -509,14 +514,14 @@ struct LocalModelsSettings: View {
                         Text(verbatim: size).font(.caption.monospacedDigit().weight(.semibold))
                             .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
                     }
-                    Text(verbatim: EngineKind.mistralrs.name).font(.caption2)
+                    Text(verbatim: EngineKind.mistralrs.name).font(.caption)
                         .padding(.horizontal, 5).background(Capsule().fill(StudioColor.accent.opacity(0.15)))
                         .help("Runs on mistral.rs")
                     if model.isGated {
-                        Label("Access asked", systemImage: "lock").font(.caption2).foregroundStyle(StudioColor.waiting)
+                        Label("Access asked", systemImage: "lock").font(.caption).foregroundStyle(StudioColor.waiting)
                     }
                     if here {
-                        Label("On this Mac", systemImage: "checkmark.circle.fill").font(.caption2).foregroundStyle(StudioColor.success)
+                        Label("On this Mac", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
                     }
                 }
                 HStack(spacing: 8) {

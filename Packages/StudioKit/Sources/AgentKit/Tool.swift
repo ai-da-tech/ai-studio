@@ -22,24 +22,45 @@ public struct ToolSpec: Sendable, Equatable, Codable {
     /// Asks before every call, whatever the risk and whatever the user allowed before:
     /// the shell, which can do anything, and the screenshot, which sees everything on screen.
     public let alwaysAsks: Bool
+    /// A tool that always asks which the user may still allow one agent for good — "Allow for @architect": looking
+    /// at an app's window or taking a screenshot of it, which an agent checking the app does again and again (the
+    /// user, 2026-12-16: @architect asked for app_ui at every look).
+    public let grantable: Bool
 
     public init(
         name: String,
         description: String,
         inputSchema: JSONValue = .object(["type": .string("object")]),
         risk: ToolRisk,
-        alwaysAsks: Bool = false
+        alwaysAsks: Bool = false,
+        grantable: Bool = false
     ) {
         self.name = name
         self.description = description
         self.inputSchema = inputSchema
         self.risk = risk
         self.alwaysAsks = alwaysAsks
+        self.grantable = grantable
     }
+
+    /// Specs kept before `grantable` was read as not grantable.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        description = try container.decode(String.self, forKey: .description)
+        inputSchema = try container.decode(JSONValue.self, forKey: .inputSchema)
+        risk = try container.decode(ToolRisk.self, forKey: .risk)
+        alwaysAsks = try container.decodeIfPresent(Bool.self, forKey: .alwaysAsks) ?? false
+        grantable = try container.decodeIfPresent(Bool.self, forKey: .grantable) ?? false
+    }
+
+    /// Whether "Allow for @agent" covers it: every tool but those that ask every time and can't be allowed for good.
+    public var canBeGranted: Bool { !alwaysAsks || grantable }
 
     /// The same tool at another risk, for one call.
     public func with(risk: ToolRisk, note: String? = nil) -> ToolSpec {
-        ToolSpec(name: name, description: note.map { description + " " + $0 } ?? description, inputSchema: inputSchema, risk: risk, alwaysAsks: alwaysAsks)
+        ToolSpec(name: name, description: note.map { description + " " + $0 } ?? description, inputSchema: inputSchema, risk: risk,
+                 alwaysAsks: alwaysAsks, grantable: grantable)
     }
 }
 

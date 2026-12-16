@@ -16,6 +16,8 @@ struct ChatView<History: View>: View {
     var showsFinishedTurns = true
     /// Sends what was typed; asks the session's agent when not given.
     var send: ((String, [URL]) -> Void)?
+    /// What the user writes while the agent works, started as a subtask with an agent of its own instead.
+    var startSubtask: ((String, [URL]) -> Void)?
     /// A task's subtasks, for the agents' line over the message field.
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
@@ -132,21 +134,22 @@ struct ChatView<History: View>: View {
                     withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
                 }
             }
-            if let approval = session.approval {
-                ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
-                    .frame(maxWidth: PageWidth.reading.rawValue)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 8)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            // The question and the agents' line share one stack and one animation, so neither slides over the other.
+            VStack(spacing: 8) {
+                if let approval = session.approval {
+                    ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if AgentDock.shows(session, subtasks: subtasks) {
+                    AgentDock(session: session, subtasks: subtasks, open: openTask)
+                        .transition(.opacity)
+                }
             }
-            if AgentDock.shows(session, subtasks: subtasks) {
-                AgentDock(session: session, subtasks: subtasks, open: openTask)
-                    .frame(maxWidth: PageWidth.reading.rawValue)
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 8)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-            ChatComposer(session: session, agents: agents, send: send, commands: commands)
+            .frame(maxWidth: PageWidth.reading.rawValue)
+            .padding(.horizontal, 24)
+            .padding(.bottom, session.approval != nil || AgentDock.shows(session, subtasks: subtasks) ? 8 : 0)
+            .zIndex(1)
+            ChatComposer(session: session, agents: agents, send: send, commands: commands, startSubtask: startSubtask)
                 .frame(maxWidth: PageWidth.reading.rawValue)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
@@ -184,6 +187,7 @@ struct ChatComposer: View {
     let agents: [AgentProfile]
     var send: ((String, [URL]) -> Void)?
     var commands = ChatCommandContext()
+    var startSubtask: ((String, [URL]) -> Void)?
     /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
     /// (the user, 2026-12-14).
     private var draft: String {
@@ -462,7 +466,21 @@ struct ChatComposer: View {
                     .help(voice.isListening ? "Stop dictation (Fn)" : "Dictate (Fn)")
                     .accessibilityLabel(voice.isListening ? "Stop dictation" : "Dictate")
                     if session.isRunning, canSend {
-                        // Sent while the agent works: it waits for the turn to end.
+                        // Written while the agent works: a subtask of its own, beside this work…
+                        if startSubtask != nil {
+                            Button(action: submitAsSubtask) {
+                                Image(systemName: "arrow.triangle.branch")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 30, height: 30)
+                                    .background(StudioColor.accent.opacity(0.15), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(StudioColor.accent)
+                            .keyboardShortcut(.return, modifiers: [.command, .option])
+                            .help("Start it as a subtask, with an agent of its own beside this work (⌥⌘↩)")
+                            .accessibilityLabel("Start as a subtask")
+                        }
+                        // …or into the work under way: the agent reads it at its next step.
                         Button(action: submit) {
                             Image(systemName: "text.badge.plus")
                                 .font(.body.weight(.semibold))
@@ -472,8 +490,8 @@ struct ChatComposer: View {
                         }
                         .buttonStyle(.plain)
                         .keyboardShortcut(.return, modifiers: .command)
-                        .help("Send after this turn (⌘↩)")
-                        .accessibilityLabel("Send after this turn")
+                        .help("Add to the work under way: the agent reads it at its next step and takes it into account, or gives a separate job to a subagent (⌘↩)")
+                        .accessibilityLabel("Add to the work under way")
                     }
                     if session.isRunning {
                         Button(action: session.stop) {
@@ -560,6 +578,16 @@ struct ChatComposer: View {
         return true
     }
 
+    /// What is written goes to a new subtask of the task, with its own agent, while this work goes on.
+    private func submitAsSubtask() {
+        guard canSend, let startSubtask else { return }
+        if voice.isListening { voice.stop() }
+        startSubtask(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments)
+        draft = ""
+        draftBeforeVoice = ""
+        attachments = []
+    }
+
     private func submit() {
         guard canSend else { return }
         if voice.isListening { voice.stop() }
@@ -584,11 +612,14 @@ struct ChatComposer: View {
             commandNote = nil
         }
         if let send { session.sendQueued = { send($0.text, $0.files) } }
-        // While the agent works, the message waits its turn rather than being refused.
+        // While the agent works, the message goes into its turn; where the turn can't take it, it waits for its end.
         if session.isRunning {
-            session.queue(draft.trimmingCharacters(in: .whitespacesAndNewlines), files: attachments)
+            let text = draft.trimmingCharacters(in: .whitespacesAndNewlines), files = attachments
             draft = ""
             attachments = []
+            Task {
+                if await !session.interject(text, files: files) { session.queue(text, files: files) }
+            }
             return
         }
         var message = draft

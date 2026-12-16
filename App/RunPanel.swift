@@ -9,12 +9,13 @@ struct RunControls: View {
     let runs: ProjectRuns
 
     var body: some View {
-        ControlGroupBox {
+        ControlGroupBox(spacing: 0) {
             Button {
                 if let chosen = runs.chosen { runs.run(chosen) }
             } label: {
                 Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
                     .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
+                    .toolbarIcon()
             }
             .disabled(runs.chosen == nil)
             .keyboardShortcut("r")
@@ -25,6 +26,7 @@ struct RunControls: View {
             } label: {
                 Image(systemName: "stop.fill")
                     .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
+                    .toolbarIcon()
             }
             .disabled(!isChosenRunning)
             .keyboardShortcut(".")
@@ -57,9 +59,9 @@ struct RunControls: View {
                 }
             } label: {
                 if runs.isLoading {
-                    ProgressView().controlSize(.mini)
+                    ProgressView().controlSize(.mini).toolbarIcon()
                 } else {
-                    Image(systemName: symbol(runs.chosen?.source))
+                    Image(systemName: symbol(runs.chosen?.source)).toolbarIcon()
                 }
             }
             .menuStyle(.borderlessButton)
@@ -312,16 +314,28 @@ private struct RunOutput: NSViewRepresentable {
 
 /// A few icon buttons in one rounded box, evenly spaced, as the top bar's groups are.
 struct ControlGroupBox<Content: View>: View {
+    /// 10 between loose controls; 0 between icons that are `toolbarIcon()`s, which carry their own room.
+    var spacing: CGFloat = 10
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: spacing) {
             content()
         }
         .buttonStyle(.borderless)
         .font(.callout)
-        .padding(.horizontal, 9)
+        .padding(.horizontal, spacing < 10 ? 3 : 9)
         .frame(height: 24)
         .background(.quaternary.opacity(0.35), in: Capsule())
+    }
+}
+
+extension View {
+    /// A toolbar button's icon: one size and a square hit area for all of them, whatever the symbol's own shape.
+    func toolbarIcon() -> some View {
+        self.font(.callout)
+            .imageScale(.medium)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
     }
 }

@@ -123,6 +123,16 @@ struct TaskDetail: View {
             if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
             // `-StudioAgentMap YES` opens the agent map with made-up helpers.
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); session.showsAgents = true }
+            // `-StudioSheet approvalPanel` asks for app_ui and shows the question in its own window, as its notification does.
+            if DebugSheet.wants("approvalPanel") {
+                let spec = ToolSpec(name: "app_ui", description: "", risk: .read, alwaysAsks: true, grantable: true)
+                let call = ToolCall(id: "demo", name: "app_ui", arguments: .object(["app": .string("AI Studio")]))
+                Task { _ = await session.decide(call, spec: spec) }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    ApprovalPanel.show(session, task: task.id, title: task.title)
+                }
+            }
             // `-StudioPassOn YES` opens Pass to Another Project.
             if UserDefaults.standard.bool(forKey: "StudioPassOn") { passingOn = true }
             // `-StudioSheet handOff|subtask|editTask` opens Hand Off to the first other agent, Add Subtask or Edit.
@@ -190,6 +200,7 @@ struct TaskDetail: View {
     /// The task's conversation, under its history.
     private var conversation: some View {
         ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) },
+                 startSubtask: { workspace.startSubtask($0, files: $1, of: task) },
                  subtasks: workspace.subtasks(of: task.id).map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
@@ -198,10 +209,10 @@ struct TaskDetail: View {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
             let later = Set(laterComments.map(\.id))
-            TaskTimeline(task: task, entries: (workspace.entries[task.id] ?? []).filter { entry in
+            TaskTimeline(task: task, entries: TaskTimeline.collapsingStatusFlips((workspace.entries[task.id] ?? []).filter { entry in
                 guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return !later.contains(entry.id) }
                 return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
-            }, subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
+            }), subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
                          tracker: tracker) { addingSubtask = true }
                 .equatable()
         }
@@ -578,6 +589,15 @@ private struct TaskTimeline: View, Equatable {
         case .trackerComment(_, _, let text): text.utf8.count
         default: 100
         }
+    }
+
+    /// Of statuses that follow one another with nothing between — Running, Waiting, Running as an agent asks and is
+    /// answered — only the last is shown: the pairs flooded the history.
+    static func collapsingStatusFlips(_ entries: [TaskEntry]) -> [TaskEntry] {
+        entries.enumerated().filter { index, entry in
+            guard case .status = entry.kind, entries.indices.contains(index + 1), case .status = entries[index + 1].kind else { return true }
+            return false
+        }.map(\.element)
     }
 
     /// The entries drawn: those that fit, and the earlier ones asked for.

@@ -141,4 +141,54 @@ private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -
         #expect(try await sh("cat base.txt", in: two) == "one")
         #expect(try await sh("cat base.txt", in: one) == "changed")
     }
+
+    private struct Refused: LocalizedError { var errorDescription: String? { "refused on the last host" } }
+
+    /// An action begun on the last host that fails after the project moved doesn't put its error on the new host.
+    @Test func anActionOfTheLastHostLeavesTheNewOneAlone() async throws {
+        let one = try await repository("moved-one", branch: "main")
+        let two = try await repository("moved-two", branch: "main")
+        let git = ProjectGit()
+        git.configure(host: SlowHost("sandbox:a"), roots: [one])
+        git.perform("Working…") { _ in
+            try await Task.sleep(for: .milliseconds(600))
+            throw Refused()
+        }
+        #expect(git.busy != nil)
+        git.configure(host: SlowHost("sandbox:b"), roots: [two])
+        try await Task.sleep(for: .seconds(2))
+        #expect(git.error == nil)
+        #expect(git.busy == nil)
+    }
+
+    /// An action that can't start is told, never dropped: no repository, or git busy with another action.
+    @Test func anActionThatCantStartIsSaid() async throws {
+        let git = ProjectGit()
+        git.perform("Pushing…") { _ in }
+        #expect(git.error != nil)
+
+        let folder = try await repository("busy", branch: "main")
+        git.configure(host: SlowHost("local"), roots: [folder])
+        git.perform("First") { _ in try await Task.sleep(for: .milliseconds(500)) }
+        git.error = nil
+        git.perform("Second") { _ in }
+        #expect(git.error != nil)
+    }
+
+    /// A stage asked on the last host, queued behind another of its actions, isn't made on the host the project moved to.
+    @Test func aQueuedActionOfTheLastHostIsNotMadeOnTheNewOne() async throws {
+        let first = try await repository("queued-first", branch: "main", files: ["one.txt": "x"])
+        let second = try await repository("queued-second", branch: "main", files: ["one.txt": "y"])
+        let root = "/project"
+        let changes = ProjectChanges()
+        changes.configure(host: SlowHost("sandbox:a", places: [root: first], delay: { command, _ in command.contains("add") ? .milliseconds(800) : .zero }), roots: [root])
+        #expect(await eventually { changes.count == 1 })
+        let file = try #require(changes.repositories.first?.files.first)
+        // Two actions in the repository's queue; the second waits for the first.
+        changes.setStaged(true, [file], in: root)
+        changes.setStaged(true, [file], in: root)
+        changes.configure(host: SlowHost("sandbox:b", places: [root: second]), roots: [root])
+        try await Task.sleep(for: .seconds(4))
+        #expect(try await sh("git diff --cached --name-only", in: second) == "")
+    }
 }

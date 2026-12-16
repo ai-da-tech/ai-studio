@@ -6,14 +6,16 @@ import SwiftUI
 /// One who helped the agent in a conversation: a subagent it started, or a colleague it asked with `ask_agent` —
 /// what it was given, on which model, how long, how many tokens, its steps and what it said back.
 struct AgentHelper: Identifiable, Equatable {
-    enum Kind: Equatable { case subagent, colleague }
+    /// A subagent (AI Studio's own or the agent's program's), a colleague asked, a command the program left running
+    /// in the background, a workflow of agents.
+    enum Kind: Equatable { case subagent, colleague, command, workflow }
 
     let id: UUID
-    let kind: Kind
+    var kind: Kind
     /// The job's title, or the colleague's handle.
-    let title: String
+    var title: String
     /// What it was asked.
-    let prompt: String
+    var prompt: String
     /// The model, or the colleague's engine.
     var model: String
     var writes = false
@@ -21,10 +23,23 @@ struct AgentHelper: Identifiable, Equatable {
     var endedAt: Date?
     var usage = TokenUsage(input: 0, output: 0)
     var failed = false
+    /// Stopped before it ended: by the user, or with the program it ran in.
+    var stopped = false
     var steps: [String] = []
     var report = ""
+    /// What it does now, as its program says.
+    var activity: String?
 
     var isRunning: Bool { endedAt == nil }
+
+    var symbol: String {
+        switch kind {
+        case .subagent: "arrow.triangle.branch"
+        case .colleague: "bubble.left.and.bubble.right"
+        case .command: "terminal"
+        case .workflow: "point.3.connected.trianglepath.dotted"
+        }
+    }
 }
 
 extension Array where Element == AgentHelper {
@@ -204,9 +219,15 @@ struct AgentDock: View {
             Button { unfolded = isOpen ? nil : helper.id } label: {
                 HStack(spacing: 10) {
                     WorkDot(working: helper.isRunning, failed: helper.failed)
-                    Image(systemName: helper.kind == .subagent ? "arrow.triangle.branch" : "bubble.left.and.bubble.right")
+                    Image(systemName: helper.symbol)
                         .foregroundStyle(.secondary).frame(width: 16)
-                    Text(verbatim: helper.kind == .colleague ? "@\(helper.title)" : helper.title).fontWeight(.medium).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: helper.kind == .colleague ? "@\(helper.title)" : helper.title).fontWeight(.medium).lineLimit(1)
+                        // What it does now, while it works: the program's words, else its last step.
+                        if helper.isRunning, let now = helper.activity ?? helper.steps.last {
+                            Text(verbatim: now).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                    }
                     if helper.writes {
                         Text("Changes files").font(.caption).foregroundStyle(StudioColor.waiting)
                     }
@@ -227,7 +248,11 @@ struct AgentDock: View {
 
     private func detail(_ helper: AgentHelper) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            section("Asked") { Text(verbatim: helper.prompt).textSelection(.enabled) }
+            if !helper.prompt.isEmpty {
+                section(helper.kind == .command ? "Command" : "Asked") {
+                    Text(verbatim: helper.prompt).textSelection(.enabled).lineLimit(12)
+                }
+            }
             if !helper.steps.isEmpty {
                 section("Steps (\(helper.steps.count))") {
                     ForEach(Array(helper.steps.suffix(8).enumerated()), id: \.offset) { _, step in
@@ -235,10 +260,13 @@ struct AgentDock: View {
                     }
                 }
             }
-            section(helper.isRunning ? "Answer — still working" : "Answer") {
-                Text(verbatim: helper.report.isEmpty ? "—" : helper.report).textSelection(.enabled)
+            section(helper.isRunning ? "Answer — still working" : helper.kind == .command ? "Result" : "Answer") {
+                Text(verbatim: helper.report.isEmpty ? (helper.stopped ? String(localized: "Stopped before it answered.") : "—") : helper.report)
+                    .textSelection(.enabled)
             }
-            Text(verbatim: helper.model).font(.caption).foregroundStyle(.tertiary)
+            if !helper.model.isEmpty {
+                Text(verbatim: helper.model).font(.caption).foregroundStyle(.tertiary)
+            }
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,7 +342,8 @@ enum AgentMapFormat {
     /// "Working · 12 s · 84.1K tokens · read_file …", "Failed · …", "qwen · 22 s · 29.5K tokens".
     static func summary(_ helper: AgentHelper) -> String {
         let seconds = Int((helper.endedAt ?? .now).timeIntervalSince(helper.startedAt).rounded())
-        var parts = [helper.isRunning ? String(localized: "Working") : helper.failed ? String(localized: "Failed") : String(localized: "Done")]
+        var parts = [helper.isRunning ? String(localized: "Working") : helper.failed ? String(localized: "Failed")
+                     : helper.stopped ? String(localized: "Stopped") : String(localized: "Done")]
         parts.append(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow)))
         if helper.usage.input + helper.usage.output > 0 { parts.append(tokens(helper.usage)) }
         return parts.joined(separator: " · ")

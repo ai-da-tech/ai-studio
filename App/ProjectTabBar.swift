@@ -79,12 +79,14 @@ struct TabBar: View {
             }
             Button(action: closeGit) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 12, height: 12)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(isActive ? .secondary : .tertiary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Close Git")
+            .help("Close Git")
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
@@ -114,21 +116,24 @@ struct TabBar: View {
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .truncationMode(file == nil ? .tail : .middle)
                 .frame(maxWidth: 260, alignment: .leading)
                 .fixedSize(horizontal: true, vertical: false)
+                .help(title)
             if let closable {
                 Button {
                     close([closable])
                 } label: {
                     // A dot while the file has unsaved changes, as editors mark them.
                     Image(systemName: files.isDirty(closable) ? "circle.fill" : "xmark")
-                        .font(.system(size: files.isDirty(closable) ? 7 : 9, weight: .semibold))
-                        .foregroundStyle(files.isDirty(closable) ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-                        .frame(width: 12, height: 12)
+                        .font(files.isDirty(closable) ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+                        .foregroundStyle(files.isDirty(closable) || isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Close \(closable.lastPathComponent)")
+                .help("Close \(closable.lastPathComponent)")
             }
         }
         .padding(.horizontal, 12)
@@ -310,7 +315,10 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     /// The trailing side's share of `length`: as kept, or from the side panel's width.
     private func share(_ length: CGFloat) -> Double {
         guard let panel, length > 0 else { return fraction }
-        let width = min(max(panelWidth, Self.panelWidths.lowerBound), Self.panelWidths.upperBound)
+        // The kept width, which in a narrow window is at most about a quarter of it (never under the least), so a
+        // 1100-wide window doesn't give the panel a third; the kept width itself stays as it was.
+        let cap = max(Self.panelWidths.lowerBound, length * 0.26)
+        let width = min(max(panelWidth, Self.panelWidths.lowerBound), Self.panelWidths.upperBound, cap)
         return panel == .trailing ? width / length : (length - width - 1) / length
     }
 

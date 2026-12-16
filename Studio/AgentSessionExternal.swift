@@ -124,95 +124,10 @@ extension AgentSession {
                 externalAsked = true
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
-                var calls: [String: ToolCall] = [:]
                 externalTurnOpen = true
                 defer { externalTurnOpen = false }
                 pendingHandOff = nil
-                // Claude Code tells a turn's tokens only at its end: its transcript is read as it goes, and the end's
-                // total brings only what that didn't count.
-                let meterCounted = MeterTally()
-                // Held only for the turn: the meter stops at its end.
-                let budget = ProviderSettings.turnBudget
-                // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
-                // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
-                let overBudget = { @MainActor [self] (spent: TokenUsage) in
-                    meterCounted.turn = meterCounted.turn + spent
-                    guard budget > 0, !meterCounted.stopped, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
-                    meterCounted.stopped = true
-                    let limit = "\(budget / 1_000_000)M"
-                    record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
-                    Task { try? await session.cancel() }
-                }
-                let meter = claudeMeter(session) { [self] spent in
-                    meterCounted.usage = meterCounted.usage + spent
-                    turns[index].usage = turns[index].usage + spent
-                    let spend = externalSpend
-                    onUsage(agent.id, spend.provider, spend.model, spent, false)
-                    overBudget(spent)
-                }
-                defer { meter?.cancel() }
-                for await update in try await session.prompt(prompt) {
-                    switch update {
-                    case .message(let text):
-                        record(.text(text), in: index)
-                    case .thought(let text):
-                        recordThought(text, in: index)
-                    case .toolDetail(let id, let input, let output, let changes):
-                        flushStream()
-                        turns[index].transcript.detail(id, input: input, output: output, changes: changes)
-                    case .tool(let id, let title, let kind, let status):
-                        if calls[id] == nil {
-                            let shown = Self.shownCall(kind: kind, title: title)
-                            let call = ToolCall(id: id, name: shown.name, arguments: .object(["name": .string(shown.subject)]))
-                            calls[id] = call
-                            record(.toolStarted(call), in: index)
-                        } else if let title, !title.isEmpty, !Self.genericTitles.contains(title), Self.shownCall(kind: kind, title: title).name == (kind ?? "tool") {
-                            // The first word is often only "Terminal" or "Read": the command or file comes after.
-                            turns[index].transcript.describe(id, as: title)
-                        }
-                        if let call = calls[id], status == "completed" || status == "failed" {
-                            record(.toolFinished(call, ToolResult("", isError: status == "failed")), in: index)
-                        }
-                    case .plan:
-                        break
-                    case .estimated(let step):
-                        // Claude Code's transcript counts it exactly: the guess is for the other ACP agents.
-                        guard meter == nil else { break }
-                        meterCounted.estimate = meterCounted.estimate + step
-                        turns[index].usage = turns[index].usage + step
-                        turns[index].estimated = true
-                        overBudget(step)
-                    case .usage(let total):
-                        meter?.cancel()
-                        // The agent's own count replaces the guess.
-                        if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
-                            turns[index].usage = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: turns[index].usage)
-                            meterCounted.turn = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: meterCounted.turn)
-                            meterCounted.estimate = TokenUsage(input: 0, output: 0)
-                            turns[index].estimated = false
-                        }
-                        let usage = ClaudeTranscriptMeter.growth(from: meterCounted.usage, to: total)
-                        meterCounted.usage = TokenUsage(input: 0, output: 0)
-                        turns[index].usage = turns[index].usage + usage
-                        // Every agent's program counts toward the project's spend: a role on a subscription as its
-                        // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
-                        // tokens — most of a project's — were in no spend at all.
-                        let spend = externalSpend
-                        onUsage(agent.id, spend.provider, spend.model, usage, false)
-                        overBudget(usage)
-                    case .finished(let reason):
-                        // No count of its own came: the guess goes into the project's spend, as it was shown.
-                        if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
-                            let spend = externalSpend
-                            onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate, true)
-                            meterCounted.estimate = TokenUsage(input: 0, output: 0)
-                        }
-                        lastExternalFinish = meterCounted.stopped ? "budget" : reason
-                        turns[index].engine = externalEngine
-                        if reason == "refusal" { record(.refused, in: index) }
-                        record(.finished([]), in: index)
-                    }
-                }
+                await consumeExternal(try await session.prompt(prompt), in: index, session: session)
                 // Kept, so the next launch goes on with this session rather than starting over from a summary.
                 if let claude = session as? ClaudeCodeSession, let id = await claude.sessionID { keptSession = id }
             } catch is CancellationError {
@@ -228,6 +143,100 @@ extension AgentSession {
             onTurnFinished(turns[index])
             // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
             passOn(finished: !Task.isCancelled)
+        }
+    }
+
+    /// A turn's updates from an agent's program, into turn `index`: its words and thinking, its tool calls, the
+    /// tokens it spent, its end. A turn the program took by itself comes the same way.
+    func consumeExternal(_ updates: AsyncStream<AgentUpdate>, in index: Int, session: any CodingAgentSession) async {
+        var calls: [String: ToolCall] = [:]
+        // Claude Code tells a turn's tokens only at its end: its transcript is read as it goes, and the end's
+        // total brings only what that didn't count.
+        let meterCounted = MeterTally()
+        // Held only for the turn: the meter stops at its end.
+        let budget = ProviderSettings.turnBudget
+        // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
+        // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
+        let overBudget = { @MainActor [self] (spent: TokenUsage) in
+            meterCounted.turn = meterCounted.turn + spent
+            guard budget > 0, !meterCounted.stopped, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
+            meterCounted.stopped = true
+            let limit = "\(budget / 1_000_000)M"
+            record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
+            Task { try? await session.cancel() }
+        }
+        let meter = claudeMeter(session) { [self] spent in
+            meterCounted.usage = meterCounted.usage + spent
+            turns[index].usage = turns[index].usage + spent
+            let spend = externalSpend
+            onUsage(agent.id, spend.provider, spend.model, spent, false)
+            overBudget(spent)
+        }
+        defer { meter?.cancel() }
+        for await update in updates {
+            switch update {
+            case .message(let text):
+                record(.text(text), in: index)
+            case .thought(let text):
+                recordThought(text, in: index)
+            case .toolDetail(let id, let input, let output, let changes):
+                flushStream()
+                turns[index].transcript.detail(id, input: input, output: output, changes: changes)
+            case .tool(let id, let title, let kind, let status):
+                if calls[id] == nil {
+                    let shown = Self.shownCall(kind: kind, title: title)
+                    let call = ToolCall(id: id, name: shown.name, arguments: .object(["name": .string(shown.subject)]))
+                    calls[id] = call
+                    record(.toolStarted(call), in: index)
+                } else if let title, !title.isEmpty, !Self.genericTitles.contains(title), Self.shownCall(kind: kind, title: title).name == (kind ?? "tool") {
+                    // The first word is often only "Terminal" or "Read": the command or file comes after.
+                    turns[index].transcript.describe(id, as: title)
+                }
+                if let call = calls[id], status == "completed" || status == "failed" {
+                    record(.toolFinished(call, ToolResult("", isError: status == "failed")), in: index)
+                }
+            case .plan:
+                break
+            case .background:
+                // Work the tool started goes on after the turn; the agent comes back in a turn of its own.
+                break
+            case .estimated(let step):
+                // Claude Code's transcript counts it exactly: the guess is for the other ACP agents.
+                guard meter == nil else { break }
+                meterCounted.estimate = meterCounted.estimate + step
+                turns[index].usage = turns[index].usage + step
+                turns[index].estimated = true
+                overBudget(step)
+            case .usage(let total):
+                meter?.cancel()
+                // The agent's own count replaces the guess.
+                if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
+                    turns[index].usage = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: turns[index].usage)
+                    meterCounted.turn = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: meterCounted.turn)
+                    meterCounted.estimate = TokenUsage(input: 0, output: 0)
+                    turns[index].estimated = false
+                }
+                let usage = ClaudeTranscriptMeter.growth(from: meterCounted.usage, to: total)
+                meterCounted.usage = TokenUsage(input: 0, output: 0)
+                turns[index].usage = turns[index].usage + usage
+                // Every agent's program counts toward the project's spend: a role on a subscription as its
+                // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
+                // tokens — most of a project's — were in no spend at all.
+                let spend = externalSpend
+                onUsage(agent.id, spend.provider, spend.model, usage, false)
+                overBudget(usage)
+            case .finished(let reason):
+                // No count of its own came: the guess goes into the project's spend, as it was shown.
+                if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
+                    let spend = externalSpend
+                    onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate, true)
+                    meterCounted.estimate = TokenUsage(input: 0, output: 0)
+                }
+                lastExternalFinish = meterCounted.stopped ? "budget" : reason
+                turns[index].engine = externalEngine
+                if reason == "refusal" { record(.refused, in: index) }
+                record(.finished([]), in: index)
+            }
         }
     }
 
@@ -640,8 +649,8 @@ extension AgentSession {
             approval.reply.resume(returning: .deny)
         }
         // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
-        guard choice != .deny, let next = self.approval, !next.spec.alwaysAsks, !next.spec.name.hasPrefix("ask_agent.@") else { return }
-        if mode.verdict(for: next.call, spec: next.spec) == .allow || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
+        guard choice != .deny, let next = self.approval, next.spec.canBeGranted, !next.spec.name.hasPrefix("ask_agent.@") else { return }
+        if (!next.spec.alwaysAsks && mode.verdict(for: next.call, spec: next.spec) == .allow) || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
     }
 
     /// Stops the run and forgets the conversation.
@@ -663,7 +672,7 @@ extension AgentSession {
             case .ask: break
             }
         }
-        if !spec.alwaysAsks, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
+        if spec.canBeGranted, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
         }

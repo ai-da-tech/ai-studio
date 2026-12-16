@@ -78,18 +78,11 @@ struct ChangesPanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // No count here: the page's "Changes · N" and "k of N to commit" under it say it, and the Commit window opens
+            // from the bar's Commit… (⌥⌘K), not from a second button.
             HStack {
-                Text(count == 0 ? "No changes" : "Changed files: \(count)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 Spacer()
                 if changes.isLoading { ProgressView().controlSize(.mini) }
-                if let commit, count > 0, !isMultiRepository, let root = repositories.first?.root {
-                    Button { commit(root) } label: { Image(systemName: "rectangle.split.2x1") }
-                        .buttonStyle(.borderless)
-                        .help("The Commit window, to commit parts of files (⌥⌘K)")
-                        .accessibilityLabel("Commit Window")
-                }
                 if let error = changes.actionError {
                     // A button: the error was a hover away only, and stayed after the commit (the user, 2026-12-14).
                     Button { showsActionError = true } label: {
@@ -268,7 +261,7 @@ struct ChangesPanel: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canCommit)
-                    .help(tickedRoots.count > 1 ? Text("\(tickedRoots.count) commits, one per repository (⌘↩)") : Text("Commit the ticked files (⌘↩)"))
+                    .help(tickedRoots.count > 1 ? Text("\(tickedRoots.count) commits, one per repository (⌘↩)") : Text("Commit the ticked files, the ones Accepted in the diff (⌘↩)"))
             }
             .controlSize(.small)
         }
@@ -284,12 +277,22 @@ struct ChangesPanel: View {
         committing = true
         commitError = nil
         var failures: [String] = []
+        var committed = 0
         for root in targets {
-            guard let repository = git.repository(at: root) else { continue }
             let name = (root as NSString).lastPathComponent
+            // Out of reach is said, not passed over as if it went in.
+            guard let repository = git.repository(at: root) else {
+                failures.append(String(localized: "\(name): not committed — the repository can’t be reached"))
+                continue
+            }
             let ticked = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
             do {
                 try await repository.commit(ticked.map { CommitPart(file: $0) }, message: message, amend: amend && root == amendRoot)
+                committed += 1
+            } catch let error as GitRepository.IndexNotSynced {
+                // Committed: the commit stands and the push goes on; it isn't made again.
+                committed += 1
+                failures.append("\(name): \(error.localizedDescription)")
             } catch {
                 failures.append("\(name): \(error.localizedDescription)")
                 continue
@@ -313,6 +316,8 @@ struct ChangesPanel: View {
             amend = false
             changes.dismissActionError()
         } else {
+            // What went in stays in: a second go must not amend what the first one made.
+            if committed > 0 { amend = false }
             commitError = failures.joined(separator: "\n")
         }
         await git.reload()

@@ -729,8 +729,7 @@ struct DatabasesPage: View {
                         // Nothing chosen and a connection failed: why, in the middle, rather than an empty page.
                         ConnectionUnreachable(name: name, message: message) { Task { await model.reconnect(name) } }
                     } else {
-                        note("Choose a database in the panel.")
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        chooseOne
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -812,6 +811,25 @@ struct DatabasesPage: View {
     private var removeChosen: (() -> Void)? {
         guard let name = model.selection?.server else { return nil }
         return { removing = name }
+    }
+
+    /// Nothing chosen: what to do next, in the middle rather than a pale line.
+    private var chooseOne: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "cylinder.split.1x2")
+                .font(.largeTitle)
+                .foregroundStyle(.tertiary)
+            Text("Choose a database")
+                .font(.headline)
+            Text("Pick a table, collection or key in the panel on the side to read it here, or add another connection.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 380)
+            Button("Add a Database…") { adding = true }
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var empty: some View {

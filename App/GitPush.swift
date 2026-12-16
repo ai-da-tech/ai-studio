@@ -15,6 +15,10 @@ struct PushSheet: View {
     @State private var tags = false
     @State private var loading = true
     @State private var error: String?
+    /// The repository this window was opened on: Push goes from it, whichever the page shows by then.
+    @State private var root: String?
+
+    private var repository: GitRepository? { root.flatMap { git.repository(at: $0) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,7 +85,7 @@ struct PushSheet: View {
                     guard let target else { return }
                     let force = force, tags = tags
                     done()
-                    git.perform(String(localized: "Pushing…")) { try await $0.push(to: target, force: force, tags: tags) }
+                    git.perform(String(localized: "Pushing…"), in: root) { try await $0.push(to: target, force: force, tags: tags) }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(target == nil || target?.remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty == true || (commits.isEmpty && !force && target?.tracks == true))
@@ -95,7 +99,12 @@ struct PushSheet: View {
 
     private func load() async {
         defer { loading = false }
-        guard let repository = git.repository else { return }
+        root = git.root
+        // A repository out of reach is an error said, not "nothing can be pushed".
+        guard let repository else {
+            error = String(localized: "The repository can’t be reached: nothing can be pushed.")
+            return
+        }
         do {
             remotes = try await repository.remotes()
             target = try await repository.pushTarget()
@@ -111,7 +120,7 @@ struct PushSheet: View {
     }
 
     private func loadCommits() async {
-        guard let target, let repository = git.repository else { return }
+        guard let target, let repository else { return }
         do { commits = try await repository.outgoing(to: target) } catch { self.error = error.localizedDescription }
     }
 }

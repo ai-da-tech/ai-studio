@@ -54,6 +54,10 @@ public struct AgentRuntime: Sendable {
     public let hooks: (any ToolHooks)?
     /// How a retry waits; tests make it instant.
     public var pause: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    /// What the user wrote while the agent worked, taken between its steps: each joins the conversation before the
+    /// next call to the model, and an answer about to end the run goes on with it instead (the user, 2026-12-16: a
+    /// message waited in a queue until the turn was over).
+    public var interjections: (@Sendable () async -> [String])?
 
     public init(backend: any ModelBackend, tools: [any Tool], gate: any PermissionGate = RiskPolicy(), hooks: (any ToolHooks)? = nil) {
         self.backend = backend
@@ -179,7 +183,14 @@ public struct AgentRuntime: Sendable {
                 transcript.append(ModelMessage(role: .assistant, parts: turn.parts))
                 sent.append(ModelMessage(role: .assistant, parts: turn.parts))
             }
-            if calls.isEmpty { return transcript }
+            if calls.isEmpty {
+                let added = await interjections?() ?? []
+                if added.isEmpty { return transcript }
+                let message = Self.interjection(added)
+                transcript.append(message)
+                sent.append(message)
+                continue
+            }
 
             var results: [MessagePart] = []
             var next = 0
@@ -201,6 +212,11 @@ public struct AgentRuntime: Sendable {
             }
             transcript.append(ModelMessage(role: .tool, parts: results))
             sent.append(ModelMessage(role: .tool, parts: results))
+            if let added = await interjections?(), !added.isEmpty {
+                let message = Self.interjection(added)
+                transcript.append(message)
+                sent.append(message)
+            }
             transcript = ContextBudget.keepingLatestImages(transcript)
             sent = ContextBudget.keepingLatestImages(sent)
         }
@@ -210,6 +226,11 @@ public struct AgentRuntime: Sendable {
         transcript.append(note)
         emit(.stepLimitReached(profile.maxSteps))
         return transcript
+    }
+
+    /// The user's words written while the agent worked, as one message of theirs.
+    static func interjection(_ texts: [String]) -> ModelMessage {
+        ModelMessage(role: .user, parts: [.text(texts.map(Interjection.text).joined(separator: "\n\n"))])
     }
 
     /// The most calls that only look run at once.
@@ -404,5 +425,19 @@ public enum ToolProgress {
             }
             if let send { emit(.toolOutput(id: id, text: send)) }
         }
+    }
+}
+
+/// A message the user writes while an agent works, as every engine is given it: in the same turn, with what to do
+/// with it — a change to the work is taken into account at once; a separate job goes to a subagent while the agent
+/// goes on with its own (the user, 2026-12-16).
+public enum Interjection {
+    public static func text(_ message: String) -> String {
+        """
+        [The user wrote this while you were working. If it changes or adds to what you are doing, take it into account \
+        now and go on. If it is a separate job, give it to a subagent if you can start one, and go on with yours; \
+        otherwise do it when yours is done.]
+        \(message)
+        """
     }
 }
