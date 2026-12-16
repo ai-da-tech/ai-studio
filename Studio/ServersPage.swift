@@ -382,14 +382,16 @@ struct ServersPage: View {
                             }
                             if !fromProjects.isEmpty {
                                 Section("Projects") {
-                                    ForEach(fromProjects) { row($0).reorderable($0.name) }
-                                        .environment(\.navigatorReorder, NavigatorReorder(kind: "servers", names: fromProjects.map(\.name)))
+                                    // The list's own reordering: SwiftUI's drag in its rows hung the app (2026-12-16).
+                                    ForEach(fromProjects) { row($0) }
+                                        .onMove { order.move(fromOffsets: $0, toOffset: $1, among: fromProjects.map(\.name), "servers") }
                                 }
                             }
                             if !fromConfig.isEmpty {
                                 Section("SSH config") {
-                                    ForEach(fromConfig) { row($0).reorderable($0.name) }
-                                        .environment(\.navigatorReorder, NavigatorReorder(kind: "servers", names: fromConfig.map(\.name)))
+                                    // The list's own reordering: SwiftUI's drag in its rows hung the app (2026-12-16).
+                                    ForEach(fromConfig) { row($0) }
+                                        .onMove { order.move(fromOffsets: $0, toOffset: $1, among: fromConfig.map(\.name), "servers") }
                                 }
                             }
                         }

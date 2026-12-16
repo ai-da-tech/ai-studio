@@ -78,7 +78,8 @@ struct ConnectionHeader: View {
                         .truncationMode(.middle)
                 }
                 }
-                .reorderHandle(orderID ?? name)
+                // A click on the icon or name opens it, as the chevron does.
+                .reorderHandle(orderID ?? name, click: isExpanded.map { expanded in { withAnimation(.snappy) { expanded.wrappedValue.toggle() } } })
                 Spacer(minLength: 2)
                 Button(action: reload) {
                     Image(systemName: "arrow.clockwise").font(.callout)

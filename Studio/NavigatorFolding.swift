@@ -1,3 +1,4 @@
+import AppKit
 import Observation
 import SwiftUI
 
@@ -46,6 +47,19 @@ final class NavigatorOrder {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         orders = defaults.dictionary(forKey: Self.key) as? [String: [String]] ?? [:]
+        #if DEBUG
+        // A demo copy moves a row as a drop does, told from outside: the notification's object is
+        // `kind|dragged|target|name,name,…` — to check the navigator after a drag without the mouse.
+        if UserDefaults.standard.bool(forKey: "StudioDemo") {
+            DistributedNotificationCenter.default().addObserver(forName: Notification.Name("tech.ai-da.studio.demo.reorder"), object: nil, queue: .main) { note in
+                let parts = (note.object as? String ?? "").split(separator: "|").map(String.init)
+                guard parts.count == 4 else { return }
+                MainActor.assumeIsolated {
+                    withAnimation(.snappy) { NavigatorOrder.shared.move(parts[1], onto: parts[2], among: parts[3].split(separator: ",").map(String.init), parts[0]) }
+                }
+            }
+        }
+        #endif
     }
 
     func sorted<Item>(_ items: [Item], _ kind: String, name: (Item) -> String) -> [Item] {
@@ -83,29 +97,33 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// A row that drags to another place among its navigator's, when the navigator allows, and takes another dropped
-    /// on it. For a row with no buttons of its own: dragging takes every click.
-    func reorderable(_ id: String) -> some View { modifier(Reorderable(id: id, drags: true, takes: true)) }
-    /// What a connection's header is dragged by — its icon and name — leaving its chevron and buttons their clicks:
-    /// dragging the whole header took them, so a connection no longer opened (the user, 2026-12-15).
-    func reorderHandle(_ id: String) -> some View { modifier(Reorderable(id: id, drags: true, takes: false)) }
+    /// What a connection's header is dragged by — its icon and name — leaving its chevron and buttons their clicks.
+    /// A click without a drag does `click`, as opening the connection.
+    func reorderHandle(_ id: String, click: (() -> Void)? = nil) -> some View { modifier(ReorderHandle(id: id, click: click)) }
     /// Where another connection dropped lands: the whole header.
-    func reorderTarget(_ id: String) -> some View { modifier(Reorderable(id: id, drags: false, takes: true)) }
+    func reorderTarget(_ id: String) -> some View { modifier(DropTarget(id: id)) }
 }
 
-private struct Reorderable: ViewModifier {
+extension NavigatorOrder {
+    /// Moves rows as a list's own `onMove` gives them, among `names` as they show.
+    func move(fromOffsets source: IndexSet, toOffset destination: Int, among names: [String], _ kind: String) {
+        var list = names
+        list.move(fromOffsets: source, toOffset: destination)
+        orders[kind] = list + (orders[kind] ?? []).filter { !list.contains($0) }
+        defaults.set(orders, forKey: Self.key)
+    }
+}
+
+private struct ReorderHandle: ViewModifier {
     let id: String
-    let drags: Bool
-    let takes: Bool
+    let click: (() -> Void)?
     @Environment(\.navigatorReorder) private var reorder
 
     func body(content: Content) -> some View {
         if let reorder, reorder.names.count > 1 {
-            if drags {
-                content.draggable(NavigatorReorder.prefix + id).modifier(DropTarget(id: id, reorder: reorder, on: takes))
-            } else {
-                content.modifier(DropTarget(id: id, reorder: reorder, on: takes))
-            }
+            content.overlay { NavigatorDragSource(payload: NavigatorReorder.prefix + id, click: click) }
+        } else if let click {
+            content.contentShape(Rectangle()).onTapGesture(perform: click)
         } else {
             content
         }
@@ -114,12 +132,11 @@ private struct Reorderable: ViewModifier {
 
 private struct DropTarget: ViewModifier {
     let id: String
-    let reorder: NavigatorReorder
-    let on: Bool
+    @Environment(\.navigatorReorder) private var reorder
     @State private var targeted = false
 
     func body(content: Content) -> some View {
-        if on {
+        if let reorder, reorder.names.count > 1 {
             content
                 .dropDestination(for: String.self) { items, _ in
                     guard let item = items.first, item.hasPrefix(NavigatorReorder.prefix) else { return false }
@@ -134,5 +151,65 @@ private struct DropTarget: ViewModifier {
         } else {
             content
         }
+    }
+}
+
+/// Starts AppKit's drag from a view that takes the mouse itself. SwiftUI's `.draggable` in a list's section header
+/// let the list's NSTableView run its own mouse tracking too, and the drag took the mouse-up it waited for: after
+/// one drag the app stopped answering (the user, 2026-12-16 — Kubernetes and Databases).
+private struct NavigatorDragSource: NSViewRepresentable {
+    let payload: String
+    let click: (() -> Void)?
+
+    func makeNSView(context: Context) -> DragSourceView { DragSourceView() }
+
+    func updateNSView(_ view: DragSourceView, context: Context) {
+        view.payload = payload
+        view.click = click
+    }
+}
+
+final class DragSourceView: NSView, NSDraggingSource {
+    var payload = ""
+    var click: (() -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        let start = event.locationInWindow
+        // Its own short tracking: a click, or a drag once the mouse moves a few points.
+        while let next = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+            if next.type == .leftMouseUp {
+                if let click {
+                    click()
+                } else {
+                    // The list's own click, as if this view weren't here: it gets the mouse-up it will wait for.
+                    window.postEvent(next, atStart: true)
+                    super.mouseDown(with: event)
+                }
+                return
+            }
+            if hypot(next.locationInWindow.x - start.x, next.locationInWindow.y - start.y) > 3 {
+                let item = NSDraggingItem(pasteboardWriter: payload as NSString)
+                item.setDraggingFrame(bounds, contents: snapshot())
+                beginDraggingSession(with: [item], event: event, source: self)
+                return
+            }
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        // Whatever the drop asks: SwiftUI's drop destinations propose a copy.
+        context == .withinApplication ? [.copy, .move, .generic] : []
+    }
+
+    /// What is under it — the icon and name — as the picture dragged.
+    private func snapshot() -> NSImage {
+        guard let content = window?.contentView else { return NSImage(size: bounds.size) }
+        let rect = convert(bounds, to: content)
+        guard let rep = content.bitmapImageRepForCachingDisplay(in: rect) else { return NSImage(size: bounds.size) }
+        content.cacheDisplay(in: rect, to: rep)
+        let image = NSImage(size: bounds.size)
+        image.addRepresentation(rep)
+        return image
     }
 }
