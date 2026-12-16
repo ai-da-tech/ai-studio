@@ -581,6 +581,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ))
         }
         try database.tasks.add(ProjectTask(projectID: project.id, title: "Diff review on the files panel", status: .queued))
+        // `-StudioDemoLong <n>`: n long answers in each task's history, to time switching between long tasks.
+        let long = UserDefaults.standard.integer(forKey: "StudioDemoLong")
+        if long > 0 {
+            let answer = (1...6).map { part in
+                "## Part \(part)\n\n" + (1...8).map { line in "- **Point \(line)**: the `terminalId` of each payment goes to `sbpoperation` as before; the digital rouble's go to their own table, read by the report at \(line):00 — see https://example.com/doc/\(line)." }.joined(separator: "\n")
+                    + "\n\nA paragraph that explains it at length, " + String(repeating: "with words that wrap over several lines in the conversation, ", count: 12) + "and ends.\n\n```sh\nselect * from sbpoperation where terminal_id = $1;\n```"
+            }.joined(separator: "\n\n")
+            for task in try database.tasks.tasks(in: project.id) {
+                for index in 0..<long {
+                    try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Look at part \(index + 1) again.", answer: answer,
+                                                                                      steps: ["read_file a.swift", "shell swift test"], error: nil)))
+                }
+            }
+        }
         let chat = try database.chats.add(Chat(title: "Which SSD for the Mac mini?"))
         try database.chats.append(ChatTurn(chatID: chat.id, agentID: "default", prompt: "Which SSD for the Mac mini?",
             answer: "For a Thunderbolt 5 enclosure, a PCIe 4.0 NVMe drive is the sweet spot: faster ones won’t show their speed through the cable. Two terabytes leave room for Xcode’s caches.",

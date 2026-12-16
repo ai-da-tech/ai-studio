@@ -327,6 +327,17 @@ struct MainWindow: View {
             if let section = SidebarItem.pending { selection = .section(section) }
             SidebarItem.pending = nil
         }
+        #if DEBUG
+        // `tech.ai-da.studio.demo.nextTask`, posted from outside: the next task of the shown project opens, to time
+        // switching between tasks without the mouse.
+        .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name("tech.ai-da.studio.demo.nextTask"))) { _ in
+            guard let projectID = selection.projectID ?? projects.projects.first?.id, let project = projects.project(projectID) else { return }
+            let tasks = workspaces.workspace(for: project).tasks
+            guard !tasks.isEmpty else { return }
+            let current = tasks.firstIndex { if case .task(_, let id) = selection { $0.id == id } else { false } } ?? -1
+            selection = .task(project.id, tasks[(current + 1) % tasks.count].id)
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openTaskNotification)) { note in
             // Any task a notification names: at work, waiting, or one a tracker brought news of.
             guard let id = note.object as? ProjectTask.ID,

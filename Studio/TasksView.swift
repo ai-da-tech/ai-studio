@@ -551,10 +551,37 @@ private struct TaskTimeline: View, Equatable {
     var addSubtask: () -> Void = {}
     /// The task's files, read from disk when the task changes, not on every redraw.
     @State private var files: [URL] = []
-    /// How many of the last entries are drawn: a long task's whole history was laid out on every visit, the
-    /// conversation drawn from its start to show its end (the user, 2026-12-14). Earlier ones come on asking.
-    @State private var shown = Self.page
+    /// How many entries before the ones that fit are drawn too, on asking: a long task's whole history was laid out
+    /// on every visit (the user, 2026-12-14), and twelve long answers still took over a second (2026-12-16).
+    @State private var earlier = 0
     private static let page = 12
+    /// About how much text the history draws when opened: the last entries up to it, two at least, twelve at most.
+    private static let budget = 12_000
+
+    /// How many of the last entries fit `budget`.
+    static func fitting(_ entries: [TaskEntry]) -> Int {
+        var size = 0
+        var count = 0
+        for entry in entries.reversed() {
+            size += weight(entry)
+            count += 1
+            if count >= page || size > budget && count >= 2 { break }
+        }
+        return count
+    }
+
+    /// An entry's text, roughly: what laying it out costs.
+    private static func weight(_ entry: TaskEntry) -> Int {
+        switch entry.kind {
+        case .turn(_, let prompt, let answer, let steps, let error, _):
+            prompt.utf8.count + answer.utf8.count + steps.count * 40 + (error?.utf8.count ?? 0)
+        case .trackerComment(_, _, let text): text.utf8.count
+        default: 100
+        }
+    }
+
+    /// The entries drawn: those that fit, and the earlier ones asked for.
+    private var shown: Int { min(entries.count, Self.fitting(entries) + earlier) }
 
     /// Drawn again when the task or its history changes, not for each word an agent streams in the conversation
     /// under it: its closures are new on every redraw.
@@ -569,6 +596,8 @@ private struct TaskTimeline: View, Equatable {
         content
             // New files come with the task's history: a sync or a dropped file adds an entry.
             .task(id: "\(task.id)-\(entries.count)") { files = TaskAttachments.files(of: task.id) }
+            // Another task opens with what fits of its own history.
+            .onChange(of: task.id) { earlier = 0 }
     }
 
     private var content: some View {
@@ -657,9 +686,9 @@ private struct TaskTimeline: View, Equatable {
             .padding(.bottom, 4)
             if entries.count > shown {
                 Button {
-                    shown += Self.page * 2
+                    earlier += Self.page
                 } label: {
-                    Label("Show \(min(entries.count - shown, Self.page * 2)) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
+                    Label("Show \(min(entries.count - shown, Self.page)) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
                 }
                 .buttonStyle(.link)
                 .font(.callout)
