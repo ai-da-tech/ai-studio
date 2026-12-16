@@ -2,6 +2,7 @@ import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// Git, one page among the code's tabs (the user, 2026-12-14: the diff and Git are the same thing): Changes — the
 /// changed files with their boxes and the commit, and the picked file's diff beside them across the page — and
@@ -377,17 +378,6 @@ struct GitPanel: View {
 }
 
 /// A name the Git tab asks for: a new branch's, a branch's new one, or a branch made of a stash.
-struct GitNaming: Identifiable {
-    enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
-    let kind: Kind
-    var id: String {
-        switch kind {
-        case .newBranch(let from): "new-\(from ?? "")"
-        case .rename(let name): "rename-\(name)"
-        case .fromStash(let stash): "stash-\(stash.hash)"
-        }
-    }
-}
 
 /// A string as a sheet's item.
 private struct Identified: Identifiable {

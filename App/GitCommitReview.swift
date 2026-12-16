@@ -2,6 +2,7 @@ import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// A commit read across the whole Git page, as JetBrains opens a commit's changes: its files on the left, the
 /// chosen file's diff over the rest with the language's colours; ↑ and ↓ (or the arrows) go from file to file.

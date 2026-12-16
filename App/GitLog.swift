@@ -2,6 +2,7 @@ import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// The Git window's Log, after JetBrains' Log: the commits with the graph of branches, the branches and tags at
 /// each, and the chosen commit's message, files and what it changed in each.

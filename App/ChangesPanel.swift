@@ -3,6 +3,7 @@ import Environments
 import Observation
 import StudioArt
 import SwiftUI
+import SourceControl
 
 extension ChangedFile.Kind {
     var title: String {

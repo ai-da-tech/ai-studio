@@ -1,40 +1,41 @@
+import Foundation
 import CodeEditing
 import Environments
 import Observation
-import StudioArt
-import SwiftUI
 
 /// What has changed in the project's repositories on its host, and the diff shown — kept with the workspace
 /// and read again after each agent's turn.
 @MainActor
 @Observable
-final class ProjectChanges {
-    struct Repository: Identifiable {
-        let root: String
-        var files: [ChangedFile] = []
-        var error: String?
-        var id: String { root }
-        var name: String { (root as NSString).lastPathComponent }
+public final class ProjectChanges {
+    public init() {}
+
+    public struct Repository: Identifiable {
+        public let root: String
+        public var files: [ChangedFile] = []
+        public var error: String?
+        public var id: String { root }
+        public var name: String { (root as NSString).lastPathComponent }
     }
 
-    struct Shown: Equatable {
-        let root: String
-        let file: ChangedFile
-        var diff: FileDiff?
-        var error: String?
+    public struct Shown: Equatable {
+        public let root: String
+        public let file: ChangedFile
+        public var diff: FileDiff?
+        public var error: String?
         /// The old and the new file's colours, line by line, once worked out.
-        var oldColours: [[SyntaxRun]]?
-        var newColours: [[SyntaxRun]]?
+        public var oldColours: [[SyntaxRun]]?
+        public var newColours: [[SyntaxRun]]?
 
         /// The file's path on the project's host, as agents' tools take it.
-        var fullPath: String {
+        public var fullPath: String {
             (root as NSString).appendingPathComponent(file.path)
         }
     }
 
-    private(set) var repositories: [Repository] = []
-    private(set) var isLoading = false
-    private(set) var shown: Shown?
+    public private(set) var repositories: [Repository] = []
+    public private(set) var isLoading = false
+    public private(set) var shown: Shown?
     private var host: (any ProjectHost)?
     /// Which host the changes were read on: another one — the project moved to a sandbox, the same folders — starts
     /// with nothing shown rather than the other host's changes.
@@ -42,10 +43,10 @@ final class ProjectChanges {
     /// Begun anew by each host: a read or an action's answer from the last one is dropped.
     @ObservationIgnored private var hosts = Freshness()
 
-    var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
+    public var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
 
     /// Where to read from, once the repositories' folders on the host are known.
-    func configure(host: any ProjectHost, roots: [String]) {
+    public func configure(host: any ProjectHost, roots: [String]) {
         self.host = host
         if host.identity != hostIdentity {
             hostIdentity = host.identity
@@ -63,14 +64,14 @@ final class ProjectChanges {
     }
 
     /// The file tree's colours and letters, worked out once per read.
-    private(set) var decorations = GitDecorations()
+    public private(set) var decorations = GitDecorations()
     /// A read asked for while one runs: done once that one ends, so a save just then isn't missed; whether it
     /// reads the shown diff again too.
     private var readAgain: Bool?
 
     /// Reads the repositories' changes again, and the diff shown; `quietly`, as the tree's periodic read, the diff
     /// only when a file's change came or went.
-    func refresh(quietly: Bool = false) {
+    public func refresh(quietly: Bool = false) {
         guard let host, !repositories.isEmpty else { return }
         guard !isLoading else {
             readAgain = (readAgain ?? false) || !quietly
@@ -123,16 +124,16 @@ final class ProjectChanges {
     }
 
     /// Counts the asks to show a diff: the page brings the diff's tab forward on each, the same file's too.
-    private(set) var asked = 0
+    public private(set) var asked = 0
 
     /// Bumped when the shown diff or its colours change: the diff's text is laid out again on that, not on every
     /// redraw of the page, which compared every line of it.
-    private(set) var diffRevision = 0
+    public private(set) var diffRevision = 0
     /// The file being read for the diff: a click and the list's change of selection both asked for the same one,
     /// so it was read and laid out twice (the user, 2026-12-14: the diff lagged picking files).
     private var reading: String?
 
-    func show(_ file: ChangedFile, in root: String) {
+    public func show(_ file: ChangedFile, in root: String) {
         let key = root + "\u{0}" + file.path
         // Asked twice while it is read — a click and the list's selection — it is read once; but the diff stepped
         // to another file meanwhile comes back.
@@ -147,14 +148,14 @@ final class ProjectChanges {
         }
     }
 
-    func closeDiff() {
+    public func closeDiff() {
         shown = nil
     }
 
     /// The repository Git works with, whose changes the Git page lists and steps through; nil for all of them.
     /// Set by the page from Git's repository: the files and the branch beside the project's name are about one
     /// repository, and its changes were shown with another's (the user, 2026-12-14).
-    var scope: String? {
+    public var scope: String? {
         didSet {
             guard scope != oldValue else { return }
             if let shown, let scope, shown.root != scope { self.shown = nil }
@@ -168,14 +169,14 @@ final class ProjectChanges {
     }
 
     /// Where the shown file stands among the changed ones, from 0.
-    var position: (index: Int, count: Int)? {
+    public var position: (index: Int, count: Int)? {
         let all = all
         guard let shown, let index = all.firstIndex(where: { $0.root == shown.root && $0.file.path == shown.file.path }) else { return nil }
         return (index, all.count)
     }
 
     /// The next changed file's diff, or the one before; round from the last to the first.
-    func step(_ by: Int) {
+    public func step(_ by: Int) {
         let all = all
         guard let position, all.count > 1 else { return }
         let next = all[(position.index + by + all.count) % all.count]
@@ -184,7 +185,7 @@ final class ProjectChanges {
     }
 
     /// With no diff shown, the first changed file's: the Changes side never stands empty while something is changed.
-    func showFirst() {
+    public func showFirst() {
         guard shown == nil, let first = all.first else { return }
         shown = Shown(root: first.root, file: first.file)
         Task { await load(first.file, in: first.root) }
@@ -195,18 +196,18 @@ final class ProjectChanges {
     private var actionErrors: [String: String] = [:]
 
     /// What went wrong, each repository's on its own line when there are several.
-    var actionError: String? {
+    public var actionError: String? {
         guard !actionErrors.isEmpty else { return nil }
         if actionErrors.count == 1, let only = actionErrors.values.first { return only }
         return actionErrors.sorted { $0.key < $1.key }.map { "\(($0.key as NSString).lastPathComponent): \($0.value)" }.joined(separator: "\n")
     }
 
     /// The error read, or no longer of interest (a commit went through).
-    func dismissActionError() { actionErrors = [:] }
+    public func dismissActionError() { actionErrors = [:] }
 
     /// Accepts the shown change into the index, or takes it back out. A file in conflict isn't put in: `git add`
     /// would take it as settled, its conflict markers and all — it is settled on Git's page (Merge…, Yours, Theirs).
-    func toggleStaged(_ file: ChangedFile, in root: String) {
+    public func toggleStaged(_ file: ChangedFile, in root: String) {
         guard file.kind != .conflicted else { return }
         perform(root) { host in
             if file.isStaged { try await GitChanges.unstage(file, in: root, on: host) } else { try await GitChanges.stage(file, in: root, on: host) }
@@ -214,7 +215,7 @@ final class ProjectChanges {
     }
 
     /// Accepts every change of a repository not accepted yet.
-    func stageAll(in root: String) {
+    public func stageAll(in root: String) {
         let pending = repositories.first { $0.root == root }?.files.filter { !$0.isStaged && $0.kind != .conflicted } ?? []
         perform(root) { host in
             try await GitChanges.stage(pending, in: root, on: host)
@@ -222,7 +223,7 @@ final class ProjectChanges {
     }
 
     /// Takes every accepted change of a repository back out of the index.
-    func unstageAll(in root: String) {
+    public func unstageAll(in root: String) {
         let staged = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
         perform(root) { host in
             try await GitChanges.unstage(staged, in: root, on: host)
@@ -230,7 +231,7 @@ final class ProjectChanges {
     }
 
     /// Puts these files in the commit, or takes them out, in one git call.
-    func setStaged(_ staged: Bool, _ files: [ChangedFile], in root: String) {
+    public func setStaged(_ staged: Bool, _ files: [ChangedFile], in root: String) {
         let changing = files.filter { $0.isStaged != staged && $0.kind != .conflicted }
         guard !changing.isEmpty else { return }
         perform(root) { host in
@@ -239,7 +240,7 @@ final class ProjectChanges {
     }
 
     /// Throws these changes away, one after another: git's index takes one writer at a time.
-    func revert(_ files: [ChangedFile], in root: String) {
+    public func revert(_ files: [ChangedFile], in root: String) {
         if let shown, shown.root == root, files.contains(where: { $0.path == shown.file.path }) { self.shown = nil }
         perform(root) { host in
             for file in files { try await GitChanges.revert(file, in: root, on: host) }
@@ -247,7 +248,7 @@ final class ProjectChanges {
     }
 
     /// Throws the change away, and the diff with it.
-    func revert(_ file: ChangedFile, in root: String) {
+    public func revert(_ file: ChangedFile, in root: String) {
         if shown?.root == root, shown?.file.path == file.path { shown = nil }
         perform(root) { host in try await GitChanges.revert(file, in: root, on: host) }
     }

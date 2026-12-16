@@ -1,6 +1,7 @@
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// JetBrains' Commit window: the changed files with a check each, the chosen file's hunks with a check each for
 /// committing part of it, the message, Amend, and Commit or Commit and Push. What the user staged elsewhere
@@ -132,7 +133,9 @@ struct CommitSheet: View {
             composer
         }
         // Small enough for a small screen, a larger text size or windows side by side (@architect, 2026-12-15).
-        .frame(minWidth: 640, idealWidth: 1100, minHeight: 460, idealHeight: 760)
+        .frame(minWidth: 640, idealWidth: 1100, maxWidth: .infinity, minHeight: 460, idealHeight: 760, maxHeight: .infinity)
+        // Opens at its ideal size, not its least: a sheet takes the least it may be (it opened 640 wide).
+        .presentationSizing(.fitted)
         .task { await load() }
         .alert(naming?.old == nil ? "New Changelist" : "Rename Changelist", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { naming in
             TextField("Name", text: $listName)

@@ -375,7 +375,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             OwnSkill(name: "ansible-deploy", description: "Rolling a change out to stage with Ansible.", instructions: "Run `ansible-playbook site.yml --check --diff` first and show the diff."),
         ])
         let editor = ((("~/Sources/ai-da/ai-editor") as NSString).expandingTildeInPath)
-        if UserDefaults.standard.string(forKey: "StudioDemoFolder") == nil {
+        // Only when it is checked out here: a folder that isn’t there shows as an error on every Git page.
+        if UserDefaults.standard.string(forKey: "StudioDemoFolder") == nil, FileManager.default.fileExists(atPath: editor) {
             configured.repositories.append(ProjectRepository(name: "ai-editor", source: .folder(path: editor), path: editor))
         }
         // `-StudioDemoTeam YES` gives the demo project the ladder of subagents.
@@ -557,10 +558,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             answer: "For a Thunderbolt 5 enclosure, a PCIe 4.0 NVMe drive is the sweet spot: faster ones won’t show their speed through the cable. Two terabytes leave room for Xcode’s caches.",
             steps: ["web_search thunderbolt 5 nvme enclosure"]))
         try database.chats.add(Chat(title: "Russian for “pull request”", createdAt: .now.addingTimeInterval(-3600)))
-        let cluster = try database.automations.add(Automation(
+        var clusterCheck = Automation(
             name: "Morning: the cluster", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
             prompt: "What fell over in the cluster overnight — pods restarting, failed jobs, warnings — and why?"
-        ))
+        )
+        // A runbook attached, as a user's Markdown file.
+        let runbook = URL(filePath: "/tmp/ai-studio-demo/cluster-runbook.md")
+        try? FileManager.default.createDirectory(at: runbook.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data("# Cluster runbook\n- Pods restarting: look at the last OOMKilled.\n".utf8).write(to: runbook)
+        clusterCheck.files = [runbook.path(percentEncoded: false)]
+        let cluster = try database.automations.add(clusterCheck)
         let morning = try database.automations.add(Automation(
             name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: nil, agentID: "default",
             prompt: "Look at my calendar and reminders for today and say what to do first."

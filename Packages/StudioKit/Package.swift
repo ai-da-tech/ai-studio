@@ -20,6 +20,8 @@ let package = Package(
         .library(name: "Secrets", targets: ["Secrets"]),
         // Where projects run: this Mac, SSH hosts and Docker Sandboxes.
         .library(name: "Environments", targets: ["Environments"]),
+        // The project's repositories as the Git page and the Changes panel show them: read on its host, newest read shown.
+        .library(name: "SourceControl", targets: ["SourceControl"]),
         // MCP servers: connecting a project's servers and giving their tools to agents.
         .library(name: "MCPKit", targets: ["MCPKit"]),
         .library(name: "Databases", targets: ["Databases"]),
@@ -93,6 +95,7 @@ let package = Package(
         .target(name: "TreeSitterVue", exclude: ["LICENSE"], cSettings: [.headerSearchPath("src"), .unsafeFlags(["-w"])]),
         .target(name: "CodeEditing", dependencies: ["Updates", "TreeSitterVue", .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor")]),
         .target(name: "Running", dependencies: ["AgentKit", "Environments"]),
+        .target(name: "SourceControl", dependencies: ["Environments", "CodeEditing"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
         .target(name: "Browsing", dependencies: ["AgentKit", "Environments"]),
         .target(name: "AgentClients", dependencies: ["AgentKit", "Environments", "BuiltinTools"]),
@@ -106,6 +109,7 @@ let package = Package(
         .target(name: "Containers", dependencies: ["Updates", "AgentKit"]),
         .executableTarget(name: "RenderIcons"),
         .testTarget(name: "AgentKitTests", dependencies: ["AgentKit"]),
+        .testTarget(name: "SourceControlTests", dependencies: ["SourceControl", "Environments"]),
         .testTarget(name: "ProvidersTests", dependencies: ["Providers"]),
         .testTarget(name: "BuiltinToolsTests", dependencies: ["BuiltinTools"]),
         .testTarget(name: "StudioArtTests", dependencies: ["StudioArt"]),

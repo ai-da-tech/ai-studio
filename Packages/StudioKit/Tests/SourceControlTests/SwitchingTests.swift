@@ -1,0 +1,144 @@
+import Foundation
+import Testing
+@testable import Environments
+@testable import SourceControl
+
+/// This Mac, slowed where asked and with folders seen elsewhere: one repository's reads end after another's, and two
+/// hosts see different repositories at the same path, as a project moved to a sandbox does.
+private struct SlowHost: ProjectHost {
+    let identity: String
+    /// Where a folder really is.
+    var places: [String: String] = [:]
+    /// How long a command waits before it runs, by its folder and text.
+    var delay: @Sendable (_ command: String, _ folder: String) -> Duration = { _, _ in .zero }
+    private let base = LocalHost()
+
+    init(_ identity: String, places: [String: String] = [:], delay: @escaping @Sendable (String, String) -> Duration = { _, _ in .zero }) {
+        self.identity = identity
+        self.places = places
+        self.delay = delay
+    }
+
+    private func place(_ folder: String) -> String { places[folder] ?? folder }
+
+    func run(_ command: String, in folder: String, timeout: Duration) async throws -> CommandOutput {
+        try await run(command, in: folder, timeout: timeout, limit: 100_000)
+    }
+
+    func run(_ command: String, in folder: String, timeout: Duration, limit: Int) async throws -> CommandOutput {
+        try await Task.sleep(for: delay(command, folder))
+        return try await base.run(command, in: place(folder), timeout: timeout, limit: limit)
+    }
+
+    func read(_ path: String) async throws -> Data { try await base.read(path) }
+    func write(_ data: Data, to path: String) async throws { try await base.write(data, to: path) }
+    func list(_ folder: String) async throws -> [String] { try await base.list(place(folder)) }
+    func start(_ script: String, in folder: String) -> RunningCommand { base.start(script, in: place(folder)) }
+    func launch(_ command: String, in folder: String) -> ProcessLaunch { base.launch(command, in: place(folder)) }
+    func tunnel(to address: String, port: Int) -> ProcessLaunch? { nil }
+}
+
+/// A repository in a folder of its own, on `branch`, with a commit made there.
+private func repository(_ name: String, branch: String, files: [String: String] = [:]) async throws -> String {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "sourcecontrol-\(name)-\(UUID().uuidString.prefix(8))").path(percentEncoded: false)
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let setup = "git init -q -b \(branch) && git config user.email t@t && git config user.name t && git config commit.gpgsign false"
+        + " && printf 'one\\n' > base.txt && git add -A && git commit -qm 'on \(branch)'"
+    _ = try await LocalHost().run(setup, in: folder, timeout: .seconds(60))
+    for (path, text) in files {
+        try Data(text.utf8).write(to: URL(filePath: folder).appending(path: path))
+    }
+    return folder
+}
+
+private func sh(_ command: String, in folder: String) async throws -> String {
+    try await LocalHost().run(command, in: folder, timeout: .seconds(60)).output.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+/// Waits until `condition` holds, for a few seconds at most.
+@MainActor
+private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -> Bool {
+    let end = Date.now.addingTimeInterval(seconds)
+    while Date.now < end {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+    return condition()
+}
+
+@MainActor
+@Suite struct SwitchingTests {
+    /// Another repository picked while the last one's read is under way: the last one's branches, state and log never
+    /// show over it, then or when its read ends (@architect, 2026-12-15).
+    @Test func aRepositoryPickedKeepsTheLastOnesReadOut() async throws {
+        let slow = try await repository("slow", branch: "alpha")
+        let fast = try await repository("fast", branch: "beta")
+        let host = SlowHost("local", delay: { _, folder in folder == slow ? .milliseconds(300) : .zero })
+        let git = ProjectGit()
+        git.configure(host: host, roots: [slow, fast])
+        #expect(git.root == slow)
+        // The slow repository's read begun.
+        try await Task.sleep(for: .milliseconds(300))
+        git.root = fast
+        // At once: nothing of the last repository is left to show.
+        #expect(git.branches.isEmpty && git.state.branch == nil && git.log.isEmpty)
+        #expect(await eventually { git.state.branch == "beta" })
+        // The slow read ends meanwhile, its default branch read last: it is dropped.
+        try await Task.sleep(for: .seconds(8))
+        #expect(git.state.branch == "beta")
+        #expect(git.branches.map(\.name) == ["beta"])
+        #expect(git.log.map(\.subject) == ["on beta"])
+    }
+
+    /// Another branch's log picked while all branches' is read: the branch's log is the one shown.
+    @Test func aLogPickedKeepsTheLastOnesReadOut() async throws {
+        let folder = try await repository("log", branch: "main")
+        _ = try await sh("git checkout -q -b feature && git commit -q --allow-empty -m 'on feature' && git checkout -q main && git commit -q --allow-empty -m 'later on main'", in: folder)
+        // All branches' log is slow to come.
+        let host = SlowHost("local", delay: { command, _ in command.contains("--branches --remotes") ? .milliseconds(1500) : .zero })
+        let git = ProjectGit()
+        git.configure(host: host, roots: [folder])
+        try await Task.sleep(for: .milliseconds(100))
+        git.logScope = .branch("feature")
+        #expect(await eventually { git.log.map(\.subject).contains("on feature") })
+        try await Task.sleep(for: .milliseconds(2500))
+        #expect(git.log.map(\.subject) == ["on feature", "on main"])
+        #expect(!git.loadingLog)
+    }
+
+    /// The project moved to another host with the same folders: the other host's changes are shown, and the last
+    /// host's read, ending later, doesn't come back over them.
+    @Test func anotherHostShowsItsOwnChanges() async throws {
+        let first = try await repository("first", branch: "main", files: ["first.txt": "x"])
+        let second = try await repository("second", branch: "main", files: ["second.txt": "y"])
+        let root = "/project"
+        let changes = ProjectChanges()
+        changes.configure(host: SlowHost("sandbox:a", places: [root: first], delay: { _, _ in .milliseconds(1500) }), roots: [root])
+        changes.configure(host: SlowHost("container:b", places: [root: second]), roots: [root])
+        #expect(await eventually { changes.repositories.first?.files.map(\.path) == ["second.txt"] })
+        try await Task.sleep(for: .seconds(6))
+        #expect(changes.repositories.first?.files.map(\.path) == ["second.txt"])
+    }
+
+    /// Rolling back a file of one repository leaves the diff of the file of the same name in another shown; a failure
+    /// in one repository is told even when another's rollback goes through.
+    @Test func rollbacksKeepToTheirRepository() async throws {
+        let one = try await repository("one", branch: "main")
+        let two = try await repository("two", branch: "main")
+        for folder in [one, two] { _ = try await sh("printf 'changed\\n' > base.txt", in: folder) }
+        let changes = ProjectChanges()
+        changes.configure(host: SlowHost("local"), roots: [one, two])
+        #expect(await eventually { changes.count == 2 })
+        let changed = try #require(changes.repositories.first?.files.first)
+        changes.show(changed, in: one)
+        #expect(await eventually { changes.shown?.diff != nil })
+
+        changes.revert(changed, in: two)
+        // A file that isn't there fails to roll back in the first repository.
+        changes.revert([ChangedFile(path: "missing.txt", oldPath: nil, kind: .modified, isStaged: false)], in: one)
+        #expect(await eventually { changes.count == 1 && changes.actionError != nil })
+        #expect(changes.shown?.root == one && changes.shown?.file.path == "base.txt")
+        #expect(try await sh("cat base.txt", in: two) == "one")
+        #expect(try await sh("cat base.txt", in: one) == "changed")
+    }
+}

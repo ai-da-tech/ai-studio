@@ -3,6 +3,7 @@ import Environments
 import Observation
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// A file's diff against HEAD: removed lines red, added green, each with its old and new numbers.
 struct DiffView: View {

@@ -11,6 +11,7 @@ import ServiceManagement
 import Terminals
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// Settings, as JetBrains has them: a window to resize, pages in groups down a sidebar with a search over the
 /// pages and the settings on them, and where the page is above it. Agents' providers, rules, skills and tools are

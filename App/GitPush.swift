@@ -1,6 +1,7 @@
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// JetBrains' Push dialog: where the branch goes, the commits that go with it, and force with lease when the
 /// history was rewritten.

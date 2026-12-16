@@ -1,6 +1,7 @@
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// One branch across the project's repositories, as JetBrains' synchronous branch control does: each repository
 /// chosen switches to the branch by its name — its own, else the remote's — and, if asked, makes it where it is

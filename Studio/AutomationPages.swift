@@ -214,9 +214,13 @@ struct AutomationsPage: View {
             .fixedSize()
         }
         #if DEBUG
-        // `-StudioSheet automation` opens the first automation, or a new morning summary, for screenshots.
-        .onAppear {
-            if DebugSheet.wants("automation") { editing = automations.automations.first ?? .morningSummary(projectID: projects.projects.first?.id) }
+        // `-StudioSheet automation` opens the first automation, or a new morning summary, for screenshots;
+        // `automationEnd` the first with files, scrolled to its end. Once the automations are read.
+        .task {
+            guard DebugSheet.wants("automation") || DebugSheet.wants("automationEnd") else { return }
+            try? await Task.sleep(for: .seconds(1))
+            editing = automations.automations.first { !$0.files.isEmpty || !DebugSheet.wants("automationEnd") }
+                ?? automations.automations.first ?? .morningSummary(projectID: projects.projects.first?.id)
         }
         #endif
         .sheet(item: $editing) { automation in
@@ -432,6 +436,9 @@ struct AutomationSheet: View {
                 .dropDestination(for: URL.self) { urls, _ in return attach(urls) }
             }
             .formStyle(.grouped)
+            #if DEBUG
+            .defaultScrollAnchor(DebugSheet.wants("automationEnd") ? .bottom : .top)
+            #endif
             Divider()
             HStack {
                 Spacer()

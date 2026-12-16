@@ -1,6 +1,7 @@
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// The repository and branch Git works on, beside the project's name, as JetBrains' branch widget: the repository is
 /// the open file's (or the one picked here), its menu switches branches and fetches, updates, pushes and commits.

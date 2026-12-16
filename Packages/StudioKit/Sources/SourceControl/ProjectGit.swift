@@ -1,14 +1,16 @@
+import Foundation
 import Environments
 import Observation
-import SwiftUI
 
 /// The project's repositories as the Git page shows them: branches, the operation waiting and its conflicts.
 /// Everything runs through `GitRepository` on the project's host.
 @MainActor
 @Observable
-final class ProjectGit {
-    private(set) var roots: [String] = []
-    var root: String? {
+public final class ProjectGit {
+    public init() {}
+
+    public private(set) var roots: [String] = []
+    public var root: String? {
         didSet {
             guard oldValue != root else { return }
             log = []
@@ -30,71 +32,71 @@ final class ProjectGit {
             Task { await refresh() }
         }
     }
-    private(set) var branches: [GitBranch] = []
-    private(set) var defaultBranch: String?
-    private(set) var state = GitState()
+    public private(set) var branches: [GitBranch] = []
+    public private(set) var defaultBranch: String?
+    public private(set) var state = GitState()
     /// The Log: commits newest first with their graph, for `logScope`.
-    private(set) var log: [GitLogEntry] = []
-    private(set) var graph: [GitGraphRow] = []
-    var logScope = GitLogScope.all {
+    public private(set) var log: [GitLogEntry] = []
+    public private(set) var graph: [GitGraphRow] = []
+    public var logScope = GitLogScope.all {
         didSet { if oldValue != logScope, !changingRoot { Task { await refresh() } } }
     }
     /// While the repository changes: its own read follows, the scope's reset reads nothing.
     @ObservationIgnored private var changingRoot = false
-    private(set) var stashes: [GitStash] = []
-    private(set) var tags: [String] = []
+    public private(set) var stashes: [GitStash] = []
+    public private(set) var tags: [String] = []
     /// Every repository's branch and ahead/behind, by root, for the lists of the project's repositories.
-    private(set) var summaries: [String: GitSummary] = [:]
+    public private(set) var summaries: [String: GitSummary] = [:]
     /// True until the first log of a repository has been read.
-    private(set) var loadingLog = false
+    public private(set) var loadingLog = false
     /// The Commit and Push windows, shown over the project page so the Changes panel and the Git page both open them.
-    var showsCommit = false
+    public var showsCommit = false
     /// The Git page's two sides: what is changed now, with the commit, and the history with the branches. One page
     /// (the user, 2026-12-14: "the diff apart from Git again — they are the same thing").
-    enum Part: String { case changes, history }
-    var part = Part.changes
+    public enum Part: String { case changes, history }
+    public var part = Part.changes
     /// Whether Git's tab is among the code's tabs.
-    var showsPage = false
-    var showsPush = false
+    public var showsPage = false
+    public var showsPush = false
     /// What the Git tab shows and asks, set from the branches in the side panel too: the stashes instead of the
     /// log, a name to ask for, a base to rebase onto interactively, the Stash Changes window.
-    var showsStashes = false
-    var naming: GitNaming?
+    public var showsStashes = false
+    public var naming: GitNaming?
     /// The conflicted file whose Merge… window is open: from the banner, or from the file's diff.
-    var settling: String?
-    var interactiveBase: String?
-    var showsStashSheet = false
+    public var settling: String?
+    public var interactiveBase: String?
+    public var showsStashSheet = false
 
     /// The most commits the Log reads.
-    static let logLimit = 5000
+    public static let logLimit = 5000
     /// What is running now, as a title; nil when idle.
-    private(set) var busy: String?
-    var error: String?
+    public private(set) var busy: String?
+    public var error: String?
     /// Called after anything that changes the working copy, so the Changes panel reads it again.
-    var changed: () -> Void = {}
+    public var changed: () -> Void = {}
     private var host: (any ProjectHost)?
 
-    var repository: GitRepository? {
+    public var repository: GitRepository? {
         guard let host, let root else { return nil }
         return GitRepository(root: root, host: host)
     }
 
     /// Another repository of the project, on the same host.
-    func repository(at root: String) -> GitRepository? {
+    public func repository(at root: String) -> GitRepository? {
         guard let host, roots.contains(root) else { return nil }
         return GitRepository(root: root, host: host)
     }
 
     /// Reads everything again after work done on several repositories at once.
-    func reload() async {
+    public func reload() async {
         await refresh()
         await refreshSummaries()
         changed()
     }
 
-    var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }
+    public var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }
 
-    func configure(host: any ProjectHost, roots: [String]) {
+    public func configure(host: any ProjectHost, roots: [String]) {
         self.host = host
         self.roots = roots
         if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
@@ -103,7 +105,7 @@ final class ProjectGit {
     }
 
     /// Minutes between fetches of every remote, set in Settings → Editor → Git; 0 is never.
-    static let fetchMinutesKey = "GitFetchMinutes"
+    public static let fetchMinutesKey = "GitFetchMinutes"
     @ObservationIgnored private var fetching: Task<Void, Never>?
 
     /// Fetches every repository's remotes now and then, as Settings says, so "behind" shows without a Fetch by
@@ -131,7 +133,7 @@ final class ProjectGit {
 
     /// Reads every repository's summary at once. A repository whose read fails this time (git busy with another
     /// command, a read cut short) keeps the summary it had, or the Git page would leave the header for a moment.
-    func refreshSummaries() async {
+    public func refreshSummaries() async {
         guard let host else { return }
         let ticket = summaryReads.begin()
         let roots = roots
@@ -153,7 +155,7 @@ final class ProjectGit {
     @ObservationIgnored private var summaryReads = Freshness()
 
     /// Commit, then Push once the Commit window has gone.
-    func pushAfterCommit() {
+    public func pushAfterCommit() {
         Task {
             try? await Task.sleep(for: .milliseconds(400))
             showsPush = true
@@ -164,7 +166,7 @@ final class ProjectGit {
     /// any order, and an older one ending last showed what was no longer picked (@architect, 2026-12-15).
     @ObservationIgnored private var reads = Freshness()
 
-    func refresh() async {
+    public func refresh() async {
         guard let repository else { return }
         let ticket = reads.begin()
         let scope = logScope
@@ -207,14 +209,14 @@ final class ProjectGit {
     }
 
     /// Opens the Commit window on a repository of the project.
-    func showCommit(in root: String) {
+    public func showCommit(in root: String) {
         if roots.contains(root), self.root != root { self.root = root }
         showsCommit = true
     }
 
     /// Runs `action` on every repository in turn — those `skips` leaves out aside — then reads everything again;
     /// what failed is listed by repository.
-    func performAll(_ title: @escaping (_ done: Int, _ total: Int) -> String, skips: @escaping (GitSummary?) -> Bool = { _ in false },
+    public func performAll(_ title: @escaping (_ done: Int, _ total: Int) -> String, skips: @escaping (GitSummary?) -> Bool = { _ in false },
                     _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
         guard let host, busy == nil else { return }
         error = nil
@@ -239,7 +241,7 @@ final class ProjectGit {
     }
 
     /// Runs `action` on the repository, then reads everything again; a failure shows in the tab.
-    func perform(_ title: String, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
+    public func perform(_ title: String, _ action: @escaping @Sendable (GitRepository) async throws -> Void) {
         guard let repository, busy == nil else { return }
         busy = title
         error = nil
@@ -249,6 +251,20 @@ final class ProjectGit {
             await refresh()
             await refreshSummaries()
             changed()
+        }
+    }
+}
+
+/// A name the Git page asks for: a new branch's, a branch renamed, a branch made from a stash.
+public struct GitNaming: Identifiable {
+    public init(kind: Kind) { self.kind = kind }
+    public enum Kind { case newBranch(from: String?), rename(String), fromStash(GitStash) }
+    public let kind: Kind
+    public var id: String {
+        switch kind {
+        case .newBranch(let from): "new-\(from ?? "")"
+        case .rename(let name): "rename-\(name)"
+        case .fromStash(let stash): "stash-\(stash.hash)"
         }
     }
 }

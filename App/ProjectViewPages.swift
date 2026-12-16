@@ -12,6 +12,7 @@ import LanguageServers
 import Store
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// The project page's middle: the open file, Go to File and Find in Files, the Git, Databases and Kubernetes pages, the runs under them.
 extension ProjectView {

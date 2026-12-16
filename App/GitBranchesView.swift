@@ -2,6 +2,7 @@ import CodeEditing
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// The project's branches in the code's side panel, over its changes: the repository shown (a menu when there are
 /// several), a filter, then All Branches, HEAD, Stashes, the branches on this Mac and on the server in folders by

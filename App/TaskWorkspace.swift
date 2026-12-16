@@ -14,6 +14,7 @@ import SwiftUI
 import Secrets
 import Running
 import Store
+import SourceControl
 
 /// A project while its page is open: what it runs and debugs, its languages, changes and Git — and in AI Studio its
 /// tasks, the list and each opened task's history, kept in step with the database, and one agent session per task

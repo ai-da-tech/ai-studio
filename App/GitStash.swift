@@ -1,6 +1,7 @@
 import Environments
 import StudioArt
 import SwiftUI
+import SourceControl
 
 /// The Git tab's Stashes: the changes put aside, newest first, with what each holds and the way back.
 struct GitStashView: View {
