@@ -55,15 +55,15 @@ extension ModelMessage {
     /// that offers no tools, which Claude refuses to see calls in (an agent without tools asked in a conversation
     /// another one worked in).
     public var withToolsAsText: ModelMessage {
-        let parts = parts.compactMap { part -> MessagePart? in
+        let parts = parts.flatMap { part -> [MessagePart] in
             switch part {
             case .toolCall(let call):
                 let input = String(decoding: call.arguments.json(), as: UTF8.self)
-                return .text("[Called \(call.name): \(input.count > 2_000 ? input.prefix(2_000) + "…" : input)]")
+                return [.text("[Called \(call.name): \(input.count > 2_000 ? input.prefix(2_000) + "…" : input)]")]
             case .toolResult(_, let result):
-                return .text("[\(result.isError ? "Failed" : "Result"): \(result.content)]")
+                return [.text("[\(result.isError ? "Failed" : "Result"): \(result.content)]")] + result.images.map { .image($0) }
             default:
-                return part.isOwnBlock ? nil : part
+                return part.isOwnBlock ? [] : [part]
             }
         }
         return ModelMessage(role: role == .tool ? .user : role, parts: parts)
@@ -201,4 +201,10 @@ public enum ModelEvent: Sendable, Equatable {
 public protocol ModelBackend: Sendable {
     /// Streams one model turn: text as it arrives, then the whole turn.
     func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error>
+    /// Whether its model takes pictures in tool results, such as a screenshot; the others get the text only.
+    var seesImages: Bool { get }
+}
+
+extension ModelBackend {
+    public var seesImages: Bool { false }
 }

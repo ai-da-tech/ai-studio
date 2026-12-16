@@ -19,6 +19,7 @@ extension TaskWorkspace {
     /// The tools the project's agents get, grouped by where they come from.
     var toolCatalog: [ToolCatalogGroup] {
         let builtinNames = Set(BuiltinTools.all().map(\.spec.name))
+        let appNames = Set(MacAppTools.all.map(\.spec.name))
         let specs = hostTools().map(\.spec)
         let place = switch project.environment {
         case .local: String(localized: "on this Mac")
@@ -30,11 +31,13 @@ extension TaskWorkspace {
             ToolCatalogGroup(id: "files", title: String(localized: "Files and shell"), subtitle: place,
                              specs: specs.filter { HostTools.names.contains($0.name) }),
             ToolCatalogGroup(id: "runs", title: String(localized: "Runs"), subtitle: String(localized: "the project’s run configurations"),
-                             specs: specs.filter { !HostTools.names.contains($0.name) && !builtinNames.contains($0.name) && !DebugTools.names.contains($0.name) }),
+                             specs: specs.filter { !HostTools.names.contains($0.name) && !builtinNames.contains($0.name) && !DebugTools.names.contains($0.name) && !appNames.contains($0.name) }),
             ToolCatalogGroup(id: "debug", title: String(localized: "Debugging"), subtitle: String(localized: "launch.json and breakpoints"),
                              specs: specs.filter { DebugTools.names.contains($0.name) }),
             ToolCatalogGroup(id: "mac", title: String(localized: "This Mac"), subtitle: String(localized: "clipboard, screen, calendar, reminders"),
                              specs: specs.filter { builtinNames.contains($0.name) && !HostTools.names.contains($0.name) }),
+            ToolCatalogGroup(id: "apps", title: String(localized: "Apps on this Mac"), subtitle: String(localized: "windows, their controls and keys"),
+                             specs: specs.filter { appNames.contains($0.name) }),
         ]
         // An MCP tool's description starts with its server's name in brackets.
         var servers: [String: [ToolSpec]] = [:]
@@ -91,7 +94,7 @@ struct ToolsPage: View {
                    ToolCatalogGroup(id: "tasks", title: String(localized: "Between projects"), subtitle: String(localized: "when there is another project"), specs: taskTools)]
         }
         return [ToolCatalogGroup(id: "mac", title: String(localized: "Chats on this Mac"), subtitle: String(localized: "files, shell, clipboard, screen, calendar"),
-                                 specs: BuiltinTools.all().map(\.spec))]
+                                 specs: (BuiltinTools.all() + MacAppTools.all).map(\.spec))]
     }
 
     var body: some View {

@@ -145,7 +145,7 @@ final class AgentSession {
     var handOffsInARow = 0
     static let handOffLimit = 6
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
-    var baseTools: () -> [any Tool] = { BuiltinTools.all() }
+    var baseTools: () -> [any Tool] = { BuiltinTools.all() + MacAppTools.all }
     /// Who answers the next question; another agent starts in its own mode.
     var agent: AgentProfile {
         didSet { if oldValue.id != agent.id { chosenMode = nil } }

@@ -100,7 +100,11 @@ public final class ToolBridge: Sendable {
             return .object(["tools": .array(tools)])
         case "call":
             let result = await registration.call(request["name"]?.stringValue ?? "", request["arguments"] ?? .object([:]))
-            return .object(["content": .string(result.content), "isError": .bool(result.isError)])
+            var reply: [String: JSONValue] = ["content": .string(result.content), "isError": .bool(result.isError)]
+            if !result.images.isEmpty {
+                reply["images"] = .array(result.images.map { .object(["mediaType": .string($0.mediaType), "data": .string($0.data.base64EncodedString())]) })
+            }
+            return .object(reply)
         default:
             return .object(["error": .string("Unknown request.")])
         }
@@ -191,7 +195,11 @@ public actor ToolBridgeClient {
     public func call(_ name: String, arguments: JSONValue) async throws -> ToolResult {
         let reply = try await ask(.object(["token": .string(token), "op": .string("call"), "name": .string(name), "arguments": arguments]))
         if let error = reply["error"]?.stringValue { return ToolResult(error, isError: true) }
-        return ToolResult(reply["content"]?.stringValue ?? "", isError: reply["isError"] == .bool(true))
+        let images = (reply["images"]?.arrayValue ?? []).compactMap { image -> ImagePart? in
+            guard let type = image["mediaType"]?.stringValue, let data = image["data"]?.stringValue.flatMap({ Data(base64Encoded: $0) }) else { return nil }
+            return ImagePart(mediaType: type, data: data)
+        }
+        return ToolResult(reply["content"]?.stringValue ?? "", isError: reply["isError"] == .bool(true), images: images)
     }
 
     private func ask(_ request: JSONValue) async throws -> JSONValue {

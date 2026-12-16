@@ -26,6 +26,21 @@ public enum MessageAttachments {
         return encode(image, as: .jpeg, quality: 0.85).map { ImagePart(mediaType: "image/jpeg", data: $0) }
     }
 
+    /// A picture taken in memory, such as a screenshot, scaled and encoded as an attached one.
+    public static func image(_ image: CGImage, longestSide: Int = longestSide) -> ImagePart? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination), let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: longestSide,
+        ]
+        guard let scaled = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        if let png = encode(scaled, as: .png), png.count < 3_500_000 { return ImagePart(mediaType: "image/png", data: png) }
+        return encode(scaled, as: .jpeg, quality: 0.85).map { ImagePart(mediaType: "image/jpeg", data: $0) }
+    }
+
     private static func encode(_ image: CGImage, as type: UTType, quality: Double? = nil) -> Data? {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }

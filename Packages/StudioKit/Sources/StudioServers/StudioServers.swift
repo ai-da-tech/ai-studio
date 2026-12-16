@@ -40,7 +40,9 @@ public enum StudioServers {
                 let given = (try? JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(arguments))) ?? .object([:])
                 do {
                     let result = try await client.call(name, arguments: given)
-                    return CallTool.Result(content: [.text(text: result.content, annotations: nil, _meta: nil)], isError: result.isError)
+                    // Pictures as MCP's own: Claude Code and Codex show them to their model.
+                    let pictures: [MCP.Tool.Content] = result.images.map { .image(data: $0.data.base64EncodedString(), mimeType: $0.mediaType, annotations: nil, _meta: nil) }
+                    return CallTool.Result(content: [.text(text: result.content, annotations: nil, _meta: nil)] + pictures, isError: result.isError)
                 } catch {
                     return CallTool.Result(content: [.text(text: error.localizedDescription, annotations: nil, _meta: nil)], isError: true)
                 }

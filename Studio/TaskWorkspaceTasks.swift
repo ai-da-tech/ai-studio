@@ -616,7 +616,8 @@ extension TaskWorkspace {
         let android = androidTools?.all ?? []
         // A task is the project's work: the Mac's calendar, reminders and clipboard stay with the chats.
         let builtin = BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) && !Self.personalTools.contains($0.spec.name) }
-        return builtin + host.all + runTools.all + debugTools.all + simulators + android
+        // The Mac's apps' windows, to look at an app as it runs and go through its screens, wherever the project is.
+        return builtin + host.all + runTools.all + debugTools.all + simulators + android + MacAppTools.all
     }
 
     /// For a project in a sandbox, a container or on an SSH host, the Mac copy Xcode builds: the task's working copy

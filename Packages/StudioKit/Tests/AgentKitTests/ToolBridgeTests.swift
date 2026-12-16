@@ -84,3 +84,19 @@ import Testing
     #expect(String(decoding: reply, as: UTF8.self).contains("late"))
     bridge.unregister(token)
 }
+
+/// A screenshot taken for Claude Code or Codex reaches them as a picture, whole — a megabyte of it in one answer.
+@Test func picturesCrossTheBridgeWhole() async throws {
+    let bridge = ToolBridge(socketPath: FileManager.default.temporaryDirectory.appending(path: "ais-test-\(UUID().uuidString.prefix(6)).sock").path(percentEncoded: false))
+    let bytes = Data((0..<1_000_000).map { UInt8($0 % 251) })
+    let token = try bridge.register(.init(
+        tools: { [ToolSpec(name: "screenshot", description: "A screenshot.", risk: .read)] },
+        call: { _, _ in ToolResult("The window.", images: [ImagePart(mediaType: "image/png", data: bytes)]) }
+    ))
+    let client = try #require(ToolBridgeClient(environment: bridge.environment(token: token)))
+    let result = try await client.call("screenshot", arguments: .object([:]))
+    #expect(result.content == "The window.")
+    #expect(result.images == [ImagePart(mediaType: "image/png", data: bytes)])
+    bridge.unregister(token)
+    await client.close()
+}

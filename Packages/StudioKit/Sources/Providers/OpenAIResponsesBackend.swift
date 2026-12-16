@@ -6,6 +6,7 @@ import Foundation
 /// turn's reasoning comes back encrypted (`store: false`, nothing kept on OpenAI's side) and is sent again with the
 /// tool calls it led to, so GPT-5 doesn't think from scratch at every step as it does over Chat Completions.
 public struct OpenAIResponsesBackend: ModelBackend {
+    public var seesImages: Bool { true }
     /// The `provider` of a reasoning item kept in the conversation, sent back to this API only.
     public static let provider = "openai-responses"
 
@@ -143,10 +144,18 @@ public struct OpenAIResponsesBackend: ModelBackend {
             flush()
             return items
         case .tool:
-            return message.parts.compactMap { part in
+            let outputs: [JSONValue] = message.parts.compactMap { part in
                 guard case .toolResult(let id, let result) = part else { return nil }
                 return .object(["type": .string("function_call_output"), "call_id": .string(id), "output": .string(result.content)])
             }
+            // An output is text: its pictures follow in a user message, as the user's own would.
+            let images = message.parts.flatMap { part -> [ImagePart] in
+                if case .toolResult(_, let result) = part { result.images } else { [] }
+            }
+            guard !images.isEmpty else { return outputs }
+            let content: [JSONValue] = [.object(["type": .string("input_text"), "text": .string("The pictures the tool results above gave:")])]
+                + images.map { .object(["type": .string("input_image"), "image_url": .string($0.dataURL)]) }
+            return outputs + [.object(["role": .string("user"), "content": .array(content)])]
         }
     }
 }

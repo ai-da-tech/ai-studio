@@ -68,7 +68,8 @@ public struct AgentRuntime: Sendable {
             let task = Task {
                 do {
                     let transcript = try await loop(profile, messages: messages) { continuation.yield($0) }
-                    continuation.yield(.finished(transcript))
+                    // Pictures went to the model while it worked; the conversation is kept without them.
+                    continuation.yield(.finished(ContextBudget.withoutImages(transcript)))
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -193,12 +194,15 @@ public struct AgentRuntime: Sendable {
                     }
                 }
                 for (call, result) in zip(batch, await execute(batch, among: available, emit: emit)) {
-                    results.append(.toolResult(callID: call.id, result: result))
+                    // A model that doesn't see gets the text, which says what is on the pictures.
+                    results.append(.toolResult(callID: call.id, result: backend.seesImages ? result : result.withoutImages))
                 }
                 next += batch.count
             }
             transcript.append(ModelMessage(role: .tool, parts: results))
             sent.append(ModelMessage(role: .tool, parts: results))
+            transcript = ContextBudget.keepingLatestImages(transcript)
+            sent = ContextBudget.keepingLatestImages(sent)
         }
         // Out of steps: the work so far stays in the conversation, with a note the model sees on the next run,
         // and the user can say to go on.

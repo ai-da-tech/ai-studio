@@ -242,7 +242,7 @@ struct OpenURLOnSimulatorTool: Tool {
 struct SimulatorScreenTool: Tool {
     let spec = ToolSpec(
         name: "simulator_screen",
-        description: "Read a running simulator's screen: takes a screenshot of it alone, saves it as a PNG on this Mac, and gives the text on it, top to bottom.",
+        description: "Read a running simulator's screen: takes a screenshot of it alone, saves it as a PNG on this Mac, and gives it as a picture with the text on it, top to bottom.",
         inputSchema: schema([deviceProperty], required: []),
         risk: .read
     )
@@ -257,6 +257,7 @@ struct SimulatorScreenTool: Tool {
             throw ToolFailure("The screenshot of \(device.name) couldn’t be read.")
         }
         let text = try await ScreenshotTool.recognizeText(in: image)
-        return ToolResult("Screenshot of \(device.name) (\(image.width)×\(image.height)): \(file.path(percentEncoded: false))\n\n" + (text.isEmpty ? "No text on screen." : truncated(text)))
+        return ToolResult("Screenshot of \(device.name) (\(image.width)×\(image.height)): \(file.path(percentEncoded: false))\n\n" + (text.isEmpty ? "No text on screen." : truncated(text)),
+                          images: MessageAttachments.image(image).map { [$0] } ?? [])
     }
 }

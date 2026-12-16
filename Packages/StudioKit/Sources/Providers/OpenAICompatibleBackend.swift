@@ -5,6 +5,8 @@ import Foundation
 /// Any server that speaks OpenAI's streamed Chat Completions: OpenAI itself, DeepSeek, OpenRouter,
 /// and local servers such as Ollama and LM Studio.
 public struct OpenAICompatibleBackend: ModelBackend {
+    /// OpenAI's own and OpenRouter's models take pictures, as the user's do; DeepSeek's and those on this Mac don't.
+    public var seesImages: Bool { server == .openAI || server == .openRouter }
     /// How a server names the output limit: OpenAI's current models want `max_completion_tokens`,
     /// most other servers still read `max_tokens`.
     public enum OutputLimitField: String, Sendable {
@@ -159,10 +161,18 @@ public struct OpenAICompatibleBackend: ModelBackend {
             }
             return [.object(assistant)]
         case .tool:
-            return message.parts.compactMap { part in
+            let results: [JSONValue] = message.parts.compactMap { part in
                 guard case .toolResult(let callID, let result) = part else { return nil }
                 return .object(["role": .string("tool"), "tool_call_id": .string(callID), "content": .string(result.content)])
             }
+            // A tool message is text only: its pictures follow in a user message, as the user's own would.
+            let images = message.parts.flatMap { part -> [ImagePart] in
+                if case .toolResult(_, let result) = part { result.images } else { [] }
+            }
+            guard !images.isEmpty else { return results }
+            let parts: [JSONValue] = [.object(["type": .string("text"), "text": .string("The pictures the tool results above gave:")])]
+                + images.map { .object(["type": .string("image_url"), "image_url": .object(["url": .string($0.dataURL)])]) }
+            return results + [.object(["role": .string("user"), "content": .array(parts)])]
         }
     }
 }

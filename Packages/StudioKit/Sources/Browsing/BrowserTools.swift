@@ -103,8 +103,8 @@ public enum BrowserTools {
                 try await page.console()
             },
             BrowserTool(page: page, name: "browser_screenshot", risk: .looking, description: """
-                Saves a JPEG of the page (at most 1280 pixels wide) on this Mac and gives its path, for the user or \
-                for an agent that reads pictures; full_page takes the whole length. A picture costs far more to read \
+                Saves a JPEG of the page (at most 1280 pixels wide) on this Mac and gives its path and the picture, \
+                for a model that sees; full_page takes the whole length. A picture costs far more to read \
                 than text: check content and structure with browser_snapshot, and take one only when the look itself \
                 matters — colours, spacing, an animation's frame.
                 """, schema: schema([("full_page", "boolean", "The whole page, not only what fits the window.")], required: [])
@@ -188,7 +188,12 @@ struct BrowserTool: Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         do {
-            return ToolResult(try await perform(page, arguments))
+            let answer = try await perform(page, arguments)
+            // A screenshot goes as a picture too, for a model that sees.
+            if name == "browser_screenshot", answer.hasPrefix("Saved "), let image = MessageAttachments.image(URL(filePath: String(answer.dropFirst("Saved ".count)))) {
+                return ToolResult(answer, images: [image])
+            }
+            return ToolResult(answer)
         } catch is CancellationError {
             throw CancellationError()
         } catch {

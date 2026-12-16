@@ -38,7 +38,34 @@ public struct ReadingShell: Tool {
     public static func readOnly(_ tools: [any Tool]) -> [any Tool] {
         tools.compactMap { tool in
             if tool.spec.name == "shell" { return ReadingShell(tool) }
+            // Pressing through an app's windows to look at them: each press the user's to allow.
+            if askingEveryTime.contains(tool.spec.name) { return AskingEveryTime(tool) }
             return tool.spec.risk == .read ? tool : nil
         }
+    }
+
+    /// Tools that act in a Mac app's window — pressing, filling in, keys — which an agent that only reads still
+    /// needs to look through the app's screens (the user, 2026-12-16: @architect should see the app itself).
+    public static let askingEveryTime: Set<String> = ["app_press", "app_set_value", "app_keys"]
+}
+
+/// A tool an agent that only reads may use with the user's yes each time: counted as looking, so plan mode asks
+/// rather than refuses.
+struct AskingEveryTime: Tool {
+    let tool: any Tool
+
+    init(_ tool: any Tool) {
+        self.tool = tool
+    }
+
+    var spec: ToolSpec {
+        let spec = tool.spec
+        return ToolSpec(name: spec.name, description: spec.description + " The user allows each call.", inputSchema: spec.inputSchema, risk: .read, alwaysAsks: true)
+    }
+
+    func spec(for arguments: JSONValue) -> ToolSpec { spec }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        try await tool.call(arguments)
     }
 }

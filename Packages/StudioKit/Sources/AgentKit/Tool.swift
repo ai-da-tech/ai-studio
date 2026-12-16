@@ -46,10 +46,37 @@ public struct ToolSpec: Sendable, Equatable, Codable {
 public struct ToolResult: Sendable, Equatable, Codable {
     public let content: String
     public let isError: Bool
+    /// Pictures that go with the text, such as a screenshot, for models that see; one that doesn't gets the text,
+    /// which says what is on them. Kept for the run only: a conversation is kept without them.
+    public let images: [ImagePart]
 
-    public init(_ content: String, isError: Bool = false) {
+    public init(_ content: String, isError: Bool = false, images: [ImagePart] = []) {
         self.content = content
         self.isError = isError
+        self.images = images
+    }
+
+    private enum CodingKeys: String, CodingKey { case content, isError, images }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        content = try container.decode(String.self, forKey: .content)
+        isError = try container.decode(Bool.self, forKey: .isError)
+        images = try container.decodeIfPresent([ImagePart].self, forKey: .images) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(content, forKey: .content)
+        try container.encode(isError, forKey: .isError)
+        if !images.isEmpty { try container.encode(images, forKey: .images) }
+    }
+
+    /// The text alone, the pictures named in it: for a model that doesn't see them, or a conversation kept.
+    public var withoutImages: ToolResult {
+        guard !images.isEmpty else { return self }
+        let note = images.count == 1 ? "[A picture went with this; it isn't kept.]" : "[\(images.count) pictures went with this; they aren't kept.]"
+        return ToolResult(content + "\n" + note, isError: isError)
     }
 }
 

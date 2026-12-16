@@ -4,6 +4,7 @@ import Foundation
 /// The Claude API's Messages endpoint, streamed. Thinking and other Claude-only blocks travel through the
 /// conversation as `.opaque` parts and go back unchanged, which tool loops on current models require.
 public struct AnthropicBackend: ModelBackend {
+    public var seesImages: Bool { true }
     public static let defaultModel = "claude-opus-5-5"
     static let apiVersion = "2026-10-21"
     static let provider = "anthropic"
@@ -154,7 +155,10 @@ public struct AnthropicBackend: ModelBackend {
         case .toolCall(let call):
             return .object(["type": .string("tool_use"), "id": .string(call.id), "name": .string(call.name), "input": call.arguments])
         case .toolResult(let callID, let result):
-            var block: [String: JSONValue] = ["type": .string("tool_result"), "tool_use_id": .string(callID), "content": .string(result.content)]
+            // With pictures, the content is a list: the text, then each picture.
+            let content: JSONValue = result.images.isEmpty ? .string(result.content)
+                : .array([.object(["type": .string("text"), "text": .string(result.content.isEmpty ? " " : result.content)])] + result.images.compactMap { block(.image($0)) })
+            var block: [String: JSONValue] = ["type": .string("tool_result"), "tool_use_id": .string(callID), "content": content]
             if result.isError { block["is_error"] = .bool(true) }
             return .object(block)
         case .opaque(let provider, let block):

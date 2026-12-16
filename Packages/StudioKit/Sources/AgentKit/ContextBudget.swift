@@ -12,7 +12,7 @@ public enum ContextBudget {
             switch part {
             case .text(let text): sum + tokens(text)
             case .toolCall(let call): sum + tokens(call.name) + call.arguments.json().count / 3
-            case .toolResult(_, let result): sum + tokens(result.content)
+            case .toolResult(_, let result): sum + tokens(result.content) + result.images.count * 1_600
             case .opaque(_, let block): sum + block.json().count / 3
             // Claude counts about width × height / 750 for a picture, at most some 1,600 tokens once scaled.
             case .image: sum + 1_600
@@ -119,6 +119,33 @@ public enum ContextBudget {
     /// A result is cleared before the user's last message (the providers' own blocks before it go too, as when the
     /// conversation is cut), or later where no provider's block (Claude's thinking) follows it: those are valid
     /// only after the history they were written on.
+    /// The pictures of tool results kept: the latest `keep`, the older ones named in their text — a run that looks at
+    /// screen after screen doesn't send every one again with every step.
+    public static func keepingLatestImages(_ messages: [ModelMessage], keep: Int = 3) -> [ModelMessage] {
+        var left = keep
+        var kept = messages
+        for m in kept.indices.reversed() {
+            var parts = kept[m].parts
+            var changed = false
+            for p in parts.indices.reversed() {
+                guard case .toolResult(let id, let result) = parts[p], !result.images.isEmpty else { continue }
+                if left >= result.images.count {
+                    left -= result.images.count
+                } else {
+                    parts[p] = .toolResult(callID: id, result: result.withoutImages)
+                    changed = true
+                }
+            }
+            if changed { kept[m] = ModelMessage(role: kept[m].role, parts: parts) }
+        }
+        return kept
+    }
+
+    /// The conversation as it is kept: tool results' pictures named, not kept.
+    public static func withoutImages(_ messages: [ModelMessage]) -> [ModelMessage] {
+        keepingLatestImages(messages, keep: 0)
+    }
+
     public static func clearingOldResults(_ messages: [ModelMessage], keep: Int = 4, above: Int = 20_000) -> [ModelMessage] {
         let lastUser = messages.lastIndex { $0.role == .user } ?? 0
         let lastOwnBlock = messages.lastIndex { $0.parts.contains(where: \.isOwnBlock) } ?? -1
