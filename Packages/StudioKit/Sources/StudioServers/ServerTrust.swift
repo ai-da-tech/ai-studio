@@ -7,19 +7,23 @@ import Synchronization
 /// company's GitLab or tracker sign their certificates with a CA of their own that this Mac doesn't know, and every
 /// call failed with "A TLS error caused the secure connection to fail" (the user, 2026-12-16, Elastic APM). The CA
 /// is named by its SHA-256 (`<PREFIX>_CA_SHA256`) or given as a PEM file (`<PREFIX>_CA_FILE`); the server's name is
-/// still checked against its certificate, and the Mac's own authorities still count.
+/// still checked against its certificate, and the Mac's own authorities still count. Or the certificate isn't
+/// checked at all (`<PREFIX>_SKIP_VERIFY`), the user's call for a server of their own (2026-12-16).
 public struct ServerTrust: Sendable {
     /// SHA-256 of the trusted certificates, upper-case hex.
     let fingerprints: Set<String>
     /// The trusted certificates read from files, as DER.
     let certificates: [Data]
+    /// Any certificate is taken, whoever signed it and whatever it names.
+    let skipsVerify: Bool
 
-    public init(fingerprints: [String] = [], certificates: [Data] = []) {
+    public init(fingerprints: [String] = [], certificates: [Data] = [], skipsVerify: Bool = false) {
         self.fingerprints = Set(fingerprints.map(Self.normalized).filter { !$0.isEmpty })
         self.certificates = certificates
+        self.skipsVerify = skipsVerify
     }
 
-    /// From `<prefix>_CA_SHA256` (one or more, separated by commas) and `<prefix>_CA_FILE`.
+    /// From `<prefix>_CA_SHA256` (one or more, separated by commas), `<prefix>_CA_FILE` and `<prefix>_SKIP_VERIFY`.
     public static func from(environment: [String: String], prefix: String) -> ServerTrust {
         let fingerprints = (environment["\(prefix)_CA_SHA256"] ?? "").split(separator: ",").map(String.init)
         var certificates: [Data] = []
@@ -27,10 +31,11 @@ public struct ServerTrust: Sendable {
            let text = try? String(contentsOfFile: (path as NSString).expandingTildeInPath, encoding: .utf8) {
             certificates = Self.certificates(inPEM: text)
         }
-        return ServerTrust(fingerprints: fingerprints, certificates: certificates)
+        let skips = ["true", "1", "yes"].contains((environment["\(prefix)_SKIP_VERIFY"] ?? "").trimmingCharacters(in: .whitespaces).lowercased())
+        return ServerTrust(fingerprints: fingerprints, certificates: certificates, skipsVerify: skips)
     }
 
-    public var isEmpty: Bool { fingerprints.isEmpty && certificates.isEmpty }
+    public var isEmpty: Bool { fingerprints.isEmpty && certificates.isEmpty && !skipsVerify }
 
     static func normalized(_ fingerprint: String) -> String {
         fingerprint.uppercased().filter { $0.isHexDigit }
@@ -105,10 +110,10 @@ public struct ServerTrust: Sendable {
         let error = error as NSError
         guard error.domain == NSURLErrorDomain, Self.certificateErrors.contains(error.code) else { return nil }
         guard let seen = Self.seenChain(of: host) else {
-            return "\(host)'s secure connection failed (\(error.localizedDescription)). If it uses its own certificate authority, give that authority's SHA-256 in \(prefix)_CA_SHA256, or its certificate in \(prefix)_CA_FILE."
+            return "\(host)'s secure connection failed (\(error.localizedDescription)). If it uses its own certificate authority, give that authority's SHA-256 in \(prefix)_CA_SHA256, or its certificate in \(prefix)_CA_FILE; or turn on \(prefix)_SKIP_VERIFY not to check the certificate."
         }
         if isEmpty {
-            return "\(host)'s certificate is signed by “\(seen.authority)”, which this Mac doesn't trust (\(error.localizedDescription)). If that is your organization's own authority, trust it for this server: set \(prefix)_CA_SHA256 to \(seen.fingerprint) in the server's settings, or give its certificate file in \(prefix)_CA_FILE."
+            return "\(host)'s certificate is signed by “\(seen.authority)”, which this Mac doesn't trust (\(error.localizedDescription)). If that is your organization's own authority, trust it for this server: set \(prefix)_CA_SHA256 to \(seen.fingerprint) in the server's settings, or give its certificate file in \(prefix)_CA_FILE; or turn on \(prefix)_SKIP_VERIFY not to check the certificate."
         }
         return "\(host)'s certificate isn't signed by the authority given in \(prefix)_CA_SHA256 or \(prefix)_CA_FILE, or doesn't name \(host) (\(error.localizedDescription)). The server sent “\(seen.authority)”, SHA-256 \(seen.fingerprint)."
     }
@@ -127,6 +132,7 @@ final class TrustDelegate: NSObject, URLSessionDelegate, Sendable {
               let serverTrust = challenge.protectionSpace.serverTrust else { return (.performDefaultHandling, nil) }
         let chain = (SecTrustCopyCertificateChain(serverTrust) as? [SecCertificate]) ?? []
         ServerTrust.remember(chain, for: challenge.protectionSpace.host)
+        if trust.skipsVerify { return (.useCredential, URLCredential(trust: serverTrust)) }
         let anchors = trust.anchors(in: chain.map { SecCertificateCopyData($0) as Data }).compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
         guard !anchors.isEmpty else { return (.performDefaultHandling, nil) }
         SecTrustSetAnchorCertificates(serverTrust, anchors as CFArray)

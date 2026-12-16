@@ -8,6 +8,9 @@ import Testing
         let trust = ServerTrust.from(environment: ["APM_CA_SHA256": "e3:a3:db:04, AB CD"], prefix: "APM")
         #expect(trust.fingerprints == ["E3A3DB04", "ABCD"])
         #expect(ServerTrust.from(environment: [:], prefix: "APM").isEmpty)
+        #expect(ServerTrust.from(environment: ["APM_SKIP_VERIFY": "true"], prefix: "APM").skipsVerify)
+        #expect(!ServerTrust.from(environment: ["APM_SKIP_VERIFY": "false"], prefix: "APM").skipsVerify)
+        #expect(!ServerTrust.from(environment: ["APM_SKIP_VERIFY": "true"], prefix: "APM").isEmpty)
         let pem = "junk\n-----BEGIN CERTIFICATE-----\nAQID\nBA==\n-----END CERTIFICATE-----\n-----BEGIN CERTIFICATE-----\nBQY=\n-----END CERTIFICATE-----\n"
         #expect(ServerTrust.certificates(inPEM: pem) == [Data([1, 2, 3, 4]), Data([5, 6])])
     }
@@ -51,4 +54,14 @@ func anOwnAuthorityIsTrustedWhenNamed() async throws {
     let services = await trusted.call("apm_services", [:])
     print("WITH: " + text(services).prefix(400))
     #expect(services.isError != true)
+}
+
+/// `STUDIO_TLS_SKIP_LIVE` is an https address whose certificate this Mac doesn't trust: no credentials are sent,
+/// any HTTP answer means the connection was made.
+@Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_TLS_SKIP_LIVE"] != nil))
+func anyCertificateIsTakenWhenTold() async throws {
+    let url = try #require(URL(string: ProcessInfo.processInfo.environment["STUDIO_TLS_SKIP_LIVE"] ?? ""))
+    await #expect(throws: (any Error).self) { _ = try await ServerTrust().session(timeout: 15).data(from: url) }
+    let (_, response) = try await ServerTrust.data(for: URLRequest(url: url), in: ServerTrust(skipsVerify: true).session(timeout: 15))
+    #expect((response as? HTTPURLResponse) != nil)
 }

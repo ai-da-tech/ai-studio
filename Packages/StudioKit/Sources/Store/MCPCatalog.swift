@@ -233,7 +233,7 @@ public enum MCPCatalog {
         ] + caFields("GITLAB")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"],
-               env: environment(values, ["GITLAB_HOST", "GITLAB_TOKEN", "GITLAB_ALLOW_WRITES", "GITLAB_CA_SHA256", "GITLAB_CA_FILE"]))
+               env: environment(values, ["GITLAB_HOST", "GITLAB_TOKEN", "GITLAB_ALLOW_WRITES", "GITLAB_CA_SHA256", "GITLAB_CA_FILE", "GITLAB_SKIP_VERIFY"]))
     }
 
     static let atlassian = MCPPreset(
@@ -280,7 +280,7 @@ public enum MCPCatalog {
             ] + caFields(prefix)
         ) { values in
             .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", id],
-                   env: environment(values, ["\(prefix)_URL", key, "\(prefix)_ALLOW_WRITES", "\(prefix)_CA_SHA256", "\(prefix)_CA_FILE"]))
+                   env: environment(values, ["\(prefix)_URL", key, "\(prefix)_ALLOW_WRITES", "\(prefix)_CA_SHA256", "\(prefix)_CA_FILE", "\(prefix)_SKIP_VERIFY"]))
         }
     }
 
@@ -345,12 +345,15 @@ public enum MCPCatalog {
                                          "VAULT_SKIP_VERIFY", "VAULT_ALLOW_WRITES"]))
     }
 
-    /// A self-hosted server's own certificate authority (`ServerTrust`): its SHA-256, as the server's error names it,
-    /// or its certificate file — Elasticsearch under ECK signs with one this Mac doesn't know.
+    /// A self-hosted server's certificate (`ServerTrust`): its own authority's SHA-256, as the server's error names
+    /// it, or its certificate file — Elasticsearch under ECK signs with one this Mac doesn't know; or no check at all.
     static func caFields(_ prefix: String) -> [MCPPreset.Field] {
         [
-            .init("\(prefix)_CA_SHA256", "Trusted CA (SHA-256)", placeholder: "When the server signs with its own authority; Check names it", section: "Own certificate authority"),
-            .init("\(prefix)_CA_FILE", "Or its certificate file", placeholder: "/path/to/ca.pem", section: "Own certificate authority"),
+            .init("\(prefix)_SKIP_VERIFY", "Don't check the server's certificate", kind: .toggle(value: "true"), section: "Server's certificate"),
+            .init("\(prefix)_CA_SHA256", "Trusted CA (SHA-256)", placeholder: "When the server signs with its own authority; Check names it", section: "Server's certificate",
+                  shownWhen: ["\(prefix)_SKIP_VERIFY": false]),
+            .init("\(prefix)_CA_FILE", "Or its certificate file", placeholder: "/path/to/ca.pem", section: "Server's certificate",
+                  shownWhen: ["\(prefix)_SKIP_VERIFY": false]),
         ]
     }
 
@@ -369,7 +372,7 @@ public enum MCPCatalog {
         ] + caFields("APM")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "apm"],
-               env: environment(values, ["APM_URL", "APM_BACKEND", "APM_API_KEY", "APM_USERNAME", "APM_PASSWORD", "APM_TOKEN", "APM_INDICES", "APM_CA_SHA256", "APM_CA_FILE"]))
+               env: environment(values, ["APM_URL", "APM_BACKEND", "APM_API_KEY", "APM_USERNAME", "APM_PASSWORD", "APM_TOKEN", "APM_INDICES", "APM_CA_SHA256", "APM_CA_FILE", "APM_SKIP_VERIFY"]))
     }
 
     static let kafka = MCPPreset(

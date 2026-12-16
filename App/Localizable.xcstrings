@@ -55586,12 +55586,12 @@
         }
       }
     },
-    "Own certificate authority" : {
+    "Server's certificate" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Свой удостоверяющий центр"
+            "value" : "Сертификат сервера"
           }
         }
       }
