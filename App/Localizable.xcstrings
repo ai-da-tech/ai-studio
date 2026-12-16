@@ -55556,6 +55556,16 @@
         }
       }
     },
+    "Starts, but: %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запускается, но: %@"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {

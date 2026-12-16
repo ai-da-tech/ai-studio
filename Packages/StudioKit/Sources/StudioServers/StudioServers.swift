@@ -81,8 +81,14 @@ public enum StudioServers {
             await tools.close()
             return result
         case "gitlab":
-            guard let token = environment["GITLAB_TOKEN"], !token.isEmpty else { return fail("Set GITLAB_TOKEN, an access token with the read_api scope (api for writes).") }
-            let tools = GitLabTools(host: environment["GITLAB_HOST"] ?? "gitlab.com", token: token, allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true")
+            // Started in the project's folder: the GitLab its repositories are on is the one meant when none is
+            // set, and named when the one set turns the token down. No token: git's sign-in for the host.
+            let folder = URL(filePath: FileManager.default.currentDirectoryPath)
+            let projectHost = GitSignIn.gitLabHost(around: folder)
+            let given = environment["GITLAB_HOST"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let tools = GitLabTools(host: given.isEmpty ? projectHost ?? "gitlab.com" : given, token: environment["GITLAB_TOKEN"] ?? "",
+                                    allowsWrites: environment["GITLAB_ALLOW_WRITES"]?.lowercased() == "true",
+                                    projectHost: projectHost) { host in GitSignIn.password(for: host, in: folder) }
             return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "youtrack", "redmine", "openproject":

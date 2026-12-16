@@ -19,6 +19,8 @@ struct MCPCatalogSheet: View {
     var editing: (server: MCPServerConfig, preset: MCPPreset, values: [String: String])?
     /// Leaves the form for the command and its variables as text, for what the form doesn't show.
     var editAsCommand: (() -> Void)?
+    /// The project's folder, where its servers start: Check starts the server there too, as agents will.
+    var workingDirectory: URL?
     let finish: (MCPServerConfig?) -> Void
     @State private var chosen = MCPCatalog.presets[0]
     @State private var values: [String: String] = [:]
@@ -113,7 +115,7 @@ struct MCPCatalogSheet: View {
                 if let problem {
                     Text(problem).font(.caption).foregroundStyle(.secondary)
                 } else {
-                    MCPCheckButton(config: chosen.server(named: serverName, values: values))
+                    MCPCheckButton(config: chosen.server(named: serverName, values: values), workingDirectory: workingDirectory)
                 }
                 Spacer()
                 if let editAsCommand {

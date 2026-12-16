@@ -4,6 +4,7 @@ import BuiltinTools
 import Environments
 import Foundation
 import Observation
+import Orchestration
 import Store
 import UserNotifications
 
@@ -118,7 +119,9 @@ final class Automations {
             record.taskID = task.id
             perform { try $0.record(record) }
             let agent = workspace.agents.first { $0.id == automation.agentID } ?? workspace.agents[0]
-            workspace.handOff(task, to: agent, note: question, mode: .plan)
+            workspace.automationTurns.insert(task.id)
+            // A task's run can flag its answer for the user (`flag_for_user`); a chat's has nowhere to wait.
+            workspace.handOff(task, to: agent, note: question + " " + AutomationTurn.flagRule, mode: .plan)
         } else {
             let chat = chats.start(title: title, agentID: automation.agentID, question: question, mode: .plan)
             record.chatID = chat?.id

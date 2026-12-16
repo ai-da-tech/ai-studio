@@ -231,7 +231,7 @@ struct MCPServerList: View {
         }
         #endif
         .sheet(isPresented: $browsingCatalog) {
-            MCPCatalogSheet(takenNames: Set(servers.map(\.name)), prefill: prefill) { server in
+            MCPCatalogSheet(takenNames: Set(servers.map(\.name)), prefill: prefill, workingDirectory: projectFolders.first) { server in
                 browsingCatalog = false
                 if let server { servers.append(server) }
             }
@@ -244,7 +244,8 @@ struct MCPServerList: View {
                     editAsCommand: {
                         editingPreset = nil
                         Task { @MainActor in editing = edited }
-                    }
+                    },
+                    workingDirectory: projectFolders.first
                 ) { saved in
                     if var saved, let index = edited.index {
                         // The form knows the server's settings, not which agents it was given to: they stay.

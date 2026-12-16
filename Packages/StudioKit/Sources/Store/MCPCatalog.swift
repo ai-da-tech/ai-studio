@@ -225,8 +225,10 @@ public enum MCPCatalog {
         summary: "Projects, issues, merge requests with diffs and comments, pipelines and job logs with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
         category: .code, needs: "", docs: URL(string: "https://docs.gitlab.com/user/profile/personal_access_tokens/")!,
         fields: [
-            .init("GITLAB_HOST", "GitLab host", placeholder: "gitlab.com", default: "gitlab.com", required: true),
-            .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api, or api for writes", required: true),
+            // Both may stay empty: the host is then the one the project's repositories are on, and the server signs in
+            // as git does there (the user, 2026-12-16: git worked, a token set for gitlab.com didn't).
+            .init("GITLAB_HOST", "GitLab host", placeholder: "the project’s repositories’ host, or gitlab.com"),
+            .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api (api for writes); or git’s own sign-in"),
             .init("GITLAB_ALLOW_WRITES", "Allow new issues and comments", kind: .toggle(value: "true")),
         ]
     ) { values in

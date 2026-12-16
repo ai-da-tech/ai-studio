@@ -498,7 +498,9 @@ extension TaskWorkspace {
     func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
         changes.refresh()
         // An automation's work tells the user when it is done or needs them; theirs they see themselves.
-        let flagged = flaggedForUser.removeValue(forKey: taskID)
+        let isRunTurn = automationTurns.remove(taskID) != nil
+        // Flagged by its agent, or a tool it needed never worked: the answer is short of what was asked.
+        let flagged = flaggedForUser.removeValue(forKey: taskID) ?? (isRunTurn && turn.errorMessage == nil ? AutomationTurn.trouble(in: turn.transcript.steps) : nil)
         if let task = self.task(taskID), case .automation = task.source {
             Notifier.post(title: task.title, body: turn.errorMessage ?? flagged ?? turn.transcript.text, needsYou: turn.errorMessage != nil || flagged != nil, task: taskID)
         } else if let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
@@ -519,7 +521,8 @@ extension TaskWorkspace {
             // A finished turn is the user's turn — done is theirs to say, or the agent's when told (`finish_task`);
             // an automation's answer is read in the Feed: done, not one more task in the Inbox.
             // One whose agent flagged it for the user (`flag_for_user`) waits in the Inbox.
-            let finished: TaskStatus = if case .automation = task.source, flagged == nil { .done } else { .waiting }
+            // An answer to the user's own message in the task is theirs to read, as in any task.
+            let finished: TaskStatus = if case .automation = task.source, flagged == nil, isRunTurn { .done } else { .waiting }
             setStatus(turn.errorMessage == nil ? finished : .waiting, of: task)
         }
         if isLead(turn.agentID) {

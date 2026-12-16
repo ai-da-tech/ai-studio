@@ -1,3 +1,4 @@
+import AgentKit
 import AppKit
 import MCPKit
 import Secrets
@@ -6,7 +7,9 @@ import StudioArt
 import SwiftUI
 
 /// "Check" beside an MCP server being added or changed: starts it (or reaches it) as agents would, completes MCP's
-/// handshake, lists its tools and stops it — so a wrong command, key or address shows before a task needs it.
+/// handshake, lists its tools and stops it — so a wrong command, key or address shows before a task needs it. A
+/// server that says who it signs in as (`…_whoami`) is asked: a token the service turns down shows here too, not
+/// only when an agent first calls it (the user, 2026-12-16: "Works: 14 tools", and every call failed with 401).
 /// Secrets come from the keychain in memory only, as when the project connects.
 struct MCPCheckButton: View {
     /// The server as now typed; nil while it can't be checked yet.
@@ -78,9 +81,16 @@ struct MCPCheckButton: View {
             let connection = MCPConnection(config: resolved, workingDirectory: workingDirectory, oauth: oauth)
             do {
                 try await connection.connect(timeout: .seconds(90))
-                let tools = try await connection.tools().map(\.name)
+                let tools = try await connection.tools()
+                if let whoami = tools.first(where: { $0.name.hasSuffix("_whoami") && ($0.inputSchema.objectValue?["required"]?.arrayValue ?? []).isEmpty }) {
+                    let answer = try await connection.call(whoami.name, arguments: .object([:]))
+                    if answer.isError {
+                        await connection.stop()
+                        return .failed(String(localized: "Starts, but: \(answer.content)"))
+                    }
+                }
                 await connection.stop()
-                return .works(tools)
+                return .works(tools.map(\.name))
             } catch {
                 await connection.stop()
                 throw error

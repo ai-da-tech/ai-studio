@@ -1,23 +1,31 @@
 import Foundation
 import MCP
+import Synchronization
 
 /// AI Studio's own GitLab MCP server's tools, over GitLab's REST API v4 with a personal, project or group access
 /// token: projects, issues, merge requests with their discussions and diffs, pipelines, jobs and their logs, files
 /// and search; a new issue or a comment only when the server is allowed writes. Works with gitlab.com and any
-/// self-managed GitLab, whatever its version has of GitLab's own MCP server.
+/// self-managed GitLab, whatever its version has of GitLab's own MCP server. Without a token, or with one GitLab
+/// turns down, it signs in as git does on this Mac for the same host.
 public struct GitLabTools: Sendable {
     let base: URL
-    let token: String
     let allowsWrites: Bool
     let session: URLSession
+    let signIn: SignIn
+    /// The GitLab the project's repositories are on, when it isn't `base`'s: named when the token is turned down.
+    let projectHost: String?
 
-    public init(host: String, token: String, allowsWrites: Bool) {
+    /// `gitPassword`: what git keeps for the host, asked once the token is missing or turned down.
+    public init(host: String, token: String, allowsWrites: Bool, projectHost: String? = nil, gitPassword: (@Sendable (String) -> String?)? = nil) {
         var address = host.trimmingCharacters(in: .whitespacesAndNewlines)
         if address.isEmpty { address = "gitlab.com" }
         if !address.contains("://") { address = "https://" + address }
         while address.hasSuffix("/") { address.removeLast() }
         base = URL(string: address + "/api/v4/") ?? URL(string: "https://gitlab.com/api/v4/")!
-        self.token = token
+        let name = base.host() ?? "gitlab.com"
+        let other = projectHost.flatMap { $0.lowercased() == name.lowercased() ? nil : $0.lowercased() }
+        self.projectHost = other
+        signIn = SignIn(token: token.trimmingCharacters(in: .whitespacesAndNewlines), host: name, projectHost: other) { gitPassword?($0) }
         self.allowsWrites = allowsWrites
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 60
@@ -143,7 +151,9 @@ public struct GitLabTools: Sendable {
         switch name {
         case "gitlab_whoami":
             let user = try await object("user")
-            return ["username": user["username"] ?? NSNull(), "name": user["name"] ?? NSNull(), "web_url": user["web_url"] ?? NSNull()] as JSON
+            return ["username": user["username"] ?? NSNull(), "name": user["name"] ?? NSNull(), "web_url": user["web_url"] ?? NSNull(),
+                    "signed_in_with": signIn.current()?.label ?? "nothing (public projects only)", "gitlab": signIn.current()?.host ?? base.host() ?? ""]
+                .merging(signIn.note.map { ["note": $0] } ?? [:]) { a, _ in a } as JSON
         case "gitlab_list_projects":
             var query = ["per_page": limit, "order_by": "last_activity_at", "simple": "true"]
             if let search = text("search") { query["search"] = search } else { query["membership"] = "true" }
@@ -261,21 +271,41 @@ public struct GitLabTools: Sendable {
     private func request(_ method: String, _ path: String, query: [String: String] = [:], body: JSON? = nil) async throws -> Data {
         guard var components = URLComponents(string: base.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
         if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
-        guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
-        var request = URLRequest(url: url)
+        guard components.url != nil else { throw KafkaTools.Problem("Bad path \(path).") }
+        var request = URLRequest(url: base)
         request.httpMethod = method
-        if !token.isEmpty { request.setValue(token, forHTTPHeaderField: "PRIVATE-TOKEN") }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
-        let (data, response) = try await session.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var data = Data(), status = 0
+        // The token, then git's sign-in for the host: the next is tried when GitLab turns one down.
+        while true {
+            let way = signIn.current()
+            // git's sign-in for the project's own GitLab goes there, never the token set for another host.
+            var address = components
+            if let host = way?.host { address.host = host }
+            guard let url = address.url else { throw KafkaTools.Problem("Bad path \(path).") }
+            request.url = url
+            request.setValue(nil, forHTTPHeaderField: "PRIVATE-TOKEN")
+            request.setValue(nil, forHTTPHeaderField: "Authorization")
+            switch way {
+            case .token(let token): request.setValue(token, forHTTPHeaderField: "PRIVATE-TOKEN")
+            case .git(let password, _): request.setValue("Bearer " + password, forHTTPHeaderField: "Authorization")
+            case nil: break
+            }
+            let (answer, response) = try await session.data(for: request)
+            data = answer
+            status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 401 else { break }
+            signIn.refused(way)
+            guard let next = signIn.current(), next != way else { break }
+        }
         guard (200..<300).contains(status) else {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON
             let message = object.flatMap { $0["message"] ?? $0["error_description"] ?? $0["error"] }.map { "\($0)" }
             switch status {
-            case 401: throw KafkaTools.Problem("GitLab didn't accept the token\(message.map { ": \($0)" } ?? ""). It needs the read_api scope, and api for writes.")
+            case 401: throw KafkaTools.Problem(signIn.refusal(message: message))
             case 403: throw KafkaTools.Problem("GitLab refused: \(message ?? "the token's user may not do this").")
             case 404: throw KafkaTools.Problem("GitLab has no \(path), or the token's user can't see it.")
             default: throw KafkaTools.Problem("GitLab answered \(status)\(message.map { ": \($0)" } ?? "").")
@@ -344,5 +374,103 @@ public struct GitLabTools: Sendable {
         var text = log.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "section_(start|end):[0-9]+:[A-Za-z0-9_.-]+(\\[[^\\]]*\\])?\r?", with: "", options: .regularExpression)
         return text.replacingOccurrences(of: "\r\n", with: "\n")
+    }
+}
+
+extension GitLabTools {
+    /// How the server signs in: the token it was given, then what git keeps for the host, then — when the
+    /// project's repositories are on another GitLab — git's sign-in there (a host left at gitlab.com while the
+    /// project's GitLab is its own). git is asked once per host, when what came before is missing or turned down;
+    /// the way that worked stays.
+    final class SignIn: Sendable {
+        enum Way: Sendable, Equatable {
+            /// GITLAB_TOKEN, as PRIVATE-TOKEN, to the host set.
+            case token(String)
+            /// git's password for a host — a personal access token or an OAuth token — as a bearer token, to that host.
+            case git(String, host: String)
+
+            /// Where it goes when not the host set.
+            var host: String? {
+                if case .git(_, let host) = self { host } else { nil }
+            }
+
+            var label: String {
+                switch self {
+                case .token: "GITLAB_TOKEN"
+                case .git(_, let host): "git's sign-in for \(host)"
+                }
+            }
+        }
+
+        private struct State {
+            var ways: [Way]
+            var index = 0
+            /// The hosts git is still to be asked about, in order.
+            var toAsk: [String]
+            var gitHad: [String] = []
+            /// The host set has turned something down: only then is the project's own GitLab tried.
+            var refusedOnce = false
+        }
+
+        private let state: Mutex<State>
+        private let hadToken: Bool
+        private let host: String
+        private let projectHost: String?
+        private let gitPassword: @Sendable (String) -> String?
+
+        init(token: String, host: String, projectHost: String? = nil, gitPassword: @escaping @Sendable (String) -> String?) {
+            state = Mutex(State(ways: token.isEmpty ? [] : [.token(token)], toAsk: [host] + (projectHost.map { [$0] } ?? [])))
+            hadToken = !token.isEmpty
+            self.host = host
+            self.projectHost = projectHost
+            self.gitPassword = gitPassword
+        }
+
+        /// The way to sign in now; nil when there is none left — or none at all, as for public projects.
+        func current() -> Way? {
+            while true {
+                if let way = state.withLock({ $0.index < $0.ways.count ? $0.ways[$0.index] : nil }) { return way }
+                let host = host
+                guard let next = state.withLock({ state -> String? in
+                    guard let next = state.toAsk.first, next == host || state.refusedOnce else { return nil }
+                    return state.toAsk.removeFirst()
+                }) else { return nil }
+                if let password = gitPassword(next) {
+                    state.withLock { state in
+                        state.ways.append(.git(password, host: next))
+                        state.gitHad.append(next)
+                    }
+                }
+            }
+        }
+
+        /// GitLab turned the way down — nil: asking without signing in — and the next is tried.
+        func refused(_ way: Way?) {
+            state.withLock { state in
+                state.refusedOnce = true
+                if let way, state.index < state.ways.count, state.ways[state.index] == way { state.index += 1 }
+            }
+        }
+
+        /// Said when the server works through the project's GitLab, not the host set.
+        var note: String? {
+            guard let projectHost, current()?.host == projectHost else { return nil }
+            return "GITLAB_HOST is \(host), which didn't let this in; the project's repositories are on \(projectHost), reached with git's sign-in. Set GITLAB_HOST to \(projectHost) in the server's settings."
+        }
+
+        /// Why GitLab turned every way down, and what to do.
+        func refusal(message: String?) -> String {
+            let gitHad = state.withLock { $0.gitHad }
+            var text = hadToken ? "\(host) didn't accept GITLAB_TOKEN" : "No GITLAB_TOKEN is set"
+            text += gitHad.contains(host) ? ", nor git's sign-in for \(host)" : ", and git on this Mac has no sign-in for \(host)"
+            if let projectHost {
+                text += gitHad.contains(projectHost) ? "; \(projectHost), where the project's repositories are, didn't accept git's sign-in either"
+                    : "; git has no sign-in for \(projectHost), where the project's repositories are"
+            }
+            text += (message.map { " (\($0))" } ?? "") + "."
+            if let projectHost { text += " Set GITLAB_HOST to \(projectHost) in the server's settings if that is the GitLab meant." }
+            text += " A token with the read_api scope (api for writes) is made at https://\(projectHost ?? host)/-/user_settings/personal_access_tokens."
+            return text
+        }
     }
 }

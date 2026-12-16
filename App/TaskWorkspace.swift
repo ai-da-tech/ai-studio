@@ -107,6 +107,9 @@ final class TaskWorkspace {
     /// Automations' runs whose agent said the answer needs the user (`flag_for_user`), with why: the task waits in
     /// the Inbox instead of going to the Feed as done.
     @ObservationIgnored var flaggedForUser: [ProjectTask.ID: String] = [:]
+    /// Automations' tasks whose run's own turn is under way: only that turn's answer may go to the Feed as done —
+    /// one to the user's own message in the task is theirs to read, as in any task.
+    @ObservationIgnored var automationTurns: Set<ProjectTask.ID> = []
     #endif
     /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
     var finishedUnseen: Set<ProjectTask.ID> = []
