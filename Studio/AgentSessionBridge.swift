@@ -39,13 +39,17 @@ extension AgentSession {
         }
     }
 
-    /// What the program gets: the agent's extra tools its rules allow — @lead's tasks, the task's diff, the project's MCP
-    /// servers — passing the task on and asking another agent, and in Plan the way to present its plan.
+    /// What the program gets: AI Studio's own tools its rules allow — the screen and the Mac's apps' windows, runs,
+    /// debugging, simulators and devices, @lead's tasks, the task's diff, the project's MCP servers — passing the task
+    /// on and asking another agent, and in Plan the way to present its plan. Files and the shell are its own.
     func bridgedTools() -> [any AgentKit.Tool] {
         let rules = policy(agent)
         // AI Studio's container engine as built-in agents have it, as it was when the conversation began.
         if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
-        var tools = rules.allowed(extraTools(agent) + (loadedDocker == true ? dockerTools : [])) + consultingTools(rules)
+        // One scenario for every engine: the tools AI Studio's own agents have, but files and the shell, reach Claude
+        // Code and Codex too (the user, 2026-12-16: @architect on Claude Code had no screenshot nor the apps' windows).
+        let own = baseTools().filter { !Self.programsOwn.contains($0.spec.name) }
+        var tools = rules.allowed(own + extraTools(agent) + (loadedDocker == true ? dockerTools : [])) + consultingTools(rules)
         // The program reads this list once, as it starts: hand_off and ask_agent are always in it, refusing while
         // nobody can take the call, so one added later is reached — Codex, started as AI Studio opened, had neither
         // and went looking for Orca's command line to pass the task on (the user, 2026-12-15).
@@ -67,6 +71,9 @@ extension AgentSession {
         }) { [weak self] plan in await self?.approveOwnPlan(plan, handle: handle) ?? false })
         return tools
     }
+
+    /// What an agent's program does itself: its files and its shell, where the project is.
+    static let programsOwn: Set<String> = HostTools.names
 
     func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
         guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
