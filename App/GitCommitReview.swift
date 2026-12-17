@@ -25,12 +25,12 @@ struct GitCommitReview: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             // The files at a width of their own, kept as dragged: an HSplitView gave the list a sliver with the
             // letters only, the names cut away.
-            RememberedSplit(storageKey: "GitReviewFiles", minLeading: 220, minTrailing: 420, panel: .leading) {
+            RememberedSplit(storageKey: "GitReviewFiles", minLeading: 220, minTrailing: 420, panel: .resizableLeading) {
                 List(files, selection: $file) { changed in
                     HStack(spacing: 6) {
                         FileIcon(fileName: (changed.path as NSString).lastPathComponent)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: (changed.path as NSString).lastPathComponent).lineLimit(1)
+                            Text(verbatim: (changed.path as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: changed.oldPath.map { "← \($0)" } ?? (changed.path as NSString).deletingLastPathComponent)
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                         }

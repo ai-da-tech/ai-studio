@@ -53,6 +53,9 @@ extension TaskWorkspace {
     /// colleague asked a question, nor on an automation's run, which only looks.
     func passTools(for taskID: ProjectTask.ID, by agentID: String) -> [any AgentKit.Tool] {
         guard let hub, let task = task(taskID), task.assignee == nil || task.assignee == agentID else { return [] }
+        // Passing makes a top-level card in another project. Only a manual handover
+        // may take a subtask out of its goal this way.
+        guard task.parentID == nil else { return [] }
         if case .automation = task.source { return [] }
         let others = hub.projects(besides: project)
         guard !others.isEmpty else { return [] }

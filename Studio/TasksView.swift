@@ -270,22 +270,46 @@ struct TaskDetail: View {
         return ReportsBack.isOn(for: origin.source.id)
     }
 
-    /// The task's header, narrowing in steps: a narrow column — the chat beside the code in IDE — cut it off on both
-    /// sides, its buttons wider than the column. There the key and the spend go, and the actions move into More.
+    private var trackerKey: String? {
+        if case .mcp(_, let reference) = task.source {
+            return reference.isEmpty ? nil : reference
+        }
+        guard let key = task.source.label, !key.isEmpty, key != "CI" else { return nil }
+        return key
+    }
+
+    @ViewBuilder private var keyChip: some View {
+        if let key = trackerKey {
+            TaskKeyChip(key: key, title: task.title, url: task.source.url)
+                .id(key)
+                .layoutPriority(1)
+        }
+    }
+
+    /// Keep the tracker key visible even in the chat beside the editor.
     private var header: some View {
         ViewThatFits(in: .horizontal) {
-            headerRow(full: true)
-            headerRow(full: false)
-            compactHeader
+            headerRow(full: true).frame(height: 40)
+            headerRow(full: false).frame(height: 40)
+            HStack(spacing: 6) {
+                keyChip
+                compactHeader
+            }
+            .frame(height: 40)
+            VStack(alignment: .leading, spacing: 4) {
+                keyChip
+                compactHeader
+            }
+            .padding(.vertical, 6)
         }
         .padding(.horizontal, 16)
-        .frame(height: 40)
     }
 
     private func headerRow(full: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             statusMenu
             assigneeMenu
+            keyChip
             // The task's title stays in sight while the conversation scrolls (an audit, 2026-12-16): as much of it
             // as there is room for, the rest on hover.
             Text(verbatim: task.title)
@@ -295,9 +319,6 @@ struct TaskDetail: View {
                 .frame(minWidth: 40, idealWidth: 60, maxWidth: .infinity, alignment: .leading)
                 .help(Text(verbatim: task.title))
             if full {
-                if let key = task.source.label, key != "CI" {
-                    TaskKeyChip(key: key, title: task.title, url: task.source.url)
-                }
                 if case .passed(_, let fromTask) = task.source, let from = workspace.hub?.lookUp(fromTask) {
                     Label {
                         Text("From \(Text(verbatim: from.project.name).fontWeight(.semibold))")
@@ -455,6 +476,7 @@ struct TaskDetail: View {
             }
             Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
             Button("Edit…", systemImage: "pencil") { editing = true }
+            if task.parentID != nil { SubtaskCardButton(id: task.id) }
             Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
             if case .user = task.source, !workspace.creatingSources.isEmpty {
                 Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
@@ -695,6 +717,7 @@ private struct TaskTimeline: View, Equatable {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
+                            .contextMenu { SubtaskCardButton(id: subtask.id) }
                             .opacity(subtask.status == .done ? 0.55 : 1)
                         }
                     }
@@ -1300,7 +1323,7 @@ struct TaskKeyChip: View {
     var body: some View {
         Button(action: { copy(key) }) {
             HStack(spacing: 4) {
-                Text(verbatim: key).font(.code())
+                Text(verbatim: key).font(.code().weight(.semibold)).lineLimit(1).truncationMode(.middle)
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.caption2)
                     .foregroundStyle(copied ? StudioColor.success : .secondary)

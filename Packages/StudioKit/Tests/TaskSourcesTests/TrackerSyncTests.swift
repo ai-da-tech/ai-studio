@@ -233,6 +233,20 @@ private final class Routes: Sendable {
         #expect(routes.calls.filter { $0 == "GET /rest/api/3/myself" }.count == 1)
     }
 
+    @Test func subtaskCardsRequireAnExplicitChoiceAndStillExpire() throws {
+        let goal = ProjectTask(projectID: UUID(), title: "Goal")
+        var child = ProjectTask(projectID: goal.projectID, title: "Child", parentID: goal.id)
+        let nested = ProjectTask(projectID: goal.projectID, title: "Nested", parentID: child.id)
+        let pinned = KanbanSettings.pinnedSubtasks(in: try JSONEncoder().encode(Set([child.id])))
+        #expect(KanbanSettings.isShown(goal, keepsDoneDays: 0))
+        #expect(!KanbanSettings.isShown(child, keepsDoneDays: 0))
+        #expect(KanbanSettings.isShown(child, keepsDoneDays: 0, pinnedSubtasks: pinned))
+        #expect(!KanbanSettings.isShown(nested, keepsDoneDays: 0, pinnedSubtasks: pinned))
+        child.status = .done
+        child.updatedAt = .now.addingTimeInterval(-2 * 24 * 3600)
+        #expect(!KanbanSettings.isShown(child, keepsDoneDays: 1, pinnedSubtasks: pinned))
+    }
+
     @Test func theKanbanKeepsDoneTasksForTheDaysChosen() {
         var task = ProjectTask(projectID: UUID(), title: "T", status: .done)
         task.updatedAt = .now.addingTimeInterval(-2 * 24 * 3600)

@@ -225,7 +225,8 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     /// A side panel (docs/DESIGN.md): its width in points, 300 until dragged, kept between 260 and 420 whatever
     /// the window's width, rather than a share of the window — the conversation between them had under half the
     /// window (an audit, 2026-12-16).
-    enum Panel { case leading, trailing }
+    // A resizable leading pane can use all the space beyond the trailing pane's minimum.
+    enum Panel { case leading, trailing, resizableLeading }
     static var panelWidths: ClosedRange<Double> { 260...420 }
 
     let minLeading: CGFloat
@@ -315,11 +316,14 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
             }
             .frame(width: vertical ? nil : (folded ? 0 : 1), height: vertical ? (folded ? 0 : 1) : nil)
             .opacity(folded ? 0 : 1)
+            .allowsHitTesting(!folded)
+            .zIndex(1)
     }
 
     /// The trailing side's share of `length`: as kept, or from the side panel's width.
     private func share(_ length: CGFloat) -> Double {
         guard let panel, length > 0 else { return fraction }
+        if panel == .resizableLeading { return (length - max(minLeading, panelWidth) - 1) / length }
         // The kept width, which in a narrow window is at most about a quarter of it (never under the least), so a
         // 1100-wide window doesn't give the panel a third; the kept width itself stays as it was.
         let cap = max(Self.panelWidths.lowerBound, length * 0.26)
@@ -331,10 +335,15 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
         guard let panel else { fraction = share; return }
         let trailing = share * length
         let width = panel == .trailing ? trailing : length - trailing - 1
-        panelWidth = min(max(width, Self.panelWidths.lowerBound), Self.panelWidths.upperBound)
+        panelWidth = panel == .resizableLeading ? max(minLeading, width) : min(max(width, Self.panelWidths.lowerBound), Self.panelWidths.upperBound)
     }
 
     private func clamped(_ value: Double, length: CGFloat) -> Double {
+        if panel == .resizableLeading, length > 1 {
+            let available = length - 1
+            let minimum = min(minLeading, available / 2)
+            return min(max(value, min(minTrailing, available - minimum) / length), (available - minimum) / length)
+        }
         guard length > minLeading + minTrailing else { return 0.5 }
         return min(max(value, minTrailing / length), 1 - minLeading / length)
     }

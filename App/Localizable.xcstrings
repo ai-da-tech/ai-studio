@@ -6059,12 +6059,152 @@
         }
       }
     },
+    "Responsibilities": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зона ответственности"
+          }
+        }
+      }
+    },
+    "Creates and assigns": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создаёт и назначает"
+          }
+        }
+      }
+    },
+    "Cannot create": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не может создавать"
+          }
+        }
+      }
+    },
+    "You choose which subtasks appear": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вы выбираете видимые подзадачи"
+          }
+        }
+      }
+    },
+    "The lead needs write tools to create and assign subtasks.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для создания и назначения подзадач руководителю нужен доступ к инструментам записи."
+          }
+        }
+      }
+    },
+    "Project instructions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкции для проекта"
+          }
+        }
+      }
+    },
+    "What should this agent do and check in this project?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что агент должен делать и проверять в этом проекте?"
+          }
+        }
+      }
+    },
+    "Only the lead can create and assign subtasks. You choose which ones appear on the Kanban.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только руководитель может создавать и назначать подзадачи. Вы выбираете, какие из них показывать на канбане."
+          }
+        }
+      }
+    },
+    "Plans work, assigns subtasks and checks results": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Планирует работу, назначает подзадачи и проверяет результат"
+          }
+        }
+      }
+    },
+    "Read and write": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение и запись"
+          }
+        }
+      }
+    },
+    "Designs solutions and finds the causes of complex bugs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проектирует решения и ищет причины сложных ошибок"
+          }
+        }
+      }
+    },
+    "Reviews changes for bugs, missing tests and design issues": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищет ошибки, пробелы в тестах и расхождения с макетом"
+          }
+        }
+      }
+    },
     "Kanban": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Канбан"
+          }
+        }
+      }
+    },
+    "Show on Kanban": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать на канбане"
+          }
+        }
+      }
+    },
+    "Hide from Kanban": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть с канбана"
           }
         }
       }
@@ -26600,6 +26740,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Все изменения в коммит или ни одного"
+          }
+        }
+      }
+    },
+    "Select or deselect all matching files": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить все файлы по фильтру или снять отметки"
+          }
+        }
+      }
+    },
+    "%lld staged files hidden by filter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтр скрывает файлы для коммита: %lld"
           }
         }
       }

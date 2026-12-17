@@ -374,7 +374,7 @@ extension ProjectView {
                 .disabled(shownTab != activeTab)
             }
             if hasGit, workspace.git.showsPage {
-                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit) { AnyView(diffPage($0)) }
+                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit, openFile: show) { AnyView(diffPage($0)) }
                     // Another project's Git is another page: read anew, nothing kept from the last one.
                     .id(ObjectIdentifier(workspace.git))
                     .background(.background)

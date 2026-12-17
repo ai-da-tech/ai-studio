@@ -16,6 +16,7 @@ struct DiffView: View {
     var sendBack: ((String) -> Void)?
     /// A file in conflict: its Merge… window. Accept would `git add` it markers and all, so it isn't offered.
     var settle: (() -> Void)?
+    @State private var compactHeader = false
     @State private var editorProblem: String?
     @AppStorage("DiffSideBySide") private var sideBySide = false
     @State private var confirmsRevert = false
@@ -83,53 +84,70 @@ struct DiffView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text(verbatim: shown.file.letter)
-                    .font(.code().weight(.bold))
-                    .foregroundStyle(shown.file.kind.color)
-                Text(verbatim: shown.file.path)
-                    .font(.callout.weight(.medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if let diff = shown.diff, !diff.isBinary {
-                    Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
-                    Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
-                }
-                Spacer()
-                navigation
-                Picker("Layout", selection: $sideBySide) {
-                    Image(systemName: "rectangle").tag(false).help("Unified")
-                    Image(systemName: "rectangle.split.2x1").tag(true).help("Side by Side")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                if let editorProblem {
-                    Text(verbatim: editorProblem)
-                        .font(.caption)
-                        .foregroundStyle(StudioColor.waiting)
-                        .lineLimit(1)
-                }
-                // Yours, Theirs and Mark Resolved are in the bar over the page, by each file in conflict: not twice.
-                if shown.file.kind == .conflicted, let settle {
-                    if let open {
-                        Button(action: open) { Image(systemName: "doc.text") }
-                            .buttonStyle(.borderless)
-                            .help("Open the file to settle it by hand, then Mark Resolved")
-                            .accessibilityLabel("Open File")
+            let layout = compactHeader ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                HStack(spacing: 10) {
+                    Text(verbatim: shown.file.letter)
+                        .font(.code().weight(.bold))
+                        .foregroundStyle(shown.file.kind.color)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: (shown.file.path as NSString).lastPathComponent)
+                            .font(.callout.weight(.medium))
+                            .truncationMode(.middle)
+                        let folder = (shown.file.path as NSString).deletingLastPathComponent
+                        if !folder.isEmpty {
+                            Text(verbatim: folder)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .truncationMode(.head)
+                        }
                     }
-                    Button("Merge…", action: settle)
-                        .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
-                        .help("Settle each conflict: Yours, Theirs or both")
-                        .fixedSize()
-                } else {
-                diffActions
+                    .lineLimit(1)
+                    .help(Text(verbatim: shown.file.path))
+                    if let diff = shown.diff, !diff.isBinary {
+                        Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
+                        Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
+                    }
+                    Spacer(minLength: 0)
+                    navigation
                 }
+                HStack(spacing: 8) {
+                    Picker("Layout", selection: $sideBySide) {
+                        Image(systemName: "rectangle").tag(false).help("Unified")
+                        Image(systemName: "rectangle.split.2x1").tag(true).help("Side by Side")
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    if let editorProblem {
+                        Text(verbatim: editorProblem)
+                            .font(.caption)
+                            .foregroundStyle(StudioColor.waiting)
+                            .lineLimit(1)
+                    }
+                    // Yours, Theirs and Mark Resolved are in the bar over the page, by each file in conflict: not twice.
+                    if shown.file.kind == .conflicted, let settle {
+                        if let open {
+                            Button(action: open) { Image(systemName: "doc.text") }
+                                .buttonStyle(.borderless)
+                                .help("Open the file to settle it by hand, then Mark Resolved")
+                                .accessibilityLabel("Open File")
+                        }
+                        Button("Merge…", action: settle)
+                            .controlSize(.small)
+                            .buttonStyle(.borderedProminent)
+                            .help("Settle each conflict: Yours, Theirs or both")
+                            .fixedSize()
+                    } else {
+                        diffActions
+                    }
+                }
+                .frame(maxWidth: compactHeader ? .infinity : nil, alignment: .trailing)
             }
             .font(.callout.monospacedDigit())
             .padding(.horizontal, 16)
-            .frame(height: 40)
+            .frame(height: compactHeader ? 72 : 40)
+            .onGeometryChange(for: Bool.self) { $0.size.width < 740 } action: { compactHeader = $0 }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             content
                 .onChange(of: target) { _, row in

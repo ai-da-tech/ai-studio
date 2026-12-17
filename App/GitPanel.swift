@@ -15,7 +15,7 @@ struct GitPanel: View {
     let changes: ProjectChanges
     /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
     let askAgents: ((String, String) -> Void)?
-    /// A changed file's diff, as the project page builds it: with its editor, Accept, Reject and Send Back.
+    let openFile: (URL) -> Void
     let diff: (ProjectChanges.Shown) -> AnyView
     @State private var search = ""
     @State private var showsCleanUp = false
@@ -94,9 +94,9 @@ struct GitPanel: View {
 
     /// What is changed now: the files with the commit on the left, the picked one's diff across the rest.
     private var changesSide: some View {
-        RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 420, defaultFraction: 0.28, panel: .leading) {
+        RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 420, panel: .resizableLeading) {
             VStack(spacing: 0) {
-                ChangesPanel(changes: changes, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git, root: scope)
+                ChangesPanel(changes: changes, openFile: openFile, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git, root: scope)
                     .padding(.top, 8)
                 otherRepositories
             }
@@ -237,7 +237,6 @@ struct GitPanel: View {
             }
             .font(.callout)
             .padding(.horizontal, 7)
-            // The search gives way on a narrow page; the actions keep their words.
             .frame(minWidth: 110, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
             }
@@ -291,6 +290,33 @@ struct GitPanel: View {
         }
     }
 
+    private var remoteActions: some View {
+        HStack(spacing: 2) {
+            Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
+                Label("Fetch", systemImage: "arrow.down.circle")
+            }
+            .help("Fetch every remote and forget the branches they deleted")
+            Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
+                Label("Update", systemImage: "arrow.triangle.2.circlepath")
+            }
+            .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
+            .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+            if let base = rebaseBase {
+                Button { git.perform(String(localized: "Rebasing on \(base)…")) { try await $0.rebaseOnDefault() } } label: {
+                    Label("Rebase on \(base)", systemImage: "arrow.triangle.pull")
+                }
+                .help(git.state.conflicts.isEmpty ? "Fetch, then rebase this branch on the remote’s \(base), local changes put aside and back" : "Settle the files in conflict first: Git can't rebase over them")
+                .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+            }
+            Button { git.showsPush = true } label: {
+                Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
+                      systemImage: "arrow.up.circle")
+            }
+            .help("Push: see the commits that go and send them")
+            .disabled(git.state.operation != nil)
+        }
+    }
+
     /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
     private var actions: some View {
         HStack(spacing: 8) {
@@ -298,31 +324,10 @@ struct GitPanel: View {
                 ProgressView().controlSize(.small)
                 Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            HStack(spacing: 2) {
-                Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
-                    Label("Fetch", systemImage: "arrow.down.circle")
-                }
-                .help("Fetch every remote and forget the branches they deleted")
-                Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
-                    Label("Update", systemImage: "arrow.triangle.2.circlepath")
-                }
-                .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
-                .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
-                if let base = rebaseBase {
-                    Button { git.perform(String(localized: "Rebasing on \(base)…")) { try await $0.rebaseOnDefault() } } label: {
-                        Label("Rebase on \(base)", systemImage: "arrow.triangle.pull")
-                    }
-                    .help(git.state.conflicts.isEmpty ? "Fetch, then rebase this branch on the remote’s \(base), local changes put aside and back" : "Settle the files in conflict first: Git can't rebase over them")
-                    .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
-                }
-                Button { git.showsPush = true } label: {
-                    Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
-                          systemImage: "arrow.up.circle")
-                }
-                .help("Push: see the commits that go and send them")
-                .disabled(git.state.operation != nil)
+            ViewThatFits(in: .horizontal) {
+                remoteActions.labelStyle(.titleAndIcon).fixedSize()
+                remoteActions.labelStyle(.iconOnly)
             }
-            .labelStyle(.titleAndIcon)
             .buttonStyle(.accessoryBar)
             Menu {
                 if git.roots.count > 1 {

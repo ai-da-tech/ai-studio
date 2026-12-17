@@ -82,6 +82,7 @@ struct ProjectView: View {
     /// The project's files as Go to File read them last.
     @State var fileIndex: [IndexedFile] = []
     @AppStorage("ShowsProjectPanel") var showsPanel = true
+    @AppStorage("ShowsGitFilesPanel") var showsGitFilesPanel = false
     /// The task's panel in Tasks | Code: who took part, what it spent.
     @AppStorage("ShowsTaskPanel") var showsTaskPanel = true
     /// The files panel on the code's right (the default) or its left; Settings → Editor → Layout.

@@ -231,32 +231,30 @@ extension ProjectView {
     @ViewBuilder var projectLayout: some View {
         switch layout {
         case .unified:
-            if showsSidePanel {
-                RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240, panel: .trailing) {
-                    centerWithRuns
-                } trailing: {
-                    sidePanel
-                }
-            } else {
+            RememberedSplit(storageKey: "ProjectPanelFraction", minLeading: 420, minTrailing: 240,
+                            panel: .trailing, hidesTrailing: !showsSidePanel) {
                 centerWithRuns
+            } trailing: {
+                if showsSidePanel { sidePanel }
             }
         case .modes where mode == .agents:
             centerWithRuns
         case .modes, .ide:
-            if showsSidePanel, filesOnRight {
-                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200, defaultFraction: 0.22, panel: .trailing) {
+            // Keep the Git diff and history mounted when switching tabs folds the file tree.
+            if filesOnRight {
+                RememberedSplit(storageKey: "ProjectTreeFractionRight", minLeading: 560, minTrailing: 200,
+                                panel: .trailing, hidesTrailing: !showsSidePanel) {
                     codeWithChat
                 } trailing: {
-                    sidePanel
-                }
-            } else if showsSidePanel {
-                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560, defaultFraction: 0.8, panel: .leading) {
-                    sidePanel
-                } trailing: {
-                    codeWithChat
+                    if showsSidePanel { sidePanel }
                 }
             } else {
-                codeWithChat
+                RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560,
+                                panel: .leading, hidesLeading: !showsSidePanel) {
+                    if showsSidePanel { sidePanel }
+                } trailing: {
+                    codeWithChat
+                }
             }
         }
     }
@@ -510,7 +508,9 @@ extension ProjectView {
     }
 
     /// Git, Databases and Kubernetes have their own panel where the side panel stands; it comes back with the code.
-    var showsSidePanel: Bool { showsPanel && !mode.isResource }
+    var showsSidePanel: Bool {
+        !mode.isResource && (shownTab == .git ? showsGitFilesPanel : showsPanel)
+    }
 
     /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
     var showsRunning: Bool { layout != .modes || mode == .editor }
@@ -681,10 +681,13 @@ extension ProjectView {
                     // The side panel's button is the last on the line, on every page (docs/DESIGN.md).
                     if showsPanelToggle {
                         Button {
-                            withAnimation(.snappy) { showsPanel.toggle() }
+                            withAnimation(.snappy) {
+                                if !mode.isResource && shownTab == .git { showsGitFilesPanel.toggle() }
+                                else { showsPanel.toggle() }
+                            }
                         } label: {
                             Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
-                                .foregroundStyle(showsPanel ? StudioColor.accent : .secondary)
+                                .foregroundStyle(showsSidePanel ? StudioColor.accent : .secondary)
                                 .toolbarIcon()
                         }
                         .keyboardShortcut("0", modifiers: [.command, .option])

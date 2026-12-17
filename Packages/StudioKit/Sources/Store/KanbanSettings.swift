@@ -15,9 +15,16 @@ public enum KanbanSettings {
         max(0, defaults.integer(forKey: keepsDoneDaysKey))
     }
 
-    /// Whether the task is on the Kanban: anything not done, and a done one changed within the days kept.
-    public static func isShown(_ task: ProjectTask, keepsDoneDays days: Int, now: Date = .now) -> Bool {
-        task.status != .done || days <= 0 || now.timeIntervalSince(task.updatedAt) < TimeInterval(days) * 24 * 3600
+    /// Only the user can opt a subtask into a separate card. Its parent and retention rules stay intact.
+    public static let pinnedSubtasksKey = "KanbanPinnedSubtasks"
+
+    public static func pinnedSubtasks(in data: Data) -> Set<UUID> {
+        (try? JSONDecoder().decode(Set<UUID>.self, from: data)) ?? []
+    }
+
+    public static func isShown(_ task: ProjectTask, keepsDoneDays days: Int, pinnedSubtasks: Set<UUID> = [], now: Date = .now) -> Bool {
+        guard task.parentID == nil || pinnedSubtasks.contains(task.id) else { return false }
+        return task.status != .done || days <= 0 || now.timeIntervalSince(task.updatedAt) < TimeInterval(days) * 24 * 3600
     }
 
     /// How long after its last change a done task's tracker item is still read.

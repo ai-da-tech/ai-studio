@@ -17,6 +17,25 @@ struct TeamSection: View {
             } else {
                 Text("The lead calls teammates by what “When to call” says; paid ones only when stuck, and you approve each paid call.")
                     .foregroundStyle(.secondary)
+                ForEach($draft.team) { $member in
+                    HStack(alignment: .top, spacing: 10) {
+                        AgentAvatar(agentID: member.handle, size: 28)
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text(verbatim: "@" + member.handle).fontWeight(.semibold)
+                                AgentResponsibilities(member).badge
+                                if member.isCoordinator { Text(member.tools.title).font(.caption).foregroundStyle(.secondary) }
+                            }
+                            if member.isCoordinator {
+                                Text(member.tools == .all ? "Plans work, assigns subtasks and checks results" : "The lead needs write tools to create and assign subtasks.")
+                                    .font(.callout).foregroundStyle(.secondary)
+                            } else {
+                                TextField("When to call", text: $member.whenToCall, prompt: Text("When the lead should call it"), axis: .vertical)
+                                    .labelsHidden().lineLimit(1...4).textFieldStyle(.roundedBorder)
+                            }
+                        }
+                    }
+                }
                 HStack(spacing: 12) {
                     Button {
                         draft.team.append(ProjectAgent(handle: freeHandle("agent"), role: "", whenToCall: ""))
@@ -163,9 +182,6 @@ private struct TeamAgentSection: View {
             EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
                          effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
             MemberModePicker(handle: agent.handle, mode: $agent.mode)
-            if !agent.isCoordinator {
-                TextField("When to call", text: $agent.whenToCall, prompt: Text("When the lead should call it"))
-            }
             Picker("Tools", selection: $agent.tools) {
                 ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
             }

@@ -16,7 +16,16 @@ struct TaskBoard: View {
     /// Done tasks leave after this many days without a change; 0 keeps them (Settings → Projects → Kanban).
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 
+    @AppStorage(KanbanSettings.pinnedSubtasksKey) private var pinnedData = Data()
+
     var body: some View {
+        let pinned = KanbanSettings.pinnedSubtasks(in: pinnedData)
+        let cards = workspace.tasks.filter {
+            Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays, pinnedSubtasks: pinned)
+                && workspace.isVisibleBeforeTrackerFilter($0)
+        }
+        let visible = cards.filter { task in workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true }
+        let columns = Dictionary(grouping: visible, by: \.status)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Kanban")
@@ -26,7 +35,7 @@ struct TaskBoard: View {
                     .foregroundStyle(.tertiary)
                 Spacer()
                 TaskSourcesSyncLine(workspace: workspace, add: addSource)
-                TrackerFilterMenu(workspace: workspace)
+                TrackerFilterMenu(workspace: workspace, cards: cards)
                 Button("New Task", systemImage: "plus", action: newTask)
                     .controlSize(.small)
             }
@@ -35,7 +44,7 @@ struct TaskBoard: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Self.columns, id: \.self) { status in
-                        BoardColumn(status: status, tasks: tasks(in: status), workspace: workspace, open: open)
+                        BoardColumn(status: status, tasks: (columns[status] ?? []).sorted { $0.createdAt > $1.createdAt }, workspace: workspace, open: open)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -46,10 +55,21 @@ struct TaskBoard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// Newest first, so what was just added or moved stays in sight.
-    private func tasks(in status: TaskStatus) -> [ProjectTask] {
-        workspace.tasks.filter { $0.status == status && workspace.isShown($0) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays) }
-            .sorted { $0.createdAt > $1.createdAt }
+
+}
+
+/// A local board preference. Agents never receive a tool for changing it.
+struct SubtaskCardButton: View {
+    let id: UUID
+    @AppStorage(KanbanSettings.pinnedSubtasksKey) private var pinnedData = Data()
+
+    var body: some View {
+        let pinned = KanbanSettings.pinnedSubtasks(in: pinnedData).contains(id)
+        Button(pinned ? "Hide from Kanban" : "Show on Kanban", systemImage: pinned ? "pin.slash" : "pin") {
+            var ids = KanbanSettings.pinnedSubtasks(in: pinnedData)
+            if pinned { ids.remove(id) } else { ids.insert(id) }
+            if let data = try? JSONEncoder().encode(ids) { pinnedData = data }
+        }
     }
 }
 
@@ -84,6 +104,7 @@ private struct BoardColumn: View {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
                             }
                             .contextMenu {
+                                if task.parentID != nil { SubtaskCardButton(id: task.id) }
                                 Button("Rename…") { renaming = task }
                                 Menu("Status") {
                                     ForEach(TaskStatus.allCases, id: \.self) { status in

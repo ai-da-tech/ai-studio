@@ -379,10 +379,14 @@ struct AgentPolicy {
     var source = EngineSource.common
     var effortSource = EngineSource.common
 
+    static func standardTools(for handle: String) -> ProjectAgent.Tools {
+        ["architect", "review"].contains(handle) || CustomAgents.readsOnly(handle) ? .readOnly : .all
+    }
+
     /// A built-in agent's rules, its engine from the project's setting for it, else its own, else Settings'.
     static func standard(_ agent: AgentProfile, project: AgentEngine? = nil) -> AgentPolicy {
         // @architect and @review only read: every reading tool, its project's MCP servers' included, and nothing that changes.
-        var policy = AgentPolicy(provider: ProviderSettings.provider, model: "", tools: ["architect", "review"].contains(agent.id) || CustomAgents.readsOnly(agent.id) ? .readOnly : .all, summary: AgentsSection.modelSummary(agent.id))
+        var policy = AgentPolicy(provider: ProviderSettings.provider, model: "", tools: standardTools(for: agent.id), summary: AgentsSection.modelSummary(agent.id))
         policy.take(AgentEngine.resolve([(.project, project), (.agent, ProviderSettings.agentEngine(agent.id))], common: ProviderSettings.commonEngine))
         return policy
     }

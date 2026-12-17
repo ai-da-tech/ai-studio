@@ -155,7 +155,7 @@ struct AgentsPage: View {
     }
 
     private var builtIn: [AgentProfile] {
-        StudioAgents.own.filter { matches($0.id, AgentsSection.modelSummary($0.id)) }
+        StudioAgents.own.filter { matches($0.id, AgentsSection.summary($0.id) + " " + AgentsSection.modelSummary($0.id)) }
     }
 
     private var teams: [(project: Project, members: [ProjectAgent])] {
@@ -397,7 +397,7 @@ struct AgentRow<Badge: View>: View {
                         Text(verbatim: "@\(handle)").font(.body.weight(.semibold))
                         badge
                     }
-                    summary.font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    summary.font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 2) {
@@ -405,8 +405,7 @@ struct AgentRow<Badge: View>: View {
                     Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }
                         .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                // As wide as what it runs on, never cut: the description gives way first.
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(maxWidth: 190, alignment: .trailing)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -474,6 +473,7 @@ private struct BuiltInAgentRow: View {
         AgentRow(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)),
                  engine: AgentEngineText.summary(provider: providerID, model: model, effort: effort),
                  mode: AgentModes.shared.mode(for: agent.id), isPicked: isPicked, pick: pick) {
+            AgentResponsibilities(agent).badge
             if isMade {
                 Text("Yours").font(.caption).foregroundStyle(.secondary)
                     .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
@@ -496,10 +496,7 @@ private struct TeamMemberRow: View {
                                                  inherited: AgentEngineText.inherited(member.handle)),
                  mode: member.mode.flatMap(AgentMode.init(rawValue:)) ?? AgentModes.shared.mode(for: member.handle),
                  isPicked: isPicked, pick: pick) {
-            if member.isCoordinator {
-                Label("Lead", systemImage: "star.fill").labelStyle(.iconOnly).font(.caption).foregroundStyle(StudioColor.accent)
-                    .help("The project's lead")
-            }
+            AgentResponsibilities(member).badge
         }
     }
 }
@@ -554,9 +551,8 @@ private struct BuiltInAgentInspector: View {
 
     private var tools: Text {
         if let names = agent.toolNames { return Text(verbatim: names.isEmpty ? "—" : names.joined(separator: ", ")) }
-        if CustomAgents.readsOnly(agent.id) { return Text("Every reading tool, MCP servers’ included; nothing that changes") }
+        if AgentResponsibilities(agent).tools == .readOnly { return Text("Every reading tool, MCP servers’ included; nothing that changes") }
         switch agent.id {
-        case "architect": return Text("Every reading tool, MCP servers’ included; nothing that changes")
         case "devops": return Text("All tools, the project’s MCP servers (such as Kubernetes) included")
         default: return Text("All built-in tools")
         }
@@ -567,6 +563,7 @@ private struct BuiltInAgentInspector: View {
             InspectorHead(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)))
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
+                AgentResponsibilities(agent).details
                 Section("Runs on") {
                     EngineRows(provider: $providerID, model: $model, effort: $effort)
                         .id(commonProviderID)
@@ -634,6 +631,7 @@ private struct TeamMemberInspector: View {
                           summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall))
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
+                AgentResponsibilities(member).details
                 Section("Runs on") {
                     EngineRows(provider: bind(\.provider), model: bind(\.model),
                                effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),

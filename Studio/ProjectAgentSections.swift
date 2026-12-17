@@ -17,33 +17,54 @@ struct AgentsSection: View {
     var body: some View {
         Section {
             ForEach(StudioAgents.own + ExternalAgents.shared.profiles) { agent in
-                Toggle(isOn: Binding(
-                    get: { draft.agentIDs.contains(agent.id) },
-                    set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
-                )) {
-                    Text(verbatim: "@\(agent.id)").font(.code())
-                    if agent.model.hasPrefix("cli:") {
-                        switch draft.environment {
-                        case .sandbox: Text("\(agent.displayName), in its own sandbox of the “\(agent.id)” kit")
-                        case .local, .ssh: Text("\(agent.displayName), installed on the host; asks before it changes anything")
+                let enabled = draft.agentIDs.contains(agent.id)
+                let external = agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:")
+                HStack(alignment: .top, spacing: 10) {
+                    AgentAvatar(agentID: agent.id, size: 30)
+                        .opacity(enabled ? 1 : 0.5)
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: "@\(agent.id)").font(.body.weight(.semibold))
+                            if !external { AgentResponsibilities(agent).badge }
                         }
-                    } else if agent.model.hasPrefix("acp:") {
-                        Text("\(agent.displayName), an external agent")
-                    } else {
-                        Text(Self.summary(agent.id))
+                        Group {
+                            if agent.model.hasPrefix("cli:") {
+                                switch draft.environment {
+                                case .sandbox: Text("\(agent.displayName), in its own sandbox of the “\(agent.id)” kit")
+                                case .local, .ssh: Text("\(agent.displayName), installed on the host; asks before it changes anything")
+                                }
+                            } else if agent.model.hasPrefix("acp:") {
+                                Text("\(agent.displayName), an external agent")
+                            } else {
+                                Text(Self.summary(agent.id))
+                            }
+                        }
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        if enabled { ProjectAgentInstructions(handle: agent.id, rules: $draft.rules) }
                     }
+                    Spacer(minLength: 4)
+                    Toggle(isOn: Binding(
+                        get: { draft.agentIDs.contains(agent.id) },
+                        set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
+                    )) { Text(verbatim: "@\(agent.id)") }
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
             }
         } header: {
             Text("Agents")
         } footer: {
-            Text("What an agent checks or does first in this project — @review's checklist, say — is written in Rules → Rules for Each Agent.")
+            Text("Only the lead can create and assign subtasks. You choose which ones appear on the Kanban.")
         }
     }
 
     /// What an agent does, for other agents' instructions; not translated.
     nonisolated static func modelSummary(_ id: String) -> String {
         switch id {
+        case "lead": "plans work, assigns subtasks and checks results"
         case "default": "answers questions and handles small jobs"
         case "dev": "writes code and runs the tests"
         case "review": "checks a change — its diff, the code and the design; only reads"
@@ -54,16 +75,16 @@ struct AgentsSection: View {
         }
     }
 
-    static func summary(_ id: String) -> LocalizedStringKey {
+    static func summary(_ id: String) -> String {
         switch id {
-        case "default": "Answers questions and handles small jobs"
-        case "lead": "Leads the project: plans first, turns a goal into tasks and hands them out"
-        case "dev": "Writes code and runs the tests"
-        case "review": "Checks the change and the design; reads only"
-        case "architect": "Works out designs and tangled bugs; only reads"
-        case "devops": "CI, containers and Kubernetes clusters"
-        case "designer": "Builds screens to match the design (Figma) and checks them against it"
-        default: LocalizedStringKey(CustomAgents.summary(id))
+        case "default": String(localized: "Answers questions and handles small jobs")
+        case "lead": String(localized: "Plans work, assigns subtasks and checks results")
+        case "dev": String(localized: "Writes code and runs the tests")
+        case "review": String(localized: "Reviews changes for bugs, missing tests and design issues")
+        case "architect": String(localized: "Designs solutions and finds the causes of complex bugs")
+        case "devops": String(localized: "CI, containers and Kubernetes clusters")
+        case "designer": String(localized: "Builds screens to match the design (Figma) and checks them against it")
+        default: CustomAgents.summary(id)
         }
     }
 }

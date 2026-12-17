@@ -111,6 +111,10 @@ extension TaskWorkspace {
     /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
     /// tracker.
     func isShown(_ task: ProjectTask) -> Bool {
+        isVisibleBeforeTrackerFilter(task) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
+    }
+
+    func isVisibleBeforeTrackerFilter(_ task: ProjectTask) -> Bool {
         // Done a day ago or more: out of the way, unless it's the one open.
         if task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
         // Nothing happened on it for two weeks (the user, 2026-12-14): out of view, kept in the store — unless an agent
@@ -125,7 +129,7 @@ extension TaskWorkspace {
         if case .item(let sourceID, _, _) = root.source, project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false {
             return false
         }
-        return trackerFilter.map { tracker(of: task) == $0 } ?? true
+        return true
     }
 
     /// How long a done task stays in the sidebar and on the board: a day.
@@ -134,8 +138,8 @@ extension TaskWorkspace {
     static let staleAfter: TimeInterval = 14 * 24 * 60 * 60
 
     /// The trackers the tasks came from, with how many each, AI Studio's own last.
-    var trackerCounts: [(tracker: String, count: Int)] {
-        let counts = Dictionary(grouping: tasks.filter { trackerFilter == nil ? isShown($0) : true }, by: tracker(of:)).mapValues(\.count)
+    func trackerCounts(for tasks: [ProjectTask]) -> [(tracker: String, count: Int)] {
+        let counts = Dictionary(grouping: tasks, by: tracker(of:)).mapValues(\.count)
         return counts.keys.sorted { ($0.isEmpty ? 1 : 0, $0) < ($1.isEmpty ? 1 : 0, $1) }.map { ($0, counts[$0] ?? 0) }
     }
 }
@@ -143,12 +147,13 @@ extension TaskWorkspace {
 /// Shows the tasks of one tracker only — GitLab, Jira — or all of them; the board and the sidebar both follow it.
 struct TrackerFilterMenu: View {
     @Bindable var workspace: TaskWorkspace
+    let cards: [ProjectTask]
 
     var body: some View {
-        let counts = workspace.trackerCounts
+        let counts = workspace.trackerCounts(for: cards)
         if counts.count > 1 || workspace.trackerFilter != nil {
             Picker(selection: $workspace.trackerFilter) {
-                Text("All Tasks (\(workspace.tasks.count))").tag(String?.none)
+                Text("All Tasks (\(cards.count))").tag(String?.none)
                 Divider()
                 ForEach(counts, id: \.tracker) { entry in
                     Text(verbatim: "\(entry.tracker.isEmpty ? String(localized: "AI Studio") : entry.tracker) (\(entry.count))")

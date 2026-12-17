@@ -29,6 +29,7 @@ extension ChangedFile.Kind {
 /// The side panel's list of changed files, by repository.
 struct ChangesPanel: View {
     let changes: ProjectChanges
+    let openFile: (URL) -> Void
     /// Opens the Commit window on a repository.
     var commit: ((String) -> Void)?
     /// Each repository's branch and ahead/behind, by its root.
@@ -73,15 +74,29 @@ struct ChangesPanel: View {
     private func matching(_ files: [ChangedFile]) -> [ChangedFile] {
         let words = filter.lowercased().split(separator: " ")
         guard !words.isEmpty else { return files }
-        return files.filter { file in words.allSatisfy { file.path.lowercased().contains($0) } }
+        return files.filter { file in
+            let path = file.path.lowercased()
+            return words.allSatisfy { path.contains($0) }
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // No count here: the page's "Changes · N" and "k of N to commit" under it say it, and the Commit window opens
-            // from the bar's Commit… (⌥⌘K), not from a second button.
-            HStack {
-                Spacer()
+            HStack(spacing: 8) {
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Filter files", text: $filter)
+                        .textFieldStyle(.plain)
+                    if !filter.isEmpty {
+                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Clear")
+                    }
+                }
+                .font(.callout)
+                .padding(.horizontal, 7)
+                .frame(height: 24)
+                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                 if changes.isLoading { ProgressView().controlSize(.mini) }
                 if let error = changes.actionError {
                     // A button: the error was a hover away only, and stayed after the commit (the user, 2026-12-14).
@@ -116,14 +131,6 @@ struct ChangesPanel: View {
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 6)
-            // The filter only where there is something to look for: a short list shows whole.
-            if count > 12 || !filter.isEmpty {
-                TextField("Filter", text: $filter, prompt: Text("Filter files"))
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
-            }
             List(selection: $selected) {
                 ForEach(repositories) { repository in
                     if let error = repository.error {
@@ -133,6 +140,9 @@ struct ChangesPanel: View {
                             .lineLimit(4)
                     }
                     let files = matching(repository.files)
+                    if files.isEmpty, !filter.isEmpty, !isMultiRepository, repository.error == nil {
+                        Text("Nothing found").foregroundStyle(.secondary)
+                    }
                     if isMultiRepository, !repository.files.isEmpty {
                         repositoryHeader(repository)
                     }
@@ -146,15 +156,17 @@ struct ChangesPanel: View {
                                 Text("And \(files.count - Self.shownLimit) more").font(.caption).foregroundStyle(.secondary)
                             }
                         } header: {
-                            let ticked = repository.files.count(where: \.isStaged)
+                            let eligible = files.filter { $0.kind != .conflicted }
+                            let ticked = eligible.count(where: \.isStaged)
                             HStack(spacing: 6) {
-                                Toggle(isOn: Binding(get: { ticked == repository.files.count }, set: { on in
-                                    if on { changes.stageAll(in: repository.root) } else { changes.unstageAll(in: repository.root) }
+                                Toggle(isOn: Binding(get: { !eligible.isEmpty && ticked == eligible.count }, set: { on in
+                                    changes.setStaged(on, eligible, in: repository.root)
                                 })) {
-                                    Text(ticked == 0 ? String(localized: "Tick the files to commit") : String(localized: "\(ticked) of \(repository.files.count) to commit"))
+                                    Text(ticked == 0 ? String(localized: "Tick the files to commit") : String(localized: "\(ticked) of \(eligible.count) to commit"))
                                 }
                                 .toggleStyle(.checkbox)
-                                .help("Put every change in the commit, or none")
+                                .disabled(eligible.isEmpty)
+                                .help(filter.isEmpty ? "Put every change in the commit, or none" : "Select or deselect all matching files")
                                 Spacer()
                             }
                         }
@@ -167,6 +179,9 @@ struct ChangesPanel: View {
                 let picked = files(keys).flatMap(\.files)
                 if !picked.isEmpty {
                     if picked.count == 1, let key = keys.first, let file = picked.first {
+                        if file.kind != .deleted {
+                            Button("Open File") { openFile(URL(filePath: key.root).appending(path: file.path)) }
+                        }
                         Button("Show the Diff") { changes.show(file, in: key.root) }
                     }
                     Button(picked.count == 1 ? "Put in the Commit" : "Put \(picked.count) Files in the Commit") {
@@ -181,8 +196,13 @@ struct ChangesPanel: View {
                     Button(picked.count == 1 ? "Roll Back…" : "Roll Back \(picked.count) Files…", role: .destructive) { rollingBack = Array(keys) }
                 }
             } primaryAction: { keys in
-                if keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first { changes.show(file, in: key.root) }
+                guard keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first else { return }
+                if file.kind == .deleted { changes.show(file, in: key.root) }
+                else { openFile(URL(filePath: key.root).appending(path: file.path)) }
             }
+            // A bulk action must never act on an old selection hidden by a new filter or repository.
+            .onChange(of: filter) { selected.removeAll() }
+            .onChange(of: root) { selected.removeAll(); filter = "" }
             // One file picked shows its diff, as a click did; several are picked for their menu.
             .onChange(of: selected) { _, keys in
                 if keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first { changes.show(file, in: key.root) }
@@ -222,6 +242,17 @@ struct ChangesPanel: View {
     private var commitBox: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.horizontal, -12)
+            if !filter.isEmpty {
+                let staged = repositories.reduce(0) { $0 + $1.files.count(where: \.isStaged) }
+                let visible = repositories.reduce(0) { $0 + matching($1.files).count(where: \.isStaged) }
+                if staged > visible {
+                    Button { filter = "" } label: {
+                        Label("\(staged - visible) staged files hidden by filter", systemImage: "eye.slash")
+                            .font(.caption)
+                    }
+                    .buttonStyle(.link)
+                }
+            }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $message)
                     .font(.callout)
@@ -408,6 +439,8 @@ private struct ChangeRow: View {
                 FileIcon(fileName: (file.path as NSString).lastPathComponent, size: 14)
                 Text(verbatim: (file.path as NSString).lastPathComponent)
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
                     .strikethrough(file.kind == .deleted)
                     .fontWeight(isShown ? .semibold : .regular)
                 let folder = (file.path as NSString).deletingLastPathComponent

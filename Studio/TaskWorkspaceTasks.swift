@@ -457,7 +457,7 @@ extension TaskWorkspace {
         // opened in the Tasks window had none, and an agent there no Figma.
         mcp.connectIfNeeded()
         session.prepareTools = { [weak self] in await self?.mcp.ready() }
-        session.extraTools = { [weak self] agent in
+        session.extraTools = { [weak self, weak session] agent in
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
@@ -477,7 +477,10 @@ extension TaskWorkspace {
                     return nil
                 }
             }] : []
-            return (self.isLead(agent.id) ? self.leadTools(for: taskID) : []) + [diff] + finish + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
+            // A colleague consulted via ask_agent gets extraTools too. Consulting the lead
+            // must not let another agent create or dispatch tasks through that conversation.
+            let leadsSession = self.isLead(agent.id) && session?.agent.id == agent.id
+            return (leadsSession ? self.leadTools(for: taskID) : []) + [diff] + finish + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.teamTools() + self.flagTools(for: taskID) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
