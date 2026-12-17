@@ -149,3 +149,80 @@ func apmToolsReadALiveBackend() async throws {
     print(tree)
     print(text(await tools.call("apm_errors", ["service": .string(service)])))
 }
+
+/// A Jaeger trace of one service in one environment, kept as OpenTelemetry's resource keeps it: on the process.
+private func environmentTrace(_ id: String, _ environment: String, key: String = "deployment.environment.name", failed: Bool = false) -> [String: Any] {
+    [
+        "traceID": id,
+        "processes": ["p1": ["serviceName": "checkout", "tags": [["key": key, "value": environment]]]],
+        "spans": [["spanID": id + "-s", "operationName": "POST /pay", "processID": "p1", "startTime": 1_700_000_000_000_000, "duration": 50_000, "references": [],
+                   "tags": failed ? [["key": "error", "value": true], ["key": "otel.status_description", "value": "declined in \(environment)"]] : []]],
+    ]
+}
+
+@Test func jaegerTracesAreToldApartByEnvironment() async throws {
+    let production = environmentTrace("p1", "production", failed: true)
+    let preproduction = environmentTrace("pp1", "preproduction", key: "deployment.environment", failed: true)
+    let test = environmentTrace("t1", "test", failed: true)
+    let stub = Stub([
+        "/api/traces": (200, ["data": [production, preproduction, test]]),
+        "/api/traces/p1": (200, ["data": [production]]),
+    ])
+    let tools = APMTools(backend: .jaeger, url: "http://jaeger:16686", fetch: stub.fetch)
+
+    let all = text(await tools.call("apm_find_traces", ["service": "checkout"]))
+    #expect(all.contains("\"environment\":\"production\"") && all.contains("\"environment\":\"preproduction\"") && all.contains("\"environment\":\"test\""), "\(all)")
+    let onlyTest = text(await tools.call("apm_find_traces", ["service": "checkout", "environment": "Test"]))
+    #expect(onlyTest.contains("\"trace_id\":\"t1\"") && !onlyTest.contains("\"p1\"") && !onlyTest.contains("\"pp1\""), "\(onlyTest)")
+    // More is read, as the filter is ours.
+    let asked = try #require(stub.lock.withLock { stub.requests.last?.url })
+    #expect(URLComponents(url: asked, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "limit" }?.value == "100")
+
+    let tree = text(await tools.call("apm_trace", ["trace_id": "p1"]))
+    #expect(tree.hasPrefix("1 spans, 50 ms, services: checkout, environment: production, 1 with errors"), "\(tree)")
+
+    let errors = text(await tools.call("apm_errors", ["service": "checkout", "environment": "preproduction"]))
+    #expect(errors.contains("declined in preproduction") && !errors.contains("declined in production") && !errors.contains("declined in test"), "\(errors)")
+    #expect(errors.contains("\"environments\":[\"preproduction\"]"), "\(errors)")
+}
+
+@Test func elasticTracesCarryAndFilterTheirEnvironment() async throws {
+    func source(_ id: String, _ event: String, _ fields: [String: Any]) -> [String: Any] {
+        ["@timestamp": "2026-12-17T10:00:00.000Z", "processor": ["event": event], "service": ["name": "checkout"], "trace": ["id": "t1"],
+         "event": ["outcome": "success"], "timestamp": ["us": 1_700_000_000_000_000]].merging(fields) { $1 }
+    }
+    // The transaction in production by Elastic's own field; a span of a service OpenTelemetry sent, its environment a
+    // resource attribute; an error by the older name.
+    let transaction = source("tx", "transaction", ["service": ["name": "checkout", "environment": "production"],
+                                                   "transaction": ["id": "tx1", "name": "POST /pay", "type": "request", "duration": ["us": 80_000]]])
+    let span = source("sp", "span", ["parent": ["id": "tx1"], "resource": ["attributes": ["deployment.environment.name": "test"]],
+                                     "span": ["id": "sp1", "name": "GET /stock", "type": "external", "duration": ["us": 20_000]],
+                                     "timestamp": ["us": 1_700_000_000_005_000]])
+    let error = source("er", "error", ["parent": ["id": "sp1"], "deployment": ["environment": "preproduction"],
+                                       "error": ["exception": [["type": "Timeout", "message": "stock timed out"]]]])
+    let path = "/traces-apm*,logs-apm.error*,apm-*/_search"
+    let stub = Stub([path: (200, ["hits": ["hits": [["_source": transaction], ["_source": span], ["_source": error]]],
+                                  "aggregations": ["groups": ["buckets": [["key": "g1", "doc_count": 4, "environment": ["buckets": [["key": "production"], ["key": "test"]]],
+                                                                          "sample": ["hits": ["hits": [["_source": error]]]]]]]]])])
+    let tools = APMTools(backend: .elastic, url: "https://es:9200", fetch: stub.fetch)
+
+    let traces = text(await tools.call("apm_find_traces", ["service": "checkout", "environment": "production"]))
+    #expect(traces.contains("\"environment\":\"production\""), "\(traces)")
+    let search = "\(stub.body(stub.requests.count - 1))"
+    for field in ["service.environment", "deployment.environment.name", "deployment.environment"] { #expect(search.contains(field), "\(search)") }
+    #expect(search.contains("case_insensitive") && search.contains("production"), "\(search)")
+
+    // Two environments in one trace: each span says its own (the error belongs to its span).
+    let tree = text(await tools.call("apm_trace", ["trace_id": "t1"]))
+    let lines = tree.split(separator: "\n").map(String.init)
+    #expect(lines[0].contains("environments: production, test,"), "\(tree)")
+    #expect(lines[1].hasPrefix("POST /pay [checkout · request · production]"), "\(tree)")
+    #expect(lines[2].hasPrefix("  GET /stock [checkout · external · test]"), "\(tree)")
+
+    let errors = text(await tools.call("apm_errors", ["environment": "test"]))
+    #expect(errors.contains("\"environments\":[\"production\",\"test\"]"), "\(errors)")
+    #expect("\(stub.body(stub.requests.count - 1))".contains("case_insensitive"))
+    // Jaeger has no environment to list services by; Elastic's services and operations take one.
+    #expect(tools.tools.first { $0.name == "apm_services" }.map { "\($0.inputSchema)".contains("environment") } == true)
+    #expect(APMTools(backend: .jaeger, url: "j", fetch: stub.fetch).tools.first { $0.name == "apm_services" }.map { "\($0.inputSchema)".contains("environment") } == false)
+}

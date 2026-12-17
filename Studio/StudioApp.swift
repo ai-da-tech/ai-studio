@@ -491,14 +491,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if UserDefaults.standard.bool(forKey: "StudioDemoVaultWrites") { env["VAULT_ALLOW_WRITES"] = "true" }
             configured.mcpServers.append(MCPServerConfig(name: "vault", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "vault"], env: env)))
         }
-        // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts;
-        // `-StudioDemoKubeChanges YES` lets it change them (READ_ONLY_MODE=false); only the test k3s is given that.
+        // `-StudioDemoKube context,context` gives the demo project the Kubernetes server for those contexts (or one per
+        // `name=context;…`); `-StudioDemoKubeChanges YES` lets them change (READ_ONLY_MODE=false): only the test k3s.
         if let contexts = UserDefaults.standard.string(forKey: "StudioDemoKube") {
-            var env = ["KUBE_CONTEXTS_ALLOWED": contexts]
-            if UserDefaults.standard.bool(forKey: "StudioDemoKubeChanges") { env["READ_ONLY_MODE"] = "false" }
-            // `-StudioDemoKubeConfig path`: another kubeconfig, as the test k3s's (scripts/test-kubernetes).
-            if let path = UserDefaults.standard.string(forKey: "StudioDemoKubeConfig") { env["KUBECONFIG"] = path }
-            configured.mcpServers.append(MCPServerConfig(name: "kubernetes", transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: env)))
+            // `name=context;name=context` gives a server of its own to each, as a project with several clusters has
+            // them (lime: "ru - k2 k8s test", "ru - k2 k8s prod"…), read-only unless changes are allowed.
+            let named = contexts.contains("=")
+                ? contexts.split(separator: ";").compactMap { pair -> (String, String)? in
+                    let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+                    return parts.count == 2 ? (parts[0], parts[1]) : nil
+                }
+                : [("kubernetes", contexts)]
+            for (name, allowed) in named {
+                var env = ["KUBE_CONTEXTS_ALLOWED": allowed]
+                if UserDefaults.standard.bool(forKey: "StudioDemoKubeChanges") { env["READ_ONLY_MODE"] = "false" }
+                // `-StudioDemoKubeConfig path`: another kubeconfig, as the test k3s's (scripts/test-kubernetes).
+                if let path = UserDefaults.standard.string(forKey: "StudioDemoKubeConfig") { env["KUBECONFIG"] = path }
+                configured.mcpServers.append(MCPServerConfig(name: name, transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: env)))
+            }
         }
         // `-StudioDemoMongo mongodb://host:port` connects AI Studio's own MongoDB server to that database.
         // `-StudioDemoPacks acme,infra` links those packs (with `-StudioPacksFolder` for a folder of the demo's own).
@@ -525,6 +535,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 ?? TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"), isEnabled: false),
             TaskSourceConfig(kind: .gitlabMergeRequests(server: "https://gitlab.acme.com", project: "base/shine"), assignee: "andrey", handTo: "review", isEnabled: false),
         ]
+        // `-StudioDemoRename "mongo=ru - mongo test;postgres=ru - pg prod"` names the servers as a project such as lime
+        // has them, for the environment tags their names give.
+        for pair in (UserDefaults.standard.string(forKey: "StudioDemoRename") ?? "").split(separator: ";") {
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            if parts.count == 2, let index = configured.mcpServers.firstIndex(where: { $0.name == parts[0] }) {
+                configured.mcpServers[index].name = parts[1]
+            }
+        }
         try database.projects.update(configured)
         let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Cancel stops the whole process group", details: """
             When an agent's task is cancelled, **ProcessRunner** must stop the command at once and every process it started; output for the model is clipped at `20 KB`.

@@ -28,7 +28,7 @@ struct ChatsPage: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } navigator: {
-                NavigatorPanel(title: "History (\(list.chats.count))", symbol: "clock") {
+                NavigatorPanel(title: "History (\(list.chats.count))", symbol: "clock", dense: false) {
                     history
                 } accessory: {
                     Button(action: newChat) {

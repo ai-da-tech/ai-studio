@@ -740,6 +740,7 @@ struct KubernetesPage: View {
                                 ProgressView().controlSize(.mini)
                                 Text("Connecting…").foregroundStyle(.secondary)
                             }
+                            .font(.body)
                         case .failed:
                             EmptyView()
                         case .connected:
@@ -770,7 +771,7 @@ struct KubernetesPage: View {
                                      isExpanded: folding.binding("kube", cluster.context.name),
                                      ownMenu: false, orderID: cluster.context.name,
                                      // The environment, only where the name says it plainly.
-                                     tag: cluster.context.environment.map { ConnectionTag(title: $0.title, short: $0.short, symbol: $0.symbol, color: $0.color) }) {
+                                     tag: cluster.context.environment.map(ConnectionTag.init)) {
                         Task { await cluster.reconnect() }
                     }
                     .onTreeAll { open in

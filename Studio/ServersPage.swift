@@ -369,7 +369,7 @@ struct ServersPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } navigator: {
                 VStack(spacing: 0) {
-                    NavigatorPanel(title: "Servers (\(servers.count))", symbol: "server.rack") {
+                    NavigatorPanel(title: "Servers (\(servers.count))", symbol: "server.rack", dense: false) {
                         List(selection: $model.selection) {
                             // This Mac first, on its own: it is neither a project's host nor one of ~/.ssh/config.
                             let thisMac = servers.filter { $0.name == ServerBrowser.thisMac }

@@ -41,13 +41,17 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
     let symbol: String
     @ViewBuilder let list: () -> List
     @ViewBuilder let accessory: () -> Accessory
+    /// Rows of one line, as close as the file tree's (the user, 2026-12-17: "поплотнее"); a list whose rows have a
+    /// second line under the name — servers, chats, calls — keeps the sidebar's own height.
+    var dense = true
     /// The tree inside, for ⌥⌘→ and ⌥⌘← on its sections.
     @State private var scope = UUID()
 
-    init(title: LocalizedStringKey, symbol: String, @ViewBuilder list: @escaping () -> List,
+    init(title: LocalizedStringKey, symbol: String, dense: Bool = true, @ViewBuilder list: @escaping () -> List,
          @ViewBuilder accessory: @escaping () -> Accessory) {
         self.title = title
         self.symbol = symbol
+        self.dense = dense
         self.list = list
         self.accessory = accessory
     }
@@ -66,6 +70,8 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             list()
                 .listStyle(.sidebar)
+                .labelStyle(NavigatorLabelStyle())
+                .modifier(DenseRows(isOn: dense))
                 .scrollContentBackground(.hidden)
                 .treeScoped(scope)
                 .navigatorFocusTarget()
@@ -75,9 +81,48 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
     }
 }
 
+/// A navigator's row as Code's file tree draws one, so Databases, Kubernetes, Servers and the files read alike (the
+/// user, 2026-12-17: their icons were a size apart): the icon in the files' 16-point box at their glyph size, the name
+/// in the list's font. A sidebar list's own labels grow their icons with the system's sidebar size, while the file
+/// tree's stayed put. The icon is a level under the row's own color and the name its first, so a row tinted or dimmed
+/// keeps it.
+struct NavigatorLabelStyle: LabelStyle {
+    /// The box a row's icon stands in: the file tree's.
+    static let iconBox: CGFloat = 16
+    /// A symbol's size in it, as `FileIcon` draws one.
+    static let symbolSize: CGFloat = iconBox * 0.78
+    /// Between the icon and the name, as in the file tree.
+    static let spacing: CGFloat = 4
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Self.spacing) {
+            configuration.icon
+                .font(.system(size: Self.symbolSize))
+                .foregroundStyle(.secondary)
+                .frame(width: Self.iconBox, height: Self.iconBox)
+            // The first level of the row's own color: a sidebar's labels dim in a window in the background, the
+            // file tree's names don't.
+            configuration.title
+                .foregroundStyle(.primary)
+        }
+        // The list's own size: the small rows of a dense list would draw it a size smaller.
+        .font(.body)
+    }
+}
+
+/// A sidebar list's small rows — 24 points where the medium ones are 32 — with the names at the list's usual size: the
+/// small rows' own font is a size smaller, so rows that aren't labels (`NavigatorLabelStyle` sets it) set `.body`.
+struct DenseRows: ViewModifier {
+    var isOn = true
+
+    func body(content: Content) -> some View {
+        if isOn { content.environment(\.sidebarRowSize, .small) } else { content }
+    }
+}
+
 extension NavigatorPanel where Accessory == EmptyView {
-    init(title: LocalizedStringKey, symbol: String, @ViewBuilder list: @escaping () -> List) {
-        self.init(title: title, symbol: symbol, list: list) { EmptyView() }
+    init(title: LocalizedStringKey, symbol: String, dense: Bool = true, @ViewBuilder list: @escaping () -> List) {
+        self.init(title: title, symbol: symbol, dense: dense, list: list) { EmptyView() }
     }
 }
 

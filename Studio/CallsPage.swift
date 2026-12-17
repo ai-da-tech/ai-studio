@@ -33,7 +33,7 @@ struct CallsPage: View {
                 ProjectNavigatorSplit(shown: $showsList) {
                     detail
                 } navigator: {
-                    NavigatorPanel(title: "Calls (\(calls.meetings.count))", symbol: "phone") {
+                    NavigatorPanel(title: "Calls (\(calls.meetings.count))", symbol: "phone", dense: false) {
                         MeetingList(calls: calls, projects: projects)
                     }
                 }

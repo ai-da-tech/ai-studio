@@ -192,7 +192,8 @@ struct TeamPage: View {
                                 .help("Where issues wait between the teams: analysts → developers → review → QA")
                         }
                         ForEach(teams) { team in
-                            Label { Text(verbatim: team.name) } icon: { Image(systemName: "person.3") }
+                            // Narrow enough for the rows' icon column: person.3 ran into the name.
+                            Label { Text(verbatim: team.name) } icon: { Image(systemName: "person.2") }
                                 .tag(team.id)
                                 .contextMenu {
                                     Button("Edit Team…") { editing = team }

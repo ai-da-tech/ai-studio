@@ -243,7 +243,7 @@ struct FileTree: View {
                         repositoryRow(row.entry.url)
                     } else {
                         let kind = decorations.kind(of: Self.key(row.entry.url), isFolder: row.entry.isFolder)
-                        FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: 16)
+                        FileIcon(fileName: row.entry.url.lastPathComponent, isFolder: row.entry.isFolder, size: NavigatorLabelStyle.iconBox)
                         Text(verbatim: row.entry.url.lastPathComponent)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -257,6 +257,8 @@ struct FileTree: View {
                     }
                 }
                 .padding(.leading, CGFloat(row.depth) * 14)
+                // The list's usual size in its small rows (`DenseRows`).
+                .font(.body)
                 .contentShape(Rectangle())
                 // Beside the list's own selection, which keeps it focused for the arrow keys: a click opens or
                 // closes a folder.
@@ -331,6 +333,8 @@ struct FileTree: View {
             if let url { reveal(url) }
         }
         .listStyle(.sidebar)
+        // As close as the other navigators' rows (the user, 2026-12-17).
+        .modifier(DenseRows())
         .scrollContentBackground(.hidden)
         .confirmationDialog(Text("Remove \(removing?.lastPathComponent ?? "") from the project?"),
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {

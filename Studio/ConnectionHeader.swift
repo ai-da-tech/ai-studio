@@ -1,3 +1,4 @@
+import Kube
 import StudioArt
 import SwiftUI
 
@@ -5,15 +6,25 @@ import SwiftUI
 /// (`user@host:port/database`) in grey, what it is (engine, version) on hover, and a button that connects again.
 /// One look for every kind of database.
 struct ConnectionHeader: View {
-    /// Its icon's size: the rows' under it, as the sidebar draws them, so the connection's icon is no smaller than
-    /// what it holds (it was 15, a size smaller, 2026-12-15).
-    static let iconSize: CGFloat = 17
-    /// The room the icon takes: the rows', so the connection's name starts where their names do.
-    static let iconWidth: CGFloat = 26
+    /// Its icon's size: the rows' under it, so the connection's icon is no smaller than what it holds (it was 15, a
+    /// size smaller, 2026-12-15) — and no larger: the rows are drawn as the file tree's since 2026-12-17.
+    static let iconSize: CGFloat = NavigatorLabelStyle.symbolSize
+    /// The room the icon takes: the rows', so the connection's name starts where their names do. With the gap after
+    /// it (`iconGap` short of the header's own spacing) it is the rows' icon box and spacing.
+    static let iconWidth: CGFloat = NavigatorLabelStyle.iconBox
+    /// Taken off the header's spacing after the icon, which is 5 where the rows' is 4.
+    static let iconGap: CGFloat = NavigatorLabelStyle.spacing - 5
     /// The chevron's width with its spacing, close to the icon. Inside the header: moved out into the list's margin
     /// (to stand the icon in the rows' column, 0.5.29) it drew there but took no clicks — the list gives a header's
     /// clicks only within its row — and no connection opened (the user, 2026-12-15).
     static let chevronRoom: CGFloat = 12
+    /// Where the name starts in the header: the chevron's room when it folds, then the icon and the gaps around it.
+    static func nameOffset(folds: Bool) -> CGFloat {
+        (folds ? 10 + (chevronRoom - 15) + 5 : 0) + iconWidth + iconGap + 5
+    }
+
+    /// The least of where it is that's shown cut; less is left out.
+    static let shortestPlace: CGFloat = 48
 
     let icon: String
     let name: String
@@ -61,6 +72,7 @@ struct ConnectionHeader: View {
                     .font(.system(size: Self.iconSize))
                     .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                     .frame(width: Self.iconWidth)
+                    .padding(.trailing, Self.iconGap)
                 // The size of the rows under it, as the left sidebar's project names are.
                 Text(verbatim: name)
                     .font(.body.weight(.semibold))
@@ -76,7 +88,7 @@ struct ConnectionHeader: View {
                     .frame(width: 8, height: 8)
                     .help(problem == nil ? Text("Connection open") : Text(verbatim: problem ?? ""))
                     .accessibilityLabel(problem == nil ? Text("Connection open") : Text("Connection failed"))
-                if let tag {
+                if let tag = tag ?? ConnectionTag(name: name, place: shown.last) {
                     // Short, so the name keeps its room; the whole word on hover and for VoiceOver.
                     HStack(spacing: 3) {
                         Image(systemName: tag.symbol).symbolRenderingMode(.monochrome).imageScale(.small)
@@ -93,21 +105,29 @@ struct ConnectionHeader: View {
                     .accessibilityLabel(Text(verbatim: tag.title))
                 }
                 if let place = shown.last {
-                    Text(verbatim: place)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(Text(verbatim: place))
-                        .accessibilityLabel(Text(verbatim: place))
+                    // Whole, cut in the middle while enough is left to read, or not at all: a lone "v" of a cluster's
+                    // version told nothing (lime's long cluster names, 2026-12-17). Whole on hover.
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: place)
+                        Text(verbatim: place)
+                            .truncationMode(.middle)
+                            .frame(idealWidth: Self.shortestPlace, alignment: .leading)
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help(Text(verbatim: place))
+                    .accessibilityLabel(Text(verbatim: place))
                 }
                 }
                 // A click on the icon or name opens it, as the chevron does.
                 .reorderHandle(orderID ?? name, click: isExpanded.map { expanded in { withAnimation(.snappy) { expanded.wrappedValue.toggle() } } })
                 Spacer(minLength: 2)
                 Button(action: reload) {
+                    // As tall as the name: a taller button spread the headers apart (the user, 2026-12-17).
                     Image(systemName: "arrow.clockwise").font(.callout)
-                        .frame(width: 24, height: 24)
+                        .frame(width: 24, height: 18)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -121,12 +141,12 @@ struct ConnectionHeader: View {
                     .font(.caption)
                     .foregroundStyle(StudioColor.failure)
                     .lineLimit(2)
-                    .padding(.leading, isExpanded == nil ? 31 : 43)
+                    .padding(.leading, Self.nameOffset(folds: isExpanded != nil))
             }
         }
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .textCase(nil)
-        .padding(.vertical, 3)
+        .padding(.vertical, 1)
         .padding(.trailing, 8)
         .reorderTarget(orderID ?? name)
         .contextMenu {
@@ -267,6 +287,7 @@ struct DisconnectedConnection: View {
                         .font(.system(size: ConnectionHeader.iconSize))
                         .foregroundStyle(.tertiary)
                         .frame(width: ConnectionHeader.iconWidth)
+                        .padding(.trailing, ConnectionHeader.iconGap)
                     Text(verbatim: name)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -305,4 +326,17 @@ struct ConnectionTag {
     let short: String
     let symbol: String
     let color: Color
+}
+
+extension ConnectionTag {
+    init(_ environment: KubeEnvironment) {
+        self.init(title: environment.title, short: environment.short, symbol: environment.symbol, color: environment.color)
+    }
+
+    /// What a connection's name says it is — "ru - mongo prod" — or else its address, as clusters are told apart
+    /// (the user, 2026-12-17: the databases' too); nil when neither says it plainly.
+    init?(name: String, place: String?) {
+        guard let environment = KubeEnvironment.classify(name) ?? place.flatMap(KubeEnvironment.classify) else { return nil }
+        self.init(environment)
+    }
 }

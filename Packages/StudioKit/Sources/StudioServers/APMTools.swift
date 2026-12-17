@@ -83,19 +83,22 @@ public struct APMTools: Sendable {
     private static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
     private static func integer(_ description: String) -> Value { .object(["type": "integer", "description": .string(description)]) }
     private static let since = string("How far back: 15m, 1h, 6h, 2d, 1w. An hour by default; services and errors look back a day.")
+    private static let environment = string("Only this environment — production, preproduction, test… as apm_services lists them; every environment when left out. A trace of the wrong environment misleads: give it when the question is about one.")
 
     public var tools: [Tool] {
         let annotations = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
         let service = Self.string("The service's name, as apm_services lists it.")
         let serviceNeeded = backend == .jaeger ? ["service"] : []
         return [
-            Tool(name: "apm_services", description: "The services that sent traces lately\(backend == .elastic ? ", with their transactions, failures and average duration" : "").",
-                 inputSchema: KafkaTools.schema(["since": Self.since]), annotations: annotations),
+            Tool(name: "apm_services", description: "The services that sent traces lately\(backend == .elastic ? ", with their environments, transactions, failures and average duration" : "").",
+                 inputSchema: KafkaTools.schema(backend == .elastic ? ["since": Self.since, "environment": Self.environment] : ["since": Self.since]), annotations: annotations),
             Tool(name: "apm_operations", description: "A service's operations — endpoints, handlers, jobs — \(backend == .elastic ? "with how often they ran, their average and 95th percentile duration and failures" : "by name").",
-                 inputSchema: KafkaTools.schema(["service": service, "since": Self.since], required: ["service"]), annotations: annotations),
-            Tool(name: "apm_find_traces", description: "Traces of a service, newest or slowest first: the trace id, its operation, when, how long and whether it failed. Then apm_trace shows one.",
+                 inputSchema: KafkaTools.schema(backend == .elastic ? ["service": service, "since": Self.since, "environment": Self.environment] : ["service": service, "since": Self.since],
+                                                required: ["service"]), annotations: annotations),
+            Tool(name: "apm_find_traces", description: "Traces of a service, newest or slowest first: the trace id, its environment, its operation, when, how long and whether it failed. Then apm_trace shows one.",
                  inputSchema: KafkaTools.schema([
                     "service": service,
+                    "environment": Self.environment,
                     "operation": Self.string("Only this operation."),
                     "errors_only": .object(["type": "boolean", "description": "Only traces that failed."]),
                     "min_duration_ms": Self.integer("Only traces at least this long."),
@@ -103,11 +106,12 @@ public struct APMTools: Sendable {
                     "sort": .object(["type": "string", "enum": ["recent", "slowest"], "description": "recent by default."]),
                     "limit": Self.integer("Up to 100; 20 by default."),
                  ], required: serviceNeeded), annotations: annotations),
-            Tool(name: "apm_trace", description: "One trace as a tree of spans: each span's service, operation, kind, start from the trace's beginning, duration, the database statement or URL it called, and its error.",
+            Tool(name: "apm_trace", description: "One trace as a tree of spans, under the environment it ran in: each span's service, operation, kind, start from the trace's beginning, duration, the database statement or URL it called, and its error.",
                  inputSchema: KafkaTools.schema(["trace_id": Self.string("The trace id.")], required: ["trace_id"]), annotations: annotations),
-            Tool(name: "apm_errors", description: "Errors grouped by what they are: the message, type, where they were thrown, how often, when last, and a trace to open with apm_trace.",
+            Tool(name: "apm_errors", description: "Errors grouped by what they are: the message, type, where they were thrown, the environments they came from, how often, when last, and a trace to open with apm_trace.",
                  inputSchema: KafkaTools.schema([
                     "service": backend == .jaeger ? service : Self.string("Only this service; every service when left out."),
+                    "environment": Self.environment,
                     "since": Self.since,
                     "limit": Self.integer("Up to 100; 20 by default."),
                  ], required: serviceNeeded), annotations: annotations),
@@ -128,6 +132,8 @@ public struct APMTools: Sendable {
 
     struct Query {
         var service: String?
+        /// Only traces of this environment, as their service says it.
+        var environment: String?
         var operation: String?
         var errorsOnly = false
         var minDurationMS: Int?
@@ -170,16 +176,16 @@ public struct APMTools: Sendable {
             return since
         }
         func query(_ fallback: String) throws -> Query {
-            Query(service: text("service"), operation: text("operation"), errorsOnly: arguments["errors_only"]?.boolValue == true,
+            Query(service: text("service"), environment: text("environment"), operation: text("operation"), errorsOnly: arguments["errors_only"]?.boolValue == true,
                   minDurationMS: integer("min_duration_ms"), since: try since(fallback), slowest: text("sort") == "slowest",
                   limit: min(100, max(1, integer("limit") ?? 20)))
         }
         guard !base.isEmpty else { throw KafkaTools.Problem("The server has no APM_URL.") }
 
         switch (name, backend) {
-        case ("apm_services", .elastic): return try await elasticServices(try since("1d"))
+        case ("apm_services", .elastic): return try await elasticServices(try since("1d"), environment: text("environment"))
         case ("apm_services", .jaeger): return try await jaegerServices()
-        case ("apm_operations", .elastic): return try await elasticOperations(try required("service"), try since("1d"))
+        case ("apm_operations", .elastic): return try await elasticOperations(try required("service"), try since("1d"), environment: text("environment"))
         case ("apm_operations", .jaeger): return try await jaegerOperations(try required("service"))
         case ("apm_find_traces", .elastic): return try await elasticTraces(try query("1h"))
         case ("apm_find_traces", .jaeger):
@@ -209,6 +215,35 @@ public struct APMTools: Sendable {
         var duration: Double
         var error: String?
         var details: [String] = []
+        /// The environment its service ran in — production, preproduction, test — when the trace says it.
+        var environment: String?
+    }
+
+    // MARK: - Environments
+
+    /// Where a service's environment is kept: Elastic APM's own field, then OpenTelemetry's resource attribute in its
+    /// current name and its older one — as the APM Server maps it, or as OpenTelemetry sent it.
+    static let environmentFields = ["service.environment", "deployment.environment.name", "deployment.environment"]
+
+    /// The environment a document or a set of tags says, by the first of `environmentFields` it has.
+    static func environment(_ source: Any?) -> String? {
+        for path in environmentFields {
+            if let value = string(source, path)?.trimmingCharacters(in: .whitespaces), !value.isEmpty { return value }
+        }
+        if let resource = field(source, "resource.attributes") { return environment(resource) }
+        return nil
+    }
+
+    /// The environments spans ran in, each once, in the order first seen.
+    static func environments(_ spans: [Span]) -> [String] {
+        var seen = Set<String>()
+        return spans.compactMap(\.environment).filter { seen.insert($0).inserted }
+    }
+
+    /// Whether `environment` is the one asked for, case aside.
+    static func matches(_ environment: String?, _ asked: String?) -> Bool {
+        guard let asked else { return true }
+        return environment?.caseInsensitiveCompare(asked) == .orderedSame
     }
 
     static func milliseconds(_ microseconds: Double) -> Double { (microseconds / 100).rounded() / 10 }
@@ -232,13 +267,17 @@ public struct APMTools: Sendable {
         let end = spans.map { $0.start + $0.duration }.max() ?? first
         let services = Set(spans.map(\.service)).sorted()
         let failed = spans.filter { $0.error != nil }.count
-        var lines = ["\(spans.count) spans, \(format(end - first)), services: \(services.joined(separator: ", "))\(failed > 0 ? ", \(failed) with errors" : "")"]
+        let environments = environments(spans)
+        let environment = environments.isEmpty ? "" : ", environment\(environments.count > 1 ? "s" : ""): \(environments.joined(separator: ", "))"
+        var lines = ["\(spans.count) spans, \(format(end - first)), services: \(services.joined(separator: ", "))\(environment)\(failed > 0 ? ", \(failed) with errors" : "")"]
         var shown = 0
         var seen = Set<String>()
         func walk(_ span: Span, _ depth: Int) {
             guard shown < limit, seen.insert(span.id).inserted else { return }
             shown += 1
-            var line = String(repeating: "  ", count: depth) + "\(span.name) [\(span.service)\(span.kind.map { " · \($0)" } ?? "")] \(format(span.duration)) at +\(format(span.start - first))"
+            // A span's own environment only where the trace crosses environments, which is worth seeing.
+            let own = environments.count > 1 ? span.environment.map { " · \($0)" } ?? "" : ""
+            var line = String(repeating: "  ", count: depth) + "\(span.name) [\(span.service)\(span.kind.map { " · \($0)" } ?? "")\(own)] \(format(span.duration)) at +\(format(span.start - first))"
             if let error = span.error { line += " ✗ \(error)" }
             lines.append(line)
             for detail in span.details { lines.append(String(repeating: "  ", count: depth + 1) + "  " + detail) }
@@ -343,20 +382,26 @@ public struct APMTools: Sendable {
     private static func range(_ since: Since) -> JSON { ["range": ["@timestamp": ["gte": since.dateMath]]] }
     private static func filter(_ clauses: [JSON]) -> JSON { ["bool": ["filter": clauses]] }
 
+    /// Documents of `environment` in any of the fields it may be kept in, case aside.
+    static func environmentClause(_ environment: String) -> JSON {
+        ["bool": ["should": environmentFields.map { ["term": [$0: ["value": environment, "case_insensitive": true]]] },
+                  "minimum_should_match": 1]]
+    }
+
     private static func average(_ bucket: JSON, _ name: String) -> Any {
         ((bucket[name] as? JSON)?["value"] as? Double).map { milliseconds($0) } ?? NSNull()
     }
 
-    private func elasticServices(_ since: Since) async throws -> [JSON] {
+    private func elasticServices(_ since: Since, environment: String? = nil) async throws -> [JSON] {
         let answer = try await search([
             "size": 0, "track_total_hits": false,
-            "query": Self.filter([Self.event("transaction"), Self.range(since)]),
+            "query": Self.filter([Self.event("transaction"), Self.range(since)] + (environment.map { [Self.environmentClause($0)] } ?? [])),
             "aggs": ["services": [
                 "terms": ["field": "service.name", "size": 200],
                 "aggs": [
                     "failures": ["filter": Self.term("event.outcome", "failure")],
                     "duration": ["avg": ["field": "transaction.duration.us"]],
-                    "environment": ["terms": ["field": "service.environment", "size": 5]],
+                    "environment": ["terms": ["field": "service.environment", "size": 10]],
                 ],
             ]],
         ])
@@ -367,16 +412,25 @@ public struct APMTools: Sendable {
                 "failures": (bucket["failures"] as? JSON)?["doc_count"] ?? 0,
                 "avg_ms": Self.average(bucket, "duration"),
             ]
-            let environments = ((bucket["environment"] as? JSON)?["buckets"] as? [JSON] ?? []).compactMap { $0["key"] as? String }
+            let environments = Self.keys(bucket, ["environment"])
             if !environments.isEmpty { service["environments"] = environments }
             return service
         }
     }
 
-    private func elasticOperations(_ service: String, _ since: Since) async throws -> [JSON] {
+    /// The keys of a bucket's term aggregations, each once. Only `service.environment` is aggregated on: the APM
+    /// Server puts OpenTelemetry's environment there, and an aggregation on a field mapped as text fails the search.
+    static func keys(_ bucket: JSON, _ names: [String]) -> [String] {
+        var seen = Set<String>()
+        return names.flatMap { ((bucket[$0] as? JSON)?["buckets"] as? [JSON] ?? []).compactMap { $0["key"] as? String } }
+            .filter { seen.insert($0).inserted }
+    }
+
+    private func elasticOperations(_ service: String, _ since: Since, environment: String? = nil) async throws -> [JSON] {
         let answer = try await search([
             "size": 0, "track_total_hits": false,
-            "query": Self.filter([Self.event("transaction"), Self.term("service.name", service), Self.range(since)]),
+            "query": Self.filter([Self.event("transaction"), Self.term("service.name", service), Self.range(since)]
+                                 + (environment.map { [Self.environmentClause($0)] } ?? [])),
             "aggs": ["operations": [
                 "terms": ["field": "transaction.name", "size": 200],
                 "aggs": [
@@ -388,7 +442,9 @@ public struct APMTools: Sendable {
             ]],
         ])
         let operations = Self.buckets(answer, "operations")
-        if operations.isEmpty { throw KafkaTools.Problem("\(service) sent no transactions in the last \(since.amount)\(since.unit). apm_services lists the services that did.") }
+        if operations.isEmpty {
+            throw KafkaTools.Problem("\(service) sent no transactions\(environment.map { " in \($0)" } ?? "") in the last \(since.amount)\(since.unit). apm_services lists the services that did, with their environments.")
+        }
         return operations.map { bucket in
             let p95 = ((bucket["p95"] as? JSON)?["values"] as? JSON)?.values.first as? Double
             return [
@@ -405,6 +461,7 @@ public struct APMTools: Sendable {
     private func elasticTraces(_ query: Query) async throws -> [JSON] {
         var clauses = [Self.event("transaction"), Self.range(query.since)]
         if let service = query.service { clauses.append(Self.term("service.name", service)) }
+        if let environment = query.environment { clauses.append(Self.environmentClause(environment)) }
         if let operation = query.operation { clauses.append(Self.term("transaction.name", operation)) }
         if query.errorsOnly { clauses.append(Self.term("event.outcome", "failure")) }
         if let minimum = query.minDurationMS { clauses.append(["range": ["transaction.duration.us": ["gte": minimum * 1000]]]) }
@@ -420,6 +477,7 @@ public struct APMTools: Sendable {
                 "duration_ms": Self.number(source, "transaction.duration.us").map { Self.milliseconds($0) } ?? NSNull(),
                 "failed": Self.string(source, "event.outcome") == "failure",
             ]
+            if let environment = Self.environment(source) { trace["environment"] = environment }
             if let result = Self.string(source, "transaction.result") { trace["result"] = result }
             if Self.field(source, "parent.id") != nil { trace["root"] = false }
             return trace
@@ -435,15 +493,17 @@ public struct APMTools: Sendable {
         let sources = Self.hits(answer)
         guard !sources.isEmpty else { throw KafkaTools.Problem("There's no trace \(id), or it's older than the indices keep.") }
         var spans: [Span] = []
-        var errors: [(parent: String?, message: String, start: Double, service: String)] = []
+        var errors: [(parent: String?, message: String, start: Double, service: String, environment: String?)] = []
         for source in sources {
             let start = Self.number(source, "timestamp.us") ?? Self.date(Self.string(source, "@timestamp")).map { $0 * 1_000_000 } ?? 0
             let service = Self.string(source, "service.name") ?? "?"
+            let environment = Self.environment(source)
             switch Self.string(source, "processor.event") {
             case "transaction":
                 var span = Span(id: Self.string(source, "transaction.id") ?? UUID().uuidString, parent: Self.string(source, "parent.id"), service: service,
                                 name: Self.string(source, "transaction.name") ?? "?", kind: Self.string(source, "transaction.type"),
                                 start: start, duration: Self.number(source, "transaction.duration.us") ?? 0)
+                span.environment = environment
                 if Self.string(source, "event.outcome") == "failure" { span.error = Self.string(source, "transaction.result") ?? "failed" }
                 if let url = Self.string(source, "url.full") { span.details.append([Self.string(source, "http.request.method"), url].compactMap { $0 }.joined(separator: " ")) }
                 spans.append(span)
@@ -452,6 +512,7 @@ public struct APMTools: Sendable {
                 var span = Span(id: Self.string(source, "span.id") ?? UUID().uuidString, parent: Self.string(source, "parent.id"), service: service,
                                 name: Self.string(source, "span.name") ?? "?", kind: kind.isEmpty ? nil : kind,
                                 start: start, duration: Self.number(source, "span.duration.us") ?? 0)
+                span.environment = environment
                 if Self.string(source, "event.outcome") == "failure" { span.error = "failed" }
                 if let statement = Self.string(source, "span.db.statement") { span.details.append(Self.clip(statement)) }
                 if let url = Self.string(source, "url.original") ?? Self.string(source, "span.http.url.original") {
@@ -461,7 +522,7 @@ public struct APMTools: Sendable {
                 spans.append(span)
             case "error":
                 let message = Self.errorMessage(source)
-                errors.append((Self.string(source, "parent.id"), message, start, service))
+                errors.append((Self.string(source, "parent.id"), message, start, service, environment))
             default:
                 break
             }
@@ -470,7 +531,8 @@ public struct APMTools: Sendable {
             if let parent = error.parent, let index = spans.firstIndex(where: { $0.id == parent }) {
                 spans[index].error = spans[index].error.map { $0 == "failed" || $0.hasPrefix("HTTP") ? error.message : $0 + "; " + error.message } ?? error.message
             } else {
-                spans.append(Span(id: UUID().uuidString, parent: error.parent, service: error.service, name: "error", kind: nil, start: error.start, duration: 0, error: error.message))
+                spans.append(Span(id: UUID().uuidString, parent: error.parent, service: error.service, name: "error", kind: nil, start: error.start, duration: 0,
+                                  error: error.message, environment: error.environment))
             }
         }
         return spans
@@ -499,6 +561,7 @@ public struct APMTools: Sendable {
     private func elasticErrors(_ query: Query) async throws -> [JSON] {
         var clauses = [Self.event("error"), Self.range(query.since)]
         if let service = query.service { clauses.append(Self.term("service.name", service)) }
+        if let environment = query.environment { clauses.append(Self.environmentClause(environment)) }
         let answer = try await search([
             "size": 0, "track_total_hits": false,
             "query": Self.filter(clauses),
@@ -506,8 +569,10 @@ public struct APMTools: Sendable {
                 "terms": ["field": "error.grouping_key", "size": query.limit],
                 "aggs": [
                     "last": ["max": ["field": "@timestamp"]],
+                    "environment": ["terms": ["field": "service.environment", "size": 10]],
                     "sample": ["top_hits": ["size": 1, "sort": [["@timestamp": "desc"]],
-                                            "_source": ["includes": ["@timestamp", "service.name", "trace.id", "transaction.name", "error.exception", "error.log", "error.culprit"]]]],
+                                            "_source": ["includes": ["@timestamp", "service.name", "service.environment", "deployment.environment", "deployment.environment.name",
+                                                                     "resource.attributes", "trace.id", "transaction.name", "error.exception", "error.log", "error.culprit"]]]],
                 ],
             ]],
         ])
@@ -519,6 +584,9 @@ public struct APMTools: Sendable {
                 "last_seen": (bucket["last"] as? JSON)?["value_as_string"] ?? Self.string(sample, "@timestamp") ?? NSNull(),
                 "service": Self.string(sample, "service.name") ?? NSNull(),
             ]
+            // Every environment the group came from: the same error in production and in test isn't one problem.
+            let environments = Self.keys(bucket, ["environment"])
+            if !environments.isEmpty { error["environments"] = environments } else if let environment = Self.environment(sample) { error["environments"] = [environment] }
             if let culprit = Self.string(sample, "error.culprit") { error["culprit"] = culprit }
             if let operation = Self.string(sample, "transaction.name") { error["operation"] = operation }
             if let trace = Self.string(sample, "trace.id") { error["trace_id"] = trace }
@@ -570,15 +638,24 @@ public struct APMTools: Sendable {
                 "failed": !failed.isEmpty,
             ]
             if let error = failed.first?.error, error != "error" { summary["error"] = error }
+            let environments = APMTools.environments(spans)
+            if let environment = root?.environment ?? environments.first { summary["environment"] = environment }
+            if environments.count > 1 { summary["environments"] = environments }
             return summary
         }
+    }
+
+    /// Jaeger's tags, `[{key, value}]`, as a dictionary.
+    static func tags(_ list: Any?) -> JSON {
+        var tags: JSON = [:]
+        for tag in list as? [JSON] ?? [] { if let key = tag["key"] as? String { tags[key] = tag["value"] } }
+        return tags
     }
 
     static func jaeger(_ trace: JSON) -> JaegerTrace {
         let processes = trace["processes"] as? JSON ?? [:]
         let spans = (trace["spans"] as? [JSON] ?? []).map { raw -> Span in
-            var tags: JSON = [:]
-            for tag in raw["tags"] as? [JSON] ?? [] { if let key = tag["key"] as? String { tags[key] = tag["value"] } }
+            let tags = Self.tags(raw["tags"])
             let references = raw["references"] as? [JSON] ?? []
             let parent = (references.first { $0["refType"] as? String == "CHILD_OF" } ?? references.first)?["spanID"] as? String
             let process = processes[raw["processID"] as? String ?? ""] as? JSON
@@ -586,6 +663,8 @@ public struct APMTools: Sendable {
                             service: process?["serviceName"] as? String ?? "?", name: raw["operationName"] as? String ?? "?",
                             kind: tags["span.kind"].map { "\($0)" },
                             start: (raw["startTime"] as? NSNumber)?.doubleValue ?? 0, duration: (raw["duration"] as? NSNumber)?.doubleValue ?? 0)
+            // OpenTelemetry's resource — the process's tags in Jaeger — says the environment; a span's own tag as well.
+            span.environment = Self.environment(Self.tags(process?["tags"])) ?? Self.environment(tags)
             let failed = "\(tags["error"] ?? "")" == "true" || "\(tags["error"] ?? "")" == "1" || tags["otel.status_code"] as? String == "ERROR"
             if failed {
                 var message: String?
@@ -618,7 +697,11 @@ public struct APMTools: Sendable {
         if let operation = query.operation { parameters["operation"] = operation }
         if let minimum = query.minDurationMS { parameters["minDuration"] = "\(minimum)ms" }
         if query.errorsOnly || errors { parameters["tags"] = #"{"error":"true"}"# }
+        // Jaeger finds by one tag's exact key and value, and the environment has three keys: more traces are read and
+        // those of other environments left out here.
+        if query.environment != nil { parameters["limit"] = String(min(1500, (Int(parameters["limit"] ?? "") ?? query.limit) * 5)) }
         let traces = ((try await data("/api/traces", parameters)) as? [JSON] ?? []).map(Self.jaeger)
+            .filter { trace in query.environment == nil || trace.spans.contains { Self.matches($0.environment, query.environment) } }
         let ordered = traces.sorted { first, second in
             func span(_ trace: JaegerTrace) -> (start: Double, length: Double) {
                 let start = trace.spans.map(\.start).min() ?? 0
@@ -643,17 +726,22 @@ public struct APMTools: Sendable {
         var groups: [String: JSON] = [:]
         var order: [String] = []
         for trace in try await jaegerTraces(widened, errors: true) {
-            for span in trace.spans where span.error != nil {
+            for span in trace.spans where span.error != nil && Self.matches(span.environment, query.environment) {
                 let message = span.error ?? "error"
                 let key = "\(span.service)\u{1}\(span.name)\u{1}\(message)"
                 let seen = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: span.start / 1_000_000))
                 if var group = groups[key] {
                     group["count"] = (group["count"] as? Int ?? 0) + 1
+                    if let environment = span.environment, !(group["environments"] as? [String] ?? []).contains(environment) {
+                        group["environments"] = (group["environments"] as? [String] ?? []) + [environment]
+                    }
                     if let last = group["last_seen"] as? String, seen > last { group["last_seen"] = seen; group["trace_id"] = trace.id }
                     groups[key] = group
                 } else {
                     order.append(key)
-                    groups[key] = ["message": message, "service": span.service, "operation": span.name, "count": 1, "last_seen": seen, "trace_id": trace.id]
+                    var group: JSON = ["message": message, "service": span.service, "operation": span.name, "count": 1, "last_seen": seen, "trace_id": trace.id]
+                    if let environment = span.environment { group["environments"] = [environment] }
+                    groups[key] = group
                 }
             }
         }
