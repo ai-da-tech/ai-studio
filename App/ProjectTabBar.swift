@@ -240,12 +240,14 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
     /// A pane folded away: it slides out at its width, as the window's sidebar does, and the other keeps its views.
     private let hidesLeading: Bool
     private let hidesTrailing: Bool
+    private let slidesTrailing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let vertical: Bool
 
     /// `defaultFraction`: the trailing pane's share until the user drags the divider.
     /// `panel`: which side is a side panel, whose width is kept in points.
     init(storageKey: String, minLeading: CGFloat, minTrailing: CGFloat, defaultFraction: Double = 0.5, panel: Panel? = nil, hidesLeading: Bool = false,
-         hidesTrailing: Bool = false, vertical: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
+         hidesTrailing: Bool = false, slidesTrailing: Bool = false, vertical: Bool = false, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing) {
         _fraction = AppStorage(wrappedValue: defaultFraction, storageKey)
         _panelWidth = AppStorage(wrappedValue: 300, storageKey + "Width")
         self.panel = panel
@@ -253,6 +255,7 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
         self.minTrailing = minTrailing
         self.hidesLeading = hidesLeading
         self.hidesTrailing = hidesTrailing
+        self.slidesTrailing = slidesTrailing
         self.vertical = vertical
         self.leading = leading()
         self.trailing = trailing()
@@ -277,6 +280,26 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
                         .frame(height: trailingLength, alignment: .top)
                         .clipped()
                 }
+            } else if slidesTrailing {
+                // Commit the conversation width once. Only the preview moves, at a constant
+                // viewport size, so neither Markdown nor WebKit reflows with each frame.
+                ZStack(alignment: .trailing) {
+                    leading
+                        .frame(width: leadingLength)
+                        .clipped()
+                        .frame(width: length, alignment: .leading)
+                    trailing
+                        .frame(width: open)
+                        .clipped()
+                        .background(.background)
+                        .offset(x: hidesTrailing ? open : 0)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hidesTrailing)
+                        .allowsHitTesting(!hidesTrailing)
+                        .accessibilityHidden(hidesTrailing)
+                    divider(length: length)
+                        .offset(x: -open)
+                }
+                .clipped()
             } else {
                 HStack(spacing: 0) {
                     leading

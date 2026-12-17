@@ -329,6 +329,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Filter Git changes, page large lists, count hidden staged files and isolate commit drafts by repository.
 - [x] Choose a repository and target branch, recheck branch, remote and paths before publishing, and keep sandbox publication on its configured home.
 - [x] Attach Markdown snapshots to project roles and custom agents, preview and replace them, and include their text in exported rules.
+- [x] Slide the browser independently of chat layout. Check display intervals with a local WebKit page using `python3 scripts/check-preview.py`.
 - [x] Preview the main sidebar divider during drag and resize once on release. Check resize, Escape and collapse with `bash scripts/check-sidebar.sh`.
 - [x] Keep sidebar subtasks collapsible without a numeric counter, show progress in task details and preserve the board’s completed-task retention setting.
 - [x] Configure shared and project-specific restrictions for actions mediated by Studio.

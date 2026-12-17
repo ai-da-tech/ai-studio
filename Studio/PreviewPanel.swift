@@ -26,14 +26,38 @@ final class PreviewModel {
         PreviewLinks.opensInPanel(url, projectHosts: projectHosts, shown: isOpen ? page.url : nil)
     }
 
+    @ObservationIgnored private var pendingOpen: UUID?
+
     func show(_ url: URL) {
-        withAnimation(.snappy) { isOpen = true }
-        Task { await page.open(url) }
+        pendingOpen = nil
+        guard !isOpen, page.webView == nil else {
+            isOpen = true
+            Task { await page.open(url) }
+            return
+        }
+        // Creating the first WKWebView can occupy the main thread for several frames.
+        let request = UUID()
+        pendingOpen = request
+        var transaction = Transaction()
+        transaction.addAnimationCompletion(criteria: .removed) { [weak self] in
+            Task { @MainActor in
+                guard let self, self.isOpen, self.pendingOpen == request else { return }
+                self.pendingOpen = nil
+                await self.page.open(url)
+            }
+        }
+        withTransaction(transaction) { isOpen = true }
+    }
+
+    func submit(_ address: String) {
+        pendingOpen = nil
+        Task { await page.open(address) }
     }
 
     /// Shows or hides the panel; shown empty, it waits for an address.
     func toggle() {
-        withAnimation(.snappy) { isOpen.toggle() }
+        pendingOpen = nil
+        isOpen.toggle()
         if isOpen, page.url == nil { addressFocus += 1 }
         if !isOpen { page.isPicking = false }
     }
@@ -105,7 +129,7 @@ struct PreviewSplit<Conversation: View>: View {
     @ViewBuilder let conversation: Conversation
 
     var body: some View {
-        RememberedSplit(storageKey: "PreviewPanelShare", minLeading: 360, minTrailing: 340, defaultFraction: 0.5, hidesTrailing: !preview.isOpen) {
+        RememberedSplit(storageKey: "PreviewPanelShare", minLeading: 360, minTrailing: 340, defaultFraction: 0.5, hidesTrailing: !preview.isOpen, slidesTrailing: true) {
             conversation
                 // A link to a server of this Mac or of the project's host opens beside the answer; the rest in the browser.
                 .environment(\.openURL, OpenURLAction { url in
@@ -117,7 +141,37 @@ struct PreviewSplit<Conversation: View>: View {
             PreviewPanel(model: preview, session: session)
         }
         .focusedSceneValue(\.previewPanel, preview)
+        #if DEBUG
+        .task {
+            guard Self.testing else { return }
+            do {
+                try await Task.sleep(for: .seconds(5))
+                let meter = FrameMeter(view: NSApp.windows.first { $0.identifier?.rawValue == "main" }?.contentView)
+                defer { meter.stop() }
+                let port = UserDefaults.standard.integer(forKey: "StudioPreviewTestPort")
+                for step in 0..<6 {
+                    meter.measuring = true
+                    if step == 0, port > 0, let url = URL(string: "http://127.0.0.1:\(port)/") {
+                        preview.show(url)
+                    } else {
+                        preview.toggle()
+                    }
+                    try await Task.sleep(for: .milliseconds(600))
+                    meter.measuring = false
+                    try await Task.sleep(for: .milliseconds(250))
+                }
+                let loaded = port == 0 || preview.page.title == "Preview test"
+                FileHandle.standardError.write(Data("preview-result \(meter.summary) loaded=\(loaded) closed=\(!preview.isOpen)\n".utf8))
+            } catch { return }
+        }
+        #endif
     }
+
+    #if DEBUG
+    private static var testing: Bool {
+        UserDefaults.standard.bool(forKey: "StudioDemo") && UserDefaults.standard.bool(forKey: "StudioTestPreview")
+    }
+    #endif
 }
 
 /// The panel: an address bar with back, forward and reload, Pick Element and Open in Browser, and the page.
@@ -175,7 +229,7 @@ struct PreviewPanel: View {
                 .onSubmit {
                     let typed = address
                     addressFocused = false
-                    Task { await page.open(typed) }
+                    model.submit(typed)
                 }
                 .onExitCommand {
                     address = page.url?.absoluteString ?? ""

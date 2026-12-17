@@ -845,8 +845,14 @@ private struct ContainerInspector: View {
                 Text(verbatim: container.name).font(.headline).lineLimit(1).textSelection(.enabled)
                 Spacer()
                 if busy { ProgressView().controlSize(.small) }
+                Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+                    .help("Remove the container")
+                    .fixedSize()
+                    .accessibilityLabel("Remove")
+                    .controlSize(.small)
+                    .disabled(busy)
             }
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 if container.isRunning {
                     Button { act { try await $0.stop(container.id) } } label: { Label("Stop", systemImage: "stop.fill") }
                     Button { act { try await $0.restart(container.id) } } label: { Label("Restart", systemImage: "arrow.clockwise") }
@@ -858,17 +864,14 @@ private struct ContainerInspector: View {
                 }
                 Button(action: ports) { Label("Ports", systemImage: "point.3.connected.trianglepath.dotted") }
                     .help("Publish its ports on this Mac")
-                Spacer()
-                Picker("View", selection: $tab) {
-                    ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                Button(role: .destructive, action: remove) { Image(systemName: "trash") }
-                    .help("Remove the container")
-                    .accessibilityLabel("Remove")
             }
+            .controlSize(.small)
+            .disabled(busy)
+            Picker("View", selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
             .controlSize(.small)
             .disabled(busy)
         }
