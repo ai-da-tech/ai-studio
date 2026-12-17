@@ -51745,6 +51745,76 @@
         }
       }
     },
+    "Refresh sources and restore deleted cards for open items that still match their filters.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновить источники и вернуть удалённые карточки открытых задач, которые по-прежнему соответствуют фильтрам."
+          }
+        }
+      }
+    },
+    "Remove attachment": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать вложение"
+          }
+        }
+      }
+    },
+    "Attach Markdown…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прикрепить Markdown…"
+          }
+        }
+      }
+    },
+    "A copy is saved with the instructions. Attach the same filename again to update it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия сохранится вместе с инструкциями. Для обновления прикрепите файл с тем же именем ещё раз."
+          }
+        }
+      }
+    },
+    "Replace the attached Markdown file?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить прикреплённый файл Markdown?"
+          }
+        }
+      }
+    },
+    "Choose a Markdown file up to 128 KB.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите файл Markdown размером до 128 КБ."
+          }
+        }
+      }
+    },
+    "Choose a nonempty UTF-8 Markdown file (.md or .markdown).": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите непустой файл Markdown в кодировке UTF-8 (.md или .markdown)."
+          }
+        }
+      }
+    },
     "Read Task Sources": {
       "localizations": {
         "ru": {

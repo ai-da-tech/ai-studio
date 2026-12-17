@@ -128,3 +128,33 @@ import Secrets
         #expect(try JSONDecoder().decode(ProjectRules.self, from: Data(#"{"branch":"b"}"#.utf8)).agents.isEmpty)
     }
 }
+
+@Test func markdownAttachmentsStayWithTheirAgentAfterSaving() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".MD")
+    defer { try? FileManager.default.removeItem(at: url) }
+    try "\u{FEFF}Проверь тесты\n<!-- agent: lead -->\nТолько для dev".write(to: url, atomically: true, encoding: .utf8)
+    let file = try InstructionFile(contentsOf: url)
+    var rules = ProjectRules()
+    rules.instructionFiles["dev"] = [file]
+    #expect(!rules.isEmpty)
+    rules.agents["dev"] = "Read first."
+    try "Other text".write(to: url, atomically: true, encoding: .utf8)
+    let saved = try JSONDecoder().decode(ProjectRules.self, from: JSONEncoder().encode(rules))
+    #expect(saved == rules)
+    let prompt = try #require(saved.agentRules(for: "dev"))
+    #expect(prompt.contains("Read first.\n\n## \(url.lastPathComponent)\n\nПроверь тесты"))
+    #expect(!prompt.contains(url.path))
+    #expect(saved.agentRules(for: "lead") == nil)
+    let template = ProjectRules(markdown: saved.markdown)
+    #expect(template.agentRules(for: "lead") == nil)
+    #expect(template.agentRules(for: "dev")?.contains("Только для dev") == true)
+}
+
+@Test func instructionFileRejectsEmptyBinaryAndOversizedMarkdown() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".markdown")
+    defer { try? FileManager.default.removeItem(at: url) }
+    for bytes in [Data("  \n".utf8), Data([0, 1]), Data([255]), Data(repeating: 65, count: 131073)] {
+        try bytes.write(to: url)
+        #expect(throws: InstructionFile.Problem.self) { try InstructionFile(contentsOf: url) }
+    }
+}

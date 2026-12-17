@@ -364,19 +364,19 @@ private struct RulesTemplateInspector: View {
                 }
                 if template.isBuiltIn {
                     Section("Rules for Each Agent") {
-                        let agents = rules.agents.filter { !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted { $0.key < $1.key }
+                        let agents = rules.ruleHandles.sorted().filter { !rules.instructions(for: $0).isEmpty }
                         if agents.isEmpty {
                             Text("None: every agent follows the team’s rules.").foregroundStyle(.secondary)
                         }
-                        ForEach(agents, id: \.key) { handle, text in
+                        ForEach(agents, id: \.self) { handle in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(verbatim: "@" + handle).font(.headline)
-                                readable(text)
+                                readable(rules.instructions(for: handle))
                             }
                         }
                     }
                 } else {
-                    AgentRulesSection(rules: $rules, agents: ProjectRoles.handles(team: [], agentIDs: StudioAgents.own.map(\.id), extra: rules.agents.keys))
+                    AgentRulesSection(rules: $rules, agents: ProjectRoles.handles(team: [], agentIDs: StudioAgents.own.map(\.id), extra: rules.ruleHandles))
                 }
                 Section {
                     if template.isBuiltIn {

@@ -67,9 +67,10 @@ struct ProjectAgentInstructions: View {
             .lineLimit(2...8)
             .textFieldStyle(.roundedBorder)
             .padding(.top, 4)
+            InstructionFilesView(handle: handle, rules: $rules)
         } label: {
             Text("Project instructions").font(.caption.weight(.medium))
-            if let text = rules.agents[handle], !text.isEmpty {
+            if let text = rules.agents[handle] ?? rules.instructionFiles[handle]?.first?.name, !text.isEmpty {
                 Text(verbatim: text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }

@@ -174,6 +174,7 @@ struct MainWindow: View {
                 editProject: { editedProject = $0 },
                 newTask: { newTaskProject = $0 }
             )
+            .background { SidebarDivider { columns = .detailOnly } }
             .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 340)
         } detail: {
             detail
@@ -724,17 +725,18 @@ private struct ProjectTaskRows: View {
                     .frame(width: 1, height: 16)
                     .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
             }
-            let children = workspace.subtasks(of: task.id)
-            if !children.isEmpty {
+            if !workspace.subtasks(of: task.id).isEmpty {
                 Button {
                     if !expanded.insert(task.id).inserted { expanded.remove(task.id) }
                 } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: expanded.contains(task.id) ? "chevron.down" : "chevron.right")
-                        Text(verbatim: "\(children.count(where: { $0.status == .done }))/\(children.count)")
-                    }.font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    Image(systemName: expanded.contains(task.id) ? "chevron.down" : "chevron.right")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 14, height: 18)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel("Subtasks")
                 .help("Subtasks")
             }
             let working = workspace.isWorking(task.id)

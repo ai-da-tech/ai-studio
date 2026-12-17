@@ -232,8 +232,7 @@ public struct TaskStore: Sendable {
     }
 
     /// Removes the task and its history.
-    /// Deletes the task. One brought in from a task source is remembered as dismissed, so syncing doesn't bring
-    /// it back while its item stays open there.
+    /// Background reads respect local deletions until a manual refresh restores the item.
     public func remove(_ id: ProjectTask.ID) throws {
         _ = try writer.write { db in
             if let task = try ProjectTask.fetchOne(db, key: id), case .item(let source, let reference, _) = task.source {
@@ -334,7 +333,7 @@ public struct TaskStore: Sendable {
     /// reopens or comes back to the user, no state mapped — and new tasks start queued.
     @discardableResult
     public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID, followsStatus: Bool = true,
-                     status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
+                     restoring: Set<String> = [], status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
         try writer.write { db in
             var result = SourceSyncResult()
             var known: [String: ProjectTask] = [:]
@@ -342,7 +341,7 @@ public struct TaskStore: Sendable {
                 if case .item(let id, let reference, _) = task.source, id == source.id { known[reference] = task }
             }
             let dismissed = Set(try String.fetchAll(db, sql: "SELECT reference FROM dismissedItem WHERE sourceID = ?", arguments: [source.id.uuidString]))
-            for item in items where !dismissed.contains(item.reference) || known[item.reference] != nil {
+            for item in items {
                 if let task = known[item.reference], item.isCancelled, !(task.assignee != nil && task.status == .running) {
                     // Cancelled in its tracker: gone from the project at once, with its history. One an agent is
                     // working on now stays until it stops, as done.
@@ -404,7 +403,9 @@ public struct TaskStore: Sendable {
                         task.updatedAt = .now
                         try task.update(db)
                     }
-                } else if item.isOpen {
+                } else if item.isOpen, !item.isCancelled {
+                    let wasDismissed = dismissed.contains(item.reference)
+                    guard !wasDismissed || restoring.contains(item.reference) else { continue }
                     let mapped = followsStatus ? status(item).flatMap { $0 == .done ? nil : $0 } : nil
                     let task = ProjectTask(
                         projectID: projectID, title: item.title, details: item.details, status: mapped ?? .queued,
@@ -412,7 +413,14 @@ public struct TaskStore: Sendable {
                         trackerMine: item.isMine, trackerTitle: item.title, trackerDetails: item.details
                     )
                     try task.insert(db)
-                    result.created.append(task)
+                    known[item.reference] = task
+                    if wasDismissed {
+                        try db.execute(sql: "DELETE FROM dismissedItem WHERE sourceID = ? AND reference = ?",
+                                       arguments: [source.id.uuidString, item.reference])
+                        result.restored.insert(task.id)
+                    } else {
+                        result.created.append(task)
+                    }
                 }
             }
             return result

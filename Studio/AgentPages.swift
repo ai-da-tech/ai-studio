@@ -926,7 +926,7 @@ private struct CustomAgentSheet: View {
 
     private var problem: String? {
         if let problem = CustomAgents.shared.problem(with: handle, original: draft.original) { return problem }
-        if agent.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return String(localized: "Say what it does and how.") }
+        if agent.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, agent.instructionFiles?.isEmpty != false { return String(localized: "Say what it does and how.") }
         return nil
     }
 
@@ -947,6 +947,8 @@ private struct CustomAgentSheet: View {
                         .font(.body)
                         .frame(minHeight: 140)
                         .scrollContentBackground(.hidden)
+                    InstructionFilesView(files: Binding(get: { agent.instructionFiles ?? [] },
+                                                        set: { agent.instructionFiles = $0.isEmpty ? nil : $0 }))
                 }
                 Section {
                     Picker("Tools", selection: $agent.readOnly) {

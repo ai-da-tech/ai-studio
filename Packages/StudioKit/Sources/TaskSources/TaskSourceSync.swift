@@ -67,14 +67,15 @@ public enum TaskSourceSync {
         _ source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
         vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
         atlassianMCP: URL? = AtlassianMCP.installed(), mcpServers: [MCPServerConfig] = [],
-        attachmentsFolder: (@Sendable (UUID) -> URL)? = nil
+        restoreDismissed: Bool = false, attachmentsFolder: (@Sendable (UUID) -> URL)? = nil
     ) async throws -> SourceSyncResult {
         let reader = try reader(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers)
         do {
-            var result = try await sync(with: reader, source: source, project: project, tasks: tasks)
+            var result = try await sync(with: reader, source: source, project: project, tasks: tasks, restoreDismissed: restoreDismissed)
             // Comments are only read, so they come whether or not the task's status goes back to the tracker; one
             // the tracker won't give doesn't undo the items just synced, and the next sync tries again.
             result.commented = (try? await newComments(with: reader, source: source, project: project, tasks: tasks)) ?? [:]
+            for id in result.restored { result.commented[id] = nil }
             result.comments = result.commented.values.reduce(0, +)
             if let attachmentsFolder {
                 await syncAttachments(with: reader, source: source, project: project, tasks: tasks, folder: attachmentsFolder)
@@ -89,9 +90,11 @@ public enum TaskSourceSync {
 
     /// `settings` are the source's own unless given; with them off the tracker changes no task's status.
     static func sync(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-                     settings: TrackerSyncSettings? = nil, watchesDone: TimeInterval = KanbanSettings.watchesDone(),
+                     restoreDismissed: Bool = false, settings: TrackerSyncSettings? = nil, watchesDone: TimeInterval = KanbanSettings.watchesDone(),
                      now: Date = .now) async throws -> SourceSyncResult {
         let settings = settings ?? TrackerSyncSettings.load(for: source.id)
+        // A deletion made during the network request should survive this read.
+        let restoring = restoreDismissed ? try tasks.dismissed(from: source.id) : []
         var items = try await reader.open()
         let listed = Set(items.map(\.reference))
         let known = try tasks.tasks(from: source.id, in: project)
@@ -117,7 +120,7 @@ public enum TaskSourceSync {
         // Jira's statuses set ours only when the source is told to follow them (the user, 2026-12-15); elsewhere an
         // item's closing is what the task is about — a failing CI passing, a review answered.
         let followsStatus = settings.isOn || !source.kind.isJira
-        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus) {
+        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus, restoring: restoring) {
             TaskSourceReport.status(of: $0, settings: settings)
         }
     }

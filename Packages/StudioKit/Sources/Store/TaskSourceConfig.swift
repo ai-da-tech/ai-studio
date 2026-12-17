@@ -195,6 +195,8 @@ public struct SourceItem: Hashable, Sendable {
 /// What a sync changed.
 public struct SourceSyncResult: Sendable, Equatable {
     public var created: [ProjectTask] = []
+    /// Reimported cards must not be handed to an agent as new work.
+    public var restored: Set<UUID> = []
     public var updated = 0
     public var closed = 0
     /// The tasks under the ones closed, done with them.

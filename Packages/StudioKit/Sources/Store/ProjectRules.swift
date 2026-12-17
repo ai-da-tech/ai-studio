@@ -19,6 +19,13 @@ public struct ProjectRules: Hashable, Sendable, Codable {
     public var notes: String
     /// Rules for one role in this project, by its handle (`review`): only that agent gets them, in its instructions.
     public var agents: [String: String]
+    public var instructionFiles: [String: [InstructionFile]] = [:]
+
+    public var ruleHandles: Set<String> { Set(agents.keys).union(instructionFiles.keys) }
+
+    public func instructions(for agent: String) -> String {
+        InstructionFile.combined(agents[agent] ?? "", files: instructionFiles[agent] ?? [])
+    }
 
     public init(branch: String = "", commit: String = "", notes: String = "", agents: [String: String] = [:]) {
         self.branch = branch
@@ -33,6 +40,7 @@ public struct ProjectRules: Hashable, Sendable, Codable {
         branch = try container.decodeIfPresent(String.self, forKey: .branch) ?? ""
         commit = try container.decodeIfPresent(String.self, forKey: .commit) ?? ""
         notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        instructionFiles = try container.decodeIfPresent([String: [InstructionFile]].self, forKey: .instructionFiles) ?? [:]
         agents = (try container.decodeIfPresent([String: String].self, forKey: .agents) ?? [:]).filter { !Self.isBlank($0.value) }
     }
 
@@ -40,12 +48,13 @@ public struct ProjectRules: Hashable, Sendable, Codable {
 
     /// What `agent` is told on top of its role, in its instructions; nil when the project gives it no rules.
     public func agentRules(for agent: String) -> String? {
-        guard let text = agents[agent]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let text = instructions(for: agent)
+        guard !text.isEmpty else { return nil }
         return "The project's rules for you, @\(agent) — follow them in every task here, before anything else your role says:\n" + text
     }
 
     public var isEmpty: Bool {
-        [branch, commit, notes].allSatisfy(Self.isBlank) && agents.values.allSatisfy(Self.isBlank)
+        [branch, commit, notes].allSatisfy(Self.isBlank) && agents.values.allSatisfy(Self.isBlank) && instructionFiles.values.allSatisfy(\.isEmpty)
     }
 
     /// The template filled in for one task; nil when it is empty or needs a tracker key the task hasn't got.
@@ -118,7 +127,10 @@ public struct ProjectRules: Hashable, Sendable, Codable {
         if !branch.isEmpty { head.append("branch: \(branch)") }
         if !commit.isEmpty { head.append("commit: \(commit)") }
         var body = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        for (agent, text) in agents.sorted(by: { $0.key < $1.key }) where !Self.isBlank(text) {
+        for agent in ruleHandles.sorted() {
+            // Inline attachments in portable templates. Embedded delimiters must not change roles.
+            let text = instructions(for: agent).replacing(/<!--\s*agent:/, with: "&lt;!-- agent:")
+            guard !text.isEmpty else { continue }
             body += (body.isEmpty ? "" : "\n\n") + "<!-- agent: \(agent) -->\n" + text.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         guard !head.isEmpty else { return body + (body.isEmpty ? "" : "\n") }

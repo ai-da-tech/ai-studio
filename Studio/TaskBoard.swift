@@ -280,6 +280,7 @@ struct TaskSourcesSyncLine: View {
                     Text("Task sources read \(last, style: .relative) ago").font(.caption).foregroundStyle(.tertiary)
                 }
                 Button("Read Task Sources") { workspace.syncSources(now: true) }
+                    .help("Refresh sources and restore deleted cards for open items that still match their filters.")
                     .controlSize(.small)
                     .buttonStyle(.borderless)
                     .disabled(workspace.isSyncing)

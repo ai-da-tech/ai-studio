@@ -12,6 +12,30 @@ private func project(_ database: StudioDatabase) throws -> Project {
 }
 
 @Suite struct JiraMCPTests {
+    @Test func manualRefreshRestoresDeletedJiraCardsWithoutHandingThemOff() async throws {
+        let database = try StudioDatabase()
+        let owner = try project(database)
+        let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: "project = OPS"))
+        let reader = JiraMCPIssues(site: URL(string: "https://acme.atlassian.net")!, jql: "project = OPS") { tool, _ in
+            guard tool == "jira_search" else { return ToolResult("{}") }
+            return ToolResult(#"{"issues":[{"key":"OPS-4","summary":"Updated title","status":{"name":"Open","color":"blue"}}]}"#)
+        }
+        let tasks = database.tasks
+        let first = try await TaskSourceSync.sync(with: reader, source: source, project: owner.id, tasks: tasks)
+        let original = try #require(first.created.first)
+        try tasks.remove(original.id)
+        _ = try await TaskSourceSync.sync(with: reader, source: source, project: owner.id, tasks: tasks)
+        #expect(try tasks.tasks(in: owner.id).isEmpty)
+        let manual = try await TaskSourceSync.sync(with: reader, source: source, project: owner.id, tasks: tasks, restoreDismissed: true)
+        let card = try #require(try tasks.tasks(from: source.id, in: owner.id)["OPS-4"])
+        #expect(card.id != original.id)
+        #expect(manual.created.isEmpty)
+        #expect(manual.restored == [card.id])
+        #expect(try tasks.dismissed(from: source.id).isEmpty)
+        _ = try await TaskSourceSync.sync(with: reader, source: source, project: owner.id, tasks: tasks, restoreDismissed: true)
+        #expect(try tasks.tasks(in: owner.id).count == 1)
+    }
+
     /// The reader asks atlassian-mcp's tools and reads its simplified issues; green means done.
     @Test func issuesComeThroughTheServersTools() async throws {
         let database = try StudioDatabase()

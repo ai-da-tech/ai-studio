@@ -1,6 +1,7 @@
 import AgentKit
 import Foundation
 import Observation
+import Store
 
 /// An agent the user made on the Agents page: a handle, what it does, its instructions and whether it only reads. It
 /// runs as the built-in ones do — on the engine set for it, else Settings' — and joins chats at once and projects
@@ -9,6 +10,7 @@ struct CustomAgent: Codable, Hashable, Identifiable {
     var id: String
     var summary: String
     var instructions: String
+    var instructionFiles: [InstructionFile]?
     var readOnly: Bool
     var maxSteps: Int
 
@@ -22,7 +24,7 @@ struct CustomAgent: Codable, Hashable, Identifiable {
 
     /// As a model is given it: who it is, the user's instructions, and the rules every built-in agent works by.
     var profile: AgentProfile {
-        AgentProfile(id: id, displayName: id, systemPrompt: "You are @\(id). \(instructions.trimmingCharacters(in: .whitespacesAndNewlines))\n\n\(AgentProfile.workingRules)",
+        AgentProfile(id: id, displayName: id, systemPrompt: "You are @\(id). \(InstructionFile.combined(instructions, files: instructionFiles ?? []))\n\n\(AgentProfile.workingRules)",
                      model: "", maxSteps: maxSteps, maxTokens: AgentLimits.defaultTokens)
     }
 }

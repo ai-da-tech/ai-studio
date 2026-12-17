@@ -971,7 +971,7 @@ extension TaskWorkspace {
                     let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
                     let result = try await Self.withRetries {
                         try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: self.project.mcpServers,
-                                                     attachmentsFolder: { TaskAttachments.folder(of: $0) })
+                                                     restoreDismissed: now, attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     }
                     sourceErrors[source.id] = nil
                     // A task closed in its tracker closed the ones under it here.

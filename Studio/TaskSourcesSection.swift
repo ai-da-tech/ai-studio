@@ -390,6 +390,7 @@ struct TaskSourcesStatus: View {
                 }
                 if sources.contains(where: \.isEnabled) {
                     Button("Check Now") { workspace.syncSources(now: true) }
+                        .help("Refresh sources and restore deleted cards for open items that still match their filters.")
                         .controlSize(.small)
                         .disabled(workspace.isSyncing)
                 }

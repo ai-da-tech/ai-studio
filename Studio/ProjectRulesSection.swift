@@ -76,7 +76,7 @@ struct ProjectRulesSection: View {
 
     /// The project's agents, in the order they are listed elsewhere, and any other that has rules here.
     private var ruleAgents: [String] {
-        ProjectRoles.handles(team: draft.team, agentIDs: draft.agentIDs, extra: draft.rules.agents.keys)
+        ProjectRoles.handles(team: draft.team, agentIDs: draft.agentIDs, extra: draft.rules.ruleHandles)
     }
 
     private var agentRulesSection: some View {
@@ -342,7 +342,7 @@ struct AgentRulesSection: View {
     @State private var ruleAgent = "review"
 
     private func hasRules(_ agent: String) -> Bool {
-        !(rules.agents[agent] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        rules.instructionFiles[agent]?.isEmpty == false || !(rules.agents[agent] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -368,6 +368,7 @@ struct AgentRulesSection: View {
                             .allowsHitTesting(false)
                     }
                 }
+            InstructionFilesView(handle: shown, rules: $rules).id(shown)
         } header: {
             Text("Rules for Each Agent")
         } footer: {

@@ -220,6 +220,29 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try database.tasks.tasks(in: owner.id).map(\.title).sorted() == ["Alerts", "Logs"])
 }
 
+@Test func refreshRestoresOnlyMatchingOpenCardsDeletedBeforeTheRead() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .jira(site: "https://acme.atlassian.net", email: "me@acme.com", jql: ""))
+    let tasks = database.tasks
+    func item(_ key: String, open: Bool = true, cancelled: Bool = false) -> SourceItem {
+        SourceItem(reference: key, title: key, details: "", url: "", isOpen: open, isCancelled: cancelled)
+    }
+    let initial = try tasks.sync(["open", "closed", "cancelled", "filtered", "during"].map { item($0) },
+                                 from: source, in: owner.id)
+    for task in initial.created where task.title != "during" { try tasks.remove(task.id) }
+    let snapshot = try tasks.dismissed(from: source.id)
+    let during = try #require(initial.created.first { $0.title == "during" })
+    try tasks.remove(during.id)
+    let result = try tasks.sync([item("open"), item("open"), item("closed", open: false),
+                                 item("cancelled", open: false, cancelled: true), item("during"), item("new")],
+                                from: source, in: owner.id, restoring: snapshot)
+    #expect(result.created.map(\.title) == ["new"])
+    #expect(result.restored.count == 1)
+    #expect(try tasks.tasks(in: owner.id).map(\.title).sorted() == ["new", "open"])
+    #expect(try tasks.dismissed(from: source.id) == ["closed", "cancelled", "filtered", "during"])
+}
+
 /// A task passed on to another project keeps its link both ways in the database.
 @Test func aPassedOnTaskKeepsItsLinks() throws {
     let database = try StudioDatabase()
