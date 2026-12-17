@@ -80,11 +80,11 @@ struct MCPCatalogSheet: View {
                         } else if chosen.id == "figma", !(values["FIGMA_CLIENT_ID"] ?? "").isEmpty {
                             FigmaSignIn { (values["FIGMA_CLIENT_ID"] ?? "", values["FIGMA_CLIENT_SECRET"] ?? "") }
                         }
-                        if chosen.id == "kubernetes" {
+                        if chosen.id == "kubernetes-k8s-mcp" {
                             MCPProgramStatus(setup: .kubernetes, purpose: "agents get its cluster tools")
                         }
                     }
-                    if chosen.id == "kubernetes" {
+                    if chosen.id == "kubernetes" || chosen.id == "kubernetes-k8s-mcp" {
                         KubeClustersSection(kubeconfig: kubeconfigTarget, added: allow)
                     }
                     if chosen.id == "kafka" {
@@ -291,7 +291,7 @@ extension MCPPreset {
         switch id {
         case "github", "github-ci", "gitlab": "arrow.triangle.branch"
         case "atlassian": "checklist"
-        case "kubernetes": "server.rack"
+        case "kubernetes", "kubernetes-k8s-mcp": "server.rack"
         case "figma": "paintbrush.pointed"
         case "kafka": "wave.3.right"
         case "apm": "waveform.path.ecg"

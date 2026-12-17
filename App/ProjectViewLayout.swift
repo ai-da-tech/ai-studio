@@ -305,8 +305,7 @@ extension ProjectView {
         var edited = project
         var addedTo = false
         for index in edited.mcpServers.indices {
-            guard case .stdio(let command, let args, var env) = edited.mcpServers[index].transport,
-                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { continue }
+            guard edited.mcpServers[index].readsKubernetes, case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { continue }
             let allowed = Self.kubeList(env["KUBE_CONTEXTS_ALLOWED"])
             guard !allowed.isEmpty else { continue }
             var next = allowed.filter { !removed.contains($0) }
@@ -346,8 +345,7 @@ extension ProjectView {
     func allowKubeChanges(_ allow: Bool) {
         var edited = project
         for index in edited.mcpServers.indices {
-            guard case .stdio(let command, let args, var env) = edited.mcpServers[index].transport,
-                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { continue }
+            guard edited.mcpServers[index].readsKubernetes, case .stdio(let command, let args, var env) = edited.mcpServers[index].transport else { continue }
             env["READ_ONLY_MODE"] = allow ? "false" : "true"
             edited.mcpServers[index].transport = .stdio(command: command, args: args, env: env)
         }

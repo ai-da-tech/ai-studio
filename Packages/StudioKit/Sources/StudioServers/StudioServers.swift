@@ -3,18 +3,19 @@ import Databases
 import Foundation
 import Synchronization
 import Kafka
+import Kube
 import MCP
 import Secrets
 import Vault
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp github`, `mcp figma`, `mcp apm`, `mcp vault`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp github`, `mcp figma`, `mcp apm`, `mcp vault`, `mcp kube`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, github, figma, apm, vault or tools") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, github, figma, apm, vault, kube or tools") }
         switch kind {
         case "tools":
             // An agent's own program asking AI Studio for the conversation's tools: one scenario for every engine.
@@ -172,6 +173,9 @@ public enum StudioServers {
             let tools = VaultTools(connection: connection)
             return await serve("vault", instructions: "HashiCorp Vault through AI Studio: KV mounts, folders, and secrets described by their field names, versions and metadata — never their values, which only the user sees in AI Studio\(connection.allowsWrites ? "; a field can be set to a value AI Studio generates without showing it" : ""). Start from vault_mounts or vault_search.",
                                tools: tools.tools) { await tools.call($0, $1) }
+        case "kube":
+            let tools = KubeTools(settings: .from(environment: environment))
+            return await serve("kube", instructions: tools.instructions, tools: tools.tools) { await tools.call($0, $1) }
         default:
             return fail("No built-in server \(kind).")
         }

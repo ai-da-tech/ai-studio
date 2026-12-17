@@ -294,9 +294,7 @@ final class ProjectMCP {
 
     static func kubeTargets(of servers: [MCPServerConfig]) -> [KubeTarget] {
         servers.compactMap { server in
-            guard case .stdio(let command, _, let env) = server.transport,
-                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") })
-            else { return nil }
+            guard server.readsKubernetes, case .stdio(_, _, let env) = server.transport else { return nil }
             func list(_ name: String) -> [String] {
                 (env[name] ?? "").split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init)
             }

@@ -4,7 +4,8 @@ import Testing
 @Suite struct MCPPresetEditingTests {
     @Test func everyPresetOpensAgainWithItsValues() {
         let samples: [String: [String: String]] = [
-            "kubernetes": ["command": "k8s-mcp", "KUBE_CONTEXTS_ALLOWED": "k2-testing", "READ_ONLY_MODE": "true"],
+            "kubernetes": ["KUBE_CONTEXTS_ALLOWED": "k2-testing", "KUBE_NAMESPACES_FILTER": "shop", "READ_ONLY_MODE": "true"],
+            "kubernetes-k8s-mcp": ["command": "k8s-mcp", "KUBE_CONTEXTS_ALLOWED": "k2-testing", "READ_ONLY_MODE": "true"],
             "atlassian": ["command": "atlassian-mcp", "JIRA": "true", "JIRA_URL": "https://a.atlassian.net", "JIRA_API_TOKEN": "t", "CONFLUENCE": "true", "CONFLUENCE_FROM_JIRA": "true"],
             "mongodb": ["MDB_MCP_CONNECTION_STRING": "mongodb://h/db", "MDB_MCP_READ_ONLY": "false"],
             "rabbitmq": ["url": "https://mq.example.com", "user": "guest", "password": "p@ss", "allow": "true"],

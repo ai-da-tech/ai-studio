@@ -7,7 +7,7 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "vault", "apm", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "kubernetes-k8s-mcp", "vault", "apm", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 
@@ -18,12 +18,33 @@ private func preset(_ id: String) throws -> MCPPreset {
         == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "figma"], env: ["FIGMA_TOKEN": "figd_x"]))
 }
 
-@Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {
+@Test func kubernetesIsAIStudiosOwnServer() throws {
     let kubernetes = try preset("kubernetes")
+    #expect(kubernetes.needs.isEmpty && kubernetes.missing([:]).isEmpty)
+    let server = kubernetes.server(named: "k8s", values: ["KUBECONFIG": "~/.kube/test", "KUBE_CONTEXTS_ALLOWED": "lime-yc-test", "KUBE_NAMESPACES_FILTER": "shop"])
+    #expect(server.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kube"],
+                                       env: ["KUBECONFIG": "~/.kube/test", "KUBE_CONTEXTS_ALLOWED": "lime-yc-test", "KUBE_NAMESPACES_FILTER": "shop"]))
+    // With nothing filled in it is still a Kubernetes server, for the project's Kubernetes page.
+    let bare = kubernetes.server(named: "k8s", values: [:])
+    #expect(bare.readsKubernetes && bare.isBuiltin)
+    #expect(MCPCatalog.preset(of: bare)?.preset.id == "kubernetes")
+    // The page's Allow Changes (READ_ONLY_MODE=false) keeps it the preset's, for editing.
+    let changing = kubernetes.server(named: "k8s", values: ["READ_ONLY_MODE": "true"])
+    if case .stdio(_, _, let env) = changing.transport { #expect(env["READ_ONLY_MODE"] == "false") } else { Issue.record("not stdio") }
+    #expect(MCPCatalog.preset(of: changing)?.values["READ_ONLY_MODE"] == "true")
+    // Other built-in servers aren't Kubernetes ones.
+    #expect(!(try preset("vault")).server(named: "v", values: ["VAULT_ADDR": "https://v"]).readsKubernetes)
+}
+
+@Test func kubernetesRunsK8sMCPReadOnlyUnlessAllowed() throws {
+    let kubernetes = try preset("kubernetes-k8s-mcp")
     let readOnly = kubernetes.server(named: "k8s", values: ["command": "k8s-mcp", "KUBE_CONTEXTS_ALLOWED": "lime-yc-test"])
     #expect(readOnly.transport == .stdio(command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": "lime-yc-test"]))
     let writable = kubernetes.server(named: "k8s", values: ["command": "k8s-mcp", "READ_ONLY_MODE": "true"])
     if case .stdio(_, _, let env) = writable.transport { #expect(env["READ_ONLY_MODE"] == "false") } else { Issue.record("not stdio") }
+    // Servers saved with k8s-mcp stay k8s-mcp's, and Kubernetes ones.
+    let saved = MCPServerConfig(name: "k8s", transport: .stdio(command: "k8s-mcp", args: ["stdio"], env: ["KUBE_CONTEXTS_ALLOWED": "lime-yc-test"]))
+    #expect(MCPCatalog.preset(of: saved)?.preset.id == "kubernetes-k8s-mcp" && saved.readsKubernetes)
 }
 
 @Test func githubUsesTheHostedServerWithTheToken() throws {

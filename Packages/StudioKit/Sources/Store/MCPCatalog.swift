@@ -136,7 +136,7 @@ public enum MCPCatalog {
         return nil
     }
 
-    public static let presets: [MCPPreset] = [xcode, github, githubActions, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, githubActions, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, kubernetesK8sMCP, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -370,8 +370,27 @@ public enum MCPCatalog {
         .http(url: "https://mcp.linear.app/mcp", headers: [:])
     }
 
+    /// AI Studio's own server; KUBE_ and READ_ONLY_MODE as k8s-mcp names them, so the Kubernetes page reads either
+    /// the same way. Its tools only read: READ_ONLY_MODE is the page's, for its Scale, Restart and Delete.
     static let kubernetes = MCPPreset(
         id: "kubernetes", name: "Kubernetes",
+        summary: "The clusters of your kubeconfig with AI Studio’s own server — nothing to install. Agents read the cluster’s health, what went wrong in a period with the crashed containers’ last lines, logs and events for a period, what is near its limits, and objects; Secrets only by their keys. Limit it to test contexts unless you mean production.",
+        category: .infrastructure, needs: "", docs: URL(string: "https://github.com/ai-da-tech/ai-studio/blob/main/docs/ROADMAP.md")!,
+        fields: [
+            .init("KUBECONFIG", "Kubeconfig", placeholder: "~/.kube/config"),
+            .init("KUBE_CONTEXTS_ALLOWED", "Contexts allowed", placeholder: "my-test-cluster, my-dev-cluster; any when empty"),
+            .init("KUBE_CONTEXT", "Default context", placeholder: "The kubeconfig's current one when empty"),
+            .init("KUBE_NAMESPACES_FILTER", "Namespaces", placeholder: "shine, shine-test; any when empty"),
+            .init("READ_ONLY_MODE", "Allow scale, restart and pod delete on the Kubernetes page", kind: .toggle(value: "false")),
+        ]
+    ) { values in
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "kube"],
+               env: environment(values, ["KUBECONFIG", "KUBE_CONTEXTS_ALLOWED", "KUBE_CONTEXT", "KUBE_NAMESPACES_FILTER", "READ_ONLY_MODE"]))
+    }
+
+    /// The external k8s-mcp, as servers added before AI Studio had its own were made.
+    static let kubernetesK8sMCP = MCPPreset(
+        id: "kubernetes-k8s-mcp", name: "Kubernetes (k8s-mcp)",
         summary: "The clusters of your kubeconfig with k8s-mcp: pods and why they fail, logs, events and objects of any kind, read-only; scaling, rollout restarts and pod deletes when allowed. Limit it to test contexts unless you mean production.",
         category: .infrastructure, needs: "k8s-mcp", docs: URL(string: "https://github.com/rtmo0/mcp-k8s")!,
         fields: [
@@ -598,6 +617,13 @@ extension MCPServerConfig {
 
     public var isBuiltin: Bool {
         if case .stdio(let command, _, _) = transport { command == Self.builtinCommand } else { false }
+    }
+
+    /// Whether it reads Kubernetes clusters: AI Studio's own server, k8s-mcp, or one set with KUBE_ variables. Its
+    /// contexts and namespaces are its project's Kubernetes page's.
+    public var readsKubernetes: Bool {
+        guard case .stdio(let command, let args, let env) = transport else { return false }
+        return (command == Self.builtinCommand && args == ["mcp", "kube"]) || command.hasSuffix("k8s-mcp") || env.keys.contains { $0.hasPrefix("KUBE_") }
     }
 
     /// A server once run with npx or uv that AI Studio now has built in — MongoDB's, ClickHouse's and Redis's

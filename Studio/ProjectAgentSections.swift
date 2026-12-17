@@ -296,7 +296,7 @@ struct MCPServerList: View {
     /// Removes a server; a Kubernetes one first asks whether its own contexts leave the kubeconfig too.
     private func remove(at index: Int) {
         let server = servers[index]
-        guard case .stdio(let command, _, let env) = server.transport, command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else {
+        guard server.readsKubernetes, case .stdio(_, _, let env) = server.transport else {
             servers.remove(at: index)
             return
         }
@@ -309,8 +309,7 @@ struct MCPServerList: View {
         }
         // Another Kubernetes server with no list shows every context: they all stay in the kubeconfig.
         let showsAll = servers.indices.contains { other in
-            guard other != index, case .stdio(let command, _, let env) = servers[other].transport,
-                  command.hasSuffix("k8s-mcp") || env.keys.contains(where: { $0.hasPrefix("KUBE_") }) else { return false }
+            guard other != index, servers[other].readsKubernetes, case .stdio(_, _, let env) = servers[other].transport else { return false }
             return contexts(env).isEmpty
         }
         let own = showsAll ? [] : contexts(env).filter { !others.contains($0) }
