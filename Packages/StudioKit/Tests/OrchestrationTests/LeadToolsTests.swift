@@ -110,3 +110,33 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
     #expect(try store.task(task.id)?.status == .done)
 }
+
+private actor StatusChanges {
+    var calls: [(ProjectTask.ID, TaskStatus)] = []
+    func add(_ call: (ProjectTask.ID, TaskStatus)) { calls.append(call) }
+}
+
+/// A task put back in the queue goes through the app, which stops its agent at once (the user, 2026-12-17: @dev
+/// finished a task @lead had put aside); the lead is told the agent was stopped.
+@Test func puttingATaskAsideGoesThroughTheApp() async throws {
+    let database = try StudioDatabase()
+    let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/lead-\(UUID().uuidString)"))
+    let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Sick leave states", assignee: "lead"))
+    let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "States from 1C", assignee: "dev", parentID: goal.id))
+    _ = try database.tasks.setStatus(.running, of: task.id)
+    let changes = StatusChanges()
+    let store = database.tasks
+    let tools = Dictionary(uniqueKeysWithValues: LeadTools(goal: goal, agents: ["lead", "dev"], store: store, setStatus: { id, status in
+        await changes.add((id, status))
+        _ = try store.setStatus(status, of: id)
+    }) { _, _, _ in nil }.all.map { ($0.spec.name, $0) })
+    let answer = try await tools["set_status"]!.call(.object(["task": .string(LeadTools.shortID(task.id)), "status": .string("queued")])).content
+    #expect(await changes.calls.map(\.1) == [.queued])
+    #expect(await changes.calls.first?.0 == task.id)
+    #expect(try store.task(task.id)?.status == .queued)
+    #expect(answer.contains("stopped"))
+}
+
+@Test func onlyQueuedAndReviewPutATaskAside() {
+    #expect(TaskStatus.allCases.filter(\.putsAside) == [.queued, .review])
+}

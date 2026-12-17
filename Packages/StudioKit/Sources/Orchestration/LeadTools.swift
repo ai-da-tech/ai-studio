@@ -14,6 +14,8 @@ public struct LeadTools: Sendable {
     let store: TaskStore
     let dispatch: Dispatch
     let closes: @Sendable (ProjectTask) -> Bool
+    /// Sets a task's status: the app's own way, which stops an agent on a task put aside; the store's alone otherwise.
+    let setStatus: @Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void
 
     /// - Parameters:
     ///   - goal: The task `@lead` was given; the tasks it creates belong to it.
@@ -21,12 +23,16 @@ public struct LeadTools: Sendable {
     ///   - lead: The lead's own handle — `lead`, or a team's lead — which isn't one of them.
     ///   - closes: Whether `@lead` may mark this task done. Done is the user's to set (the user, 2026-12-16), unless
     ///     the task's tracker syncs its statuses — there the tracker's item moves along.
+    ///   - setStatus: How `set_status` sets one: by default in the store; the app stops the agent of a task put aside.
     public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore,
-                closes: @escaping @Sendable (ProjectTask) -> Bool = { _ in false }, dispatch: @escaping Dispatch) {
+                closes: @escaping @Sendable (ProjectTask) -> Bool = { _ in false },
+                setStatus: (@Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void)? = nil,
+                dispatch: @escaping Dispatch) {
         self.goal = goal
         self.agents = agents.filter { $0 != lead }
         self.store = store
         self.closes = closes
+        self.setStatus = setStatus ?? { [store] id, status in _ = try store.setStatus(status, of: id) }
         self.dispatch = dispatch
     }
 
@@ -176,7 +182,11 @@ private struct SetStatus: Tool {
                                   + ". Say in your answer what is left; the user closes it.")
             }
         }
-        try lead.store.setStatus(status, of: task.id)
+        let working = task.status == .running
+        try await lead.setStatus(task.id, status)
+        if status.putsAside, working {
+            return ToolResult("\(LeadTools.shortID(task.id)) is now \(status.rawValue); its agent was stopped, and nothing it did is reported.")
+        }
         return ToolResult("\(LeadTools.shortID(task.id)) is now \(status.rawValue).")
     }
 }

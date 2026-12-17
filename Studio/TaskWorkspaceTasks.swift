@@ -200,6 +200,20 @@ extension TaskWorkspace {
         statusChanges[task.id, default: 0] += 1
         if inTracker { pushStatus(status, of: task) }
         closedWithGoal(closed, inTracker: inTracker)
+        if status.putsAside { putAside(task.id) }
+    }
+
+    /// A task put aside — queued or in review, by the user or by a lead — stops its agent at once, with what it had
+    /// queued; tasks under it at work are put aside with it. A pause that only changed the status let @dev go on to
+    /// the end and @lead hear of it (the user, 2026-12-17: "it must stop at once").
+    private func putAside(_ taskID: ProjectTask.ID) {
+        if let session = sessions[taskID] {
+            session.queued.removeAll()
+            if session.isRunning || session.approval != nil { session.stop() }
+        }
+        for subtask in perform({ try $0.subtasks(of: taskID) }) ?? [] where subtask.status == .running || (subtask.status == .waiting && sessions[subtask.id]?.isRunning == true) {
+            setStatus(.queued, of: subtask)
+        }
     }
 
     /// The tasks a done one closed under it: their agents stop — a report of one would start the goal's lead again —
@@ -454,6 +468,16 @@ extension TaskWorkspace {
         #if DEBUG
         // `-StudioDemoRun YES`: a task's chat opens on a run caught mid-work, to see how steps look.
         if let run = UserDefaults.standard.string(forKey: "StudioDemoRun"), run != "NO" { session.showDemoRun() }
+        // `-StudioDemoPauseAfter <seconds>`: the task is put back in the queue that long into its run, as a pause
+        // by the user or a lead is: its agent should stop there.
+        let pauseAfter = UserDefaults.standard.integer(forKey: "StudioDemoPauseAfter")
+        if pauseAfter > 0 {
+            Task { [weak self, taskID = task.id] in
+                try? await Task.sleep(for: .seconds(pauseAfter))
+                guard let self, let task = self.task(taskID) else { return }
+                self.setStatus(.queued, of: task)
+            }
+        }
         // `-StudioDemoComment <text>`: a comment comes from the tracker a few seconds into the conversation.
         if let text = UserDefaults.standard.string(forKey: "StudioDemoComment"), let store {
             Task { [taskID = task.id] in
@@ -613,7 +637,8 @@ extension TaskWorkspace {
                 setStatus(.running, of: task)
             }
             deliverReports(to: taskID)
-        } else if let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
+        } else if !task.status.putsAside, let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
+            // Not of a task put aside: its agent was stopped, and the lead would give it out again.
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
         }
     }
@@ -796,7 +821,14 @@ extension TaskWorkspace {
         let closes: @Sendable (ProjectTask) -> Bool = { task in
             if case .item(let sourceID, _, _) = task.source { synced.contains(sourceID) } else { false }
         }
-        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, closes: closes) { [weak self] taskID, agent, note in
+        // Through the workspace: a task put aside stops its agent, one closed the tasks under it.
+        let setStatus: @Sendable (ProjectTask.ID, TaskStatus) async throws -> Void = { [weak self] id, status in
+            await MainActor.run {
+                guard let self, let task = self.task(id) else { return }
+                self.setStatus(status, of: task, inTracker: false)
+            }
+        }
+        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, closes: closes, setStatus: setStatus) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }
