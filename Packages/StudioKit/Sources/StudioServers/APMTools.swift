@@ -316,7 +316,7 @@ public struct APMTools: Sendable {
 
     func json(_ method: String, _ path: String, query: [String: String] = [:], body: JSON? = nil) async throws -> Any {
         guard var components = URLComponents(string: base + path) else { throw KafkaTools.Problem("Bad address \(base + path).") }
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        components.setRESTQuery(query)
         guard let url = components.url else { throw KafkaTools.Problem("Bad address \(base + path).") }
         var request = URLRequest(url: url)
         request.httpMethod = method

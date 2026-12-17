@@ -388,7 +388,7 @@ private func cluster(logs: [String: String] = [:]) -> Stub {
 
 @Test func everyKubeToolOnlyReads() throws {
     let kube = tools(Stub([:]))
-    #expect(kube.tools.map(\.name) == ["kube_contexts", "kube_status", "kube_errors", "kube_logs", "kube_events", "kube_top", "kube_get", "kube_describe"])
+    #expect(kube.tools.map(\.name) == ["kube_contexts", "kube_compare_deployments", "kube_status", "kube_errors", "kube_logs", "kube_events", "kube_top", "kube_get", "kube_describe"])
     #expect(kube.tools.allSatisfy { $0.annotations.readOnlyHint == true })
     #expect(kube.instructions.contains("kube_status") && kube.instructions.contains("kube_errors"))
 }
@@ -401,4 +401,41 @@ private func cluster(logs: [String: String] = [:]) -> Stub {
     for line in ["level=info msg=\"no error\"", #"{"level":"debug","msg":"error budget fine"}"#, "I1217 09:00:00.000 1 main.go:1] error-free", "GET /health 200"] {
         #expect(!KubeTools.looksLikeError(Substring(line)), "\(line)")
     }
+}
+
+@Test func comparisonChecksBothContextAndNamespacePermissions() async throws {
+    let kube = tools(Stub([:]), .init(allowedContexts: ["dev", "test"], namespaces: ["web"]))
+    let wrong = await kube.call("kube_compare_deployments", ["context": "dev", "other_context": "prod", "namespace": "web"])
+    #expect(wrong.isError == true)
+    let hidden = await kube.call("kube_compare_deployments", ["context": "dev", "other_context": "test", "namespace": "private"])
+    #expect(hidden.isError == true)
+}
+
+@Test func deploymentComparisonShowsDriftWithoutPrivateValues() async throws {
+    let path = "/apis/apps/v1/namespaces/shop/deployments"
+    let left = Stub([path: #"{"items":[{"metadata":{"name":"api","annotations":{"secret-key":"private-a"}},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"web:1","env":[{"name":"PASSWORD","value":"private-a"}],"resources":{"limits":{"cpu":"1"}}}]}}}},{"metadata":{"name":"old"},"spec":{}}]}"#])
+    let right = Stub([path: #"{"items":[{"metadata":{"name":"api","annotations":{"secret-key":"private-b"}},"spec":{"template":{"spec":{"containers":[{"name":"web","image":"web:1","env":[{"name":"PASSWORD","value":"private-b"}],"resources":{"limits":{"cpu":"2"}}}]}}}},{"metadata":{"name":"new"},"spec":{}}]}"#])
+    let (contexts, current) = try KubeConfig.parse(Data(kubeconfig.utf8))
+    let kube = KubeTools(settings: .init(), contexts: contexts, current: current, now: noon) {
+        ($0.name == "dev" ? left : right).api($0)
+    }
+    let response = await kube.call("kube_compare_deployments", ["context": "dev", "other_context": "prod", "namespace": "shop"])
+    let result = try json(response)
+    let differences = try #require(result["differences"] as? [[String: Any]])
+    #expect(differences.compactMap { $0["change"] as? String } == ["modified", "added", "removed"])
+    let paths = try #require(differences.first?["changed_paths"] as? [String])
+    #expect(paths.contains("spec.template.spec.containers[0].env[0].value"))
+    #expect(paths.contains("spec.template.spec.containers[0].resources.limits.cpu"))
+    #expect(paths.contains("metadata.annotations"))
+    let focused = try json(await kube.call("kube_compare_deployments", ["context": "dev", "other_context": "prod", "namespace": "shop", "name": "api"]))
+    #expect(focused["compared"] as? Int == 1)
+    #expect(left.asked(path).last?["fieldSelector"] == "metadata.name=api")
+    #expect(right.asked(path).last?["fieldSelector"] == "metadata.name=api")
+    for word in ["private-", "secret-key", "PASSWORD"] { #expect(!text(response).contains(word)) }
+}
+
+@Test func deploymentNoiseIsIgnored() throws {
+    let a = try #require(JSONNode.parse(#"{"metadata":{"resourceVersion":"1","annotations":{"deployment.kubernetes.io/revision":"4"}},"spec":{"paused":false,"replicas":1},"status":{"readyReplicas":1}}"#))
+    let b = try #require(JSONNode.parse(#"{"metadata":{"resourceVersion":"2"},"spec":{"replicas":1,"paused":false}}"#))
+    #expect(KubeTools.deploymentPaths(a, b).isEmpty)
 }

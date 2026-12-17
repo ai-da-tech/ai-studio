@@ -187,7 +187,8 @@ public struct RunTranscript: Sendable, Equatable {
         defer { lastActivity = now }
         guard !fragment.isEmpty else { return }
         if let last = thoughts.indices.last, thoughts[last].kind == .thinking, thoughts[last].duration == nil {
-            if thoughts[last].text.count < Self.thoughtLimit { thoughts[last].text += fragment }
+            let remaining = Self.thoughtLimit - thoughts[last].text.count
+            if remaining > 0 { thoughts[last].text += fragment.prefix(remaining) }
         } else {
             thoughts.append(Thought(id: thoughts.count, kind: .thinking, afterSteps: steps.count,
                                     text: String(fragment.prefix(Self.thoughtLimit)), startedAt: lastActivity ?? now))
@@ -202,9 +203,12 @@ public struct RunTranscript: Sendable, Equatable {
     /// The streaming thought's last sentence or line, short enough for one line.
     public var currentThought: String? {
         guard let thought = openThought?.text else { return nil }
-        let lines = thought.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let last = lines.last(where: { !$0.isEmpty }) else { return nil }
-        return last.count > 160 ? "…" + last.suffix(159) : last
+        var tail = thought[...]
+        while let last = tail.last, last.isNewline || last.isWhitespace { tail = tail.dropLast() }
+        guard !tail.isEmpty else { return nil }
+        let start = tail.lastIndex(where: \.isNewline).map { tail.index(after: $0) } ?? tail.startIndex
+        let line = tail[start...].drop(while: \.isWhitespace).suffix(161)
+        return line.count > 160 ? "…" + line.suffix(159) : String(line)
     }
 
     /// The streaming thought ended: something else came.
@@ -230,7 +234,10 @@ public struct RunTranscript: Sendable, Equatable {
     }
 
     static func tail(_ text: String) -> String {
-        text.count > outputLimit ? "…\n" + text.suffix(outputLimit) : text
+        guard text.utf8.count > outputLimit,
+              let start = text.index(text.endIndex, offsetBy: -outputLimit, limitedBy: text.startIndex),
+              start != text.startIndex else { return text }
+        return "…\n" + text[start...]
     }
 
     /// Text without the Markdown fence an agent puts around a command's output for the model.
@@ -375,6 +382,55 @@ public struct FileChange: Sendable, Equatable, Hashable {
             if line.hasPrefix("-") { return Line(kind: .removed, text: String(line.dropFirst())) }
             if line.hasPrefix(" ") { return Line(kind: .same, text: String(line.dropFirst())) }
             return line.isEmpty ? nil : Line(kind: .same, text: line)
+        }
+    }
+}
+
+extension RunTranscript {
+    /// Pending display updates for one turn. Flush before a new tool, restart or other
+    /// structural event so partial text stays on the correct side of the event.
+    public struct StreamBatch: Sendable {
+        private var thought = ""
+        private var text = ""
+        private var output: [String: String] = [:]
+        private var progress: (id: String, size: Int)?
+        private var thoughtRoom = RunTranscript.thoughtLimit
+        public var hasText: Bool { !text.isEmpty }
+        public var isEmpty: Bool { thought.isEmpty && text.isEmpty && output.isEmpty && progress == nil }
+
+        public init() {}
+
+        /// The first preparation event creates the row immediately. Only subsequent
+        /// byte counts are replaceable, like snapshots of command output.
+        public mutating func enqueue(_ event: AgentEvent, for transcript: RunTranscript) -> Bool {
+            switch event {
+            case .text(let fragment):
+                text += fragment
+            case .thinking(let fragment) where !hasText && !fragment.isEmpty:
+                if thoughtRoom > 0 {
+                    let part = fragment.prefix(thoughtRoom)
+                    thought += part
+                    thoughtRoom -= part.count
+                }
+            case .toolOutput(let id, let snapshot):
+                output[id] = snapshot
+            case .toolPreparing(let id, _, let size) where transcript.steps.last?.id == id && transcript.steps.last?.isPreparing == true:
+                progress = (id, size)
+            default:
+                return false
+            }
+            return true
+        }
+
+        public func apply(to transcript: inout RunTranscript, at now: Date = .now) {
+            if let progress, let last = transcript.steps.last, last.id == progress.id, last.isPreparing {
+                transcript.apply(.toolPreparing(id: progress.id, name: last.tool, inputSoFar: progress.size), at: now)
+            }
+            for (id, snapshot) in output {
+                transcript.apply(.toolOutput(id: id, text: snapshot), at: now)
+            }
+            if !thought.isEmpty { transcript.apply(.thinking(thought), at: now) }
+            if !text.isEmpty { transcript.apply(.text(text), at: now) }
         }
     }
 }

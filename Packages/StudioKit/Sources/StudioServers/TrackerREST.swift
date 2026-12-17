@@ -31,7 +31,7 @@ struct TrackerREST: Sendable {
 
     func data(_ method: String, _ path: String, query: [String: String] = [:], body: Any? = nil) async throws -> Data {
         guard var components = URLComponents(string: base.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        components.setRESTQuery(query)
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -115,4 +115,13 @@ struct TrackerREST: Sendable {
     static let limit = integer("Up to 100; 20 by default.")
     static let read = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
     static let write = Tool.Annotations(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)
+}
+
+extension URLComponents {
+    mutating func setRESTQuery(_ values: [String: String]) {
+        guard !values.isEmpty else { return }
+        queryItems = values.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+        // Form decoders read a literal plus as a space. Escape it after Foundation handles percent signs.
+        percentEncodedQuery = percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    }
 }

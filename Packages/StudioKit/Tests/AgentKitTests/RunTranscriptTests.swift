@@ -137,3 +137,64 @@ import Testing
     #expect(change.lines.map(\.kind) == [.same, .removed, .added])
     #expect(change.lineCounts.added == 1 && change.lineCounts.removed == 1)
 }
+
+@Test func streamBatchesKeepToolBoundariesAndLatestSnapshots() {
+    var transcript = RunTranscript()
+    var batch = RunTranscript.StreamBatch()
+    func send(_ event: AgentEvent) {
+        if !batch.enqueue(event, for: transcript) {
+            batch.apply(to: &transcript)
+            batch = .init()
+            transcript.apply(event)
+        }
+    }
+    send(.thinking("checking "))
+    send(.thinking("input"))
+    send(.text("first"))
+    send(.text(" note"))
+    send(.toolPreparing(id: "one", name: "echo", inputSoFar: 1))
+    #expect(transcript.steps.count == 1)
+    #expect(transcript.thoughts.map(\.text) == ["checking input", "first note"])
+    for n in 2...500 { send(.toolPreparing(id: "one", name: "echo", inputSoFar: n)) }
+    #expect(transcript.steps.first?.inputSoFar == 1)
+    send(.toolPreparing(id: "two", name: "other", inputSoFar: 10))
+    #expect(transcript.steps.map(\.inputSoFar) == [500, 10])
+    let call = ToolCall(id: "one", name: "echo", arguments: .object([:]))
+    send(.toolStarted(call))
+    send(.toolOutput(id: "one", text: "partial"))
+    send(.toolOutput(id: "one", text: "full"))
+    batch.apply(to: &transcript)
+    #expect(transcript.steps.first?.output == "full")
+}
+
+@Test func bufferedThoughtsRespectLimitsAndClearRetryState() {
+    var transcript = RunTranscript()
+    transcript.apply(.restarted(.contextFull))
+    var batch = RunTranscript.StreamBatch()
+    let first = batch.enqueue(.thinking("start"), for: transcript)
+    let rest = batch.enqueue(.thinking(String(repeating: "я", count: RunTranscript.thoughtLimit + 50)), for: transcript)
+    #expect(first && rest)
+    batch.apply(to: &transcript)
+    #expect(transcript.restart == nil)
+    #expect(transcript.openThought?.text.count == RunTranscript.thoughtLimit)
+    #expect(transcript.currentThought == "…" + String(repeating: "я", count: 159))
+    var direct = RunTranscript()
+    direct.think("start")
+    direct.think(String(repeating: "я", count: RunTranscript.thoughtLimit + 50))
+    #expect(direct.openThought?.text == transcript.openThought?.text)
+}
+
+@Test func streamBatchesKeepThoughtsFollowingTextSeparate() {
+    var transcript = RunTranscript()
+    var batch = RunTranscript.StreamBatch()
+    let text = batch.enqueue(.text("answer"), for: transcript)
+    let thinking = batch.enqueue(.thinking("next"), for: transcript)
+    #expect(text && !thinking)
+    batch.apply(to: &transcript)
+    transcript.apply(.thinking("first\n  newest line  \n  \n"))
+    #expect(transcript.text == "answer")
+    #expect(transcript.currentThought == "newest line")
+    let exact = String(repeating: "🌻", count: RunTranscript.outputLimit)
+    #expect(RunTranscript.tail(exact) == exact)
+    #expect(RunTranscript.tail("a" + exact) == "…\n" + exact)
+}

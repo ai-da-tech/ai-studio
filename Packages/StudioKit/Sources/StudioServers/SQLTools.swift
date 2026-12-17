@@ -28,6 +28,10 @@ public actor SQLTools {
                 inputSchema: KafkaTools.schema(["schema": .object(["type": "string"]), "table": .object(["type": "string"])], required: ["schema", "table"]),
                 annotations: .init(readOnlyHint: true, openWorldHint: true)
             ),
+            Tool(name: "sql_compare_table", description: "Compare columns and indexes of the same table in two schemas. Return a read-only migration checklist with validation and destructive steps. Does not execute DDL.",
+                 inputSchema: KafkaTools.schema(["schema": TrackerREST.string("Current schema"), "target_schema": TrackerREST.string("Proposed schema"),
+                                                 "table": TrackerREST.string("Table name")], required: ["schema", "target_schema", "table"]),
+                 annotations: TrackerREST.read),
             Tool(
                 name: "sql_query",
                 description: """
@@ -177,6 +181,14 @@ public actor SQLTools {
             return try await session.tree().filter { wanted == nil || $0.schema == wanted }.map { schema in
                 ["schema": schema.schema, "objects": schema.objects.map { ["name": $0.name, "kind": $0.kind == .view ? "view" : "table"] }] as [String: Any]
             }
+        case "sql_compare_table":
+            let from = try text("schema"), to = try text("target_schema"), table = try text("table")
+            let current = try await session.columns(from, table)
+            let proposed = try await session.columns(to, table)
+            guard !current.isEmpty, !proposed.isEmpty else { throw KafkaTools.Problem("Both tables must exist and be readable.") }
+            let oldIndexes = try await session.indexes(from, table)
+            let newIndexes = try await session.indexes(to, table)
+            return Self.migrationPlan(current, proposed, oldIndexes: oldIndexes, newIndexes: newIndexes)
         case "sql_describe_table":
             let schema = try text("schema"), table = try text("table")
             let columns = try await session.columns(schema, table)
@@ -237,5 +249,66 @@ public actor SQLTools {
     public func close() async {
         await session?.close()
         session = nil
+    }
+}
+
+extension SQLTools {
+    nonisolated static func compareColumns(_ old: [SQLSession.ColumnInfo], _ new: [SQLSession.ColumnInfo]) -> [String: Any] {
+        let before = Dictionary(old.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let after = Dictionary(new.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let changed: [[String: Any]] = new.compactMap { column in
+            guard let prior = before[column.name], prior != column else { return nil }
+            return ["column": column.name, "from": prior.type, "to": column.type,
+                    "nullable": [prior.nullable, column.nullable], "primary_key": [prior.primaryKey, column.primaryKey],
+                    "default_changed": prior.default != column.default]
+        }
+        let required = new.filter { !$0.nullable && (before[$0.name]?.nullable ?? ($0.default == nil)) }
+        return ["added": new.filter { before[$0.name] == nil }.map(\.name),
+                "dropped": old.filter { after[$0.name] == nil }.map(\.name),
+                "changed": changed, "check_backfill": required.map(\.name)]
+    }
+}
+
+extension SQLTools {
+    /// A review checklist, not executable SQL. Runtime index counters differ even for identical definitions.
+    nonisolated static func migrationPlan(_ old: [SQLSession.ColumnInfo], _ new: [SQLSession.ColumnInfo],
+                                         oldIndexes: [SQLSession.IndexInfo], newIndexes: [SQLSession.IndexInfo]) -> [String: Any] {
+        var report = compareColumns(old, new)
+        let columns = Dictionary(old.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let indexes = Dictionary(oldIndexes.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let targets = Set(newIndexes.map(\.name))
+        let removed = oldIndexes.filter { !targets.contains($0.name) }.map(\.name)
+        let added = newIndexes.filter { indexes[$0.name] == nil }.map(\.name)
+        let rebuilt = newIndexes.filter { index in
+            guard let prior = indexes[index.name] else { return false }
+            return prior.columns != index.columns || prior.unique != index.unique ||
+                prior.primary != index.primary || prior.kind != index.kind || prior.partial != index.partial
+        }.map(\.name)
+        report["indexes"] = ["added": added, "review_rebuild": rebuilt, "dropped": removed]
+        var steps: [[String: Any]] = []
+        func step(_ action: String, _ names: [String], _ risk: String = "review") {
+            if !names.isEmpty { steps.append(["action": action, "objects": names, "risk": risk]) }
+        }
+        let dropped = report["dropped"] as? [String] ?? []
+        let required = report["check_backfill"] as? [String] ?? []
+        let converted = new.filter { column in columns[column.name].map { $0.type != column.type } ?? false }.map(\.name)
+        step("check_renames_dependencies_and_backup", dropped, "data_loss")
+        step("validate_type_conversions", converted, "data_loss")
+        step("add_columns_before_enforcing_constraints", report["added"] as? [String] ?? [])
+        step("backfill_and_check_nulls", required)
+        step("review_type_default_nullability_and_key_changes", new.filter { column in
+            columns[column.name].map { $0 != column } ?? false
+        }.map(\.name))
+        let affected = Set(added + rebuilt)
+        step("check_duplicates_before_unique_indexes", newIndexes.filter {
+            affected.contains($0.name) && ($0.unique || $0.primary)
+        }.map(\.name))
+        step("create_indexes", added)
+        step("review_index_rebuilds", rebuilt, "locking")
+        step("verify_dependencies_before_removing_indexes", removed, "destructive")
+        step("remove_columns_after_consumer_migration", dropped, "data_loss")
+        report["migration_checklist"] = steps
+        report["scope"] = "Columns and reported index definitions only. Verify foreign keys, triggers, data and rollback separately."
+        return report
     }
 }

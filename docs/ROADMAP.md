@@ -322,3 +322,32 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 | Default icon | Lunar halo with mock moons (variant C) in graphite and white, matching the monochrome interface; flat variant E at 16–32 px, also graphite |
 | Visual style | Neutral dark and light themes after JetBrains New UI, like ai-editor: dark grey or white surfaces, blue accent (#3574F0), amber for what waits for the user, green and red for outcomes only. The brand (ai-da sky, navy, the spark) lives in the app icon and the mark. Rounded wordmark; Liquid Glass sidebar. Mark: the halo with the spark inside and two mock moons, one of which circles the ring while an agent thinks |
 | Alternate icons | Lunar halo A, B, D; Crown and Eclipse from the first series |
+
+## Task delivery and project visibility
+
+- [x] Filter Git changes, page large lists, count hidden staged files and isolate commit drafts by repository.
+- [x] Choose a repository and target branch, recheck branch, remote and paths before publishing, and keep sandbox publication on its configured home.
+- [x] Show collapsible subtask progress and preserve the board’s completed-task retention setting.
+- [x] Configure shared and project-specific restrictions for actions mediated by Studio.
+- [x] Run a sequence of reviewed handovers with reusable project templates and explicit stage acceptance.
+- [x] Save selected answers as categorized project notes and search the notes from a task.
+- [x] Inspect linked GitHub and GitLab reviews, inspect CI and ask an agent for analysis. Require confirmation and pin approvals to a revision.
+- [x] Add opt-in responsiveness diagnostics, read-only Prometheus, Grafana and Sentry tools, table column comparisons and Kubernetes deployment image and replica comparisons.
+- [x] Queue reviewed repositories in the publication window, show per-repository results and resume failed pushes or review requests while the window stays open.
+- [x] Apply the strictest shared, project and environment rule to Studio-mediated actions on local, SSH and sandbox projects.
+- [x] Allow an optional backup model on the same backend after transient provider retries in the main built-in run.
+- [x] Report saved turns, errors, task counts and measured tokens by agent, project and period.
+- [x] Rate individual answers, revise ratings and report acceptance among rated answers separately from errors.
+- [x] Build read-only migration checklists for columns and indexes, flag conversions, null checks and destructive changes.
+- [x] Compare desired Deployment specs, labels and annotations across allowed contexts, with optional name filtering and redacted field changes.
+- [x] Keep streaming commands on one line until expanded and check scroll position during eight simulated steps and a long answer with `bash scripts/check-chat-scroll.sh`.
+- [x] Measure late display callbacks and longest display interval while responsiveness monitoring is open.
+- [x] Reuse completed Markdown lines during streaming and bound the rendered answer cache.
+- [x] Lay out long streaming answers in stable blocks and restore continuous text selection on completion. Verify the transition with `bash scripts/check-chat-scroll.sh --long`.
+- [x] Batch thought fragments and tool input progress, flush before structural events and update hidden conversations less often.
+- [x] Reuse the step history while only the answer text changes.
+- [x] Observe turn counts, completed answers and dock activity independently of incoming text, including a buffered tail on failure.
+- [x] Check reading position during streaming and return to the newest message with `bash scripts/check-chat-scroll.sh --reading`.
+- [x] Measure display callback delays through the long chat demo and check reading position during streaming.
+- [x] Verify Prometheus, Grafana and Sentry through the built app's MCP stdio interface and a local HTTP fixture with `python3 scripts/check-monitoring.py`.
+- [ ] Validate integrations against live test projects and profile actual frame presentation during long agent sessions.

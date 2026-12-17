@@ -111,15 +111,15 @@ extension TaskWorkspace {
     /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
     /// tracker.
     func isShown(_ task: ProjectTask) -> Bool {
-        isVisibleBeforeTrackerFilter(task) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
+        isVisibleBeforeTrackerFilter(task, sidebar: true) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
     }
 
-    func isVisibleBeforeTrackerFilter(_ task: ProjectTask) -> Bool {
+    func isVisibleBeforeTrackerFilter(_ task: ProjectTask, sidebar: Bool = false) -> Bool {
         // Done a day ago or more: out of the way, unless it's the one open.
-        if task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
+        if sidebar, task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
         // Nothing happened on it for two weeks (the user, 2026-12-14): out of view, kept in the store — unless an agent
         // works on it, its tracker has news for it, or it is the one open.
-        if task.updatedAt < Date.now.addingTimeInterval(-Self.staleAfter), shownTask != task.id, !isWorking(task.id), trackerNews[task.id] == nil {
+        if sidebar, task.updatedAt < Date.now.addingTimeInterval(-Self.staleAfter), shownTask != task.id, !isWorking(task.id), trackerNews[task.id] == nil {
             return false
         }
         // Cancelled in its tracker before such tasks were taken away: hidden at once.
@@ -132,7 +132,7 @@ extension TaskWorkspace {
         return true
     }
 
-    /// How long a done task stays in the sidebar and on the board: a day.
+    /// How long a done task stays in the sidebar: a day.
     static let doneStaysFor: TimeInterval = 24 * 60 * 60
     /// How long a task untouched stays in view: two weeks.
     static let staleAfter: TimeInterval = 14 * 24 * 60 * 60

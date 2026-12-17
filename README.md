@@ -143,6 +143,23 @@ open build/Build/Products/Debug/AIStudioCode.app
 
 Or open `AIStudio.xcodeproj` and run the **AIStudio** or **AIStudioCode** scheme.
 
+To check chat scrolling, build the Debug app and run these commands in a graphical macOS session.
+Each check starts its own demo with simulated agent output. Leave the demo window visible and untouched.
+
+```sh
+bash scripts/check-chat-scroll.sh             # follow eight commands and a streamed answer
+bash scripts/check-chat-scroll.sh --reading   # hold a reading position and return to the end
+bash scripts/check-chat-scroll.sh --long      # follow 15 commands and 480 Markdown sections
+```
+
+All three checks report geometry in points and require display callbacks from the demo window. In reading mode, the scripted jump to the top contributes to
+`backwards`. Check `drift` while new text arrives and `endGap` after returning. Display callbacks
+measure scheduling delays and cannot establish how many frames reached the screen.
+
+Run `python3 scripts/check-monitoring.py` after building the Debug app to test Prometheus, Grafana
+and Sentry over MCP stdio. A loopback HTTP server checks the request path, bearer token and decoded
+query with a literal plus, an ampersand and Cyrillic text. No service credentials are required.
+
 **AI Studio Code** is AI Studio's editor on its own, built from the same sources: a plain code editor for folders, as VS Code opens them — a folder's files in the code editor with its language servers, Git, the terminal, runs and the debugger; no projects, agents, tasks, chats, databases or clusters. File → Open Folder… (⌘O), Open Recent and New Window (⇧⌘N), a window for each folder; with none, the welcome lists the recent ones. A folder dropped on its Dock icon, opened with it from Finder or given to `open -a "AIStudio Code" <folder>` opens in a window. Each folder's breakpoints, run configurations and layout are kept in the editor's own `AI Studio Code/editor.sqlite`, apart from AI Studio's projects. Its releases are in its own repository, [ai-da-tech/editor](https://github.com/ai-da-tech/editor), where it updates itself from.
 
 A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release of each — AI Studio's here, AI Studio Code's in ai-da-tech/editor — with its disk image and update archive. `bash scripts/make-dmg.sh <version> [folder]` builds the same disk images without publishing anything.

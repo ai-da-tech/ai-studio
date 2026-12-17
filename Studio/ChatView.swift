@@ -31,6 +31,9 @@ struct ChatView<History: View>: View {
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
+    #if DEBUG
+    @State private var streamMeter: FrameMeter?
+    #endif
     @State private var atEnd = true
     @State private var chatID = UUID()
     @State private var scrollingByHand = false
@@ -48,6 +51,14 @@ struct ChatView<History: View>: View {
         geometry.visibleRect.maxY >= geometry.contentSize.height - 16
     }
 
+    private func returnToEnd(_ proxy: ScrollViewProxy) {
+        scrollingByHand = false
+        atEnd = true
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+            proxy.scrollTo("end", anchor: .bottom)
+        }
+    }
+
     private var conversation: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
@@ -57,11 +68,12 @@ struct ChatView<History: View>: View {
                     // giving way to its kept entry left the end scrolled past the content.
                     VStack(alignment: .leading, spacing: 22) {
                         Color.clear.frame(height: 0).id("top")
-                        if History.self == EmptyView.self, session.turns.isEmpty {
+                        if History.self == EmptyView.self, session.turnCount == 0 {
                             EmptyChat(agents: agents)
                         }
                         history()
                         SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn)
+                            .environment(\.followsChatEnd, atEnd && !scrollingByHand)
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
@@ -81,6 +93,18 @@ struct ChatView<History: View>: View {
                     // answer ended well above the message field.
                     Color.clear.frame(height: 1).id("end")
                   }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !atEnd && !scrollingByHand {
+                        Button { returnToEnd(proxy) } label: {
+                            Image(systemName: "arrow.down").frame(width: 26, height: 26)
+                        }
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Go to latest message")
+                        .help("Go to latest message")
+                        .padding(12)
+                    }
                 }
                 .background {
                     Color.clear
@@ -115,29 +139,65 @@ struct ChatView<History: View>: View {
                     scrollingByHand = false
                 }
                 #if DEBUG
-                // Record only geometry in demo runs so the live output and the fold can be checked frame by frame.
+                // Record geometry and display callbacks in demo runs so the live output and the fold can be checked frame by frame.
                 .onScrollGeometryChange(for: CGPoint.self) { geometry in
                     guard ChatScrollTrace.enabled else { return .zero }
                     return CGPoint(x: geometry.visibleRect.maxY, y: geometry.contentSize.height)
                 } action: { _, point in
                     FileHandle.standardError.write(Data("scroll \(CACurrentMediaTime()) \(point.x) \(point.y)\n".utf8))
                 }
+                .onDisappear {
+                    streamMeter?.stop()
+                    streamMeter = nil
+                }
+                .onChange(of: session.isRunning, initial: true) { wasRunning, running in
+                    guard ChatScrollTrace.enabled else { return }
+                    if running, !UserDefaults.standard.bool(forKey: "StudioTestReading") {
+                        streamMeter?.stop()
+                        streamMeter = FrameMeter(view: NSApp.windows.first { $0.identifier?.rawValue == "main" }?.contentView)
+                        streamMeter?.measuring = true
+                    }
+                    guard wasRunning, !running else { return }
+                    if let meter = streamMeter {
+                        meter.stop()
+                        streamMeter = nil
+                        FileHandle.standardError.write(Data("display \(meter.summary)\n".utf8))
+                    }
+                    FileHandle.standardError.write(Data("stream-finished\n".utf8))
+                }
+                .task(id: ObjectIdentifier(session)) {
+                    guard ChatScrollTrace.enabled, UserDefaults.standard.bool(forKey: "StudioTestReading") else { return }
+                    let meter = FrameMeter(view: NSApp.windows.first { $0.identifier?.rawValue == "main" }?.contentView)
+                    meter.measuring = true
+                    defer { meter.stop() }
+                    do {
+                        try await Task.sleep(for: .seconds(7))
+                        atEnd = false
+                        proxy.scrollTo("top", anchor: .top)
+                        try await Task.sleep(for: .seconds(1))
+                        FileHandle.standardError.write(Data("reading-start\n".utf8))
+                        try await Task.sleep(for: .seconds(5))
+                        FileHandle.standardError.write(Data("reading-end\n".utf8))
+                        returnToEnd(proxy)
+                        try await Task.sleep(for: .seconds(3))
+                        FileHandle.standardError.write(Data("resume \(meter.summary)\n".utf8))
+                    } catch { return }
+                }
                 // `-StudioConversationTop YES` shows the conversation from its start, for screenshots of its history.
                 .task {
                     guard UserDefaults.standard.bool(forKey: "StudioConversationTop") else { return }
                     try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled else { return }
+                    atEnd = false
                     proxy.scrollTo("top", anchor: .top)
                 }
                 #endif
                 // Explicit sends may return to the bottom. Streaming uses only the size-change anchor.
-                .onChange(of: [session.queued.count, session.turns.last?.added.count ?? 0, session.turns.count]) { old, new in
+                .onChange(of: [session.queued.count, session.addedCount, session.turnCount]) { old, new in
                     let sent = new[0] > old[0] || new[1] > old[1]
                     let asked = new[2] > old[2] && session.turns.last?.unprompted == false
                     guard sent || asked else { return }
-                    atEnd = true
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
-                        proxy.scrollTo("end", anchor: .bottom)
-                    }
+                    returnToEnd(proxy)
                 }
             }
             // The question and the agents' line share one stack and one animation, so neither slides over the other.
@@ -162,8 +222,8 @@ struct ChatView<History: View>: View {
         }
         // A question from the agent rises over the field and goes back down when answered; the agents' line and
         // the messages waiting slide in and out rather than popping.
-        .animation(.snappy, value: session.approval != nil)
-        .animation(.snappy, value: AgentDock.shows(session, subtasks: subtasks))
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: session.approval != nil)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: AgentDock.shows(session, subtasks: subtasks))
     }
 
     /// Whether ⌘V brings a picture rather than text: the clipboard holds one and the app that copied it put it
@@ -676,7 +736,7 @@ private struct SessionTurns: View {
 
     var body: some View {
         let turns = session.turns
-        let firstActive = turns.firstIndex { !$0.transcript.isFinished && $0.errorMessage == nil } ?? turns.count
+        let firstActive = session.firstActiveTurn ?? turns.count
         let start = min(firstActive, max(0, turns.count - limit))
         if showsFinished, start > 0 {
             EarlierTurns(count: turns.count, limit: $limit)

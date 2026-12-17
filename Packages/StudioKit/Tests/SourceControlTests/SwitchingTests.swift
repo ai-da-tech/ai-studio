@@ -144,6 +144,29 @@ private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -
 
     /// A file's change is found by its full path, in the repository that holds it, so the tree, the tab and the
     /// editor can show its diff; a file with no change has none.
+    @Test func steppingRespectsTheFileFilterAndRepository() async throws {
+        let one = try await repository("filter-one", branch: "main")
+        let two = try await repository("filter-two", branch: "main")
+        for root in [one, two] {
+            _ = try await sh("touch a-test.swift b.txt c-test.swift", in: root)
+        }
+        let changes = ProjectChanges()
+        changes.configure(host: SlowHost("local"), roots: [one, two])
+        #expect(await eventually { changes.count == 6 })
+        changes.scope = one
+        changes.fileFilter = "TEST swift"
+        #expect(changes.position?.count == 2)
+        changes.step(1)
+        #expect(changes.shown?.file.path == "c-test.swift")
+        changes.step(1)
+        #expect(changes.shown?.file.path == "a-test.swift")
+        changes.fileFilter = "nothing"
+        #expect(changes.shown == nil)
+        changes.scope = two
+        #expect(changes.fileFilter.isEmpty)
+        #expect(changes.shown?.root == two)
+    }
+
     @Test func aFilesChangeIsFoundByItsPath() async throws {
         let one = try await repository("find-one", branch: "main")
         let two = try await repository("find-two", branch: "main")

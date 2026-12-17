@@ -7,7 +7,7 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "kubernetes-k8s-mcp", "vault", "apm", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "kubernetes-k8s-mcp", "vault", "apm", "prometheus", "grafana", "sentry", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 

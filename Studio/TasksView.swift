@@ -76,6 +76,9 @@ struct TaskDetail: View {
     var open: (ProjectTask.ID) -> Void = { _ in }
     /// Whether the task's panel — who took part, what it spent — stands at the right (Tasks | Code, ⌥⌘0).
     var showsPanel = false
+    @State private var ratesAnswers = false
+    @State private var workflowOpen = false
+    @State private var knowledgeOpen = false
     @State private var addingSubtask = false
     /// Why creating the task in a tracker failed.
     @State private var handingOffTo: AgentProfile?
@@ -149,6 +152,9 @@ struct TaskDetail: View {
             // `-StudioSheet handOff|subtask|editTask` opens Hand Off to the first other agent, Add Subtask or Edit.
             if DebugSheet.wants("handOff") { handingOffTo = workspace.agents.first { $0.id != task.assignee } }
             if DebugSheet.wants("subtask") { addingSubtask = true }
+            if DebugSheet.wants("feedback") { ratesAnswers = true }
+            if DebugSheet.wants("workflow") { workflowOpen = true }
+            if DebugSheet.wants("knowledge") { knowledgeOpen = true }
             if DebugSheet.wants("editTask") { editing = true }
             // `-StudioTaskAsk <text>` asks it in the task opened, for watching a real run, in the mode
             // `-StudioTaskAskMode <manual|acceptEdits|plan|auto>` when given; `-StudioTaskMap <seconds>` opens the
@@ -161,6 +167,9 @@ struct TaskDetail: View {
             if mapAfter > 0 { Task { try? await Task.sleep(for: .seconds(mapAfter)); session.showsAgents = true } }
             #endif
         }
+        .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+        .sheet(isPresented: $workflowOpen) { TaskWorkflowSheet(task: task, workspace: workspace) }
+        .sheet(isPresented: $knowledgeOpen) { TaskKnowledgeSheet(task: task, workspace: workspace) }
         .sheet(item: $handingOffTo) { agent in
             HandOffSheet(task: task, agent: agent) { note in
                 handingOffTo = nil
@@ -219,7 +228,7 @@ struct TaskDetail: View {
                  }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
                  afterTurn: { start, end in self.comments(comments, from: start, until: end) }) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
-            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.KeptKey(prompt: $0.question, answer: $0.transcript.text) })
+            let live = session.completedKeys
             let later = Set(comments.map(\.id))
             TaskTimeline(task: task, entries: TaskTimeline.collapsingStatusFlips((workspace.entries[task.id] ?? []).filter { entry in
                 guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return !later.contains(entry.id) }
@@ -236,7 +245,7 @@ struct TaskDetail: View {
     /// The tracker's comments that came after this conversation began: they go under the turn they followed, at
     /// the bottom as they arrive, not into the history above the conversation (the user, 2026-12-16).
     private var laterComments: [TaskEntry] {
-        guard let start = session.turns.first?.asked else { return [] }
+        guard let start = session.firstQuestionAt else { return [] }
         return (workspace.entries[task.id] ?? []).filter { entry in
             guard case .trackerComment = entry.kind else { return false }
             return entry.at >= start
@@ -474,6 +483,10 @@ struct TaskDetail: View {
                 }
                 Divider()
             }
+            Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+            Button("Task workflow", systemImage: "list.number") { workflowOpen = true }
+            Button("Project knowledge", systemImage: "books.vertical") { knowledgeOpen = true }
+            Divider()
             Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
             Button("Edit…", systemImage: "pencil") { editing = true }
             if task.parentID != nil { SubtaskCardButton(id: task.id) }

@@ -31,21 +31,14 @@ struct DiffView: View {
     @State private var scrollLink = DiffScrollLink()
 
     /// The rows the changes start at, in the layout shown.
-    private var hunkRows: [Int] {
-        guard let diff = shown.diff, !diff.isBinary else { return [] }
-        if sideBySide { return SideBySide.rows(diff).enumerated().filter { $0.element.hunk != nil }.map(\.offset) }
-        return diff.lines.enumerated().filter { $0.element.kind == .hunk }.map(\.offset)
-    }
-
-    private func jump(_ by: Int) {
-        let rows = hunkRows
+    private func jump(_ by: Int, rows: [Int]) {
         guard !rows.isEmpty else { return }
         hunk = min(max(hunk + by, 0), rows.count - 1)
         target = rows[hunk]
     }
 
     /// From file to file and from change to change, without going back to the list.
-    @ViewBuilder private var navigation: some View {
+    @ViewBuilder private func navigation(_ hunkRows: [Int]) -> some View {
         if let changes, let position = changes.position, position.count > 1 {
             ControlGroupBox {
                 Button { changes.step(-1) } label: { Image(systemName: "chevron.up") }
@@ -68,12 +61,12 @@ struct DiffView: View {
         let count = hunkRows.count
         if count > 1 {
             ControlGroupBox {
-                Button { jump(-1) } label: { Image(systemName: "arrow.up.to.line") }
+                Button { jump(-1, rows: hunkRows) } label: { Image(systemName: "arrow.up.to.line") }
                     .keyboardShortcut(.upArrow, modifiers: [.option])
                     .disabled(hunk == 0)
                     .help("Previous change in the file (⌥↑)")
                     .accessibilityLabel("Previous change")
-                Button { jump(1) } label: { Image(systemName: "arrow.down.to.line") }
+                Button { jump(1, rows: hunkRows) } label: { Image(systemName: "arrow.down.to.line") }
                     .keyboardShortcut(.downArrow, modifiers: [.option])
                     .disabled(hunk >= count - 1)
                     .help("Next change in the file (⌥↓)")
@@ -84,6 +77,9 @@ struct DiffView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            let rows = sideBySide ? shown.diff.map(SideBySide.rows) : nil
+            let hunks = rows.map { list in list.indices.filter { list[$0].hunk != nil } }
+                ?? shown.diff.map { diff in diff.lines.indices.filter { diff.lines[$0].kind == .hunk } } ?? []
             let layout = compactHeader ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
             layout {
                 HStack(spacing: 10) {
@@ -109,7 +105,7 @@ struct DiffView: View {
                         Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)
                     }
                     Spacer(minLength: 0)
-                    navigation
+                    navigation(hunks)
                 }
                 HStack(spacing: 8) {
                     Picker("Layout", selection: $sideBySide) {
@@ -149,7 +145,7 @@ struct DiffView: View {
             .frame(height: compactHeader ? 72 : 40)
             .onGeometryChange(for: Bool.self) { $0.size.width < 740 } action: { compactHeader = $0 }
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            content
+            content(rows)
                 .onChange(of: target) { _, row in
                     guard let row else { return }
                     scrollRequest = DiffScroll(line: row)
@@ -157,7 +153,7 @@ struct DiffView: View {
                 }
         }
         // Another file, or the other layout, starts from its first change.
-        .onChange(of: shown.file.path) { hunk = 0 }
+        .onChange(of: shown.fullPath) { hunk = 0; scrollRequest = nil }
         .onChange(of: sideBySide) { hunk = 0 }
     }
 
@@ -213,7 +209,7 @@ struct DiffView: View {
                 }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(_ rows: [SideBySide.Row]?) -> some View {
         if let error = shown.error {
             Text(verbatim: error)
                 .font(.code())
@@ -227,8 +223,7 @@ struct DiffView: View {
                 note("No differences.")
             } else {
                 // One text a column, so lines are selected across and copied as code (the user, 2026-12-14).
-                if sideBySide {
-                    let rows = SideBySide.rows(diff)
+                if let rows {
                     HStack(spacing: 0) {
                         DiffText(lines: rows.map { row in row.hunk.map { DiffTextLine($0, runs: nil) } ?? row.left.map { DiffTextLine($0, runs: runs(for: $0, in: shown)) } ?? DiffTextLine() },
                                  numbers: .old, scroll: scrollRequest, linked: scrollLink, version: changes.map { "\($0.diffRevision)" })

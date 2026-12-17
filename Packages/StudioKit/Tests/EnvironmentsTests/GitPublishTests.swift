@@ -48,6 +48,22 @@ struct GitPublishTests {
         let commit = try await GitPublish.commitAndPush(GitPublish.Plan(branch: "ai/1a2b3c4d-fix-a", message: message), in: work, on: host) { await steps.add($0) }
         #expect(await steps.all == [.branched, .committed, .pushed])
 
+        let after = try await GitPublish.state(of: work, on: host)
+        func resumes(_ current: GitPublish.State) -> Bool {
+            GitPublish.canResume(current, preview: before, branch: "ai/1a2b3c4d-fix-a", commit: commit)
+        }
+        #expect(resumes(after))
+        #expect(!resumes(before))
+        var moved = after
+        moved.revision = "other"
+        #expect(!resumes(moved))
+        moved = after
+        moved.destination = "other"
+        #expect(!resumes(moved))
+        var restaged = before
+        restaged.indexFingerprint = "other"
+        #expect(!GitPublish.canResume(restaged, preview: before, branch: "topic", commit: nil))
+
         let check = try await host.run("""
             git -C ../remote.git rev-parse ai/1a2b3c4d-fix-a && git log -1 --format=%B && git show --name-only --format= HEAD && \
             git symbolic-ref --short HEAD && git status --porcelain
@@ -136,5 +152,36 @@ struct GitLabRemoteTests {
         }
         #expect(GitPublish.gitLabProject(fromRemote: "git@github.com:acme/app.git") == nil, "GitHub is GitHub")
         #expect(GitPublish.gitLabProject(fromRemote: "/local/path/repo") == nil)
+    }
+}
+
+extension GitPublishTests {
+    @Test func retryPushAfterRemoteReturnsUsesTheSameCommit() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "retry-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let host = LocalHost()
+        let folder = root.path(percentEncoded: false)
+        let setup = try await host.run("""
+            git init -q -b main && git config user.email t@example.com && git config user.name T &&
+            git remote add origin ./offline.git && git commit -qm base --allow-empty &&
+            echo first > file && git add file
+            """, in: folder, timeout: .seconds(30))
+        try #require(setup.status == 0)
+        let preview = try await GitPublish.state(of: folder, on: host)
+        let plan = GitPublish.Plan(branch: "topic", message: "one change")
+        let commit = try await GitPublish.commit(plan, in: folder, on: host)
+        await #expect(throws: HostFailure.self) {
+            try await GitPublish.push(plan.branch, in: folder, on: host)
+        }
+        let restored = try await host.run("git init -q --bare offline.git && echo second > file && git add file",
+                                          in: folder, timeout: .seconds(30))
+        try #require(restored.status == 0)
+        let current = try await GitPublish.state(of: folder, on: host)
+        try #require(GitPublish.canResume(current, preview: preview, branch: plan.branch, commit: commit))
+        try await GitPublish.push(plan.branch, in: folder, on: host)
+        let remote = try await host.run("git -C offline.git rev-parse topic", in: folder, timeout: .seconds(30))
+        #expect(remote.output.trimmingCharacters(in: .whitespacesAndNewlines) == commit)
+        #expect(current.staged == ["file"])
     }
 }

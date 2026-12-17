@@ -30,6 +30,7 @@ public enum AgentEvent: Sendable, Equatable {
 }
 
 public enum RestartReason: Sendable, Equatable {
+    case fallback(model: String)
     /// The provider failed in a way worth another try: what it said, the try that comes next of how many, after how long.
     case failed(message: String, attempt: Int, of: Int, after: TimeInterval)
     /// The turn ran out of output in the middle of a tool call: asked again with this output limit.
@@ -52,6 +53,8 @@ public struct AgentRuntime: Sendable {
     public let tools: [any Tool]
     public let gate: any PermissionGate
     public let hooks: (any ToolHooks)?
+    /// Optional model on this same backend, used once ordinary retries are exhausted.
+    public var fallbackModel: String?
     /// How a retry waits; tests make it instant.
     public var pause: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     /// What the user wrote while the agent worked, taken between its steps: each joins the conversation before the
@@ -95,6 +98,7 @@ public struct AgentRuntime: Sendable {
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
         // How far the estimate is from the provider's own count, from the last step: tokens per estimated token.
         var scale = 1.0
+        var activeModel = profile.model
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
             // Old tool results cleared once they are most of the conversation: what the model sees and what is kept
@@ -112,14 +116,14 @@ public struct AgentRuntime: Sendable {
                 transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
             }
             var request = ModelRequest(
-                model: profile.model,
+                model: activeModel,
                 system: profile.systemPrompt,
                 messages: sent,
                 // MCP servers' tools as the agent loaded them (ToolLoading), from the whole conversation.
                 tools: tools,
                 maxTokens: profile.maxTokens,
-                effort: profile.effort,
-                context: profile.context
+                effort: activeModel == profile.model ? profile.effort : nil,
+                context: activeModel == profile.model ? profile.context : nil
             )
             var turn: ModelTurn
             do {
@@ -141,6 +145,16 @@ public struct AgentRuntime: Sendable {
                 request = ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
                                        maxTokens: request.maxTokens, effort: request.effort, context: request.context)
                 turn = try await ask(request, emit: emit)
+            } catch {
+                try Task.checkCancellation()
+                guard activeModel == profile.model, let backup = fallbackModel?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !backup.isEmpty, backup != activeModel,
+                      let failure = error as? any TransientError, failure.isTransient else { throw error }
+                activeModel = backup
+                emit(.restarted(.fallback(model: backup)))
+                request = ModelRequest(model: backup, system: request.system, messages: request.messages,
+                                       tools: request.tools, maxTokens: request.maxTokens)
+                turn = try await ask(request, emit: emit)
             }
             // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
             // file being written). It is asked once more with room to finish; the cut-off turn isn't kept, but what
@@ -148,7 +162,7 @@ public struct AgentRuntime: Sendable {
             // A turn that spent it all thinking, with nothing said, is asked again the same way.
             if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty || !Self.saysSomething(turn.parts),
                profile.maxTokens < Self.retryOutputLimit {
-                if let usage = turn.usage { emit(.usage(usage)) }
+                if let usage = turn.usage { emit(activeModel == profile.model ? .usage(usage) : .usageOf(model: activeModel, usage)) }
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
                 do {
                     turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
@@ -158,7 +172,7 @@ public struct AgentRuntime: Sendable {
                 }
             }
             if let usage = turn.usage {
-                emit(.usage(usage))
+                emit(activeModel == profile.model ? .usage(usage) : .usageOf(model: activeModel, usage))
                 if usage.input > 0, estimate > 0 { scale = max(1, Double(usage.input) / Double(estimate)) }
             }
             let calls = turn.toolCalls

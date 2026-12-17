@@ -290,6 +290,7 @@ private struct GeneralSettings: View {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
             #if !EDITOR_ONLY
+            DiagnosticsSection()
             AgentWorkSettings()
             NotificationSettings()
             DictationSettings()

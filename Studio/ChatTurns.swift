@@ -302,15 +302,20 @@ struct ComposerAgentLabel: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var followsChatEnd = true
+}
+
 /// Measure the natural height independently of the animated frame. A new measurement retargets
 /// the current animation, even if a command finishes before the previous lines have settled.
 private struct StreamingHeight: ViewModifier {
     let active: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.followsChatEnd) private var followsEnd
     @State private var height: CGFloat?
 
     func body(content: Content) -> some View {
-        let animateHeight = active && !reduceMotion
+        let animateHeight = active && followsEnd && !reduceMotion
         content
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize?.self) { geometry in

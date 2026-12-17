@@ -142,3 +142,41 @@ func redisToolsReadAlwaysAndWriteWhenAllowed() async throws {
     _ = await cleanup.call("redis_execute", ["command": .string("DEL \(prefix):user \(prefix):list")])
     await cleanup.close()
 }
+
+@Test func compareColumnsFlagsNewRequiredValues() throws {
+    func column(_ name: String, nullable: Bool) throws -> SQLSession.ColumnInfo {
+        let data = try JSONSerialization.data(withJSONObject: [
+            "name": name, "type": "int", "nullable": nullable, "primaryKey": false
+        ])
+        return try JSONDecoder().decode(SQLSession.ColumnInfo.self, from: data)
+    }
+    let report = try SQLTools.compareColumns(
+        [column("old", nullable: true), column("id", nullable: true)],
+        [column("id", nullable: false), column("count", nullable: false), column("extra", nullable: true)])
+    #expect(report["dropped"] as? [String] == ["old"])
+    #expect(report["added"] as? [String] == ["count", "extra"])
+    #expect(report["check_backfill"] as? [String] == ["id", "count"])
+}
+
+@Test func migrationChecklistChecksExistingNullsAndIgnoresIndexCounters() throws {
+    func column(_ value: String) throws -> SQLSession.ColumnInfo {
+        try JSONDecoder().decode(SQLSession.ColumnInfo.self, from: Data(value.utf8))
+    }
+    let old = try column(#"{"name":"amount","type":"int","nullable":true,"primaryKey":false}"#)
+    let new = try column(#"{"name":"amount","type":"bigint","nullable":false,"default":"0","primaryKey":false}"#)
+    let dropped = try column(#"{"name":"legacy","type":"int","nullable":true,"primaryKey":false}"#)
+    let original = SQLSession.IndexInfo(name: "idx", columns: "amount", unique: true, primary: false)
+    var current = original
+    current.scans = 100
+    current.size = 9999
+    let unchanged = SQLTools.migrationPlan([old], [old], oldIndexes: [original], newIndexes: [current])
+    #expect((unchanged["migration_checklist"] as? [[String: Any]])?.isEmpty == true)
+    current.partial = "amount > 0"
+    let plan = SQLTools.migrationPlan([old, dropped], [new], oldIndexes: [original], newIndexes: [current])
+    let steps = try #require(plan["migration_checklist"] as? [[String: Any]]).compactMap { $0["action"] as? String }
+    #expect(plan["check_backfill"] as? [String] == ["amount"])
+    #expect(steps.contains("check_duplicates_before_unique_indexes"))
+    #expect(steps.contains("review_index_rebuilds"))
+    #expect(steps.contains("validate_type_conversions"))
+    #expect(steps.last == "remove_columns_after_consumer_migration")
+}

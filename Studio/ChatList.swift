@@ -216,10 +216,10 @@ struct ChatPage: View {
                  preview: PreviewPanels.chats) {
             // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
             // so nothing moves when it is kept.
-            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.KeptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })
+            let live = session.completedKeys
             let turns = (list.turns[chat.id] ?? []).filter { !live.contains(ChatList.KeptKey(prompt: $0.prompt, answer: $0.answer)) }
             VStack(alignment: .leading, spacing: 20) {
-                if turns.isEmpty, session.turns.isEmpty {
+                if turns.isEmpty, session.turnCount == 0 {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Ask anything")
                             .font(.title2.weight(.semibold))

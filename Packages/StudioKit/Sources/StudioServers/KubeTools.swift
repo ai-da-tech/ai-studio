@@ -136,6 +136,10 @@ public struct KubeTools: Sendable {
         return [
             Tool(name: "kube_contexts", description: "The kubeconfig's contexts this server may read, with their cluster and API server, the default one, and the namespaces it is limited to.",
                  inputSchema: KafkaTools.schema([:]), annotations: read),
+            Tool(name: "kube_compare_deployments", description: "Compare desired Deployment specs, labels and annotations across two allowed contexts in one namespace. Reports changed paths, images and replicas. Other values are withheld. Arrays are compared by position.",
+                 inputSchema: KafkaTools.schema(["context": context, "other_context": Self.string("Second context"), "namespace": namespace,
+                                                 "name": Self.string("Optional exact Deployment name for a focused comparison")],
+                                                required: ["context", "other_context", "namespace"]), annotations: read),
             Tool(name: "kube_status", description: "The cluster's health now, only what needs attention: nodes (ready, memory/disk/PID pressure, kubelet version), pods not running or not ready by namespace with why, deployments, statefulsets and daemonsets short of ready replicas, containers restarted in the last hour, volume claims not bound, failed jobs and cronjobs whose last run failed. Start here; kube_errors tells what went wrong over a period.",
                  inputSchema: KafkaTools.schema(["context": context, "namespace": namespace]), annotations: read),
             Tool(name: "kube_errors", description: "What went wrong in a period: Warning events grouped by reason and object with their count, first and last time and message; containers crash-looping, failing to pull their image, failed or OOMKilled, with their last termination (reason, exit code, when) and the tail of the crashed container's log when it crashed in the period; jobs that failed in it; nodes that turned not ready. Kubernetes keeps events about an hour by default, so older periods show less of them.",
@@ -210,6 +214,7 @@ public struct KubeTools: Sendable {
     func answer(_ name: String, _ arguments: [String: Value]) async throws -> Any {
         switch name {
         case "kube_contexts": return try await contexts()
+        case "kube_compare_deployments": return try await compareDeployments(arguments)
         case "kube_status": return try await status(arguments)
         case "kube_errors": return try await errors(arguments)
         case "kube_logs": return try await logs(arguments)
@@ -484,5 +489,103 @@ public struct KubeTools: Sendable {
     static func involved(_ event: JSONNode) -> (kind: String, name: String, namespace: String) {
         let object = event["involvedObject"] ?? event["regarding"]
         return (object?["kind"]?.string ?? "", object?["name"]?.string ?? "", object?["namespace"]?.string ?? namespace(event))
+    }
+}
+
+extension KubeTools {
+    func compareDeployments(_ arguments: [String: Value]) async throws -> Any {
+        let second = Self.text(arguments, "other_context")
+        guard !second.isEmpty, !Self.text(arguments, "context").isEmpty, !Self.text(arguments, "namespace").isEmpty else {
+            throw Problem("Give context, other_context and namespace.")
+        }
+        let namespace = Self.text(arguments, "namespace")
+        let requested = Self.text(arguments, "name")
+        func validLabel(_ label: Substring) -> Bool {
+            !label.isEmpty && label.count <= 63 && label.first != "-" && label.last != "-" &&
+                label.utf8.allSatisfy { (97...122).contains($0) || (48...57).contains($0) || $0 == 45 }
+        }
+        guard validLabel(namespace[...]), requested.isEmpty || (requested.count <= 253 &&
+              requested.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(validLabel)) else {
+            throw Problem("Invalid namespace or Deployment name.")
+        }
+        let query = requested.isEmpty ? [:] : ["fieldSelector": "metadata.name=" + requested]
+        let scopes = try scopes(arguments)
+        let first = try await target(arguments)
+        var other = arguments
+        other["context"] = .string(second)
+        let last = try await target(other)
+        func snapshot(_ api: API) async throws -> [String: JSONNode] {
+            let response = try await list(api, .deployment, scopes, query: query)
+            guard !response.more else { throw Problem("Too many deployments for a complete comparison.") }
+            var result: [String: JSONNode] = [:]
+            for item in response.items {
+                let name = Self.name(item)
+                if !requested.isEmpty && name != requested { continue }
+                guard !name.isEmpty, result[name] == nil, case .object = item["spec"] else {
+                    throw Problem("Incomplete or ambiguous Deployment list.")
+                }
+                result[name] = item
+            }
+            return result
+        }
+        let a = try await snapshot(first.api)
+        let b = try await snapshot(last.api)
+        let names = Set(a.keys).union(b.keys).sorted()
+        if !requested.isEmpty && names.isEmpty { throw Problem("Deployment missing in both contexts.") }
+        let changes: [[String: Any]] = names.compactMap { name in
+            let before = a[name], after = b[name]
+            let paths = Self.deploymentPaths(before, after)
+            guard !paths.isEmpty else { return nil }
+            return ["deployment": name, "change": before == nil ? "added" : after == nil ? "removed" : "modified",
+                    "before": Self.deploymentSummary(before), "after": Self.deploymentSummary(after),
+                    "changed_paths": Array(paths.prefix(100)), "omitted_paths": max(0, paths.count - 100)]
+        }
+        return ["from": first.context.name, "to": last.context.name, "namespace": namespace,
+                "compared": names.count, "changed": changes.count, "differences": changes] as [String: Any]
+    }
+
+    private static func deploymentSummary(_ item: JSONNode?) -> [String: String] {
+        guard let item else { return [:] }
+        var values = ["replicas": String(item.at("spec", "replicas")?.int ?? 1)]
+        for field in ["containers", "initContainers"] {
+            for container in item.at("spec", "template", "spec", field)?.items ?? [] {
+                guard let name = container["name"]?.string else { continue }
+                values[field + "/" + name] = container["image"]?.string
+            }
+        }
+        return values
+    }
+
+    /// Compare desired state only. Never copy free-form map keys or leaf values into the path report.
+    static func deploymentPaths(_ before: JSONNode?, _ after: JSONNode?) -> [String] {
+        guard let before, let after else { return ["$"] }
+        var paths: [String] = []
+        let opaque: Set<String> = ["labels", "annotations", "matchLabels", "nodeSelector", "data", "options"]
+        func visit(_ a: JSONNode?, _ b: JSONNode?, _ path: String, hidden: Bool = false) {
+            switch (a, b) {
+            case (.object(let lhs), .object(let rhs)):
+                let left = Dictionary(lhs.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+                let right = Dictionary(rhs.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+                for key in Set(left.keys).union(right.keys).sorted() {
+                    if path == "metadata.annotations" && ["kubectl.kubernetes.io/last-applied-configuration",
+                                                           "deployment.kubernetes.io/revision"].contains(key) { continue }
+                    let child = hidden ? path : path + "." + key
+                    visit(left[key], right[key], child, hidden: hidden || opaque.contains(key))
+                }
+            case (.array(let lhs), .array(let rhs)):
+                for index in 0..<max(lhs.count, rhs.count) {
+                    visit(index < lhs.count ? lhs[index] : nil, index < rhs.count ? rhs[index] : nil,
+                          hidden ? path : path + "[\(index)]", hidden: hidden)
+                }
+            default:
+                if a != b && paths.last != path { paths.append(path) }
+            }
+        }
+        visit(before["spec"], after["spec"], "spec")
+        for field in ["labels", "annotations"] {
+            visit(before.at("metadata", field) ?? .object([]), after.at("metadata", field) ?? .object([]),
+                  "metadata." + field, hidden: true)
+        }
+        return paths
     }
 }

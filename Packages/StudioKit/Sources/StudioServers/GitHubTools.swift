@@ -144,6 +144,16 @@ public struct GitHubTools: Sendable {
                 annotations: read
             ),
         ]
+        for (name, description) in [
+            ("github_get_pull_request", "Read a pull request and its current head SHA, source and target branches."),
+            ("github_pull_request_files", "Changed files with patches when available. Page through the results, and check the head SHA before approving."),
+            ("github_pull_request_comments", "Read one page of discussion comments, inline comments and review decisions.")
+        ] {
+            tools.append(Tool(name: name, description: description,
+                              inputSchema: KafkaTools.schema(["repo": Self.repo, "pull_request": limit("Pull request number."),
+                                                             "page": limit("Page, starting at 1. Up to 30 entries per list.")],
+                                                            required: ["pull_request"]), annotations: read))
+        }
         if allowsApprovals {
             tools.append(Tool(
                 name: "github_approve_pull_request",
@@ -171,6 +181,7 @@ public struct GitHubTools: Sendable {
     private func answer(_ name: String, _ args: Arguments) async throws -> Any {
         switch name {
         case "github_approve_pull_request" where allowsApprovals: try await approve(args)
+        case "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments": try await pullRequest(name, args)
         case "github_ci_status": try await status(args)
         case "github_ci_errors": try await errors(args)
         case "github_slow_jobs": try await slow(args)
@@ -180,6 +191,39 @@ public struct GitHubTools: Sendable {
         case "github_job_log": try await jobLog(args)
         default: throw KafkaTools.Problem("There's no tool \(name).")
         }
+    }
+
+    private func pullRequest(_ name: String, _ args: Arguments) async throws -> JSON {
+        let repo = try repository(args)
+        guard let number = args.integer("pull_request"), number > 0 else {
+            throw KafkaTools.Problem("Give a positive pull_request number.")
+        }
+        let path = "repos/\(repo)/pulls/\(number)"
+        let page = max(1, args.integer("page") ?? 1)
+        let query = ["page": String(page), "per_page": "30"]
+        let pull = try await object(path)
+        let sha = (pull["head"] as? JSON)?["sha"] as? String ?? ""
+        var result: JSON = ["number": number, "head_sha": sha, "page": page]
+        if name == "github_get_pull_request" {
+            result.merge(Self.picked(pull, ["title", "state", "body", "html_url", "draft", "merged", "mergeable", "changed_files", "additions", "deletions"])) { a, _ in a }
+            for side in ["head", "base"] { result[side] = (pull[side] as? JSON)?["ref"] }
+        } else if name == "github_pull_request_files" {
+            let files = try await list(path + "/files", query)
+            let after = try await object(path)
+            guard !sha.isEmpty, (after["head"] as? JSON)?["sha"] as? String == sha else {
+                throw KafkaTools.Problem("The pull request changed while loading files. Reload the current revision.")
+            }
+            result["files"] = files.map { Self.picked($0, ["filename", "previous_filename", "status", "additions", "deletions", "patch"]) }
+        } else {
+            for (key, endpoint) in [("discussion", "repos/\(repo)/issues/\(number)/comments"), ("inline", path + "/comments"), ("reviews", path + "/reviews")] {
+                result[key] = try await list(endpoint, query).map { item in
+                    var row = Self.picked(item, ["id", "state", "body", "path", "line", "commit_id", "html_url", "created_at", "submitted_at"])
+                    row["author"] = (item["user"] as? JSON)?["login"]
+                    return row
+                }
+            }
+        }
+        return result
     }
 
     /// GitHub accepts reviews of older commits. Check the head first and bind the review to the

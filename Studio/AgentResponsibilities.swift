@@ -75,3 +75,62 @@ struct ProjectAgentInstructions: View {
         }
     }
 }
+
+struct AgentAccessSection: View {
+    let handle: String
+    let leads: Bool
+    var project: UUID?
+    @State private var environment = ""
+
+    var body: some View {
+        Section {
+            Picker("Project environment", selection: $environment) {
+                Text("All environments").tag("")
+                Text("This Mac").tag("local")
+                Text("SSH").tag("ssh")
+                Text("Sandbox").tag("sandbox")
+            }
+            ForEach(AgentAction.allCases, id: \.self) { action in
+                if action != .delegation || leads {
+                    let key = action.key(handle, project: project, environment: environment.isEmpty ? nil : environment)
+                    AgentActionPicker(action: action, key: key).id(key)
+                }
+            }
+        } header: {
+            Text("Additional restrictions")
+        } footer: {
+            Text("The strictest shared, project and environment rule applies.")
+            Text("Applies to calls checked by Studio, even in Auto. These settings cannot grant tools or control commands run independently by external programs.")
+        }
+    }
+}
+
+private struct AgentActionPicker: View {
+    let action: AgentAction
+    @AppStorage private var rule: AgentAction.Rule
+
+    init(action: AgentAction, key: String) {
+        self.action = action
+        _rule = AppStorage(wrappedValue: .inherit, key)
+    }
+
+    private var title: LocalizedStringKey {
+        switch action {
+        case .delegation: "Subtasks"
+        case .review: "MR and PR approvals"
+        case .tracker: "Tracker updates"
+        case .infrastructure: "Infrastructure"
+        case .commands: "Shell commands"
+        case .edits: "Other writes"
+        case .external: "Other external actions"
+        }
+    }
+
+    var body: some View {
+        Picker(title, selection: $rule) {
+            Text("Default").tag(AgentAction.Rule.inherit)
+            Text("Ask each time").tag(AgentAction.Rule.ask)
+            Text("Deny").tag(AgentAction.Rule.deny)
+        }
+    }
+}

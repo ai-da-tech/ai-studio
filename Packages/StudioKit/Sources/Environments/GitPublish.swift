@@ -23,6 +23,9 @@ public enum GitPublish {
         public var gitLabProject: GitLabProject?
         /// Paths in the index, as they will be committed.
         public var staged: [String]
+        public var revision: String
+        public var destination: String
+        public var indexFingerprint: String
     }
 
     /// A project on a GitLab server, gitlab.com or a company's own: `https://gitlab.acme.com` and `group/sub/app`.
@@ -113,8 +116,18 @@ public enum GitPublish {
             branch: branch.isEmpty ? nil : branch,
             gitHubRepository: gitHubRepository(fromRemote: remote),
             gitLabProject: gitLabProject(fromRemote: remote),
-            staged: staged.split(separator: "\n").map(String.init)
+            staged: staged.split(separator: "\n").map(String.init),
+            revision: try await output("git rev-parse --verify HEAD 2>/dev/null || true", in: repository, on: host),
+            destination: try await output("git remote get-url --push --all origin 2>/dev/null | git hash-object --stdin", in: repository, on: host),
+            indexFingerprint: try await output("git ls-files --stage -z | git hash-object --stdin", in: repository, on: host)
         )
+    }
+
+    /// Recheck a saved publication without requiring the original staged files after a commit.
+    public static func canResume(_ current: State, preview: State, branch: String, commit: String?) -> Bool {
+        guard let commit else { return current == preview }
+        return current.branch == branch && current.revision == commit && current.destination == preview.destination
+            && current.gitHubRepository == preview.gitHubRepository && current.gitLabProject == preview.gitLabProject
     }
 
     /// One step done, for the progress shown while publishing.

@@ -34,6 +34,7 @@ public final class ProjectChanges {
     }
 
     public private(set) var repositories: [Repository] = []
+    @ObservationIgnored public private(set) var refreshCount = 0
     public private(set) var isLoading = false
     public private(set) var shown: Shown?
     private var host: (any ProjectHost)?
@@ -97,6 +98,7 @@ public final class ProjectChanges {
             return
         }
         isLoading = true
+        refreshCount += 1
         let generation = hosts.latest
         Task {
             let before = repositories.map(\.files)
@@ -153,6 +155,7 @@ public final class ProjectChanges {
     private var reading: String?
 
     public func show(_ file: ChangedFile, in root: String) {
+        if !fileFilter.isEmpty && matching([file]).isEmpty { fileFilter = "" }
         let key = root + "\u{0}" + file.path
         // Asked twice while it is read — a click and the list's selection — it is read once; but the diff stepped
         // to another file meanwhile comes back.
@@ -171,12 +174,30 @@ public final class ProjectChanges {
         shown = nil
     }
 
+    public var fileFilter = "" {
+        didSet {
+            guard oldValue != fileFilter else { return }
+            if let shown, matching([shown.file]).isEmpty { self.shown = nil }
+            showFirst()
+        }
+    }
+
+    public func matching(_ files: [ChangedFile]) -> [ChangedFile] {
+        let words = fileFilter.lowercased().split(separator: " ")
+        guard !words.isEmpty else { return files }
+        return files.filter { file in
+            let path = file.path.lowercased()
+            return words.allSatisfy { path.contains($0) }
+        }
+    }
+
     /// The repository Git works with, whose changes the Git page lists and steps through; nil for all of them.
     /// Set by the page from Git's repository: the files and the branch beside the project's name are about one
     /// repository, and its changes were shown with another's (the user, 2026-12-14).
     public var scope: String? {
         didSet {
             guard scope != oldValue else { return }
+            fileFilter = ""
             if let shown, let scope, shown.root != scope { self.shown = nil }
             showFirst()
         }
@@ -184,7 +205,7 @@ public final class ProjectChanges {
 
     /// Every changed file with its repository, in the list's order, of the repository in scope.
     private var all: [(root: String, file: ChangedFile)] {
-        repositories.filter { scope == nil || $0.root == scope }.flatMap { repository in repository.files.map { (repository.root, $0) } }
+        repositories.filter { scope == nil || $0.root == scope }.flatMap { repository in matching(repository.files).map { (repository.root, $0) } }
     }
 
     /// Where the shown file stands among the changed ones, from 0.
@@ -197,10 +218,10 @@ public final class ProjectChanges {
     /// The next changed file's diff, or the one before; round from the last to the first.
     public func step(_ by: Int) {
         let all = all
-        guard let position, all.count > 1 else { return }
-        let next = all[(position.index + by + all.count) % all.count]
-        shown = Shown(root: next.root, file: next.file)
-        Task { await load(next.file, in: next.root) }
+        guard all.count > 1, let shown = self.shown,
+              let index = all.firstIndex(where: { $0.root == shown.root && $0.file.path == shown.file.path }) else { return }
+        let next = all[(index + (by % all.count) + all.count) % all.count]
+        show(next.file, in: next.root)
     }
 
     /// With no diff shown, the first changed file's: the Changes side never stands empty while something is changed.

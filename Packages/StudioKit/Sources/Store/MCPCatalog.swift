@@ -136,7 +136,7 @@ public enum MCPCatalog {
         return nil
     }
 
-    public static let presets: [MCPPreset] = [xcode, github, githubActions, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, kubernetesK8sMCP, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, githubActions, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, kubernetesK8sMCP, vault, apm, prometheus, grafana, sentry, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -440,6 +440,23 @@ public enum MCPCatalog {
             .init("\(prefix)_CA_FILE", "Or its certificate file", placeholder: "/path/to/ca.pem", section: "Server's certificate",
                   shownWhen: ["\(prefix)_SKIP_VERIFY": false]),
         ]
+    }
+
+    static let prometheus = monitoring("Prometheus", "PromQL queries and active alerts", "https://prometheus.io/docs/prometheus/latest/querying/api/")
+    static let grafana = monitoring("Grafana", "Search dashboards by name and tag", "https://grafana.com/docs/grafana/latest/developers/http_api/folder_dashboard_search/")
+    static let sentry = monitoring("Sentry", "Search grouped issues in an organization", "https://docs.sentry.io/api/events/list-an-organizations-issues/")
+
+    private static func monitoring(_ name: String, _ summary: String, _ docs: String) -> MCPPreset {
+        let kind = name.lowercased()
+        let prefix = name.uppercased()
+        let fields: [MCPPreset.Field] = [
+            .init(prefix + "_URL", "Address", placeholder: "https://host", required: true),
+            .init(prefix + "_TOKEN", "Bearer token", kind: .secret, required: kind == "sentry")
+        ] + (kind == "sentry" ? [.init("SENTRY_ORGANIZATION", "Organization slug", required: true)] : [])
+        return MCPPreset(id: kind, name: name, summary: summary, category: .infrastructure, needs: "",
+                         docs: URL(string: docs)!, fields: fields) { values in
+            .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", kind], env: environment(values, fields.map(\.id)))
+        }
     }
 
     static let apm = MCPPreset(

@@ -345,6 +345,14 @@ public final class StudioDatabase: Sendable {
                 table.add(column: "hints", .jsonText).notNull().defaults(to: "[]")
             }
         }
+        migrator.registerMigration("v34: explicit answer feedback") { db in
+            try db.execute(sql: """
+                CREATE TABLE answerFeedback (
+                    entryID BLOB PRIMARY KEY NOT NULL REFERENCES taskEntry(id) ON DELETE CASCADE,
+                    outcome TEXT NOT NULL CHECK(outcome IN ('accepted', 'rework'))
+                )
+                """)
+        }
         return migrator
     }
 }

@@ -15,12 +15,14 @@ private struct Flaky: TransientError, LocalizedError {
 private final class TryingBackend: ModelBackend {
     let tries: [(events: [ModelEvent], error: (any Error)?)]
     let count = Mutex(0)
+    let models = Mutex<[String]>([])
 
     init(_ tries: [(events: [ModelEvent], error: (any Error)?)]) {
         self.tries = tries
     }
 
     func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        models.withLock { $0.append(request.model) }
         let index = count.withLock { count in
             defer { count += 1 }
             return count
@@ -344,4 +346,24 @@ private struct Writers: Tool {
     // Still nothing said: the turn says why instead of going in empty.
     #expect(kept.last?.role == .assistant)
     #expect(kept.last?.text.contains("cut off by the output limit") == true)
+}
+
+@Test func fallbackOnlyAfterTransientFailures() async throws {
+    let failures = Array(repeating: (events: [ModelEvent.text("discard")], error: Flaky() as (any Error)?), count: Retry.attempts + 1)
+    let backend = TryingBackend(failures + [(done("ok"), nil)])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.pause = { _ in }
+    runtime.fallbackModel = "backup"
+    let events = try await collect(runtime.run(profile, messages: [.user("Hi")]))
+    #expect(backend.models.withLock { $0 } == Array(repeating: profile.model, count: Retry.attempts + 1) + ["backup"])
+    #expect(events.contains(.restarted(.fallback(model: "backup"))))
+    #expect(events.contains(.usageOf(model: "backup", TokenUsage(input: 10, output: 2))))
+    var transcript = RunTranscript()
+    events.forEach { transcript.apply($0) }
+    #expect(transcript.text == "ok")
+    let denied = TryingBackend([([], Flaky(isTransient: false)), (done("unexpected"), nil)])
+    var other = AgentRuntime(backend: denied, tools: [])
+    other.fallbackModel = "backup"
+    await #expect(throws: Flaky.self) { _ = try await collect(other.run(profile, messages: [.user("Hi")])) }
+    #expect(denied.asked == 1)
 }

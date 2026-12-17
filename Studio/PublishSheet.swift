@@ -57,13 +57,39 @@ extension TaskWorkspace {
         return parts.joined(separator: "\n\n")
     }
 
+    func publicationState(for task: ProjectTask, folder: String) async throws -> GitPublish.State {
+        guard let place = publishPlace(for: task.id, folder: folder) else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
+        var state = try await GitPublish.state(of: place.folder, on: place.host)
+        if place.ownCopy {
+            let files = try await GitChanges.files(in: place.folder, on: place.host)
+            guard !files.contains(where: { $0.kind == .conflicted }) else {
+                throw HostFailure(String(localized: "Resolve conflicts before publishing."))
+            }
+            state.staged = files.map(\.path)
+        }
+        // A sandbox's clone has no GitHub remote of its own; the Mac's repository says where it goes.
+        if let home = sandboxHome {
+            let mac = try await GitPublish.state(of: home.folder, on: home.host)
+            state.destination = mac.destination
+            state.gitHubRepository = mac.gitHubRepository
+            state.gitLabProject = mac.gitLabProject
+        }
+        return state
+    }
+
     /// Commits what is accepted to its own branch, pushes it, opens the pull request when asked, and keeps the
     /// result in the task's history.
-    func publish(_ task: ProjectTask, plan: GitPublish.Plan, review: ReviewRequest?,
-                 progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
-        guard let place = publishPlace(for: task.id) else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
-        // In the task's own worktree everything is the task's: all of it goes in.
-        if place.ownCopy { try await GitPublish.acceptAll(in: place.folder, on: place.host) }
+    fileprivate func publish(_ task: ProjectTask, job: Publication,
+                             progress: @escaping @MainActor (String) -> Void) async throws -> URL? {
+        let (folder, plan, review) = (job.folder, job.plan, job.review)
+        guard let place = publishPlace(for: task.id, folder: folder) else { throw HostFailure(String(localized: "This project’s changes can’t be published from here.")) }
+        let current = try await publicationState(for: task, folder: folder)
+        guard GitPublish.canResume(current, preview: job.preview, branch: plan.branch, commit: job.commit) else {
+            throw HostFailure(String(localized: "The branch, remote or file list changed. Reopen the publish window."))
+        }
+        if job.commit == nil && place.ownCopy {
+            try await GitPublish.acceptAll(in: place.folder, on: place.host)
+        }
         let report: @Sendable (GitPublish.Step) async -> Void = { step in
             let next = switch step {
             case .branched: String(localized: "Committing…")
@@ -73,15 +99,28 @@ extension TaskWorkspace {
             await progress(next)
         }
         let commit: String
-        if let home = sandboxHome {
-            // Committed in the sandbox, brought to this Mac, pushed from here: no credentials enter the sandbox.
-            commit = try await GitPublish.commit(plan, in: place.folder, on: place.host, progress: report)
-            try await GitPublish.fetch(plan.branch, fromRemote: home.remote, in: home.folder, on: home.host)
-            try await GitPublish.push(plan.branch, in: home.folder, on: home.host)
-            await report(.pushed)
+        if let saved = job.commit {
+            commit = saved
         } else {
-            commit = try await GitPublish.commitAndPush(plan, in: place.folder, on: place.host, progress: report)
+            commit = try await GitPublish.commit(plan, in: place.folder, on: place.host, progress: report)
+            job.commit = commit
         }
+        if !job.pushed {
+            let committed = try await GitPublish.state(of: place.folder, on: place.host)
+            guard committed.branch == plan.branch, committed.revision == commit,
+                  sandboxHome != nil || committed.destination == job.preview.destination else {
+                throw HostFailure(String(localized: "The branch, remote or file list changed. Reopen the publish window."))
+            }
+            progress(String(localized: "Pushing…"))
+            if let home = sandboxHome {
+                try await GitPublish.fetch(plan.branch, fromRemote: home.remote, in: home.folder, on: home.host)
+                try await GitPublish.push(plan.branch, in: home.folder, on: home.host)
+            } else {
+                try await GitPublish.push(plan.branch, in: place.folder, on: place.host)
+            }
+            job.pushed = true
+        }
+        if review != nil { await report(.pushed) }
         var url: URL?
         switch review?.target {
         case .gitHub(let repository)?:
@@ -117,6 +156,26 @@ struct ReviewRequest: Sendable {
     var base: String
 }
 
+@MainActor @Observable
+private final class Publication: Identifiable {
+    let folder: String
+    let preview: GitPublish.State
+    let plan: GitPublish.Plan
+    let review: ReviewRequest?
+    var commit: String?
+    var pushed = false
+    var completed = false
+    var url: URL?
+    var failure: String?
+
+    init(folder: String, preview: GitPublish.State, plan: GitPublish.Plan, review: ReviewRequest?) {
+        self.folder = folder
+        self.preview = preview
+        self.plan = plan
+        self.review = review
+    }
+}
+
 /// The Commit & Pull Request window: the branch, the message and the pull request, checked and changed by the
 /// user before anything leaves the Mac.
 struct PublishSheet: View {
@@ -126,8 +185,33 @@ struct PublishSheet: View {
     let marksDone: Bool
     let finish: () -> Void
 
+    @State private var selected: String?
+    @State private var jobs: [Publication] = []
+
+    var body: some View {
+        let folders = workspace.folders(for: task.id)
+        let choices = workspace.sandboxHome == nil ? folders : Array(folders.prefix(1))
+        let folder = selected.flatMap { choices.contains($0) ? $0 : nil } ?? choices.first ?? ""
+        RepositoryPublishSheet(task: task, workspace: workspace, marksDone: marksDone, finish: finish,
+                               folders: choices, folder: folder, jobs: $jobs, select: { selected = $0 })
+            .id(folder)
+    }
+}
+
+private struct RepositoryPublishSheet: View {
+    let task: ProjectTask
+    let workspace: TaskWorkspace
+    let marksDone: Bool
+    let finish: () -> Void
+    let folders: [String]
+    let folder: String
+    @Environment(\.dismiss) private var dismiss
+    @Binding var jobs: [Publication]
+    let select: @MainActor @Sendable (String) -> Void
+
     @State private var state: GitPublish.State?
     @State private var branch = ""
+    @State private var baseBranch = ""
     @State private var message = ""
     @State private var opensPullRequest = true
     @State private var title = ""
@@ -143,7 +227,43 @@ struct PublishSheet: View {
             SheetHeader(title: "Commit & Pull Request", subtitle: "The accepted changes go to a branch of their own, are pushed and proposed as a pull request")
             Divider()
             Form {
-                if let state {
+                if folders.count > 1 {
+                    Picker("Repository", selection: Binding(get: { folder }, set: select)) {
+                        ForEach(folders, id: \.self) { path in Text(verbatim: path).tag(path) }
+                    }
+                }
+                if !jobs.isEmpty {
+                    Section("Publication queue") {
+                        ForEach(jobs) { job in
+                            VStack(alignment: .leading) {
+                                HStack {
+                                    Text(verbatim: (job.folder as NSString).lastPathComponent).bold().help(job.folder)
+                                    Text(verbatim: job.plan.branch).lineLimit(1)
+                                    Spacer()
+                                    if let url = job.url { Link("Open", destination: url) }
+                                    if job.completed {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                    } else if job.failure != nil {
+                                        Button("Retry") { Task { await run([job]) } }
+                                    }
+                                    if job.commit == nil {
+                                        Button("Remove") { jobs.removeAll { $0 === job } }
+                                    }
+                                }
+                                if let review = job.review {
+                                    Text(verbatim: "→ " + review.base + " · " + review.title)
+                                } else { Text("Commit & Push") }
+                                if let commit = job.commit {
+                                    Text(verbatim: String(commit.prefix(12)) + (job.pushed ? " ↑ ✓" : " ↑ …"))
+                                }
+                                if let failure = job.failure {
+                                    Text(verbatim: failure).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+                                }
+                            }.font(.callout)
+                        }
+                    }
+                }
+                if let state, !jobs.contains(where: { $0.folder == folder }) {
                     Section {
                         LabeledContent("Accepted") {
                             Text(state.staged.isEmpty ? String(localized: "Nothing yet — accept changes in Changes") : state.staged.joined(separator: "\n"))
@@ -163,7 +283,8 @@ struct PublishSheet: View {
                         }
                     }
                     Section {
-                        if let target, let base = state.branch {
+                        if let target, state.branch != nil {
+                            let base = baseBranch.trimmingCharacters(in: .whitespaces)
                             Toggle(isOn: $opensPullRequest) {
                                 switch target {
                                 case .gitHub(let repository):
@@ -173,6 +294,10 @@ struct PublishSheet: View {
                                 }
                             }
                             if opensPullRequest {
+                                TextField("Target branch", text: $baseBranch)
+                                if base == branch.trimmingCharacters(in: .whitespaces) {
+                                    Text("Choose a different target branch.").foregroundStyle(StudioColor.waiting)
+                                }
                                 TextField("Title", text: $title)
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("Description")
@@ -198,7 +323,7 @@ struct PublishSheet: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                } else if errorMessage == nil {
+                } else if state == nil && errorMessage == nil {
                     ProgressView().frame(maxWidth: .infinity)
                 }
             }
@@ -217,22 +342,43 @@ struct PublishSheet: View {
                     ProgressView().controlSize(.small)
                     Text(verbatim: progress).foregroundStyle(.secondary)
                 }
-                Button("Cancel", role: .cancel, action: finish)
+                Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                if marksDone {
+                if marksDone && jobs.isEmpty {
                     Button("Done Without Publishing") {
                         workspace.setStatus(.done, of: task)
                         finish()
                     }
                 }
-                Button(willOpenPullRequest ? (isGitLab ? "Commit, Push & Open MR" : "Commit, Push & Open PR") : "Commit & Push") { Task { await publish() } }
+                if folders.count > 1 {
+                    Button("Add to queue") { enqueue() }
+                        .disabled(!canPublish || jobs.contains { $0.folder == folder })
+                }
+                if jobs.isEmpty {
+                    Button(willOpenPullRequest ? (isGitLab ? "Commit, Push & Open MR" : "Commit, Push & Open PR") : "Commit & Push") {
+                        guard jobs.isEmpty else { return }
+                        enqueue()
+                        if !jobs.isEmpty { Task { await run(jobs) } }
+                    }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPublish)
+                } else if jobs.allSatisfy({ $0.completed }) {
+                    Button("Finish") {
+                        if marksDone { workspace.setStatus(.done, of: task) }
+                        finish()
+                    }
+                } else {
+                    Button("Publish queued") {
+                        Task { await run(jobs.filter { !$0.completed && $0.failure == nil }) }
+                    }
+                    .disabled(!jobs.contains { !$0.completed && $0.failure == nil })
+                }
             }
             .padding(16)
         }
         .frame(width: 640, height: 640)
         .disabled(progress != nil)
+        .interactiveDismissDisabled(progress != nil)
         .task { await load() }
     }
 
@@ -254,24 +400,15 @@ struct PublishSheet: View {
     private var canPublish: Bool {
         guard let state, !state.staged.isEmpty else { return false }
         return !branch.trimmingCharacters(in: .whitespaces).isEmpty && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && (!willOpenPullRequest || !title.trimmingCharacters(in: .whitespaces).isEmpty)
+            && (!willOpenPullRequest || (!title.trimmingCharacters(in: .whitespaces).isEmpty
+                && !baseBranch.trimmingCharacters(in: .whitespaces).isEmpty
+                && baseBranch.trimmingCharacters(in: .whitespaces) != branch.trimmingCharacters(in: .whitespaces)))
     }
 
     private func load() async {
-        guard let place = workspace.publishPlace(for: task.id) else {
-            errorMessage = String(localized: "The project has no repository.")
-            return
-        }
         do {
-            // The task's own worktree holds only its work: all of it is what goes in.
-            if place.ownCopy { try await GitPublish.acceptAll(in: place.folder, on: place.host) }
-            var state = try await GitPublish.state(of: place.folder, on: place.host)
-            // A sandbox's clone has no GitHub remote of its own; the Mac's repository says where it goes.
-            if let home = workspace.sandboxHome {
-                let mac = try await GitPublish.state(of: home.folder, on: home.host)
-                state.gitHubRepository = mac.gitHubRepository
-                state.gitLabProject = mac.gitLabProject
-            }
+            let state = try await workspace.publicationState(for: task, folder: folder)
+            baseBranch = state.branch ?? ""
             self.state = state
             if let project = state.gitLabProject, state.gitHubRepository == nil {
                 hasToken = !(((try? KeychainSecret(account: GitLabMergeRequestOpener.tokenAccount(host: project.host)).read()) ?? nil) ?? "").isEmpty
@@ -297,27 +434,43 @@ struct PublishSheet: View {
         }
     }
 
-    private func publish() async {
-        guard let state else { return }
+    private func enqueue() {
+        guard canPublish, !jobs.contains(where: { $0.folder == folder }), let state else { return }
         errorMessage = nil
-        progress = String(localized: "Making the branch…")
-        defer { progress = nil }
-        // Into the branch it started from, unless that is the task's own branch.
-        let base = state.branch.flatMap { $0 == branch ? nil : $0 }
+
+        let base = baseBranch.trimmingCharacters(in: .whitespaces)
         var review: ReviewRequest?
-        if willOpenPullRequest, let target, let base { review = ReviewRequest(target: target, title: title, body: bodyText, base: base) }
+        if willOpenPullRequest, let target { review = ReviewRequest(target: target, title: title, body: bodyText, base: base) }
         do {
             // A GitLab token typed here is kept for its server, before anything is sent.
-            if case .gitLab(let project)? = target, !hasToken, !gitLabToken.trimmingCharacters(in: .whitespaces).isEmpty {
+            if case .gitLab(let project)? = review?.target, !hasToken, !gitLabToken.trimmingCharacters(in: .whitespaces).isEmpty {
                 try KeychainSecret(account: GitLabMergeRequestOpener.tokenAccount(host: project.host)).save(gitLabToken.trimmingCharacters(in: .whitespaces))
             }
-            let url = try await workspace.publish(task, plan: GitPublish.Plan(branch: branch.trimmingCharacters(in: .whitespaces), message: message),
-                                                  review: review) { progress = $0 }
+            let plan = GitPublish.Plan(branch: branch.trimmingCharacters(in: .whitespaces), message: message)
+            jobs.append(Publication(folder: folder, preview: state, plan: plan, review: review))
+            if !gitLabToken.isEmpty && review != nil { hasToken = true }
+            gitLabToken = ""
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    private func run(_ batch: [Publication]) async {
+        guard progress == nil, !batch.isEmpty else { return }
+        defer { progress = nil }
+        errorMessage = nil
+        for job in batch where !job.completed {
+            job.failure = nil
+            progress = String(localized: "Making the branch…")
+            do {
+                job.url = try await workspace.publish(task, job: job) { progress = $0 }
+                job.completed = true
+            } catch {
+                job.failure = error.localizedDescription
+            }
+        }
+        if folders.count == 1, let job = batch.first, job.completed {
             if marksDone { workspace.setStatus(.done, of: task) }
-            if let url { NSWorkspace.shared.open(url) }
+            if let url = job.url { NSWorkspace.shared.open(url) }
             finish()
-        } catch {
-            errorMessage = error.localizedDescription
         }
     }
 }

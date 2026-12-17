@@ -307,3 +307,52 @@ private func project(in database: StudioDatabase) throws -> Project {
     _ = try database.tasks.sync([item("Crash on launch!", "Steps, logs and a video")], from: source, in: project.id)
     #expect(try task()?.details == "Mine")
 }
+
+@Test func activitySeparatesAgentsProjectsAndMissingUsage() throws {
+    let database = try StudioDatabase()
+    let a = try project(in: database)
+    let b = try project(in: database)
+    let since = Date.now.addingTimeInterval(-60)
+    for project in [a, b] {
+        let task = try database.tasks.add(ProjectTask(projectID: project.id, title: "Test"))
+        for handle in ["dev", "qa"] {
+            let cost = TurnCost(engine: "test", inputTokens: 10, outputTokens: 5, cachedTokens: 2)
+            let answer = TaskEntry.Kind.turn(agentID: handle, prompt: "", answer: "ok", steps: [], error: nil, cost: cost)
+            try database.tasks.append(TaskEntry(taskID: task.id, kind: answer))
+            try database.tasks.append(TaskEntry(taskID: task.id, kind: answer, at: since.addingTimeInterval(-30)))
+            try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: handle, prompt: "", answer: "", steps: [], error: "failed")))
+        }
+    }
+    let report = try database.tasks.activity(handle: "dev", project: a.id, since: since)
+    #expect(report.tasks == 1 && report.turns == 2 && report.errors == 1)
+    #expect(report.measured == 1 && report.tokens == 15)
+}
+
+@Test func answerFeedbackFollowsTheAuthorAndCanBeCorrected() throws {
+    let db = try StudioDatabase()
+    let store = db.tasks
+    let task = try store.add(ProjectTask(projectID: try project(in: db).id, title: "Test"))
+    func add(_ text: String, error: String? = nil) throws -> UUID {
+        let entry = TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "fix", answer: text, steps: [], error: error))
+        try store.append(entry)
+        return entry.id
+    }
+    let first = try add("Done")
+    let second = try add("Done")
+    let empty = try add("  ")
+    let failed = try add("partial", error: "failed")
+    try store.handOff(task.id, to: "review", note: "")
+    #expect(try !store.setFeedback(.accepted, entryID: first, taskID: UUID()))
+    for id in [empty, failed] { #expect(try !store.setFeedback(.accepted, entryID: id, taskID: task.id)) }
+    try store.setFeedback(.accepted, entryID: first, taskID: task.id)
+    try store.setFeedback(.rework, entryID: first, taskID: task.id)
+    try store.setFeedback(.accepted, entryID: second, taskID: task.id)
+    #expect(try store.feedback(for: task.id) == [first: .rework, second: .accepted])
+    let report = try store.activity(handle: "dev", project: task.projectID, since: .now.addingTimeInterval(-60))
+    #expect(report.accepted == 1 && report.rework == 1 && report.turns == 4)
+    #expect(try store.activity(handle: "review", project: task.projectID, since: .now.addingTimeInterval(-60)).accepted == 0)
+    try store.setFeedback(nil, entryID: first, taskID: task.id)
+    #expect(try store.feedback(for: task.id) == [second: .accepted])
+    try store.remove(task.id)
+    #expect(try store.feedback(for: task.id).isEmpty)
+}

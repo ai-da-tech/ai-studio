@@ -8,27 +8,17 @@ struct RunView: View {
     let transcript: RunTranscript
 
     var body: some View {
-        let entries = self.entries
         VStack(alignment: .leading, spacing: 10) {
-            if !entries.isEmpty || transcript.isThinking {
+            if !transcript.steps.isEmpty || !transcript.thoughts.isEmpty || transcript.isThinking {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(entries) { entry in
-                        switch entry {
-                        case .step(let step):
-                            StepRow(step: step).equatable()
-                        case .quiet(let steps):
-                            QuietStepsRow(steps: steps).equatable()
-                        case .thought(let thought):
-                            ThoughtRow(thought: thought).equatable()
-                        }
-                    }
+                    RunHistory(steps: transcript.steps, thoughts: transcript.thoughts).equatable()
                     if transcript.isThinking {
                         ThinkingRow(thought: transcript.currentThought, restart: transcript.restart, since: transcript.lastActivity)
                     }
                 }
             }
             if !transcript.text.isEmpty {
-                Text(answer)
+                answer
                     .font(.body)
                     .lineSpacing(3)
                     .textSelection(.enabled)
@@ -39,7 +29,27 @@ struct RunView: View {
     }
 }
 
-extension RunView {
+/// Only regroup the steps when they or the intervening thoughts change. The streamed
+/// answer and activity clock can update independently of hundreds of completed steps.
+private struct RunHistory: View, Equatable {
+    let steps: [RunTranscript.Step]
+    let thoughts: [RunTranscript.Thought]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(entries) { entry in
+                switch entry {
+                case .step(let step):
+                    StepRow(step: step).equatable()
+                case .quiet(let steps):
+                    QuietStepsRow(steps: steps).equatable()
+                case .thought(let thought):
+                    ThoughtRow(thought: thought).equatable()
+                }
+            }
+        }
+    }
+
     /// A step or a thought, in the order they came.
     enum Entry: Identifiable {
         case step(RunTranscript.Step)
@@ -64,33 +74,55 @@ extension RunView {
 
     /// The steps with the thoughts that came between them; one still streaming shows in the thinking line instead.
     var entries: [Entry] {
-        let thoughts = Dictionary(grouping: transcript.thoughts.filter { $0.duration != nil }, by: \.afterSteps)
+        let thoughts = Dictionary(grouping: self.thoughts.filter { $0.duration != nil }, by: \.afterSteps)
         var entries: [Entry] = []
         var quiet: [RunTranscript.Step] = []
         func flush() {
             if quiet.count > 1 { entries.append(.quiet(quiet)) } else { entries += quiet.map(Entry.step) }
             quiet = []
         }
-        for index in 0...transcript.steps.count {
+        for index in 0...steps.count {
             let between = thoughts[index] ?? []
             if !between.isEmpty { flush() }
             entries += between.map(Entry.thought)
-            guard index < transcript.steps.count else { break }
-            let step = transcript.steps[index]
+            guard index < steps.count else { break }
+            let step = steps[index]
             if Self.isQuiet(step) { quiet.append(step) } else { flush(); entries.append(.step(step)) }
         }
         flush()
         return entries
     }
+}
 
+extension RunView {
     /// The answer with a caret in the accent while it still streams.
-    private var answer: AttributedString {
-        if transcript.isFinished { return AnswerText.finished(transcript.text) }
-        var answer = AnswerText.streaming(transcript.text)
-        var caret = AttributedString(" ▍")
-        caret.foregroundColor = StudioColor.accent
-        answer += caret
-        return answer
+    @ViewBuilder private var answer: some View {
+        if transcript.isFinished {
+            // Keep selection across the entire answer once streaming ends.
+            Text(AnswerText.finished(transcript.text))
+        } else {
+            let blocks = AnswerText.streamingBlocks(transcript.text)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(blocks.indices, id: \.self) { index in
+                    AnswerBlock(text: blocks[index], last: index == blocks.count - 1).equatable()
+                }
+            }
+        }
+    }
+}
+
+private struct AnswerBlock: View, Equatable {
+    let text: AttributedString
+    let last: Bool
+
+    var body: some View {
+        if last {
+            var caret = AttributedString(" ▍")
+            let _ = caret.foregroundColor = StudioColor.accent
+            Text(text + caret)
+        } else {
+            Text(text)
+        }
     }
 }
 
@@ -170,12 +202,18 @@ private struct StepRow: View, Equatable {
 
     private var hasInput: Bool { !(step.input ?? "").isEmpty }
 
-    /// The input in full shows while the step runs, when it went wrong, or when opened: a call that went well is
-    /// its line (an audit, 2026-12-16: every call's JSON filled the conversation).
-    private var showsInput: Bool { hasInput && (isOpen || step.state != .done) }
+    // A streaming command stays one row high. Removing a growing output block on success
+    // would move the entire conversation backwards while the scroll view follows its end.
+    private var showsInput: Bool { hasInput && (isOpen || (step.state != .done && step.state != .running)) }
 
     private var canOpen: Bool {
-        hasOutput || (hasInput && step.state == .done) || step.changes.contains { $0.lines.count > DiffBlock.shortLines }
+        hasOutput || (hasInput && (step.state == .done || step.state == .running)) ||
+            step.changes.contains { $0.lines.count > DiffBlock.shortLines }
+    }
+
+    private var liveTail: Substring? {
+        guard step.state == .running, !isOpen, hasOutput else { return nil }
+        return step.output.suffix(300).split(whereSeparator: \.isNewline).last
     }
 
     var body: some View {
@@ -224,6 +262,11 @@ private struct StepRow: View, Equatable {
                         .foregroundStyle(.secondary)
                         .truncationMode(.middle)
                 }
+                if let liveTail {
+                    Text(verbatim: "› " + liveTail)
+                        .foregroundStyle(.secondary)
+                        .truncationMode(.head)
+                }
                 Spacer(minLength: 8)
                 summary
                     .foregroundStyle(.secondary)
@@ -245,11 +288,11 @@ private struct StepRow: View, Equatable {
         .accessibilityElement(children: .combine)
     }
 
-    /// What the output shows: in full when open; while it runs, or when it failed, its last lines.
+    /// An expanded step shows the saved output. Failures always show the last lines.
     private var shownOutput: String? {
         guard hasOutput else { return nil }
         if isOpen { return outputLines.joined(separator: "\n") }
-        guard step.state == .running || step.state == .failed else { return nil }
+        guard step.state == .failed else { return nil }
         let tail = outputLines.suffix(6)
         return (outputLines.count > tail.count ? "…\n" : "") + tail.joined(separator: "\n")
     }
@@ -476,6 +519,8 @@ extension ThinkingRow {
             } else {
                 Text("\(message) — trying again (\(attempt) of \(of))")
             }
+        case .fallback(let model):
+            Text("Switching to backup model \(model)")
         case .outputLimit(let tokens):
             Text("Ran out of room mid-step — asking again with \(tokens.formatted()) tokens")
         case .contextFull:
@@ -583,100 +628,138 @@ extension RunTranscript {
 /// bullets, the lines kept as they came — a model answering in Markdown shouldn't show its asterisks and dashes.
 /// A blank line between paragraphs is a small gap rather than a whole empty line.
 enum AnswerText {
-    /// Answers drawn lately, up to their last paragraph break: an answer streaming in has only its last paragraph
-    /// read again for each word, not the whole of it.
-    @MainActor private static var kept: [String: AttributedString] = [:]
-
-    /// Finished answers drawn before: a task's history parsed every answer's Markdown again on each visit and each
-    /// redraw, a good part of switching to a long task (the user, 2026-12-14).
-    @MainActor private static var finishedKept: [String: AttributedString] = [:]
-
-    /// A finished answer, parsed once.
-    @MainActor static func finished(_ text: String) -> AttributedString {
-        if let found = finishedKept[text] { return found }
-        let drawn = attributed(text)
-        if finishedKept.count > 400 { finishedKept.removeAll() }
-        finishedKept[text] = drawn
-        return drawn
-    }
-
-    /// The answer as `attributed` makes it, its finished paragraphs taken from what was made before.
-    @MainActor static func streaming(_ text: String) -> AttributedString {
-        guard let split = boundary(text) else { return attributed(text) }
-        let head = String(text[..<split])
-        let drawn: AttributedString
-        if let found = kept[head] {
-            drawn = found
-        } else {
-            drawn = attributed(head)
-            if kept.count > 8 { kept.removeAll() }
-            kept[head] = drawn
-        }
-        let rest = attributed(String(text[split...]))
-        guard !rest.characters.isEmpty else { return drawn }
-        // What a blank line between them makes in one piece.
-        return drawn + AttributedString("\n") + gap + rest
-    }
-
-    /// The last paragraph break outside a code block with text before it, where an answer can be cut in two.
-    static func boundary(_ text: String) -> String.Index? {
-        guard let found = text.range(of: "\n\n", options: .backwards) else { return nil }
-        let head = text[..<found.lowerBound]
-        guard head.contains(where: { !$0.isWhitespace }) else { return nil }
-        let fences = head.split(separator: "\n", omittingEmptySubsequences: false).filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count
-        return fences.isMultiple(of: 2) ? found.lowerBound : nil
-    }
-
-    static func attributed(_ text: String) -> AttributedString {
+    /// Reuse only complete lines. The final line may still acquire Markdown delimiters.
+    private struct Lines {
+        var blocks: [AttributedString] = []
+        var count = 0
         var result = AttributedString()
         var inCode = false
         var first = true
         var gapWanted = false
+    }
+
+    @MainActor private static var prefix = ""
+    @MainActor private static var parsed = Lines()
+
+    private final class Rendered {
+        let value: AttributedString
+        init(_ value: AttributedString) { self.value = value }
+    }
+
+    /// Bound both entry count and source bytes. NSCache can evict under memory pressure
+    /// without flushing every visible answer when a single new entry arrives.
+    @MainActor private static let finishedKept: NSCache<NSString, Rendered> = {
+        let cache = NSCache<NSString, Rendered>()
+        cache.countLimit = 400
+        cache.totalCostLimit = 4 * 1024 * 1024
+        return cache
+    }()
+
+    @MainActor static func finished(_ text: String) -> AttributedString {
+        let key = text as NSString
+        if let found = finishedKept.object(forKey: key) { return found.value }
+        let continuing = !prefix.isEmpty && text.utf8.starts(with: prefix.utf8)
+        let drawn = continuing ? streaming(text) : attributed(text)
+        if continuing {
+            prefix = ""
+            parsed = Lines()
+        }
+        let cost = text.utf8.count
+        if cost <= finishedKept.totalCostLimit {
+            finishedKept.setObject(Rendered(drawn), forKey: key, cost: cost)
+        }
+        return drawn
+    }
+
+    /// A restart or a different conversation invalidates the shared prefix. Byte equality
+    /// matters here because canonically equivalent Unicode strings can have different offsets.
+    @MainActor static func streaming(_ text: String) -> AttributedString {
+        let blocks = streamingBlocks(text)
+        var answer = blocks[0]
+        for block in blocks.dropFirst() {
+            answer += AttributedString("\n")
+            answer += block
+        }
+        return answer
+    }
+
+    /// Keep previous paragraphs in stable Text views as the last lines change.
+    @MainActor static func streamingBlocks(_ text: String) -> [AttributedString] {
+        guard let newline = text.lastIndex(of: "\n") else { return [attributed(text)] }
+        let split = text.index(after: newline)
+        let head = text[..<split]
+        if !head.utf8.starts(with: prefix.utf8) {
+            parsed = Lines()
+            prefix = ""
+        }
+        if head.utf8.count > prefix.utf8.count {
+            let start = text.utf8.index(text.startIndex, offsetBy: prefix.utf8.count)
+            append(String(text[start..<newline]), to: &parsed, splitBlocks: true)
+            prefix = String(head)
+        }
+        var copy = parsed
+        append(String(text[split...]), to: &copy, splitBlocks: true)
+        return copy.blocks + [copy.result]
+    }
+
+    static func attributed(_ text: String) -> AttributedString {
+        var lines = Lines()
+        append(text, to: &lines)
+        return lines.result
+    }
+
+    private static func append(_ text: String, to lines: inout Lines, splitBlocks: Bool = false) {
         for line in text.components(separatedBy: "\n") {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("```") {
-                inCode.toggle()
+                lines.inCode.toggle()
                 continue
             }
-            if !inCode, trimmed.isEmpty {
+            if !lines.inCode, trimmed.isEmpty {
                 // Blank lines run together into one gap, and none at the start or the end.
-                gapWanted = !first
+                lines.gapWanted = !lines.first
                 continue
             }
-            if !first {
-                result += AttributedString("\n")
-                if gapWanted { result += gap }
+            if !lines.first {
+                if splitBlocks && lines.count >= 16 && lines.gapWanted {
+                    lines.blocks.append(lines.result)
+                    lines.result = AttributedString()
+                    lines.count = 0
+                } else {
+                    lines.result += AttributedString("\n")
+                }
+                if lines.gapWanted { lines.result += gap }
             }
-            first = false
-            gapWanted = false
-            if inCode {
+            lines.count += 1
+            lines.first = false
+            lines.gapWanted = false
+            if lines.inCode {
                 var code = AttributedString(line)
                 code.font = .code()
-                result += code
+                lines.result += code
                 continue
             }
             if let heading = trimmed.firstMatch(of: /^#{1,6}\s+(.*)$/) {
                 var part = inline(String(heading.1))
                 part.font = .body.bold()
-                result += part
+                lines.result += part
                 continue
             }
             if trimmed.firstMatch(of: /^([-*_])(\s*\1){2,}$/) != nil {
                 var rule = AttributedString(String(repeating: "─", count: 24))
                 rule.foregroundColor = .secondary
-                result += rule
+                lines.result += rule
                 continue
             }
             if let item = line.firstMatch(of: /^(\s*)[-*+]\s+(.*)$/) {
                 // Two spaces of the source a level, each level indented by a bullet's width.
                 let level = item.1.count / 2
-                result += AttributedString(String(repeating: "\u{2003}", count: level) + (level == 0 ? "•\u{2002}" : "◦\u{2002}"))
-                result += inline(String(item.2))
+                lines.result += AttributedString(String(repeating: "\u{2003}", count: level) + (level == 0 ? "•\u{2002}" : "◦\u{2002}"))
+                lines.result += inline(String(item.2))
                 continue
             }
-            result += inline(line)
+            lines.result += inline(line)
         }
-        return result
     }
 
     /// The gap a blank line leaves: an empty line in a small font.

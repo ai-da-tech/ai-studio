@@ -189,7 +189,7 @@ extension AgentSession {
             case .message(let text):
                 record(.text(text), in: index)
             case .thought(let text):
-                recordThought(text, in: index)
+                record(.thinking(text), in: index)
             case .toolDetail(let id, let input, let output, let changes):
                 if input == nil, changes.isEmpty, let output,
                    turns[index].transcript.steps.last(where: { $0.id == id })?.state == .running {
@@ -554,7 +554,11 @@ extension AgentSession {
         if request.callsAIStudio, let allowOnce { return allowOnce.id }
         // A command is judged as the shell's is.
         let judged = request.kind == "execute" ? ToolCall(id: call.id, name: "shell", arguments: .object(["command": .string(command)])) : call
-        switch mode.verdict(for: judged, spec: request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec) {
+        let checked = request.kind == "execute" ? ToolSpec(name: "shell", description: request.title, risk: .external, alwaysAsks: true) : spec
+        if let result = await restrictedDecision(judged, spec: checked, handle: handle) {
+            return result == .allow ? request.options.first { $0.kind == "allow_once" }?.id : nil
+        }
+        switch mode.verdict(for: judged, spec: checked) {
         case .allow: return allowOnce?.id
         case .refuse: return nil
         case .ask: break
@@ -674,7 +678,7 @@ extension AgentSession {
         case .once:
             approval.reply.resume(returning: .allow)
         case .forAgent:
-            AgentGrants.allow(approval.spec.name, for: agent.id)
+            if approval.spec.canBeGranted { AgentGrants.allow(approval.spec.name, for: agent.id) }
             approval.reply.resume(returning: .allow)
         case .everything:
             approval.reply.resume(returning: .allow)
@@ -700,7 +704,22 @@ extension AgentSession {
 
     /// `evenIfAllowed` asks whatever the mode but Auto: a paid call costs money, and only Auto, where the user chose
     /// to be asked nothing, makes it unasked (within its daily limit).
-    func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false) async -> PermissionDecision {
+    private func restrictedDecision(_ call: ToolCall, spec: ToolSpec, handle: String) async -> PermissionDecision? {
+        let projectID: UUID? = if case .project(let id) = scope { id } else { nil }
+        let rule = AgentAction.restriction(for: spec, handle: handle, project: projectID, environment: permissionEnvironment())
+        guard rule != .inherit else { return nil }
+        if case .refuse(let reason) = mode.verdict(for: call, spec: spec) { return .refuse(reason) }
+        guard rule != .deny else { return .refuse("This action is blocked by the agent’s settings.") }
+        let once = ToolSpec(name: spec.name, description: spec.description, inputSchema: spec.inputSchema,
+                            risk: spec.risk, alwaysAsks: true)
+        return await withCheckedContinuation { continuation in
+            queue(Approval(call: call, spec: once, reply: continuation, requiresExplicitChoice: true))
+        }
+    }
+
+    func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false, actingAs: String? = nil) async -> PermissionDecision {
+        let handle = actingAs ?? agent.id
+        if let decision = await restrictedDecision(call, spec: spec, handle: handle) { return decision }
         if !evenIfAllowed || mode == .auto {
             switch mode.verdict(for: call, spec: spec) {
             case .allow: return .allow
@@ -708,7 +727,7 @@ extension AgentSession {
             case .ask: break
             }
         }
-        if spec.canBeGranted, AgentGrants.tools(for: agent.id).contains(spec.name) { return .allow }
+        if spec.canBeGranted, AgentGrants.tools(for: handle).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation))
         }

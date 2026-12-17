@@ -40,7 +40,7 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
 
 @Test func gitHubToolsAreReadOnly() {
     let tools = GitHubTools(token: "").tools
-    #expect(tools.map(\.name) == ["github_ci_status", "github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs", "github_releases", "github_job_log"])
+    #expect(tools.map(\.name) == ["github_ci_status", "github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs", "github_releases", "github_job_log", "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments"])
     #expect(tools.allSatisfy { $0.annotations.readOnlyHint == true })
     for name in ["github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs"] {
         guard case .object(let schema)? = tools.first(where: { $0.name == name })?.inputSchema, case .object(let properties)? = schema["properties"] else {
@@ -318,4 +318,23 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     args["pull_request"] = 44
     #expect(await tools.call(name, args).isError == true)
     #expect(CIStub.requests(to: host) == [path, "POST " + path + "/reviews", path, "repos/o/app/pulls/43", "repos/o/app/pulls/44"])
+}
+
+@Test func gitHubReviewReadsTheFilesAndDiscussionOfOneHead() async throws {
+    let host = "reviews.example.com"
+    let path = "repos/o/app/pulls/5"
+    let routes: [String: CIReply] = [
+        path: #"{"title":"Repair","state":"open","head":{"sha":"\#(sha1)","ref":"fix"},"base":{"ref":"main"}}"#,
+        path + "/files?page=1&per_page=30": #"[{"filename":"File.swift","patch":"+fixed"}]"#,
+        path + "/comments?page=1&per_page=30": #"[{"body":"Inline note"}]"#,
+        path + "/reviews?page=1&per_page=30": #"[{"state":"APPROVED"}]"#,
+        "repos/o/app/issues/5/comments?page=1&per_page=30": #"[{"body":"Issue note"}]"#
+    ]
+    let tools = gitHub(host, [host: routes])
+    let info = ciText(await tools.call("github_get_pull_request", ["pull_request": 5]))
+    #expect(info.contains(sha1) && info.contains("Repair"))
+    let files = ciText(await tools.call("github_pull_request_files", ["pull_request": 5]))
+    #expect(files.contains("File.swift") && files.contains("+fixed"))
+    let comments = ciText(await tools.call("github_pull_request_comments", ["pull_request": 5]))
+    #expect(comments.contains("Inline note") && comments.contains("APPROVED") && comments.contains("Issue note"))
 }

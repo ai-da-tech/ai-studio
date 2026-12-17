@@ -65,8 +65,8 @@ extension TaskWorkspace {
 
     /// Where the task's accepted changes are committed: its own worktree, where everything is the task's and so
     /// all of it is taken, or the main repository, where what is accepted in Changes is.
-    func publishPlace(for taskID: ProjectTask.ID) -> (host: any ProjectHost, folder: String, ownCopy: Bool)? {
-        guard let folder = folders(for: taskID).first else { return nil }
-        return (ProjectHosts.host(for: project), folder, ownCopy(of: taskID) != nil)
+    func publishPlace(for taskID: ProjectTask.ID, folder: String) -> (host: any ProjectHost, folder: String, ownCopy: Bool)? {
+        guard folders(for: taskID).contains(folder) else { return nil }
+        return (ProjectHosts.host(for: project), folder, ownCopy(of: taskID)?.folders.values.contains(folder) == true)
     }
 }

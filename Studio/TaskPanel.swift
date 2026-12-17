@@ -7,6 +7,7 @@ import SwiftUI
 struct TaskPanel: View {
     let task: ProjectTask
     let workspace: TaskWorkspace
+    @State private var ratesAnswers = false
 
     /// One agent's part in the task.
     struct Part: Identifiable, Equatable {
@@ -52,6 +53,10 @@ struct TaskPanel: View {
         NavigatorPanel(title: "Task", symbol: "person.2") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+                        .buttonStyle(.link)
+                        .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+                    TaskReviews(workspace: workspace, task: task)
                     Text("Who took part").font(.subheadline.weight(.semibold))
                     if parts.isEmpty {
                         Text("No agent has worked on it yet.")

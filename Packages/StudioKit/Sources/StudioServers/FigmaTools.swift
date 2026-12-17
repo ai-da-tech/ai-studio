@@ -196,7 +196,7 @@ public struct FigmaTools: Sendable {
 
     private func request(_ path: String, _ query: [String: String] = [:]) async throws -> Data {
         guard var components = URLComponents(string: base.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        components.setRESTQuery(query)
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
         var request = URLRequest(url: url)
         if let oauth {

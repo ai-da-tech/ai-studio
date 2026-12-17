@@ -145,7 +145,7 @@ struct AgentDock: View {
                     chip(symbol: "checklist", tint: done == subtasks.count ? StudioColor.success : nil,
                          text: String(localized: "\(done)/\(subtasks.count) tasks"))
                 }
-                if let turn = session.turns.last?.usage, session.isRunning, turn.input + turn.output >= Self.costlyTurn {
+                if let turn = session.lastUsage, session.isRunning, turn.input + turn.output >= Self.costlyTurn {
                     // Each step sends the whole conversation again: a long turn grows dearer with every step.
                     chip(symbol: "exclamationmark.triangle.fill", tint: StudioColor.waiting,
                          text: String(localized: "This turn: \(AgentMapFormat.tokens(turn))"))
@@ -185,9 +185,9 @@ struct AgentDock: View {
         if session.approval != nil { return String(localized: "Waiting for your approval") }
         // The turn is over, its subagents or workflow aren't: not finished yet (the user, 2026-12-17).
         if !session.isRunning, session.worksInBackground { return String(localized: "Working in the background") }
-        guard session.isRunning else { return session.turns.isEmpty ? String(localized: "Idle") : String(localized: "Finished") }
-        if let step = session.turns.last?.transcript.steps.last(where: { $0.state == .running }) ?? session.turns.last?.transcript.steps.last {
-            return String(localized: "Working") + " · " + (step.subject.isEmpty ? step.tool : "\(step.tool) \(step.subject)")
+        guard session.isRunning else { return session.turnCount == 0 ? String(localized: "Idle") : String(localized: "Finished") }
+        if let activity = session.dockActivity {
+            return String(localized: "Working") + " · " + activity
         }
         return String(localized: "Thinking…")
     }

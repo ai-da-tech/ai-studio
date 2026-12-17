@@ -103,6 +103,8 @@ extension AgentSession {
         case .refuse(let reason): return ToolResult(reason, isError: true)
         }
         do {
+            let start = ProcessInfo.processInfo.systemUptime
+            defer { StudioDiagnostics.recordTool(since: start) }
             return try await tool.call(arguments)
         } catch {
             return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)

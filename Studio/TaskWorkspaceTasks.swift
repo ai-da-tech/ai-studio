@@ -365,6 +365,7 @@ extension TaskWorkspace {
         let session = AgentSession(agent: agent)
         session.keptSessionsKey = "task." + task.id.uuidString
         session.scope = .project(project.id)
+        session.permissionEnvironment = { [weak self] in self?.project.environment.kind.rawValue }
         session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText(for: task.id) }
         session.needsOwnCopy = { [weak self] in self?.needsOwnCopy(task.id) ?? false }

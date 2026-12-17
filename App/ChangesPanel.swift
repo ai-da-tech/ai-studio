@@ -52,8 +52,22 @@ struct ChangesPanel: View {
 
     private var isMultiRepository: Bool { repositories.count > 1 }
     /// Files listed per repository; a folder of untracked files can hold thousands.
+    private func revealCurrentPage() {
+        guard let shown = changes.shown,
+              let repo = changes.repositories.first(where: { $0.root == shown.root }),
+              repo.files.count > Self.shownLimit,
+              let index = changes.matching(repo.files).firstIndex(where: { $0.path == shown.file.path }),
+              index >= (limits[repo.root] ?? Self.shownLimit) else { return }
+        limits[repo.root] = (index / Self.shownLimit + 1) * Self.shownLimit
+    }
+
     static let shownLimit = 300
-    @State private var filter = ""
+    private var filter: String {
+        get { changes.fileFilter }
+        nonmutating set { limits.removeAll(); changes.fileFilter = newValue }
+    }
+    @State private var limits: [String: Int] = [:]
+    @State private var drafts: [String: String] = [:]
     @State private var showsActionError = false
     /// Repositories whose files are folded away, by root.
     @State private var folded = Set<String>()
@@ -71,21 +85,12 @@ struct ChangesPanel: View {
         }
     }
 
-    private func matching(_ files: [ChangedFile]) -> [ChangedFile] {
-        let words = filter.lowercased().split(separator: " ")
-        guard !words.isEmpty else { return files }
-        return files.filter { file in
-            let path = file.path.lowercased()
-            return words.allSatisfy { path.contains($0) }
-        }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Filter files", text: $filter)
+                    TextField("Filter files", text: Binding(get: { filter }, set: { filter = $0 }))
                         .textFieldStyle(.plain)
                     if !filter.isEmpty {
                         Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -139,7 +144,8 @@ struct ChangesPanel: View {
                             .foregroundStyle(StudioColor.failure)
                             .lineLimit(4)
                     }
-                    let files = matching(repository.files)
+                    let matches = changes.matching(repository.files)
+                    let files = matches.prefix(limits[repository.root] ?? Self.shownLimit)
                     if files.isEmpty, !filter.isEmpty, !isMultiRepository, repository.error == nil {
                         Text("Nothing found").foregroundStyle(.secondary)
                     }
@@ -151,22 +157,24 @@ struct ChangesPanel: View {
                         // One list, as IntelliJ's commit tool window has it: a file's box puts it in the commit
                         // (the index), and the commit takes the ticked files.
                         Section {
-                            ForEach(files.prefix(Self.shownLimit)) { file in row(file, in: repository.root) }
-                            if files.count > Self.shownLimit {
-                                Text("And \(files.count - Self.shownLimit) more").font(.caption).foregroundStyle(.secondary)
+                            ForEach(files) { file in row(file, in: repository.root) }
+                            if matches.count > files.count {
+                                Button("Show more (\(matches.count - files.count))") {
+                                    limits[repository.root] = files.count + Self.shownLimit
+                                }.buttonStyle(.link)
                             }
                         } header: {
                             let eligible = files.filter { $0.kind != .conflicted }
                             let ticked = eligible.count(where: \.isStaged)
                             HStack(spacing: 6) {
                                 Toggle(isOn: Binding(get: { !eligible.isEmpty && ticked == eligible.count }, set: { on in
-                                    changes.setStaged(on, eligible, in: repository.root)
+                                    changes.setStaged(on, Array(eligible), in: repository.root)
                                 })) {
                                     Text(ticked == 0 ? String(localized: "Tick the files to commit") : String(localized: "\(ticked) of \(eligible.count) to commit"))
                                 }
                                 .toggleStyle(.checkbox)
                                 .disabled(eligible.isEmpty)
-                                .help(filter.isEmpty ? "Put every change in the commit, or none" : "Select or deselect all matching files")
+                                .help("Select or deselect the listed files")
                                 Spacer()
                             }
                         }
@@ -202,7 +210,17 @@ struct ChangesPanel: View {
             }
             // A bulk action must never act on an old selection hidden by a new filter or repository.
             .onChange(of: filter) { selected.removeAll() }
-            .onChange(of: root) { selected.removeAll(); filter = "" }
+            .onChange(of: changes.shown.map { $0.root + "\u{0}" + $0.file.path }) {
+                revealCurrentPage()
+            }
+            .onChange(of: root) { old, new in
+                selected.removeAll()
+                limits.removeAll()
+                if let old, !amend { drafts[old] = message }
+                message = new.flatMap { drafts[$0] } ?? ""
+                amend = false
+                commitError = nil
+            }
             // One file picked shows its diff, as a click did; several are picked for their menu.
             .onChange(of: selected) { _, keys in
                 if keys.count == 1, let key = keys.first, let file = files(keys).first?.files.first { changes.show(file, in: key.root) }
@@ -242,12 +260,15 @@ struct ChangesPanel: View {
     private var commitBox: some View {
         VStack(alignment: .leading, spacing: 8) {
             Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.horizontal, -12)
-            if !filter.isEmpty {
+            if !filter.isEmpty || count > Self.shownLimit {
                 let staged = repositories.reduce(0) { $0 + $1.files.count(where: \.isStaged) }
-                let visible = repositories.reduce(0) { $0 + matching($1.files).count(where: \.isStaged) }
+                let visible = repositories.reduce(0) { $0 + changes.matching($1.files).prefix(limits[$1.root] ?? Self.shownLimit).count(where: \.isStaged) }
                 if staged > visible {
-                    Button { filter = "" } label: {
-                        Label("\(staged - visible) staged files hidden by filter", systemImage: "eye.slash")
+                    Button {
+                        changes.fileFilter = ""
+                        for repo in repositories { limits[repo.root] = repo.files.count }
+                    } label: {
+                        Label("\(staged - visible) staged files outside the list", systemImage: "eye.slash")
                             .font(.caption)
                     }
                     .buttonStyle(.link)
@@ -281,7 +302,11 @@ struct ChangesPanel: View {
                     .help(amendRoot == nil ? LocalizedStringKey("Amend works in one repository at a time") : LocalizedStringKey("Change the last commit instead of making a new one"))
                     .onChange(of: amend) {
                         guard amend, message.isEmpty, let root = amendRoot, let repository = git?.repository(at: root) else { return }
-                        Task { message = (try? await repository.lastMessage()) ?? "" }
+                        Task {
+                            let last = try? await repository.lastMessage()
+                            guard amend, amendRoot == root, message.isEmpty else { return }
+                            message = last ?? ""
+                        }
                     }
                 Spacer()
                 if committing { ProgressView().controlSize(.small) }
@@ -304,6 +329,8 @@ struct ChangesPanel: View {
     /// the branch each tracks.
     private func commitTicked(thenPush: Bool) async {
         guard let git else { return }
+        let originalRoot = root
+        let originalMessage = message
         let targets = tickedRoots.isEmpty ? [amendRoot].compactMap { $0 } : tickedRoots
         committing = true
         commitError = nil
@@ -342,6 +369,11 @@ struct ChangesPanel: View {
             }
         }
         committing = false
+        if let originalRoot, committed > 0 { drafts[originalRoot] = nil }
+        guard originalRoot == root, originalMessage == message else {
+            if !failures.isEmpty { commitError = failures.joined(separator: "\n") }
+            return
+        }
         if failures.isEmpty {
             message = ""
             amend = false

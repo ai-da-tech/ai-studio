@@ -564,6 +564,9 @@ private struct BuiltInAgentInspector: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
                 AgentResponsibilities(agent).details
+                AgentActivitySection(handle: agent.id, store: workspaces.store, projects: projects.projects)
+                AgentBackupSection(handle: agent.id)
+                AgentAccessSection(handle: agent.id, leads: agent.id == "lead")
                 Section("Runs on") {
                     EngineRows(provider: $providerID, model: $model, effort: $effort)
                         .id(commonProviderID)
@@ -632,6 +635,9 @@ private struct TeamMemberInspector: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
                 AgentResponsibilities(member).details
+                AgentActivitySection(handle: member.handle, store: workspace.store, projects: [project])
+                AgentBackupSection(handle: member.handle, project: project.id)
+                AgentAccessSection(handle: member.handle, leads: member.isCoordinator, project: project.id)
                 Section("Runs on") {
                     EngineRows(provider: bind(\.provider), model: bind(\.model),
                                effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),

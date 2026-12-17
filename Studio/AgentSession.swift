@@ -19,6 +19,7 @@ final class AgentSession {
         let call: ToolCall
         let spec: ToolSpec
         let reply: CheckedContinuation<PermissionDecision, Never>
+        var requiresExplicitChoice = false
     }
 
     enum Choice {
@@ -168,7 +169,7 @@ final class AgentSession {
             // What waits and the new mode allows goes on; what it refuses is refused.
             while let waiting = approval {
                 switch newValue.verdict(for: waiting.call, spec: waiting.spec) {
-                case .allow where newValue == .auto || !waiting.spec.name.hasPrefix("ask_agent.@"): resolve(.once)
+                case .allow where !waiting.requiresExplicitChoice && (newValue == .auto || !waiting.spec.name.hasPrefix("ask_agent.@")): resolve(.once)
                 case .refuse: resolve(.deny)
                 default: return
                 }
@@ -214,7 +215,63 @@ final class AgentSession {
     }
     /// Called when a turn ends — answered, failed or stopped — so it can be kept.
     var onTurnFinished: (Turn) -> Void = { _ in }
-    var turns: [Turn] = []
+    var turns: [Turn] = [] {
+        didSet {
+            // Batches contain only text, thoughts and tool output. Only SessionTurns needs them.
+            if !flushingFragments { updateTurnInfo() }
+        }
+    }
+
+    @ObservationIgnored private var flushingFragments = false
+    private(set) var firstQuestionAt: Date?
+    private(set) var turnCount = 0
+    private(set) var firstActiveTurn: Int?
+    private(set) var addedCount = 0
+    private(set) var lastUsage: TokenUsage?
+    private(set) var dockActivity: String?
+    private(set) var completedKeys: Set<ChatList.KeptKey> = []
+    private struct SavedTurn: Equatable {
+        let id: Turn.ID
+        let files: [URL]
+        let answer: String
+
+        init(_ turn: Turn) {
+            id = turn.id
+            files = turn.files
+            answer = turn.transcript.text
+        }
+    }
+    @ObservationIgnored private var savedTurns: [SavedTurn] = []
+
+    private func updateTurnInfo() {
+        let last = turns.last
+        if firstQuestionAt != turns.first?.asked { firstQuestionAt = turns.first?.asked }
+        if turnCount != turns.count { turnCount = turns.count }
+        let first = turns.firstIndex { !$0.transcript.isFinished && $0.errorMessage == nil }
+        if firstActiveTurn != first { firstActiveTurn = first }
+        let added = last?.added.count ?? 0
+        if addedCount != added { addedCount = added }
+        if lastUsage != last?.usage { lastUsage = last?.usage }
+        let steps = last?.transcript.steps
+        let step = steps?.last(where: { $0.state == .running }) ?? steps?.last
+        let activity = step.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
+        if dockActivity != activity { dockActivity = activity }
+
+        updateCompletedKeys()
+    }
+
+    private func updateCompletedKeys() {
+        // A provider can fail with its final fragment still buffered. The same turn ID
+        // then has different text after flushStream, so compare the saved content too.
+        let completed = turns.lazy.filter { $0.transcript.isFinished || $0.errorMessage != nil }
+        let current = completed.map(SavedTurn.init)
+        guard !savedTurns.elementsEqual(current) else { return }
+        savedTurns = Array(current)
+        completedKeys = Set(completed.map { turn in
+            let prompt = self.scope == .chats ? ChatList.prompt(turn) : turn.question
+            return ChatList.KeptKey(prompt: prompt, answer: turn.transcript.text)
+        })
+    }
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
     var helpers: [AgentHelper] = [] {
         didSet {
@@ -269,13 +326,7 @@ final class AgentSession {
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = []
 
-    /// Tool output is a snapshot, whereas text and thoughts are deltas.
-    private struct StreamBatch {
-        var thought = ""
-        var text = ""
-        var output: [String: String] = [:]
-    }
-    @ObservationIgnored private var streamed: [Turn.ID: StreamBatch] = [:]
+    @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
     @ObservationIgnored private var visibleChats: Set<UUID> = []
 
     func showChat(_ id: UUID) {
@@ -292,27 +343,13 @@ final class AgentSession {
     /// so the order stays as it came.
     func record(_ event: AgentEvent, in index: Int) {
         guard turns.indices.contains(index) else { return }
-        if case .toolOutput(let id, let output) = event {
-            streamed[turns[index].id, default: StreamBatch()].output[id] = output
-            scheduleFlush()
-            return
-        }
-        if case .text(let fragment) = event {
-            streamed[turns[index].id, default: StreamBatch()].text += fragment
+        let id = turns[index].id
+        if streamed[id, default: .init()].enqueue(event, for: turns[index].transcript) {
             scheduleFlush()
             return
         }
         flushStream()
         turns[index].transcript.apply(event)
-    }
-
-    /// Thinking as it streams, written with the text.
-    func recordThought(_ text: String, in index: Int) {
-        guard turns.indices.contains(index) else { return }
-        // Thinking after text is a new thought: the text before it goes first.
-        if streamed[turns[index].id]?.text.isEmpty == false { flushStream() }
-        streamed[turns[index].id, default: StreamBatch()].thought += text
-        scheduleFlush()
     }
 
     private func scheduleFlush() {
@@ -331,13 +368,18 @@ final class AgentSession {
         guard !streamed.isEmpty else { return }
         let waiting = streamed
         streamed = [:]
+        flushingFragments = true
+        var changedCompletedAnswer = false
+        defer {
+            flushingFragments = false
+            if changedCompletedAnswer { updateCompletedKeys() }
+        }
         for (id, parts) in waiting {
-            guard let index = turns.firstIndex(where: { $0.id == id }) else { continue }
-            for (tool, output) in parts.output {
-                turns[index].transcript.apply(.toolOutput(id: tool, text: output))
+            guard !parts.isEmpty, let index = turns.lastIndex(where: { $0.id == id }) else { continue }
+            if parts.hasText && (turns[index].errorMessage != nil || turns[index].transcript.isFinished) {
+                changedCompletedAnswer = true
             }
-            if !parts.thought.isEmpty { turns[index].transcript.think(parts.thought) }
-            if !parts.text.isEmpty { turns[index].transcript.apply(.text(parts.text)) }
+            parts.apply(to: &turns[index].transcript)
         }
     }
     /// How a queued message is sent — through the task, for a task's conversation; a plain `ask` otherwise.
@@ -369,6 +411,7 @@ final class AgentSession {
     }
     /// Where this conversation's permissions are set: its project, or the chats.
     var scope = AgentModes.Scope.chats
+    var permissionEnvironment: () -> String? = { nil }
     /// Called when the agent starts or stops waiting for the user's answer, whether or not anyone looks.
     var onApprovalChanged: (Bool) -> Void = { _ in }
     /// The conversation so far as the model sees it, so a follow-up continues it.
@@ -632,6 +675,8 @@ final class AgentSession {
                 }
             }
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
+            let projectID: UUID? = if case .project(let id) = self.scope { id } else { nil }
+            runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
             runtime.interjections = { await self.takeInterjections() }
             runtimeTurnOpen = true
             takenInterjections = []
@@ -647,7 +692,10 @@ final class AgentSession {
                         turnText += fragment
                     case .toolStarted:
                         turnText = ""
-                    case .restarted:
+                    case .restarted(let reason):
+                        if case .fallback(let backup) = reason {
+                            turns[index].engine = provider.title + " · " + profile.model + " → " + backup
+                        }
                         answered.removeLast(min(turnText.count, answered.count))
                         turnText = ""
                     case .usage(let usage):
@@ -813,7 +861,7 @@ final class AgentSession {
             backend: provider.backend(apiKey: apiKey),
             tools: rules.allowed(baseTools() + extraTools(other) + (memory?.tools ?? []) + dockerTools),
             gate: RiskPolicy { [weak self] call, spec in
-                await self?.decide(call, spec: spec) ?? .deny
+                await self?.decide(call, spec: spec, actingAs: other.id) ?? .deny
             },
             hooks: hooks()
         )
