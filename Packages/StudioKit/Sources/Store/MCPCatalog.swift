@@ -172,7 +172,7 @@ public enum MCPCatalog {
 
     static let xcode = MCPPreset(
         id: "xcode", name: "Xcode",
-        summary: "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open; an agent's first call opens the project there (XcodeOpenWorkspace), and Xcode asks you once to let AI Studio in, with that project's folder. Reading the project, its log and the documentation doesn't ask; building, running, testing and editing do.",
+        summary: "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open; an agent's first call opens the project there (XcodeOpenWorkspace), and Xcode asks you once to let AI Studio in, with that project's folder. Reading the project, its log and the documentation doesn't ask; building, running, testing and editing do. The bridge runs only while agents call its tools — with Xcode's hammer in the menu bar — and stops a minute after the last call or when they are done.",
         category: .code, needs: "Xcode 26.3 or newer", docs: URL(string: "https://developer.apple.com/xcode/")!,
         fields: []
     ) { _ in

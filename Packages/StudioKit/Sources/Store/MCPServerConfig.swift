@@ -11,6 +11,12 @@ public struct MCPServerConfig: Hashable, Sendable, Codable, Identifiable {
 
     public var id: String { name }
 
+    /// Apple's Xcode bridge (`xcrun mcpbridge`, Xcode 26.3+).
+    public var isXcodeBridge: Bool {
+        guard case .stdio(let command, let args, _) = transport else { return false }
+        return command.hasSuffix("mcpbridge") || (command.hasSuffix("xcrun") && args.first == "mcpbridge")
+    }
+
     /// Whether `agent` gets its tools.
     public func serves(_ agent: String) -> Bool {
         agents.map { $0.contains(agent) } ?? true

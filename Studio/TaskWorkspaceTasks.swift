@@ -606,6 +606,8 @@ extension TaskWorkspace {
 
     func keep(_ turn: AgentSession.Turn, of taskID: ProjectTask.ID) {
         changes.refresh()
+        // Nobody at work in the project: Xcode's bridge stops, and its hammer leaves the menu bar (the user, 2026-12-17).
+        if !sessions.values.contains(where: \.isRunning) { mcp.releaseOnDemand() }
         // An automation's work tells the user when it is done or needs them; theirs they see themselves.
         let isRunTurn = automationTurns.remove(taskID) != nil
         // Flagged by its agent, or a tool it needed never worked: the answer is short of what was asked.

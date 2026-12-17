@@ -135,10 +135,7 @@ private struct StatusMenu: View {
             for server in workspace.mcp.servers {
                 guard case .connected = workspace.mcp.statuses[server.name] else { continue }
                 if !names.contains(server.name) { names.append(server.name) }
-                if case .stdio(let command, let args, _) = server.transport,
-                   command.hasSuffix("mcpbridge") || (command.hasSuffix("xcrun") && args.first == "mcpbridge") {
-                    xcode = true
-                }
+                if server.isXcodeBridge { xcode = true }
             }
         }
         return (names.sorted(), xcode)

@@ -319,6 +319,13 @@ final class ProjectMCP {
         }
     }
 
+    /// Stops the servers that run only for their calls — Xcode's bridge and its hammer in the menu bar — unless a
+    /// call is under way: the project's agents are done for now.
+    func releaseOnDemand() {
+        guard let hub else { return }
+        Task { await hub.releaseOnDemand() }
+    }
+
     func stop() {
         connecting?.cancel()
         connecting = nil

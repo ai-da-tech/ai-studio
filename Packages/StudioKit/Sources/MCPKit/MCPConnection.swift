@@ -8,7 +8,7 @@ import System
 /// One MCP server of a project, connected: a program AI Studio starts and talks to over stdio, or a remote
 /// server over HTTP. Lists the server's tools and calls them.
 public actor MCPConnection {
-    public let config: MCPServerConfig
+    public nonisolated let config: MCPServerConfig
     private let workingDirectory: URL?
     private let client = Client(name: "AI Studio", version: "1.0")
     private var process: Process?

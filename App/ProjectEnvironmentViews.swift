@@ -199,6 +199,7 @@ struct MCPStatusList: View {
         switch status {
         case .connecting?: ProgressView().controlSize(.mini)
         case .connected?: Circle().fill(StudioColor.success).frame(width: 8, height: 8)
+        case .idle?: Circle().strokeBorder(StudioColor.success, lineWidth: 1.5).frame(width: 8, height: 8)
         case .failed?: Circle().fill(StudioColor.failure).frame(width: 8, height: 8)
         case nil: Circle().strokeBorder(.secondary, lineWidth: 1).frame(width: 8, height: 8)
         }
@@ -208,6 +209,7 @@ struct MCPStatusList: View {
         switch status {
         case .connecting?: "Connecting…"
         case .connected(let tools)?: "Tools: \(tools)"
+        case .idle(let tools)?: "Tools: \(tools) · starts when called"
         case .failed?: "Didn’t start"
         case nil: complete ? "Not started" : "Incomplete"
         }
