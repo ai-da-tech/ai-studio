@@ -199,6 +199,7 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     for arguments in [[:], ["pull_request": 5]] as [[String: Value]] {
         let answer = try ciObject(await tools.call("github_ci_status", arguments))
         #expect(answer["sha"] as? String == "3333333" && answer["verdict"] as? String == "failing")
+        if arguments["pull_request"] != nil { #expect(answer["head_sha"] as? String == sha3) }
         let runs = try #require(answer["workflow_runs"] as? [[String: Any]])
         // CI's re-run passed: its latest run counts. Lint failed, with its failed job and step.
         #expect(runs.map { $0["name"] as? String } == ["CI", "Lint"] && runs.map { $0["conclusion"] as? String } == ["success", "failure"])
@@ -287,4 +288,34 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     let cut = GitHubTools.untilFailure(log)
     #expect(cut.hasSuffix("error: Process completed with exit code 1.") && cut.contains("✘ Test aTest failed") && !cut.contains("orphan"))
     #expect(GitHubTools.untilFailure("no errors here\nat all") == "no errors here\nat all")
+}
+
+@Test func gitHubApprovalsRequireWriteAccessAndTheReviewedCommit() async throws {
+    let name = "github_approve_pull_request"
+    let host = "reviews.gh.test"
+    let path = "repos/o/app/pulls/42"
+    let session = CIStub.session([host: [
+        path: #"{"state":"open","head":{"sha":"\#(sha1)"}}"#,
+        "POST " + path + "/reviews": CIReply(status: 201, body: #"{"id":7,"state":"APPROVED","commit_id":"\#(sha1)","user":{"login":"alice"}}"#),
+        "repos/o/app/pulls/43": #"{"state":"closed"}"#,
+        "repos/o/app/pulls/44": CIReply(status: 401),
+    ]])
+    let read = GitHubTools(apiURL: host, token: "t", repository: "o/app", session: session)
+    var args: [String: Value] = ["pull_request": 42, "sha": .string(sha1)]
+    #expect(await read.call(name, args).isError == true)
+    let tools = GitHubTools(apiURL: host, token: "t", repository: "o/app", allowsApprovals: true, session: session, savedToken: { "other" })
+    let approval = try #require(tools.tools.first { $0.name == name })
+    #expect(approval.annotations.readOnlyHint == false && approval.annotations.openWorldHint == true)
+    #expect(await tools.call(name, ["pull_request": 42]).isError == true)
+    #expect(CIStub.requests(to: host).isEmpty)
+    let result = try ciObject(await tools.call(name, args))
+    #expect(result["reviewer"] as? String == "alice")
+    #expect(result["commit_id"] as? String == sha1)
+    args["sha"] = .string(sha2)
+    #expect(await tools.call(name, args).isError == true)
+    args["pull_request"] = 43
+    #expect(await tools.call(name, args).isError == true)
+    args["pull_request"] = 44
+    #expect(await tools.call(name, args).isError == true)
+    #expect(CIStub.requests(to: host) == [path, "POST " + path + "/reviews", path, "repos/o/app/pulls/43", "repos/o/app/pulls/44"])
 }

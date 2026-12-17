@@ -4,7 +4,7 @@ import Synchronization
 
 /// AI Studio's own GitLab MCP server's tools, over GitLab's REST API v4 with a personal, project or group access
 /// token: projects, issues, merge requests with their discussions and diffs, pipelines, jobs and their logs, files
-/// and search; a new issue or a comment only when the server is allowed writes. Works with gitlab.com and any
+/// and search; new issues, comments and MR approvals only when the server is allowed writes. Works with gitlab.com and any
 /// self-managed GitLab, whatever its version has of GitLab's own MCP server. Without a token, or with one GitLab
 /// turns down, it signs in as git does on this Mac for the same host.
 public struct GitLabTools: Sendable {
@@ -66,7 +66,7 @@ public struct GitLabTools: Sendable {
                 ]),
                 annotations: read
             ),
-            Tool(name: "gitlab_get_merge_request", description: "A merge request: branches, state, author, reviewers, pipeline, mergeability, its description and its comments.",
+            Tool(name: "gitlab_get_merge_request", description: "A merge request: head commit SHA, branches, state, author, reviewers, pipeline, mergeability, its description and its comments.",
                  inputSchema: KafkaTools.schema(["project": Self.project, "iid": Self.iid], required: ["project", "iid"]), annotations: read),
             Tool(name: "gitlab_merge_request_diff", description: "A merge request's changes, file by file as unified diffs.",
                  inputSchema: KafkaTools.schema(["project": Self.project, "iid": Self.iid], required: ["project", "iid"]), annotations: read),
@@ -113,6 +113,11 @@ public struct GitLabTools: Sendable {
                      inputSchema: KafkaTools.schema(["project": Self.project, "title": Self.string(""), "description": Self.string("Markdown."), "labels": Self.string("Comma-separated.")],
                                                    required: ["project", "title"]),
                      annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
+                Tool(name: "gitlab_approve_merge_request", description: "Approves a reviewed merge request as the signed-in user without merging it. Get the head SHA with gitlab_get_merge_request before reviewing the diff.",
+                     inputSchema: KafkaTools.schema([
+                        "project": Self.project, "iid": Self.iid, "sha": Self.string("Full head commit SHA of the reviewed revision."),
+                     ], required: ["project", "iid", "sha"]),
+                     annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
                 Tool(name: "gitlab_comment", description: "Adds a comment to an issue or a merge request; everyone watching it is notified.",
                      inputSchema: KafkaTools.schema([
                         "project": Self.project, "kind": .object(["type": "string", "enum": ["issue", "merge_request"]]), "iid": Self.iid, "body": Self.string("Markdown."),
@@ -141,7 +146,7 @@ public struct GitLabTools: Sendable {
             return value?.isEmpty == false ? value : nil
         }
         func integer(_ key: String) -> Int? {
-            arguments[key]?.intValue ?? arguments[key]?.doubleValue.map { Int($0) } ?? arguments[key]?.stringValue.flatMap { Int($0.trimmingCharacters(in: .init(charactersIn: "#! "))) }
+            arguments[key]?.intValue ?? arguments[key]?.doubleValue.flatMap { Int(exactly: $0) } ?? arguments[key]?.stringValue.flatMap { Int($0.trimmingCharacters(in: .init(charactersIn: "#! "))) }
         }
         func required(_ key: String) throws -> String {
             guard let value = text(key) else { throw KafkaTools.Problem("Give \(key).") }
@@ -188,7 +193,7 @@ public struct GitLabTools: Sendable {
             let path = try project() + "/merge_requests/\(try number("iid"))"
             let raw = try await object(path)
             var request = Self.mergeRequest(raw)
-            for key in ["description", "merge_status", "detailed_merge_status", "has_conflicts", "changes_count", "merged_by", "merged_at"] {
+            for key in ["sha", "description", "merge_status", "detailed_merge_status", "has_conflicts", "changes_count", "merged_by", "merged_at"] {
                 if let value = raw[key] { request[key] = Self.flatten(value) }
             }
             if let pipeline = raw["head_pipeline"] as? JSON { request["pipeline"] = Self.pick(pipeline, ["id", "status", "web_url"]) }
@@ -265,6 +270,27 @@ public struct GitLabTools: Sendable {
             if let description = text("description") { body["description"] = description }
             if let labels = text("labels") { body["labels"] = labels }
             return Self.issue(try await object(try project() + "/issues", method: "POST", body: body))
+        case "gitlab_approve_merge_request" where allowsWrites:
+            let projectPath = try project()
+            let iid = try number("iid")
+            guard iid > 0 else { throw KafkaTools.Problem("Give a positive merge request iid.") }
+            let sha = try required("sha").lowercased()
+            guard [40, 64].contains(sha.utf8.count), sha.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
+                throw KafkaTools.Problem("Give the full reviewed head SHA from gitlab_get_merge_request.")
+            }
+            let path = projectPath + "/merge_requests/\(iid)/approve"
+            let data = try await request("POST", path, query: ["sha": sha])
+            // Community Edition omits iid. The overall approval status can still be false after one vote.
+            guard let raw = try? JSONSerialization.jsonObject(with: data) as? JSON,
+                  raw["iid"] == nil || raw["iid"] as? Int == iid,
+                  raw["approved"] is Bool, raw["user_has_approved"] as? Bool != false else {
+                throw KafkaTools.Problem("GitLab returned an unexpected approval response. Check the merge request before retrying.")
+            }
+            var result = Self.pick(raw, ["approved", "approvals_required", "approvals_left", "web_url"])
+            result["iid"] = iid
+            result["sha"] = sha
+            result["approval_recorded"] = true
+            return result
         case "gitlab_comment" where allowsWrites:
             let kind = try required("kind") == "merge_request" ? "merge_requests" : "issues"
             let note = try await object(try project() + "/\(kind)/\(try number("iid"))/notes", method: "POST", body: ["body": try required("body")])
@@ -300,6 +326,7 @@ public struct GitLabTools: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
+        let approving = method == "POST" && path.hasSuffix("/approve")
         var data = Data(), status = 0
         // The token, then git's sign-in for the host: the next is tried when GitLab turns one down.
         while true {
@@ -318,14 +345,19 @@ public struct GitLabTools: Sendable {
             }
             let answer: Data, response: URLResponse
             do {
-                (answer, response) = try await ServerTrust.data(for: request, in: session)
+                if approving {
+                    (answer, response) = try await session.data(for: request, delegate: GitHubTools.StayPut())
+                } else {
+                    (answer, response) = try await ServerTrust.data(for: request, in: session)
+                }
             } catch {
                 if let why = trust.explain(error, host: url.host() ?? "GitLab", prefix: "GITLAB") { throw KafkaTools.Problem(why) }
                 throw error
             }
             data = answer
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            guard status == 401 else { break }
+            // An approval belongs to a specific reviewer. Never retry it as a different user.
+            guard status == 401, !approving else { break }
             signIn.refused(way)
             guard let next = signIn.current(), next != way else { break }
         }
@@ -333,8 +365,12 @@ public struct GitLabTools: Sendable {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON
             let message = object.flatMap { $0["message"] ?? $0["error_description"] ?? $0["error"] }.map { "\($0)" }
             switch status {
+            case 401 where approving:
+                throw KafkaTools.Problem("GitLab rejected the approval (401). Check the signed-in reviewer and any required reauthentication in GitLab. No other account was tried.")
             case 401: throw KafkaTools.Problem(signIn.refusal(message: message))
             case 403: throw KafkaTools.Problem("GitLab refused: \(message ?? "the token's user may not do this").")
+            case 409 where approving:
+                throw KafkaTools.Problem("GitLab refused the approval (409). Review the current diff and head SHA again before approving.")
             case 404: throw KafkaTools.Problem("GitLab has no \(path), or the token's user can't see it.")
             default: throw KafkaTools.Problem("GitLab answered \(status)\(message.map { ": \($0)" } ?? "").")
             }

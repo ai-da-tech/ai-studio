@@ -70,6 +70,8 @@ private func preset(_ id: String) throws -> MCPPreset {
     #expect(preset.missing([:]).isEmpty)
     // Nothing given: the project's repository, signed in with AI Studio's GitHub token or git's.
     #expect(preset.server(named: "github-ci", values: [:]).transport == MCPCatalog.gitHubActionsServer().transport)
+    let writable = preset.server(named: "ci", values: ["GITHUB_ALLOW_WRITES": "true"])
+    #expect(MCPCatalog.preset(of: writable)?.values["GITHUB_ALLOW_WRITES"] == "true")
     let enterprise = preset.server(named: "ci", values: ["GITHUB_TOKEN": "ghp_x", "GITHUB_API_URL": "https://ghe.acme.com/api/v3", "GITHUB_REPOSITORY": "o/app"])
     #expect(enterprise.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "github"],
                                            env: ["GITHUB_TOKEN": "ghp_x", "GITHUB_API_URL": "https://ghe.acme.com/api/v3", "GITHUB_REPOSITORY": "o/app"]))

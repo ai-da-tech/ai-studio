@@ -246,17 +246,18 @@ public enum MCPCatalog {
 
     static let githubActions = MCPPreset(
         id: "github-ci", name: "GitHub Actions",
-        summary: "Workflow runs and checks with AI Studio’s own server — nothing to install: how a branch, commit or pull request stands, a period’s failed jobs grouped with their failed steps and log tails, flaky jobs, the slowest workflows and jobs, the success rate against the period before, and releases with their build. Signs in with AI Studio’s GitHub token or git’s when no token is given. Read only.",
+        summary: "Workflow runs and checks with AI Studio’s own server — nothing to install: how a branch, commit or pull request stands, a period’s failed jobs grouped with their failed steps and log tails, flaky jobs, the slowest workflows and jobs, the success rate against the period before, and releases with their build. Signs in with AI Studio’s GitHub token or git’s when no token is given. Optional approvals require Pull requests write access.",
         category: .code, needs: "", docs: URL(string: "https://docs.github.com/en/rest/actions")!,
         fields: [
             // All may stay empty: the repository is then the project's on GitHub, the token AI Studio's or git's.
             .init("GITHUB_TOKEN", "Access token", kind: .secret, placeholder: "github_pat_… with Actions and Contents read; or AI Studio’s or git’s"),
+            .init("GITHUB_ALLOW_WRITES", "Allow pull request approvals", kind: .toggle(value: "true")),
             .init("GITHUB_REPOSITORY", "Repository", placeholder: "owner/name — the project’s own when empty"),
             .init("GITHUB_API_URL", "API address", placeholder: "https://github.example.com/api/v3 for GitHub Enterprise; github.com when empty"),
         ] + caFields("GITHUB")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "github"],
-               env: environment(values, ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_CA_SHA256", "GITHUB_CA_FILE", "GITHUB_SKIP_VERIFY"]))
+               env: environment(values, ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_ALLOW_WRITES", "GITHUB_CA_SHA256", "GITHUB_CA_FILE", "GITHUB_SKIP_VERIFY"]))
     }
 
     /// AI Studio's own GitHub Actions server as it is added by itself beside GitHub's hosted one: no settings — the
@@ -287,14 +288,14 @@ public enum MCPCatalog {
 
     static let gitlab = MCPPreset(
         id: "gitlab", name: "GitLab",
-        summary: "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, a period’s CI errors with flaky jobs marked, the slowest jobs and the success rate against the period before, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
+        summary: "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, a period’s CI errors with flaky jobs marked, the slowest jobs and the success rate against the period before, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab. New issues, comments and merge request approvals require write access.",
         category: .code, needs: "", docs: URL(string: "https://docs.gitlab.com/user/profile/personal_access_tokens/")!,
         fields: [
             // Both may stay empty: the host is then the one the project's repositories are on, and the server signs in
             // as git does there (the user, 2026-12-16: git worked, a token set for gitlab.com didn't).
             .init("GITLAB_HOST", "GitLab host", placeholder: "the project’s repositories’ host, or gitlab.com"),
             .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api (api for writes); or git’s own sign-in"),
-            .init("GITLAB_ALLOW_WRITES", "Allow new issues and comments", kind: .toggle(value: "true")),
+            .init("GITLAB_ALLOW_WRITES", "Allow new issues, comments and merge request approvals", kind: .toggle(value: "true")),
         ] + caFields("GITLAB")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"],

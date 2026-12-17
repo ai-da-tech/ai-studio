@@ -10,14 +10,14 @@ private final class GitLabStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var asked: [String: [String]] = [:]
     private static let lock = NSLock()
 
-    static func serve(host: String, _ routes: [String: String]) -> GitLabTools {
+    static func serve(host: String, allowsWrites: Bool = false, _ routes: [String: String]) -> GitLabTools {
         lock.withLock {
             Self.routes[host] = routes
             asked[host] = []
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GitLabStub.self]
-        return GitLabTools(host: host, token: "t", allowsWrites: false, session: URLSession(configuration: configuration))
+        return GitLabTools(host: host, token: "t", allowsWrites: allowsWrites, session: URLSession(configuration: configuration))
     }
 
     static func requests(to host: String) -> [String] { lock.withLock { asked[host] ?? [] } }
@@ -30,13 +30,14 @@ private final class GitLabStub: URLProtocol, @unchecked Sendable {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let path = (components?.percentEncodedPath ?? "").replacingOccurrences(of: "/api/v4/", with: "")
         let query = (components?.queryItems ?? []).sorted { $0.name < $1.name }.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-        let key = query.isEmpty ? path : path + "?" + query
+        let prefix = request.httpMethod == "POST" ? "POST " : ""
+        let key = prefix + (query.isEmpty ? path : path + "?" + query)
         let host = url.host() ?? ""
         let body = Self.lock.withLock { () -> String? in
             Self.asked[host, default: []].append(key)
             return Self.routes[host]?[key]
         }
-        let response = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : 200, httpVersion: nil, headerFields: nil)!
+        let response = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : (body == "conflict" ? 409 : 200), httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((body ?? #"{"message":"404 Not Found"}"#).utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -77,7 +78,7 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
     }
     // The same with writes on: the new ones read only, so the permission gate never asks for them.
     let writable = GitLabTools(host: "", token: "t", allowsWrites: true).tools
-    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_comment", "gitlab_create_issue"])
+    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue"])
     #expect(Set(writable.map(\.name)).count == writable.count)
 }
 
@@ -242,4 +243,52 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
 @Test func gitLabLogTailsKeepWhatAProgressBarLastShowed() {
     let log = "Downloading 10%\rDownloading 50%\rDownloading 100%\nDone\n"
     #expect(GitLabTools.tail(log, lines: 5) == "Downloading 100%\nDone")
+}
+
+@Test func gitLabApprovalUsesTheReviewedRevision() async throws {
+    let host = "review.test"
+    let path = "projects/group%2Frepo/merge_requests/42"
+    let name = "gitlab_approve_merge_request"
+    let tools = GitLabStub.serve(host: host, allowsWrites: true, [
+        path: #"{"iid":42,"sha":"\#(sha1)"}"#,
+        "POST " + path + "/approve?sha=" + sha1: #"{"iid":42,"approved":false,"approvals_required":2,"approvals_left":1}"#,
+        "POST " + path + "/approve?sha=" + sha2: "conflict",
+        "POST " + path + "/approve?sha=" + sha3: "{}",
+    ])
+    var arguments: [String: Value] = ["project": "group/repo", "iid": 42]
+    let mr = try #require(try json(await tools.call("gitlab_get_merge_request", arguments)) as? [String: Any])
+    #expect(mr["sha"] as? String == sha1)
+    let before = GitLabStub.requests(to: host)
+    #expect(await tools.call(name, arguments).isError == true)
+    arguments["sha"] = "abc"
+    #expect(await tools.call(name, arguments).isError == true)
+    #expect(GitLabStub.requests(to: host) == before)
+    arguments["sha"] = .string(sha1)
+    let result = try #require(try json(await tools.call(name, arguments)) as? [String: Any])
+    #expect(result["approval_recorded"] as? Bool == true)
+    #expect(result["approved"] as? Bool == false)
+    #expect(result["approvals_left"] as? Int == 1)
+    arguments["sha"] = .string(sha2)
+    let stale = await tools.call(name, arguments)
+    #expect(stale.isError == true && text(stale).contains("409"))
+    arguments["sha"] = .string(sha3)
+    #expect(await tools.call(name, arguments).isError == true)
+    #expect(GitLabStub.requests(to: host) == before + [sha1, sha2, sha3].map { "POST " + path + "/approve?sha=" + $0 })
+    let read = GitLabStub.serve(host: "readonly.test", [:])
+    #expect(!read.tools.contains { $0.name == name })
+    #expect(await read.call(name, arguments).isError == true)
+    #expect(GitLabStub.requests(to: "readonly.test").isEmpty)
+}
+
+@Test func gitLabCommunityApprovalCanOmitTheMergeRequestNumber() async throws {
+    let path = "POST projects/7/merge_requests/12/approve?sha="
+    let tools = GitLabStub.serve(host: "community.test", allowsWrites: true, [
+        path + sha1: #"{"approved":true,"user_has_approved":true}"#,
+        path + sha2: #"{"approved":true,"user_has_approved":false}"#,
+        path + sha3: #"{"iid":99,"approved":true}"#,
+    ])
+    for sha in [sha1, sha2, sha3] {
+        let reply = await tools.call("gitlab_approve_merge_request", ["project": "7", "iid": 12, "sha": .string(sha)])
+        #expect((reply.isError == true) == (sha != sha1))
+    }
 }
