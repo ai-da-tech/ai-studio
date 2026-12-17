@@ -215,10 +215,17 @@ struct AutomationsPage: View {
         }
         #if DEBUG
         // `-StudioSheet automation` opens the first automation, or a new morning summary, for screenshots;
-        // `automationEnd` the first with files, scrolled to its end. Once the automations are read.
+        // `automationEnd` the first with files, scrolled to its end; `automationFile` a new one with the file
+        // `-StudioAutomationFile` names, opened. Once the automations are read.
         .task {
-            guard DebugSheet.wants("automation") || DebugSheet.wants("automationEnd") else { return }
+            guard DebugSheet.wants("automation") || DebugSheet.wants("automationEnd") || DebugSheet.wants("automationFile") else { return }
             try? await Task.sleep(for: .seconds(1))
+            if DebugSheet.wants("automationFile"), let file = UserDefaults.standard.string(forKey: "StudioAutomationFile") {
+                var automation = Automation.morningSummary(projectID: projects.projects.first?.id)
+                automation.files = [file]
+                editing = automation
+                return
+            }
             editing = automations.automations.first { !$0.files.isEmpty || !DebugSheet.wants("automationEnd") }
                 ?? automations.automations.first ?? .morningSummary(projectID: projects.projects.first?.id)
         }
@@ -333,6 +340,9 @@ struct AutomationSheet: View {
 
     private enum Kind: Hashable { case daily, every, shortcut }
     @State private var attaching = false
+    /// An attached file opened to read or edit.
+    @State private var opened: OpenedFile?
+    private struct OpenedFile: Identifiable { let path: String; var id: String { path } }
     /// What an attached file may be: Markdown and other text.
     static let attachable: [UTType] = [UTType(filenameExtension: "md"), .plainText, .text].compactMap { $0 }
     /// What "every" offers: from a quarter of an hour, since each run is an agent's turn.
@@ -408,14 +418,30 @@ struct AutomationSheet: View {
                         .labelsHidden()
                     // Files whose text goes with the prompt: a runbook, a checklist (the user, 2026-12-16).
                     ForEach(automation.files, id: \.self) { path in
+                        let readable = FileManager.default.isReadableFile(atPath: (path as NSString).expandingTildeInPath)
                         HStack(spacing: 6) {
-                            Image(systemName: "doc.text").foregroundStyle(.secondary)
-                            Text(verbatim: (path as NSString).lastPathComponent)
-                            Text(verbatim: ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath)
-                                .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)
-                            Spacer()
-                            if !FileManager.default.isReadableFile(atPath: (path as NSString).expandingTildeInPath) {
+                            // The file opens to read and edit in place (the user, 2026-12-17).
+                            Button { opened = OpenedFile(path: path) } label: {
+                                HStack(spacing: 6) {
+                                    Image(systemName: "doc.text").foregroundStyle(.secondary)
+                                    Text(verbatim: (path as NSString).lastPathComponent)
+                                    Text(verbatim: ((path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath)
+                                        .foregroundStyle(.tertiary).lineLimit(1).truncationMode(.head)
+                                    Spacer()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!readable)
+                            .help(AttachedFileSheet.isMarkdown(path) ? "Read and edit the file" : "Edit the file")
+                            if !readable {
                                 Text("Not found").font(.caption).foregroundStyle(StudioColor.failure)
+                            } else {
+                                Button { opened = OpenedFile(path: path) } label: { Image(systemName: "square.and.pencil") }
+                                    .buttonStyle(.borderless)
+                                    .foregroundStyle(.secondary)
+                                    .help("Edit the file")
+                                    .accessibilityLabel("Edit \((path as NSString).lastPathComponent)")
                             }
                             Button { automation.files.removeAll { $0 == path } } label: { Image(systemName: "xmark.circle.fill") }
                                 .buttonStyle(.borderless)
@@ -451,6 +477,16 @@ struct AutomationSheet: View {
             .padding(16)
         }
         .frame(width: 560, height: 640)
+        .sheet(item: $opened) { file in
+            AttachedFileSheet(path: file.path) { opened = nil }
+        }
+        #if DEBUG
+        .task {
+            guard DebugSheet.wants("automationFile"), let first = automation.files.first else { return }
+            try? await Task.sleep(for: .seconds(0.5))
+            opened = OpenedFile(path: first)
+        }
+        #endif
         .fileImporter(isPresented: $attaching, allowedContentTypes: Self.attachable, allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { _ = attach(urls) }
         }
