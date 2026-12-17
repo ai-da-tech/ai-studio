@@ -8,29 +8,24 @@ struct RunView: View {
     let transcript: RunTranscript
 
     var body: some View {
+        let entries = self.entries
         VStack(alignment: .leading, spacing: 10) {
             if !entries.isEmpty || transcript.isThinking {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(entries) { entry in
                         switch entry {
                         case .step(let step):
-                            StepRow(step: step)
-                                .transition(.opacity.combined(with: .move(edge: .leading)))
+                            StepRow(step: step).equatable()
                         case .quiet(let steps):
-                            QuietStepsRow(steps: steps)
-                                .transition(.opacity)
+                            QuietStepsRow(steps: steps).equatable()
                         case .thought(let thought):
-                            ThoughtRow(thought: thought)
-                                .transition(.opacity)
+                            ThoughtRow(thought: thought).equatable()
                         }
                     }
                     if transcript.isThinking {
                         ThinkingRow(thought: transcript.currentThought, restart: transcript.restart, since: transcript.lastActivity)
                     }
                 }
-                .animation(.snappy, value: transcript.steps.map(\.state))
-                .animation(.snappy, value: transcript.steps.count)
-                .animation(.snappy, value: transcript.thoughts.count)
             }
             if !transcript.text.isEmpty {
                 Text(answer)
@@ -69,7 +64,7 @@ extension RunView {
 
     /// The steps with the thoughts that came between them; one still streaming shows in the thinking line instead.
     var entries: [Entry] {
-        let thoughts = transcript.thoughts.filter { $0.duration != nil }
+        let thoughts = Dictionary(grouping: transcript.thoughts.filter { $0.duration != nil }, by: \.afterSteps)
         var entries: [Entry] = []
         var quiet: [RunTranscript.Step] = []
         func flush() {
@@ -77,7 +72,7 @@ extension RunView {
             quiet = []
         }
         for index in 0...transcript.steps.count {
-            let between = thoughts.filter { $0.afterSteps == index }
+            let between = thoughts[index] ?? []
             if !between.isEmpty { flush() }
             entries += between.map(Entry.thought)
             guard index < transcript.steps.count else { break }
@@ -90,18 +85,19 @@ extension RunView {
 
     /// The answer with a caret in the accent while it still streams.
     private var answer: AttributedString {
+        if transcript.isFinished { return AnswerText.finished(transcript.text) }
         var answer = AnswerText.streaming(transcript.text)
-        if !transcript.isFinished {
-            var caret = AttributedString(" ▍")
-            caret.foregroundColor = StudioColor.accent
-            answer += caret
-        }
+        var caret = AttributedString(" ▍")
+        caret.foregroundColor = StudioColor.accent
+        answer += caret
         return answer
     }
 }
 
 /// Steps that went well, as one line — how many, which tools, how long — opened to each step's own row.
-private struct QuietStepsRow: View {
+private struct QuietStepsRow: View, Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.steps == rhs.steps }
+
     let steps: [RunTranscript.Step]
     @State private var isOpen = false
 
@@ -144,7 +140,7 @@ private struct QuietStepsRow: View {
             .buttonStyle(.plain)
             .help(isOpen ? "Hide the steps" : "Show each step")
             if isOpen {
-                ForEach(steps) { step in StepRow(step: step) }
+                ForEach(steps) { step in StepRow(step: step).equatable() }
                     .padding(.leading, 12)
             }
         }
@@ -154,7 +150,9 @@ private struct QuietStepsRow: View {
 
 /// One tool call: its line, and under it the input in full, the files it changed and its output —
 /// the output live while it runs, the last lines of a failure, the rest a click away.
-private struct StepRow: View {
+private struct StepRow: View, Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.step == rhs.step }
+
     let step: RunTranscript.Step
     @State private var isOpen = false
 
@@ -397,7 +395,9 @@ private struct DiffBlock: View {
 }
 
 /// What the agent thought between steps, folded to how long, opened with a click — or the words it said on its way.
-private struct ThoughtRow: View {
+private struct ThoughtRow: View, Equatable {
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.thought == rhs.thought }
+
     let thought: RunTranscript.Thought
     @State private var isOpen = false
 

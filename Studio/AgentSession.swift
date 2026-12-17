@@ -269,17 +269,36 @@ final class AgentSession {
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = []
 
-    /// Text and thinking as they stream, not yet in their turn: written there at most 25 times a second rather than
-    /// once per fragment, so a fast answer redraws the conversation a few times a second instead of dozens.
-    @ObservationIgnored private var streamed: [Turn.ID: (thought: String, text: String)] = [:]
+    /// Tool output is a snapshot, whereas text and thoughts are deltas.
+    private struct StreamBatch {
+        var thought = ""
+        var text = ""
+        var output: [String: String] = [:]
+    }
+    @ObservationIgnored private var streamed: [Turn.ID: StreamBatch] = [:]
+    @ObservationIgnored private var visibleChats: Set<UUID> = []
+
+    func showChat(_ id: UUID) {
+        if visibleChats.insert(id).inserted, visibleChats.count == 1 { flushStream() }
+    }
+
+    func hideChat(_ id: UUID) {
+        visibleChats.remove(id)
+    }
+
     @ObservationIgnored private var streamFlush: Task<Void, Never>?
 
     /// Adds an event to a turn: text waits a moment with what follows it; anything else writes out what waits first,
     /// so the order stays as it came.
     func record(_ event: AgentEvent, in index: Int) {
         guard turns.indices.contains(index) else { return }
+        if case .toolOutput(let id, let output) = event {
+            streamed[turns[index].id, default: StreamBatch()].output[id] = output
+            scheduleFlush()
+            return
+        }
         if case .text(let fragment) = event {
-            streamed[turns[index].id, default: ("", "")].text += fragment
+            streamed[turns[index].id, default: StreamBatch()].text += fragment
             scheduleFlush()
             return
         }
@@ -292,14 +311,15 @@ final class AgentSession {
         guard turns.indices.contains(index) else { return }
         // Thinking after text is a new thought: the text before it goes first.
         if streamed[turns[index].id]?.text.isEmpty == false { flushStream() }
-        streamed[turns[index].id, default: ("", "")].thought += text
+        streamed[turns[index].id, default: StreamBatch()].thought += text
         scheduleFlush()
     }
 
     private func scheduleFlush() {
         guard streamFlush == nil else { return }
+        let delay: Duration = visibleChats.isEmpty ? .milliseconds(350) : .milliseconds(80)
         streamFlush = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(40))
+            do { try await Task.sleep(for: delay) } catch { return }
             self?.flushStream()
         }
     }
@@ -313,6 +333,9 @@ final class AgentSession {
         streamed = [:]
         for (id, parts) in waiting {
             guard let index = turns.firstIndex(where: { $0.id == id }) else { continue }
+            for (tool, output) in parts.output {
+                turns[index].transcript.apply(.toolOutput(id: tool, text: output))
+            }
             if !parts.thought.isEmpty { turns[index].transcript.think(parts.thought) }
             if !parts.text.isEmpty { turns[index].transcript.apply(.text(parts.text)) }
         }
@@ -1102,7 +1125,15 @@ final class AgentSession {
         closeExternal()
     }
 
+    isolated deinit {
+        if let bridgeToken { ToolBridge.shared.unregister(bridgeToken) }
+        toolsRelay?.stop()
+    }
+
     func closeExternal() {
+        if let bridgeToken { ToolBridge.shared.unregister(bridgeToken) }
+        bridgeToken = nil
+        bridgeSpecs = nil
         if let external { Task { await external.close() } }
         toolsRelay?.stop()
         toolsRelay = nil
@@ -1218,6 +1249,7 @@ final class AgentSession {
     var waitingApprovals: [Approval] = []
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
     var bridgeToken: String?
+    @ObservationIgnored var bridgeSpecs: [ToolSpec]?
     /// The relay carrying AI Studio's tools to a project's host elsewhere, kept while the agent's program runs there.
     var toolsRelay: HostSocketRelay?
     /// Why the program on the project's host was started without AI Studio's tools, to say in its turn.

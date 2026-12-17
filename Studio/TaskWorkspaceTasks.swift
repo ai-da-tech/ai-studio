@@ -314,7 +314,7 @@ extension TaskWorkspace {
     }
 
     func remove(_ task: ProjectTask) {
-        sessions[task.id]?.stop()
+        sessions[task.id]?.discardConversation()
         sessions[task.id] = nil
         // Its worktrees go with it, unless work is left uncommitted in them.
         if let own = ownCopy(of: task.id) {
@@ -742,7 +742,7 @@ extension TaskWorkspace {
         // Each tool's description goes with every request: Apple's and Android's only to a project that builds for them.
         let key = task.map { XcodeTools.TaskKey(id: "\($0.id)", title: $0.title) }
         let xcode = XcodeTools(task: key, root: project.environment.kind == .local ? folders.first : nil, copy: macCopy(of: folders.first, for: key))
-        let simulators = SimulatorTools.isAvailable && platforms.apple
+        let simulators = platforms.apple && SimulatorTools.isAvailable
             ? SimulatorTools(axe: ToolUpdates.axe.installed?.executable).all + DeviceTools().all + xcode.all : []
         // An APK built where the project is comes here to be installed.
         // Gradle builds on this Mac where Xcode does: the project's folder, or the copy of a project elsewhere.

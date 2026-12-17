@@ -84,7 +84,7 @@ final class ChatList {
 
     func remove(_ chat: Chat) {
         ChatSpotlight.remove(chat.id)
-        sessions[chat.id]?.stop()
+        sessions[chat.id]?.discardConversation()
         sessions[chat.id] = nil
         perform { try $0.remove(chat.id) }
     }
@@ -161,10 +161,13 @@ final class ChatList {
         session(for: chat).ask(question, files: files)
     }
 
-    /// The question as kept, with the files given with it named after it.
     /// What tells a kept turn from the others: its prompt and its answer.
-    static func keptKey(prompt: String, answer: String) -> String { prompt + "\u{0}" + answer }
+    struct KeptKey: Hashable {
+        let prompt: String
+        let answer: String
+    }
 
+    /// The question as kept, with the files given with it named after it.
     static func prompt(_ turn: AgentSession.Turn) -> String {
         let names = turn.files.map { "📎 " + $0.lastPathComponent }
         return ([turn.question].filter { !$0.isEmpty } + (names.isEmpty ? [] : [names.joined(separator: "\n")])).joined(separator: "\n\n")
@@ -213,8 +216,8 @@ struct ChatPage: View {
                  preview: PreviewPanels.chats) {
             // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
             // so nothing moves when it is kept.
-            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })
-            let turns = (list.turns[chat.id] ?? []).filter { !live.contains(ChatList.keptKey(prompt: $0.prompt, answer: $0.answer)) }
+            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.KeptKey(prompt: ChatList.prompt($0), answer: $0.transcript.text) })
+            let turns = (list.turns[chat.id] ?? []).filter { !live.contains(ChatList.KeptKey(prompt: $0.prompt, answer: $0.answer)) }
             VStack(alignment: .leading, spacing: 20) {
                 if turns.isEmpty, session.turns.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -224,9 +227,7 @@ struct ChatPage: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                ForEach(turns) { turn in
-                    KeptTurn(agent: turn.agentID, prompt: turn.prompt, answer: turn.answer, steps: turn.steps, error: turn.error)
-                }
+                KeptChatHistory(turns: turns).equatable()
             }
         }
         .id(chat.id)
@@ -239,5 +240,20 @@ struct ChatPage: View {
             list.ask(text, files: [], in: chat)
         }
         #endif
+    }
+}
+
+/// Keep the measured stack stable while new text streams below the saved conversation.
+private struct KeptChatHistory: View, Equatable {
+    let turns: [ChatTurn]
+    @State private var limit = 12
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.turns == rhs.turns }
+
+    var body: some View {
+        EarlierTurns(count: turns.count, limit: $limit)
+        ForEach(turns.suffix(limit)) { turn in
+            KeptTurn(agent: turn.agentID, prompt: turn.prompt, answer: turn.answer, steps: turn.steps, error: turn.error)
+        }
     }
 }

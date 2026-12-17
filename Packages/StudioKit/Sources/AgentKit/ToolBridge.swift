@@ -26,6 +26,7 @@ public final class ToolBridge: Sendable {
 
     public let socketPath: String
     private let registrations = Mutex<[String: Registration]>([:])
+    private let subscribers = Mutex<[ObjectIdentifier: (token: String, connection: NWConnection)]>([:])
     private let listener = Mutex<NWListener?>(nil)
 
     public init(socketPath: String = FileManager.default.temporaryDirectory.appending(path: "ais-tools-\(getpid()).sock").path(percentEncoded: false)) {
@@ -42,6 +43,15 @@ public final class ToolBridge: Sendable {
 
     public func unregister(_ token: String) {
         registrations.withLock { $0[token] = nil }
+        subscribers.withLock { $0 = $0.filter { $0.value.token != token } }
+    }
+
+    /// Invalidate only the clients of this conversation. They fetch a fresh list on their existing socket.
+    public func toolsChanged(_ token: String) {
+        let clients = subscribers.withLock { $0.values.filter { $0.token == token } }
+        for client in clients {
+            client.connection.send(content: Self.encode(.object(["toolsChanged": .bool(true)])), completion: .idempotent)
+        }
     }
 
     /// The environment for `AIStudio mcp tools` serving the conversation with `token`.
@@ -71,28 +81,33 @@ public final class ToolBridge: Sendable {
 
     private func serve(_ connection: NWConnection) {
         connection.start(queue: .global())
-        Self.readLines(connection) { [weak self] line in
+        Self.readLines(connection, closed: { [weak self] in
+            _ = self?.subscribers.withLock { $0.removeValue(forKey: ObjectIdentifier(connection)) }
+        }) { [weak self] line in
             guard let self else { return nil }
-            return await self.answer(line)
+            return await self.answer(line, connection: connection)
         }
     }
 
     /// One request, one answer, the request's `id` in it: `{"id", "token", "op": "list"}` → `{"id", "tools": [...]}`;
     /// `{"id", "token", "op": "call", "name", "arguments"}` → `{"id", "content", "isError"}`.
-    private func answer(_ line: Data) async -> Data {
+    private func answer(_ line: Data, connection: NWConnection) async -> Data {
         let request = try? JSONDecoder().decode(JSONValue.self, from: line)
-        guard case .object(var reply) = await answer(request) else { return Self.encode(.object([:])) }
+        guard case .object(var reply) = await answer(request, connection: connection) else { return Self.encode(.object([:])) }
         if let id = request?["id"] { reply["id"] = id }
         return Self.encode(.object(reply))
     }
 
-    private func answer(_ request: JSONValue?) async -> JSONValue {
+    private func answer(_ request: JSONValue?, connection: NWConnection) async -> JSONValue {
         guard let request, let token = request["token"]?.stringValue,
               let registration = registrations.withLock({ $0[token] }) else {
             return .object(["error": .string("This conversation is gone; ask again in AI Studio.")])
         }
         switch request["op"]?.stringValue {
         case "list":
+            if request["watch"] == .bool(true) {
+                subscribers.withLock { $0[ObjectIdentifier(connection)] = (token, connection) }
+            }
             let specs = await registration.tools()
             let tools = specs.map { spec in
                 JSONValue.object(["name": .string(spec.name), "description": .string(spec.description), "inputSchema": spec.inputSchema])
@@ -117,7 +132,7 @@ public final class ToolBridge: Sendable {
     /// Reads newline-ended requests and answers each as it is done — a long call doesn't hold up a quick list —
     /// the request's id telling the client which answer is whose.
     static func readLines(_ connection: NWConnection, buffer: Data = Data(), answering: Answering = Answering(),
-                          answer: @escaping @Sendable (Data) async -> Data?) {
+                          closed: @escaping @Sendable () -> Void, answer: @escaping @Sendable (Data) async -> Data?) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, isComplete, error in
             var buffer = buffer + (data ?? Data())
             while let end = buffer.firstIndex(of: 0x0A) {
@@ -136,10 +151,11 @@ public final class ToolBridge: Sendable {
                 // A client that stops writing still gets the answers to everything it asked on this connection.
                 Task {
                     await answering.finish()
+                    closed()
                     connection.cancel()
                 }
             } else {
-                readLines(connection, buffer: buffer, answering: answering, answer: answer)
+                readLines(connection, buffer: buffer, answering: answering, closed: closed, answer: answer)
             }
         }
     }
@@ -174,6 +190,9 @@ public actor ToolBridgeClient {
     private var waiting: [Int: CheckedContinuation<JSONValue, any Error>] = [:]
     private var lastID = 0
     private var reading = false
+    private var watching = false
+    private nonisolated let updates = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    public nonisolated var toolChanges: AsyncStream<Void> { updates.stream }
 
     public init?(environment: [String: String]) {
         guard let path = environment[ToolBridge.socketVariable], let token = environment[ToolBridge.tokenVariable] else { return nil }
@@ -183,8 +202,9 @@ public actor ToolBridgeClient {
     }
 
     /// The conversation's tools, as the app lists them.
-    public func tools() async throws -> [ToolSpec] {
-        let reply = try await ask(.object(["token": .string(token), "op": .string("list")]))
+    public func tools(watch: Bool = false) async throws -> [ToolSpec] {
+        if watch { watching = true }
+        let reply = try await ask(.object(["token": .string(token), "op": .string("list"), "watch": .bool(watching)]))
         if let error = reply["error"]?.stringValue { throw BridgeFailure(message: error) }
         return (reply["tools"]?.arrayValue ?? []).compactMap { tool in
             guard let name = tool["name"]?.stringValue else { return nil }
@@ -234,15 +254,20 @@ public actor ToolBridgeClient {
                 let line = Data(buffer[buffer.startIndex..<end])
                 buffer = Data(buffer[buffer.index(after: end)...])
                 guard let reply = try? JSONDecoder().decode(JSONValue.self, from: line) else { continue }
+                if reply["toolsChanged"] == .bool(true) {
+                    updates.continuation.yield()
+                    continue
+                }
                 let id = reply["id"]?.intValue ?? waiting.keys.min()
                 if let id { waiting.removeValue(forKey: id)?.resume(returning: reply) }
             }
-            if waiting.isEmpty { return }
+            if waiting.isEmpty && !watching { return }
             do {
                 buffer += try await receive()
             } catch {
                 for continuation in waiting.values { continuation.resume(throwing: error) }
                 waiting.removeAll()
+                updates.continuation.finish()
                 return
             }
         }
@@ -260,6 +285,7 @@ public actor ToolBridgeClient {
     }
 
     public func close() {
+        updates.continuation.finish()
         connection.cancel()
     }
 }

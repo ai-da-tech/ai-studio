@@ -15,11 +15,11 @@ public struct SimulatorTools: Sendable {
     }
 
     /// Whether this Mac has Xcode, which brings the simulators.
-    public static var isAvailable: Bool {
+    public static let isAvailable: Bool = {
         if let developer = ProcessInfo.processInfo.environment["DEVELOPER_DIR"], developer.contains(".app/") { return true }
         let apps = (try? FileManager.default.contentsOfDirectory(atPath: "/Applications")) ?? []
         return apps.contains { $0.hasPrefix("Xcode") && $0.hasSuffix(".app") }
-    }
+    }()
 
     public var all: [any Tool] {
         var tools: [any Tool] = [ListSimulatorsTool(), BootSimulatorTool(), InstallOnSimulatorTool(), LaunchOnSimulatorTool(),

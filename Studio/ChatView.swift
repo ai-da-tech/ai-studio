@@ -27,13 +27,14 @@ struct ChatView<History: View>: View {
     var preview: PreviewModel?
     /// What came after a turn of this session, drawn under it: a task's comments from its tracker that arrived
     /// while the conversation went on (the user, 2026-12-16: a new comment from Jira at the bottom, with its text).
-    var afterTurn: ((AgentSession.Turn.ID) -> AnyView?)?
+    var afterTurn: ((Date, Date?) -> AnyView?)?
     /// How many such things there are, so the end is followed when one comes.
     var afterCount = 0
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     @State private var atEnd = true
+    @State private var chatID = UUID()
     /// The one follow of the end waiting, so the updates of an answer coming in make a smooth scroll now and then
     /// rather than a jump each (the user, 2026-12-14: the task's scrolling jerked).
     @State private var follow: Task<Void, Never>?
@@ -59,13 +60,8 @@ struct ChatView<History: View>: View {
                             EmptyChat(agents: agents)
                         }
                         history()
-                        ForEach(session.turns.filter { showsFinishedTurns || !$0.transcript.isFinished && $0.errorMessage == nil }) { turn in
-                            TurnView(turn: turn, isLast: turn.id == session.turns.last?.id && !session.isRunning) {
-                                session.ask(String(localized: "Continue."))
-                            }
-                            .equatable()
-                            if let after = afterTurn?(turn.id) { after }
-                        }
+                        SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn)
+                            .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
                         ForEach(session.queued) { message in
@@ -84,6 +80,12 @@ struct ChatView<History: View>: View {
                     // answer ended well above the message field.
                     Color.clear.frame(height: 1).id("end")
                   }
+                }
+                .background {
+                    Color.clear
+                        .onAppear { session.showChat(chatID) }
+                        .onDisappear { session.hideChat(chatID) }
+                        .id(ObjectIdentifier(session))
                 }
                 // Opens at the end and stays there as the content grows, without a scroll per word; a conversation
                 // shorter than the window starts at its top instead of hanging at the bottom (docs/DESIGN.md).
@@ -662,5 +664,48 @@ struct ChatComposer: View {
 extension ChatView where History == EmptyView {
     init(session: AgentSession, agents: [AgentProfile]) {
         self.init(session: session, agents: agents, history: { EmptyView() })
+    }
+}
+
+/// Page older messages explicitly so the scroll view always has exact heights for the visible history.
+struct EarlierTurns: View {
+    let count: Int
+    @Binding var limit: Int
+
+    var body: some View {
+        if count > limit {
+            Button { limit += 12 } label: {
+                Label("Show \(min(count - limit, 12)) Earlier of \(count - limit)", systemImage: "chevron.up")
+            }
+            .buttonStyle(.link)
+            .font(.callout)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+private struct SessionTurns: View {
+    let session: AgentSession
+    let showsFinished: Bool
+    let afterTurn: ((Date, Date?) -> AnyView?)?
+    @State private var limit = 12
+
+    var body: some View {
+        let turns = session.turns
+        let firstActive = turns.firstIndex { !$0.transcript.isFinished && $0.errorMessage == nil } ?? turns.count
+        let start = min(firstActive, max(0, turns.count - limit))
+        if showsFinished, start > 0 {
+            EarlierTurns(count: turns.count, limit: $limit)
+        }
+        ForEach(turns[start...].enumerated(), id: \.element.id) { offset, turn in
+            if showsFinished || !turn.transcript.isFinished && turn.errorMessage == nil {
+                TurnView(turn: turn, isLast: turn.id == turns.last?.id && !session.isRunning) {
+                    session.ask(String(localized: "Continue."))
+                }
+                .equatable()
+                let next = start + offset + 1
+                if let after = afterTurn?(turn.asked, next < turns.count ? turns[next].asked : nil) { after }
+            }
+        }
     }
 }

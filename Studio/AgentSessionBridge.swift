@@ -18,7 +18,7 @@ extension AgentSession {
         guard let executable = Bundle.main.executablePath else { return nil }
         if bridgeToken == nil {
             bridgeToken = try? ToolBridge.shared.register(.init(
-                tools: { [weak self] in await self?.bridgedTools().map(\.spec) ?? [] },
+                tools: { [weak self] in await self?.listedTools() ?? [] },
                 call: { [weak self] name, arguments in
                     await self?.bridgedCall(name, arguments) ?? ToolResult("The conversation is gone.", isError: true)
                 }
@@ -37,6 +37,23 @@ extension AgentSession {
             toolsProblem = error.localizedDescription
             return nil
         }
+    }
+
+    /// Share descriptions across clients. Calls still resolve the current tool and check permissions each time.
+    private func listedTools() -> [ToolSpec] {
+        guard let token = bridgeToken else { return [] }
+        if let bridgeSpecs { return bridgeSpecs }
+        let specs = withObservationTracking {
+            bridgedTools().map(\.spec)
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.bridgeToken == token else { return }
+                self.bridgeSpecs = nil
+                ToolBridge.shared.toolsChanged(token)
+            }
+        }
+        bridgeSpecs = specs
+        return specs
     }
 
     /// What the program gets: AI Studio's own tools its rules allow — the screen and the Mac's apps' windows, runs,

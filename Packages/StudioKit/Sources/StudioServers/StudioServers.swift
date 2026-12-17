@@ -21,20 +21,18 @@ public enum StudioServers {
             // An agent's own program asking AI Studio for the conversation's tools: one scenario for every engine.
             guard let client = ToolBridgeClient(environment: environment) else { return fail("Started by AI Studio for an agent only.") }
             let specs: [AgentKit.ToolSpec]
-            do { specs = try await client.tools() } catch { return fail(error.localizedDescription) }
-            let tools = Mutex(Self.mcpTools(specs))
-            // The conversation's tools change as it goes — Plan mode adds present_plan, a project its servers — so
-            // AI Studio is asked again every two seconds and the agent told when they did.
+            do { specs = try await client.tools(watch: true) } catch { await client.close(); return fail(error.localizedDescription) }
+            let tools = Mutex((specs: specs, list: Self.mcpTools(specs)))
             let result = await serve("tools", instructions: "AI Studio's tools for this conversation: the project's tasks and servers. Each call goes through AI Studio, which may ask the user first.",
-                                     tools: { tools.withLock { $0 } },
+                                     tools: { tools.withLock { $0.list } },
                                      watch: { server in
-                                         while !Task.isCancelled {
-                                             try? await Task.sleep(for: .seconds(2))
-                                             guard let specs = try? await client.tools() else { continue }
-                                             let now = Self.mcpTools(specs)
+                                         for await _ in client.toolChanges {
+                                             do { try await Task.sleep(for: .milliseconds(150)) } catch { break }
+                                             guard let specs = try? await client.tools() else { break }
                                              let changed = tools.withLock { old in
-                                                 defer { old = now }
-                                                 return old.map { [$0.name, $0.description ?? ""] } != now.map { [$0.name, $0.description ?? ""] }
+                                                 guard old.specs != specs else { return false }
+                                                 old = (specs, Self.mcpTools(specs))
+                                                 return true
                                              }
                                              if changed { try? await server.notify(ToolListChangedNotification.message()) }
                                          }

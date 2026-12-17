@@ -100,3 +100,20 @@ import Testing
     bridge.unregister(token)
     await client.close()
 }
+
+@Test(.timeLimit(.minutes(1))) func toolChangesAreBufferedAndDoNotConsumeCallReplies() async throws {
+    let bridge = ToolBridge(socketPath: FileManager.default.temporaryDirectory.appending(path: "ais-test-\(UUID().uuidString.prefix(6)).sock").path(percentEncoded: false))
+    let token = try bridge.register(.init(tools: { [] }, call: { _, _ in ToolResult("ok") }))
+    defer { bridge.unregister(token) }
+    let client = try #require(ToolBridgeClient(environment: bridge.environment(token: token)))
+    _ = try await client.tools(watch: true)
+    bridge.toolsChanged(token)
+    let reply = try await client.call("check", arguments: .object([:]))
+    #expect(reply.content == "ok")
+    var changes = client.toolChanges.makeAsyncIterator()
+    let update: Void? = await changes.next()
+    #expect(update != nil)
+    await client.close()
+    let end: Void? = await changes.next()
+    #expect(end == nil)
+}

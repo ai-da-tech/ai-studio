@@ -210,19 +210,20 @@ struct TaskDetail: View {
 
     /// The task's conversation, under its history.
     private var conversation: some View {
-        ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) },
+        let comments = laterComments
+        return ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) },
                  startSubtask: { workspace.startSubtask($0, files: $1, of: task) },
                  subtasks: workspace.subtasks(of: task.id).map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
                  }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
-                 afterTurn: comments(after:), afterCount: laterComments.count) {
+                 afterTurn: { start, end in self.comments(comments, from: start, until: end) }, afterCount: comments.count) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
-            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.keptKey(prompt: $0.question, answer: $0.transcript.text) })
-            let later = Set(laterComments.map(\.id))
+            let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.KeptKey(prompt: $0.question, answer: $0.transcript.text) })
+            let later = Set(comments.map(\.id))
             TaskTimeline(task: task, entries: TaskTimeline.collapsingStatusFlips((workspace.entries[task.id] ?? []).filter { entry in
                 guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return !later.contains(entry.id) }
-                return !live.contains(ChatList.keptKey(prompt: prompt, answer: answer))
+                return !live.contains(ChatList.KeptKey(prompt: prompt, answer: answer))
             }), subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
                          tracker: tracker) { addingSubtask = true }
                 .equatable()
@@ -243,11 +244,8 @@ struct TaskDetail: View {
     }
 
     /// The comments that came after the turn and before the next one.
-    private func comments(after turn: AgentSession.Turn.ID) -> AnyView? {
-        let turns = session.turns
-        guard let index = turns.firstIndex(where: { $0.id == turn }) else { return nil }
-        let next = turns.indices.contains(index + 1) ? turns[index + 1].asked : nil
-        let shown = laterComments.filter { entry in entry.at >= turns[index].asked && next.map { entry.at < $0 } ?? true }
+    private func comments(_ entries: [TaskEntry], from start: Date, until next: Date?) -> AnyView? {
+        let shown = entries.filter { entry in entry.at >= start && next.map { entry.at < $0 } ?? true }
         guard !shown.isEmpty else { return nil }
         return AnyView(VStack(alignment: .leading, spacing: 22) {
             ForEach(shown) { entry in

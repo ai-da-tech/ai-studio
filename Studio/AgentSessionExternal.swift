@@ -64,7 +64,12 @@ extension AgentSession {
             do {
                 // The bridged tools are listed as the program starts: the role's skills found first.
                 if setsSkills(handle) { _ = await skillBook() }
+                try Task.checkCancellation()
                 let session = try await start()
+                if Task.isCancelled {
+                    if external !== session { await session.close() }
+                    throw CancellationError()
+                }
                 if agent.id == handle {
                     external = session
                     externalAgentID = handle
@@ -110,7 +115,12 @@ extension AgentSession {
                 }
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
                 let skillsNote = externalAsked ? nil : await engineSkills()
+                try Task.checkCancellation()
                 let session = try await start()
+                if Task.isCancelled {
+                    if external !== session { await session.close() }
+                    throw CancellationError()
+                }
                 if let problem = toolsProblem {
                     toolsProblem = nil
                     record(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"), in: index)
@@ -120,6 +130,7 @@ extension AgentSession {
                 // Its first question carries the briefing, a session started for its options included.
                 let product = bridgeToken == nil ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
                 let map = externalAsked ? nil : await projectMap()
+                try Task.checkCancellation()
                 let opening = (externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
                 externalAsked = true
                 turns[index].engine = externalEngine
@@ -180,6 +191,11 @@ extension AgentSession {
             case .thought(let text):
                 recordThought(text, in: index)
             case .toolDetail(let id, let input, let output, let changes):
+                if input == nil, changes.isEmpty, let output,
+                   turns[index].transcript.steps.last(where: { $0.id == id })?.state == .running {
+                    record(.toolOutput(id: id, text: output), in: index)
+                    continue
+                }
                 flushStream()
                 turns[index].transcript.detail(id, input: input, output: output, changes: changes)
             case .tool(let id, let title, let kind, let status):
@@ -571,6 +587,22 @@ extension AgentSession {
             }
         }
         return (kind ?? "tool", title)
+    }
+
+    /// A deleted conversation has no next turn. Also close a program still starting when it was removed.
+    func discardConversation() {
+        let starting = preparing
+        let running = task
+        starting?.cancel()
+        pendingInterjections.removeAll()
+        queued.removeAll()
+        stop()
+        closeExternal()
+        Task {
+            await starting?.value
+            await running?.value
+            closeExternal()
+        }
     }
 
     /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds

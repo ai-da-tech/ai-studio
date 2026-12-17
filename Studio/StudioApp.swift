@@ -1,3 +1,5 @@
+import BuiltinTools
+import OSLog
 import Databases
 import Environments
 import LocalInference
@@ -280,6 +282,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        MainLoopDiagnostics.install()
+        Task.detached(priority: .utility) { _ = SimulatorTools.isAvailable }
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared
         ApprovalDesk.register()
         InlineSuggestions.install()
@@ -714,5 +718,31 @@ private final class QuitReply {
         guard !sent else { return }
         sent = true
         NSApp.reply(toApplicationShouldTerminate: true)
+    }
+}
+
+/// Measure busy intervals between run loop checkpoints without a polling timer or recording user content.
+@MainActor
+private enum MainLoopDiagnostics {
+    private static let log = Logger(subsystem: "tech.ai-da.studio", category: "Responsiveness")
+    private static var started: SuspendingClock.Instant?
+
+    static func install() {
+        let checkpoints: CFRunLoopActivity = [.beforeSources, .beforeWaiting, .afterWaiting, .exit]
+        let observer = CFRunLoopObserverCreateWithHandler(nil, checkpoints.rawValue, true, 0) { _, activity in
+            MainActor.assumeIsolated {
+                let now = SuspendingClock.now
+                if activity != .afterWaiting, let started {
+                    let elapsed = now - started
+                    if elapsed >= .milliseconds(250) {
+                        let time = elapsed.components
+                        let ms = time.seconds * 1000 + time.attoseconds / 1_000_000_000_000_000
+                        log.warning("Main run loop busy for \(ms, privacy: .public) ms")
+                    }
+                }
+                started = activity == .beforeWaiting || activity == .exit ? nil : now
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }
 }
