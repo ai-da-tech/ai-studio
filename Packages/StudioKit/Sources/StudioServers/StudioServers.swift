@@ -150,7 +150,7 @@ public enum StudioServers {
             let tools = APMTools(backend: backend, url: url, apiKey: credentials.apiKey, token: credentials.token, username: credentials.username,
                                  password: credentials.password, indices: environment["APM_INDICES"], fetch: fetch)
             let source = backend == .elastic ? "Elastic APM" : "Jaeger"
-            return await serve("apm", instructions: "\(source) through AI Studio, read-only: services, their operations, traces by service, operation, errors and duration, one trace as a tree of spans, and errors grouped. Start from apm_services or apm_errors; open a trace with apm_trace.",
+            return await serve("apm", instructions: "\(source) through AI Studio, read-only: services, their operations, traces by service, operation, errors and duration, one trace as a tree of spans, and errors grouped. For a period — since and until, an ISO time or 15m, 2h, 1d back — apm_status tells how services fared beside the period before, apm_slow the slowest operations\(backend == .elastic ? ", queries and calls" : " and spans"), apm_timeline a service's requests, failures and latency in buckets, apm_errors the errors\(backend == .jaeger ? " (counted from a sample of traces, as Jaeger keeps no metrics)" : ""). Start from apm_status, apm_services or apm_errors; open a trace with apm_trace.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "vault":
             guard let connection = VaultConnection.from(environment: environment) else { return fail("Set VAULT_ADDR, and VAULT_TOKEN or sign in on AI Studio's Databases page.") }
