@@ -522,9 +522,9 @@ struct ChatComposer: View {
             .padding(.leading, 8)
             .padding(.trailing, 8)
             .padding(.vertical, 6)
-            .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(isDropTarget ? StudioColor.accent : voice.isListening ? StudioColor.failure.opacity(0.6) : StudioColor.hairline,
+                .strokeBorder(isDropTarget ? StudioColor.accent : voice.isListening ? StudioColor.failure.opacity(0.6) : .clear,
                               lineWidth: isDropTarget ? 2 : 1))
             HStack(spacing: 12) {
                 AgentAndModelMenu(session: session, agents: agents)

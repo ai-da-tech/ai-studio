@@ -114,7 +114,7 @@ struct SimulatorWindow: View {
                     Text(verbatim: problem)
                         .font(.caption)
                         .padding(8)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8))
                         .textSelection(.enabled)
                         .padding(10)
                 }

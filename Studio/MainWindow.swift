@@ -908,7 +908,7 @@ private struct ActivityCard: View {
         }
         .font(.caption)
         .padding(12)
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.hairline))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 

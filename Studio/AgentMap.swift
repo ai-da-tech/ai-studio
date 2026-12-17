@@ -104,9 +104,8 @@ struct AgentDock: View {
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
-        .background(StudioColor.pane.opacity(0.9), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(StudioColor.hairline))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .animation(.snappy(duration: 0.25), value: expanded)
         .animation(.snappy(duration: 0.2), value: unfolded)
     }

@@ -64,8 +64,7 @@ struct DatabaseToolDownloadBanner: View {
             .font(.callout)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(StudioColor.hairline))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 10))
             .padding(12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }

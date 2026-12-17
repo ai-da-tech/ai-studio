@@ -251,8 +251,7 @@ struct PreviewPanel: View {
             .lineLimit(2)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(tint.opacity(0.5)))
+            .glassEffect(.regular.tint(tint.opacity(0.25)), in: Capsule())
             .padding(10)
             .transition(.opacity)
     }

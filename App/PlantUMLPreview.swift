@@ -27,7 +27,8 @@ struct PlantUMLPreview: View {
                         .textSelection(.enabled)
                         .padding(10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.regularMaterial)
+                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 10))
+                        .padding(8)
                 }
             }
             .task(id: "\(installed.tag)\n\(text)") {

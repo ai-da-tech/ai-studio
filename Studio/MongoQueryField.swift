@@ -202,8 +202,7 @@ private struct MongoCompletionListView: View {
             .scrollIndicators(.never)
             .onChange(of: list.selected) { proxy.scrollTo(list.selected) }
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(StudioColor.hairline))
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func mark(_ role: MongoCompletion.Suggestion.Role) -> String {

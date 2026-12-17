@@ -26,6 +26,8 @@ final class CallWatcher {
     private var polling: Task<Void, Never>?
     private let calls: CallRecorder
     private var panel: NSPanel?
+    /// What the panel's close button does: hides it during a call, declines an offered one.
+    private var closer: PanelCloser?
 
     init(calls: CallRecorder) {
         self.calls = calls
@@ -124,7 +126,7 @@ final class CallWatcher {
     private func showPanel() {
         if panel == nil {
             let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 400, height: 120),
-                                styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView, .utilityWindow],
+                                styleMask: [.nonactivatingPanel, .titled, .closable, .fullSizeContentView],
                                 backing: .buffered, defer: true)
             panel.titleVisibility = .hidden
             panel.titlebarAppearsTransparent = true
@@ -134,6 +136,7 @@ final class CallWatcher {
             panel.becomesKeyOnlyIfNeeded = true
             panel.isMovableByWindowBackground = true
             panel.isReleasedWhenClosed = false
+            panel.makeGlass()
             // Kept out of a shared screen: the hints are for the user alone (nimb did the same).
             panel.sharingType = .none
             #if DEBUG
@@ -141,11 +144,25 @@ final class CallWatcher {
             if UserDefaults.standard.bool(forKey: "StudioDemo") { panel.sharingType = .readOnly }
             #endif
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            panel.standardWindowButton(.closeButton)?.isHidden = true
+            // Only the close button, macOS's own and where it always is (the user, 2026-12-17: the panel's own dot
+            // and chevron looked like window buttons of the wrong size): it hides the panel during a call, as the
+            // chevron did, or declines the call offered.
+            let closer = PanelCloser { [weak self] in
+                guard let self else { return }
+                if self.calls.isRecording { self.hideDuringCall() } else { self.decline() }
+            }
+            self.closer = closer
+            if let close = panel.standardWindowButton(.closeButton) {
+                close.target = closer
+                close.action = #selector(PanelCloser.close)
+            }
             panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
             panel.standardWindowButton(.zoomButton)?.isHidden = true
             panel.title = String(localized: "Call")
-            let host = NSHostingView(rootView: CallPanelView(watcher: self, calls: calls))
+            // The header takes the title bar's place, after the close button and centred on it.
+            let close = panel.standardWindowButton(.closeButton)?.frame
+            let titleBar = TitleBarRoom(height: panel.frame.height - panel.contentLayoutRect.height, leading: (close?.maxX ?? 20) + 8)
+            let host = NSHostingView(rootView: CallPanelView(watcher: self, calls: calls, titleBar: titleBar).glassWindow())
             host.sizingOptions = [.preferredContentSize]
             panel.contentView = host
             if let screen = NSScreen.main?.visibleFrame {
@@ -161,10 +178,24 @@ final class CallWatcher {
     }
 }
 
+/// The panel's title bar: how tall it is and where after its close button the header starts.
+struct TitleBarRoom {
+    var height: CGFloat
+    var leading: CGFloat
+}
+
+/// The target of a panel's close button.
+final class PanelCloser: NSObject {
+    private let action: @MainActor () -> Void
+    init(_ action: @escaping @MainActor () -> Void) { self.action = action }
+    @MainActor @objc func close() { action() }
+}
+
 /// The panel: a call to record, or the one being recorded — its transcript to select from and the hints for it.
 struct CallPanelView: View {
     let watcher: CallWatcher
     let calls: CallRecorder
+    let titleBar: TitleBarRoom
     @State private var selection = ""
 
     var body: some View {
@@ -175,30 +206,47 @@ struct CallPanelView: View {
                 offer
             }
         }
-        .padding(14)
+        .padding([.horizontal, .bottom], 14)
+        .padding(.top, 4)
         .frame(width: 400)
-        // The title bar is see-through and empty: the header takes its place, as nimb's did.
-        .ignoresSafeArea(.container, edges: .top)
+        // The title bar is see-through: the header takes its place, as nimb's did, beside the close button. Laid over
+        // it, as the window is the view's height and the title bar's: in the view it was cut off at the top and left
+        // as much empty at the bottom.
+        .overlay(alignment: .top) {
+            header
+                .frame(height: titleBar.height)
+                .padding(.leading, titleBar.leading)
+                .padding(.trailing, 14)
+                .offset(y: -titleBar.height)
+        }
+    }
+
+    @ViewBuilder private var header: some View {
+        HStack(spacing: 6) {
+            if calls.isRecording {
+                Image(systemName: "record.circle")
+                    .foregroundStyle(StudioColor.failure)
+                    .symbolEffect(.pulse)
+                    .accessibilityLabel("Recording")
+                if let current = calls.current {
+                    Text(verbatim: current.title).fontWeight(.medium).lineLimit(1)
+                    Text(current.startedAt, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    Text("Starting…").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Stop", action: watcher.stopRecording)
+                    .controlSize(.small)
+                    .disabled(calls.state != .recording)
+            } else {
+                Text("Call").fontWeight(.medium)
+                Spacer()
+            }
+        }
+        .font(.callout)
     }
 
     @ViewBuilder private var recording: some View {
-        HStack(spacing: 8) {
-            Circle().fill(StudioColor.failure).frame(width: 8, height: 8)
-            if let current = calls.current {
-                Text(verbatim: current.title).font(.callout.weight(.medium)).lineLimit(1)
-                Text(current.startedAt, style: .timer).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            } else {
-                Text("Starting…").foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button { watcher.hideDuringCall() } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless)
-                .help("Hide the panel; the call goes on recording, on the Calls page")
-                .accessibilityLabel("Hide the panel")
-            Button("Stop", action: watcher.stopRecording)
-                .controlSize(.small)
-                .disabled(calls.state != .recording)
-        }
         if let meeting = calls.current {
             CallTranscriptView(lines: Array(calls.currentLines.suffix(60)), live: calls.live, showsTimes: false, selection: $selection) {
                 calls.hint(about: selection, in: meeting)

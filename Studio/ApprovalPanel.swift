@@ -16,17 +16,22 @@ enum ApprovalPanel {
                                          NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: task)
                                      },
                                      close: close)
-        let host = NSHostingController(rootView: view)
+        let host = NSHostingController(rootView: view.glassWindow())
         host.sizingOptions = [.preferredContentSize]
         let panel = panel ?? {
             let made = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 520, height: 200),
-                               styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel, .utilityWindow],
+                               styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel],
                                backing: .buffered, defer: true)
             made.level = .floating
             made.hidesOnDeactivate = false
             made.isReleasedWhenClosed = false
             made.titlebarAppearsTransparent = true
             made.isMovableByWindowBackground = true
+            made.makeGlass()
+            // Only the close button, of macOS's usual size (a utility window's were smaller — the user, 2026-12-17):
+            // a panel isn't minimised or zoomed, and their grey buttons did nothing.
+            made.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            made.standardWindowButton(.zoomButton)?.isHidden = true
             made.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
             return made
         }()
@@ -44,6 +49,26 @@ enum ApprovalPanel {
     static func close() {
         panel?.orderOut(nil)
         panel?.contentViewController = nil
+    }
+}
+
+extension NSPanel {
+    /// A floating panel of Liquid Glass (the user's request of 2026-12-17): the window clear, its view the glass.
+    func makeGlass() {
+        isOpaque = false
+        backgroundColor = .clear
+    }
+}
+
+extension View {
+    /// The view of a panel made glass with `makeGlass()`: Liquid Glass with the window's corners.
+    /// The glass is behind the view and under the title bar too, so a view reaching up there isn't cut off.
+    func glassWindow() -> some View {
+        background {
+            Color.clear
+                .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                .ignoresSafeArea()
+        }
     }
 }
 
@@ -72,7 +97,7 @@ private struct ApprovalPanelView: View {
             }
         }
         .padding(16)
-        .padding(.top, 12)
+        .padding(.top, -4)
         .frame(width: 520)
         .fixedSize(horizontal: false, vertical: true)
         // The last question answered, the window goes; the next one of this agent shows in its place.

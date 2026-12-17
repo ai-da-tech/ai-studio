@@ -59,17 +59,21 @@ struct ProjectDock: View {
     /// Tasks or Code in a window of its own, from their buttons' menu.
     var openInWindow: ((ProjectView.Mode) -> Void)?
     let pick: (ProjectView.Mode) -> Void
+    /// The chosen button's glass, which flows to the next one picked (Liquid Glass, the user's request of 2026-12-17).
+    @Namespace private var glass
 
     var body: some View {
-        HStack(spacing: 4) {
-            Spacer(minLength: 0)
-            ForEach(items, id: \.mode) { item in
-                DockButton(item: item, isChosen: item.mode == chosen) { pick(item.mode) }
-                    .contextMenu {
-                        if let openInWindow, item.mode == .agents || item.mode == .editor {
-                            Button(item.mode == .agents ? "Open Tasks in New Window" : "Open Code in New Window") { openInWindow(item.mode) }
+        GlassEffectContainer(spacing: 4) {
+            HStack(spacing: 4) {
+                Spacer(minLength: 0)
+                ForEach(items, id: \.mode) { item in
+                    DockButton(item: item, isChosen: item.mode == chosen, glass: glass) { pick(item.mode) }
+                        .contextMenu {
+                            if let openInWindow, item.mode == .agents || item.mode == .editor {
+                                Button(item.mode == .agents ? "Open Tasks in New Window" : "Open Code in New Window") { openInWindow(item.mode) }
+                            }
                         }
-                    }
+                }
             }
         }
         .padding(.horizontal, 10)
@@ -82,6 +86,7 @@ struct ProjectDock: View {
 struct DockButton: View {
     let item: ProjectDock.Item
     let isChosen: Bool
+    let glass: Namespace.ID
     let action: () -> Void
     @State private var hovered = false
 
@@ -104,12 +109,10 @@ struct DockButton: View {
             .frame(minWidth: 28)
             .frame(height: 28)
             .background {
-                if isChosen {
-                    Capsule().fill(.quaternary)
-                } else if hovered {
-                    Capsule().fill(Color.primary.opacity(0.07))
-                }
+                if !isChosen && hovered { Capsule().fill(Color.primary.opacity(0.07)) }
             }
+            .glassEffect(isChosen ? .regular.interactive() : .identity, in: Capsule())
+            .glassEffectID(item.mode, in: glass)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -146,7 +149,8 @@ struct ModeTabs<Value: Hashable>: View {
             }
         }
         .padding(2)
-        .background(Capsule().strokeBorder(StudioColor.hairline))
+        // Its own glass, as the toolbar's other items have (the toolbar's shared one is hidden for it).
+        .glassEffect(.regular, in: Capsule())
         .fixedSize()
     }
 }
