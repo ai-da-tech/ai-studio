@@ -289,7 +289,7 @@ extension MCPPreset.Category {
 extension MCPPreset {
     var symbol: String {
         switch id {
-        case "github", "gitlab": "arrow.triangle.branch"
+        case "github", "github-ci", "gitlab": "arrow.triangle.branch"
         case "atlassian": "checklist"
         case "kubernetes": "server.rack"
         case "figma": "paintbrush.pointed"

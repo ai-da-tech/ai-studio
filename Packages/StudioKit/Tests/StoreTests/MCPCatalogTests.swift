@@ -7,7 +7,7 @@ private func preset(_ id: String) throws -> MCPPreset {
 }
 
 @Test func theCatalogCoversTheAskedForSystems() {
-    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "vault", "apm", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
+    #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "vault", "apm", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)
 }
 
@@ -42,6 +42,21 @@ private func preset(_ id: String) throws -> MCPPreset {
     // The toolsets aren't a secret: the token's reference is the only thing kept in the keychain.
     #expect(!MCPSecrets.isSecret(name: "X-MCP-Toolsets", value: MCPCatalog.gitHubToolsets))
     #expect(MCPCatalog.preset(of: MCPCatalog.gitHubServer(tokenAccount: "x")) == nil)
+}
+
+@Test func gitHubActionsIsAIStudiosOwnServerAndNeedsNothing() throws {
+    let preset = try preset("github-ci")
+    #expect(preset.missing([:]).isEmpty)
+    // Nothing given: the project's repository, signed in with AI Studio's GitHub token or git's.
+    #expect(preset.server(named: "github-ci", values: [:]).transport == MCPCatalog.gitHubActionsServer().transport)
+    let enterprise = preset.server(named: "ci", values: ["GITHUB_TOKEN": "ghp_x", "GITHUB_API_URL": "https://ghe.acme.com/api/v3", "GITHUB_REPOSITORY": "o/app"])
+    #expect(enterprise.transport == .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "github"],
+                                           env: ["GITHUB_TOKEN": "ghp_x", "GITHUB_API_URL": "https://ghe.acme.com/api/v3", "GITHUB_REPOSITORY": "o/app"]))
+    #expect(MCPCatalog.isGitHubActionsServer(enterprise) && MCPCatalog.isGitHubActionsServer(MCPCatalog.gitHubActionsServer()))
+    // Beside GitHub's hosted server, not taken for it, and opened for editing as the preset it came from.
+    #expect(!MCPCatalog.isGitHubServer(MCPCatalog.gitHubActionsServer()) && !MCPCatalog.isGitHubActionsServer(MCPCatalog.gitHubServer(tokenAccount: "github-token")))
+    #expect(MCPCatalog.preset(of: MCPCatalog.gitHubActionsServer())?.preset.id == "github-ci")
+    #expect(MCPCatalog.preset(of: enterprise)?.values["GITHUB_REPOSITORY"] == "o/app")
 }
 
 @Test func aGitHubServerSavedBeforeActionsIsAskedForThemWhenItConnects() {

@@ -71,12 +71,12 @@ public struct GitLabTools: Sendable {
             Tool(name: "gitlab_merge_request_diff", description: "A merge request's changes, file by file as unified diffs.",
                  inputSchema: KafkaTools.schema(["project": Self.project, "iid": Self.iid], required: ["project", "iid"]), annotations: read),
             Tool(
-                name: "gitlab_list_pipelines", description: "A project's pipelines, newest first.",
-                inputSchema: KafkaTools.schema([
+                name: "gitlab_list_pipelines", description: "A project's pipelines, newest first; with since or until, those updated in that period.",
+                inputSchema: KafkaTools.schema(ToolPeriod.schema(default: "none — the newest, whenever they ran").merging([
                     "project": Self.project, "ref": Self.string("A branch or tag."),
                     "sha": Self.string("A commit's SHA, whole or its start."),
                     "status": .object(["type": "string", "enum": ["running", "pending", "success", "failed", "canceled", "skipped", "manual"]]), "limit": Self.limit,
-                ], required: ["project"]),
+                ]) { a, _ in a }, required: ["project"]),
                 annotations: read
             ),
             Tool(name: "gitlab_get_pipeline", description: "A pipeline and its jobs: stage, status, duration and why a job failed.",
@@ -221,6 +221,10 @@ public struct GitLabTools: Sendable {
             if let ref = text("ref") { query["ref"] = ref }
             if let status = text("status") { query["status"] = status }
             if let sha = text("sha") { query["sha"] = try await fullSHA(sha, in: try project()) }
+            if let period = try Arguments(arguments).period() {
+                query["updated_after"] = ToolPeriod.iso(period.start)
+                query["updated_before"] = ToolPeriod.iso(period.end)
+            }
             return try await list(try project() + "/pipelines", query).map { Self.pick($0, ["id", "status", "ref", "sha", "source", "created_at", "updated_at", "web_url"]) }
         case "gitlab_get_pipeline":
             let path = try project() + "/pipelines/\(try number("pipeline_id"))"

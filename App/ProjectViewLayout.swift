@@ -537,11 +537,16 @@ extension ProjectView {
     }
 
     #if !EDITOR_ONLY
-    /// GitHub's MCP server for a project whose repository is on GitHub, with AI Studio's GitHub token: added
-    /// once, so a server the user removes stays removed.
+    /// GitHub's MCP server for a project whose repository is on GitHub, with AI Studio's GitHub token, and AI
+    /// Studio's own GitHub Actions server beside it (CI's status, errors, slow jobs and stats for a period): each added
+    /// once, so a server the user removes stays removed. The Actions server came later (2026-12-17), so it has its
+    /// own mark and projects that already have GitHub's get it too.
     func addGitHubServer(folders: [String], host: any ProjectHost) async {
         let key = "GitHubServerAdded.\(project.id.uuidString)"
-        guard !UserDefaults.standard.bool(forKey: key), !project.mcpServers.contains(where: MCPCatalog.isGitHubServer),
+        let actionsKey = "GitHubActionsServerAdded.\(project.id.uuidString)"
+        let wantsHosted = !UserDefaults.standard.bool(forKey: key) && !project.mcpServers.contains(where: MCPCatalog.isGitHubServer)
+        let wantsActions = !UserDefaults.standard.bool(forKey: actionsKey) && !project.mcpServers.contains(where: MCPCatalog.isGitHubActionsServer)
+        guard wantsHosted || wantsActions,
               let token = (try? workspace.vault.read(TaskSourceSync.gitHubTokenAccount)) ?? nil, !token.isEmpty else { return }
         var onGitHub = false
         for folder in folders {
@@ -550,13 +555,26 @@ extension ProjectView {
                 break
             }
         }
-        guard onGitHub, !project.mcpServers.contains(where: MCPCatalog.isGitHubServer) else { return }
+        guard onGitHub else { return }
         var updated = project
-        let name = updated.mcpServers.contains { $0.name == "github" } ? "github-hosted" : "github"
-        var server = MCPCatalog.gitHubServer(tokenAccount: TaskSourceSync.gitHubTokenAccount)
-        server.name = name
-        updated.mcpServers.append(server)
-        if projects.update(updated) { UserDefaults.standard.set(true, forKey: key) }
+        var marks: [String] = []
+        if wantsHosted, !updated.mcpServers.contains(where: MCPCatalog.isGitHubServer) {
+            let name = updated.mcpServers.contains { $0.name == "github" } ? "github-hosted" : "github"
+            var server = MCPCatalog.gitHubServer(tokenAccount: TaskSourceSync.gitHubTokenAccount)
+            server.name = name
+            updated.mcpServers.append(server)
+            marks.append(key)
+        }
+        if wantsActions, !updated.mcpServers.contains(where: MCPCatalog.isGitHubActionsServer) {
+            var server = MCPCatalog.gitHubActionsServer()
+            if updated.mcpServers.contains(where: { $0.name == server.name }) { server.name = "github-actions" }
+            updated.mcpServers.append(server)
+            marks.append(actionsKey)
+        }
+        guard !marks.isEmpty else { return }
+        if projects.update(updated) {
+            for mark in marks { UserDefaults.standard.set(true, forKey: mark) }
+        }
     }
     #endif
 

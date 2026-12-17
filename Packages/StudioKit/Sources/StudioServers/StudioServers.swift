@@ -4,16 +4,17 @@ import Foundation
 import Synchronization
 import Kafka
 import MCP
+import Secrets
 import Vault
 
-/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp figma`, `mcp apm`, `mcp vault`.
+/// The MCP servers built into AI Studio, served on stdin and stdout: `AIStudio mcp kafka`, `mcp sql`, `mcp mongodb`, `mcp redis`, `mcp gitlab`, `mcp github`, `mcp figma`, `mcp apm`, `mcp vault`.
 public enum StudioServers {
     public static func run(_ arguments: [String], environment: [String: String] = ProcessInfo.processInfo.environment) async -> Int32 {
         func fail(_ message: String) -> Int32 {
             FileHandle.standardError.write(Data((message + "\n").utf8))
             return 2
         }
-        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, figma, apm, vault or tools") }
+        guard let kind = arguments.first else { return fail("Which server? kafka, sql, mongodb, redis, gitlab, github, figma, apm, vault or tools") }
         switch kind {
         case "tools":
             // An agent's own program asking AI Studio for the conversation's tools: one scenario for every engine.
@@ -93,7 +94,21 @@ public enum StudioServers {
                                     projectHost: projectHost, trust: ServerTrust.from(environment: environment, prefix: "GITLAB")) { host in
                 GitSignIn.password(for: host, in: folder)
             }
-            return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and the tails of their logs, releases with the state of their tag's build, tags, deployments, files and search. Projects are named by their path, such as group/name. To see what is failing, start with gitlab_failing_pipelines or gitlab_pipeline_status.",
+            return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and the tails of their logs, releases with the state of their tag's build, tags, deployments, files and search. Projects are named by their path, such as group/name. Status: gitlab_pipeline_status (a ref, commit or merge request now) and gitlab_ci_stats (a period against the one before). Errors: gitlab_failing_pipelines (what fails on a ref now) and gitlab_ci_errors (a period's failed jobs grouped, flaky ones marked). Slow: gitlab_slow_jobs. Periods are since and until: 2h, 1d, 7d, a day or an ISO time.",
+                               tools: tools.tools) { await tools.call($0, $1) }
+        case "github":
+            // Started in the project's folder: its GitHub repository is the one meant when none is given. No
+            // GITHUB_TOKEN: AI Studio's GitHub token (TaskSourceSync.gitHubTokenAccount, Settings → Task Sources), then
+            // git's sign-in for the host.
+            let folder = URL(filePath: FileManager.default.currentDirectoryPath)
+            let api = GitHubTools.apiBase(environment["GITHUB_API_URL"] ?? "")
+            let given = environment["GITHUB_REPOSITORY"]?.trimmingCharacters(in: .whitespaces) ?? ""
+            let tools = GitHubTools(apiURL: environment["GITHUB_API_URL"] ?? "", token: environment["GITHUB_TOKEN"] ?? "",
+                                    repository: given.isEmpty ? GitSignIn.repository(on: GitHubTools.webHost(of: api), around: folder) : given,
+                                    trust: ServerTrust.from(environment: environment, prefix: "GITHUB"),
+                                    savedToken: { (try? KeychainSecret(account: "github-token").read()) ?? nil },
+                                    gitPassword: { GitSignIn.password(for: $0, in: folder) })
+            return await serve("github", instructions: "GitHub Actions through AI Studio, read-only. Status: github_ci_status (a branch, commit, pull request or run now) and github_ci_stats (a period against the one before). Errors: github_ci_errors (a period's failed jobs grouped with failed steps and log tails, flaky ones marked). Slow: github_slow_jobs. Also github_runs, github_releases and github_job_log. Repositories are owner/name, the project's own when not given; periods are since and until: 2h, 1d, 7d, a day or an ISO time.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "youtrack", "redmine", "openproject":
             let prefix = kind.uppercased()

@@ -136,7 +136,7 @@ public enum MCPCatalog {
         return nil
     }
 
-    public static let presets: [MCPPreset] = [xcode, github, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
+    public static let presets: [MCPPreset] = [xcode, github, githubActions, gitlab, figma, atlassian, youtrack, openproject, redmine, linear, kubernetes, vault, apm, kafka, rabbitmq, mongodb, postgres, mysql, sqlServer, clickhouse, redis, s3]
 
     /// Environment variables from fields whose ids are the variable names.
     private static func environment(_ values: [String: String], _ names: [String]) -> [String: String] {
@@ -244,6 +244,33 @@ public enum MCPCatalog {
         output.split(separator: "\n").contains { line in line.contains("github.com:") || line.contains("github.com/") }
     }
 
+    static let githubActions = MCPPreset(
+        id: "github-ci", name: "GitHub Actions",
+        summary: "Workflow runs and checks with AI Studio’s own server — nothing to install: how a branch, commit or pull request stands, a period’s failed jobs grouped with their failed steps and log tails, flaky jobs, the slowest workflows and jobs, the success rate against the period before, and releases with their build. Signs in with AI Studio’s GitHub token or git’s when no token is given. Read only.",
+        category: .code, needs: "", docs: URL(string: "https://docs.github.com/en/rest/actions")!,
+        fields: [
+            // All may stay empty: the repository is then the project's on GitHub, the token AI Studio's or git's.
+            .init("GITHUB_TOKEN", "Access token", kind: .secret, placeholder: "github_pat_… with Actions and Contents read; or AI Studio’s or git’s"),
+            .init("GITHUB_REPOSITORY", "Repository", placeholder: "owner/name — the project’s own when empty"),
+            .init("GITHUB_API_URL", "API address", placeholder: "https://github.example.com/api/v3 for GitHub Enterprise; github.com when empty"),
+        ] + caFields("GITHUB")
+    ) { values in
+        .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "github"],
+               env: environment(values, ["GITHUB_TOKEN", "GITHUB_REPOSITORY", "GITHUB_API_URL", "GITHUB_CA_SHA256", "GITHUB_CA_FILE", "GITHUB_SKIP_VERIFY"]))
+    }
+
+    /// AI Studio's own GitHub Actions server as it is added by itself beside GitHub's hosted one: no settings — the
+    /// project's repository, signed in with AI Studio's GitHub token, which the server reads from the keychain itself.
+    public static func gitHubActionsServer() -> MCPServerConfig {
+        MCPServerConfig(name: "github-ci", transport: .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "github"], env: [:]))
+    }
+
+    /// Whether a server is AI Studio's own GitHub Actions server, however it was named.
+    public static func isGitHubActionsServer(_ server: MCPServerConfig) -> Bool {
+        guard case .stdio(let command, let args, _) = server.transport else { return false }
+        return command == MCPServerConfig.builtinCommand && args == ["mcp", "github"]
+    }
+
     static let figma = MCPPreset(
         id: "figma", name: "Figma",
         summary: "Frames as outlines of their layers — sizes, auto layout, colours, texts and fonts, components — pictures of them to look at, comments, and layers found by their words, with AI Studio’s own Figma server over Figma’s API: nothing to install, any seat. Give agents a link to a frame. Read only.",
@@ -260,7 +287,7 @@ public enum MCPCatalog {
 
     static let gitlab = MCPPreset(
         id: "gitlab", name: "GitLab",
-        summary: "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
+        summary: "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, a period’s CI errors with flaky jobs marked, the slowest jobs and the success rate against the period before, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
         category: .code, needs: "", docs: URL(string: "https://docs.gitlab.com/user/profile/personal_access_tokens/")!,
         fields: [
             // Both may stay empty: the host is then the one the project's repositories are on, and the server signs in

@@ -47,6 +47,8 @@ extension GitLabTools {
     static var ciTools: [Tool] {
         let read = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
         let statuses = Value.object(["type": "string", "enum": ["created", "pending", "running", "success", "failed", "canceled", "skipped", "manual"]])
+        // Optional on the lists: without since or until they show the newest, as they always did.
+        let period = ToolPeriod.schema(default: "none — the newest, whenever they ran")
         return [
             Tool(
                 name: "gitlab_pipeline_status",
@@ -59,21 +61,21 @@ extension GitLabTools {
             ),
             Tool(
                 name: "gitlab_failing_pipelines",
-                description: "What is failing on a branch or tag: its newest pipelines that failed — with the latest pipeline's status, whether a later one passed since — each with its failed jobs, why they failed and the tail of their logs. The default branch when no ref is given.",
-                inputSchema: KafkaTools.schema([
+                description: "What is failing on a branch or tag: its newest pipelines that failed — with the latest pipeline's status, whether a later one passed since — each with its failed jobs, why they failed and the tail of their logs. The default branch when no ref is given; with since or until, the pipelines updated in that period. For every failure of a period grouped, gitlab_ci_errors.",
+                inputSchema: KafkaTools.schema(period.merging([
                     "project": project, "ref": string("A branch or tag; the default branch when empty."),
                     "limit": .object(["type": "integer", "description": "How many failed pipelines, up to 10; 3 by default. Logs are read only for those no later pipeline has passed after."]),
                     "lines": .object(["type": "integer", "description": "The last so many lines of each failed job's log, 5 to 200; 30 by default."]),
-                ], required: ["project"]),
+                ]) { a, _ in a }, required: ["project"]),
                 annotations: read
             ),
             Tool(
                 name: "gitlab_list_jobs",
-                description: "Jobs (builds) of one pipeline, or of the whole project newest first, with their stage, status, duration and why a failed one failed.",
-                inputSchema: KafkaTools.schema([
+                description: "Jobs (builds) of one pipeline, or of the whole project newest first, with their stage, status, duration and why a failed one failed; with since or until, those that finished in that period.",
+                inputSchema: KafkaTools.schema(period.merging([
                     "project": project, "pipeline_id": .object(["type": "integer", "description": "One pipeline's jobs; the project's newest jobs when empty."]),
                     "status": statuses, "limit": limit,
-                ], required: ["project"]),
+                ]) { a, _ in a }, required: ["project"]),
                 annotations: read
             ),
             Tool(
@@ -99,14 +101,14 @@ extension GitLabTools {
             ),
             Tool(
                 name: "gitlab_list_deployments",
-                description: "A project's deployments, newest first: environment, ref, commit, status and the job and pipeline that deployed.",
-                inputSchema: KafkaTools.schema([
+                description: "A project's deployments, newest first: environment, ref, commit, status and the job and pipeline that deployed; with since or until, those updated in that period.",
+                inputSchema: KafkaTools.schema(period.merging([
                     "project": project, "environment": string("An environment's name, such as production."),
                     "status": .object(["type": "string", "enum": ["created", "running", "success", "failed", "canceled", "blocked"]]), "limit": limit,
-                ], required: ["project"]),
+                ]) { a, _ in a }, required: ["project"]),
                 annotations: read
             ),
-        ]
+        ] + periodTools
     }
 
     /// The answer to one of the tools above; nil for a name that isn't theirs.
@@ -148,6 +150,17 @@ extension GitLabTools {
             let project = try args.project()
             var query = ["per_page": String(args.limit())]
             if let status = args.text("status") { query["scope[]"] = status }
+            if let period = try args.period() {
+                // Job lists have no time filter: a pipeline's are read whole, the project's newest first until the
+                // period is passed.
+                let jobs = if let id = args.integer("pipeline_id") {
+                    try await all(project + "/pipelines/\(id)/jobs", args.text("status").map { ["scope[]": $0] } ?? [:])
+                        .filter { CIStats.date(Self.jobTime($0)).map(period.contains) ?? false }
+                } else {
+                    try await periodJobs(project, scope: args.text("status"), period: period).jobs
+                }
+                return jobs.prefix(args.limit()).map(Self.job)
+            }
             let path = args.integer("pipeline_id").map { project + "/pipelines/\($0)/jobs" } ?? project + "/jobs"
             return try await list(path, query).map(Self.job)
         case "gitlab_list_releases":
@@ -199,11 +212,17 @@ extension GitLabTools {
             }
         case "gitlab_list_deployments":
             var query = ["per_page": String(args.limit()), "order_by": "created_at", "sort": "desc"]
+            if let period = try args.period() {
+                // GitLab takes updated_after and updated_before only ordered by updated_at.
+                query["order_by"] = "updated_at"
+                query["updated_after"] = ToolPeriod.iso(period.start)
+                query["updated_before"] = ToolPeriod.iso(period.end)
+            }
             if let environment = args.text("environment") { query["environment"] = environment }
             if let status = args.text("status") { query["status"] = status }
             return try await list(try args.project() + "/deployments", query).map(Self.deployment)
         default:
-            return nil
+            return try await periodAnswer(name, args)
         }
     }
 
@@ -216,10 +235,18 @@ extension GitLabTools {
         let ref = try await ref(args, in: project)
         let wanted = args.limit(default: 3, max: 10)
         let lines = min(200, max(5, args.integer("lines") ?? 30))
-        let recent = try await list(project + "/pipelines", ["ref": ref, "per_page": "30"])
+        var query = ["ref": ref, "per_page": "30"]
+        let period = try args.period()
+        if let period {
+            query["per_page"] = "100"
+            query["updated_after"] = ToolPeriod.iso(period.start)
+            query["updated_before"] = ToolPeriod.iso(period.end)
+        }
+        let recent = try await list(project + "/pipelines", query)
         var answer: JSON = ["ref": ref]
+        if let period { answer["period"] = period.json }
         guard let newest = recent.first else {
-            answer["note"] = "No pipelines ran for \(ref)."
+            answer["note"] = "No pipelines ran for \(ref)\(period == nil ? "" : " in the period")."
             return answer
         }
         answer["latest"] = Self.pipelineLine(newest)
@@ -267,11 +294,11 @@ extension GitLabTools {
             failed.append(entry)
         }
         answer["failed"] = failed
-        if failed.isEmpty { answer["note"] = "None of the newest \(recent.count) pipelines of \(ref) failed." }
+        if failed.isEmpty { answer["note"] = "None of the newest \(recent.count) pipelines of \(ref)\(period == nil ? "" : " in the period") failed." }
         return answer
     }
 
-    private func logTail(_ project: String, job: Int, lines: Int) async -> String {
+    func logTail(_ project: String, job: Int, lines: Int) async -> String {
         do {
             // Its end only, where GitLab serves part of it; else only the end is read — a log may run to 100 MB.
             let data = try await request("GET", project + "/jobs/\(job)/trace", headers: ["Range": "bytes=-\(Self.logBytes)"])

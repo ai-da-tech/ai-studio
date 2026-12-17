@@ -65,6 +65,63 @@ enum GitSignIn {
         remoteHosts(around: folder).first { !notGitLab.contains($0) }
     }
 
+    /// The `owner/name` of the first repository on `host` among the remotes of `folder`'s repository — origin first —
+    /// then of the folders under it: what GitHub's built-in server reads when no repository is given.
+    static func repository(on host: String, around folder: URL, depth: Int = 2) -> String? {
+        let path = folder.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path(percentEncoded: false).trimmingSuffix("/")
+        if path.isEmpty || home == path || home.hasPrefix(path + "/") { return nil }
+        func visit(_ url: URL, _ level: Int) -> String? {
+            if let text = try? String(contentsOf: url.appending(path: ".git/config"), encoding: .utf8),
+               let found = repositories(inGitConfig: text, on: host).first { return found }
+            guard level < depth,
+                  let children = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+            else { return nil }
+            for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            where (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true && !skipped.contains(child.lastPathComponent) {
+                if let found = visit(child, level + 1) { return found }
+            }
+            return nil
+        }
+        return visit(folder, 0)
+    }
+
+    /// The `owner/name` of each remote in a git config that is on `host`, `origin` first.
+    static func repositories(inGitConfig text: String, on host: String) -> [String] {
+        var section = ""
+        var found: [(remote: String, repository: String)] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("[") {
+                section = trimmed
+                continue
+            }
+            let parts = trimmed.split(separator: "=", maxSplits: 1)
+            guard section.hasPrefix("[remote "), parts.count == 2, parts[0].trimmingCharacters(in: .whitespaces) == "url" else { continue }
+            let remote = parts[1].trimmingCharacters(in: .whitespaces)
+            guard self.host(ofRemote: remote) == host.lowercased(), let repository = repository(ofRemote: remote) else { continue }
+            found.append((section, repository))
+        }
+        return found.sorted { ($0.remote == "[remote \"origin\"]" ? 0 : 1) < ($1.remote == "[remote \"origin\"]" ? 0 : 1) }.map(\.repository)
+    }
+
+    /// `owner/name` from `https://host/owner/name.git`, `ssh://git@host/owner/name` or `git@host:owner/name.git`.
+    static func repository(ofRemote remote: String) -> String? {
+        var path: Substring
+        if remote.contains("://") {
+            guard let components = URLComponents(string: remote) else { return nil }
+            path = Substring(components.path)
+        } else {
+            guard let colon = remote.firstIndex(of: ":") else { return nil }
+            path = remote[remote.index(after: colon)...]
+        }
+        let parts = path.split(separator: "/")
+        guard parts.count >= 2 else { return nil }
+        var name = String(parts[1])
+        if name.hasSuffix(".git") { name.removeLast(4) }
+        return name.isEmpty ? nil : "\(parts[0])/\(name)"
+    }
+
     /// The password or token git keeps for `https://host`, asked of git's own credential helpers (the keychain,
     /// Git Credential Manager), which never ask the user here: nil when git has none.
     static func password(for host: String, in folder: URL?) -> String? {
