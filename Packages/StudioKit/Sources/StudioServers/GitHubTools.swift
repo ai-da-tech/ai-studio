@@ -341,7 +341,7 @@ public struct GitHubTools: Sendable {
             if logsLeft > 0, let id = newest.job["id"] as? Int {
                 logsLeft -= 1
                 do {
-                    entry["log_tail"] = GitLabTools.tail(try await log(repo, job: id, bytes: GitLabTools.logBytes), lines: lines)
+                    entry["log_tail"] = GitLabTools.tail(Self.untilFailure(try await log(repo, job: id, bytes: GitLabTools.logBytes)), lines: lines)
                 } catch {
                     entry["log_tail"] = "Log not read: \(error.localizedDescription)"
                 }
@@ -563,6 +563,14 @@ public struct GitHubTools: Sendable {
         text = text.replacingOccurrences(of: "(?m)^##\\[endgroup\\]\\n?", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?m)^##\\[group\\]", with: "", options: .regularExpression)
         return text.replacingOccurrences(of: "(?m)^##\\[(error|warning|notice)\\]", with: "$1: ", options: .regularExpression)
+    }
+
+    /// A failed job's log up to its last error: what follows is the runner's cleaning up (post-job steps, git config,
+    /// orphan processes), which would fill a short tail in place of why the job failed.
+    static func untilFailure(_ log: String) -> String {
+        let lines = log.split(separator: "\n", omittingEmptySubsequences: false)
+        guard let last = lines.lastIndex(where: { $0.hasPrefix("error: ") }) else { return log }
+        return lines[...last].joined(separator: "\n")
     }
 
     // MARK: - Pieces

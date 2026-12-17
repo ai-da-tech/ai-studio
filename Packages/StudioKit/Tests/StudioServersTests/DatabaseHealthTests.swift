@@ -286,6 +286,9 @@ private func notes(_ answer: [String: Any]) -> String { (answer["notes"] as? [St
                     .document(["opid": .string("rs1:123"), "desc": .string("conn5"), "op": .string("query"), "ns": .string("shop.orders"), "shard": .string("rs1"),
                                "microsecs_running": .int64(12_000_000), "command": .document(["find": .string("orders"), "lsid": .document(["id": .int32(1)])])]),
                     .document(["opid": .int32(9), "desc": .string("ReplWriterWorker-1"), "microsecs_running": .int64(60_000_000)]),
+                    // currentOp's own fan-out to a shard, as mongos shows it.
+                    .document(["opid": .string("rs1:124"), "desc": .string("conn7"), "op": .string("getmore"), "ns": .string("admin.$cmd"), "shard": .string("rs1"),
+                               "microsecs_running": .int64(6_000_000), "command": .document(["getMore": .int64(42), "collection": .string("$cmd.aggregate")])]),
                 ])]
             case "profile": return ["was": .int32(1), "slowms": .int32(100)]
             case "find":

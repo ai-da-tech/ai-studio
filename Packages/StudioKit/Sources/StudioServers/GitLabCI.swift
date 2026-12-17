@@ -302,10 +302,20 @@ extension GitLabTools {
         do {
             // Its end only, where GitLab serves part of it; else only the end is read — a log may run to 100 MB.
             let data = try await request("GET", project + "/jobs/\(job)/trace", headers: ["Range": "bytes=-\(Self.logBytes)"])
-            return Self.tail(Self.plain(String(decoding: data.suffix(Self.logBytes), as: UTF8.self)), lines: lines)
+            return Self.tail(Self.withoutHousekeeping(Self.plain(String(decoding: data.suffix(Self.logBytes), as: UTF8.self))), lines: lines)
         } catch {
             return "Log not read: \(error.localizedDescription)"
         }
+    }
+
+    /// A failed job's log without what the runner does after the script — after_script, cache, artifacts, cleaning
+    /// up — which would fill a short tail in place of why the job failed; GitLab's closing "ERROR: Job failed" stays.
+    static func withoutHousekeeping(_ log: String) -> String {
+        let lines = log.split(separator: "\n", omittingEmptySubsequences: false)
+        let markers = ["Running after_script", "Saving cache", "Uploading artifacts", "Cleaning up project directory", "Cleaning up file based variables"]
+        guard let start = lines.firstIndex(where: { line in markers.contains { line.hasPrefix($0) } }) else { return log }
+        let verdict = lines[start...].filter { $0.hasPrefix("ERROR: Job failed") }
+        return (lines[..<start] + verdict).joined(separator: "\n")
     }
 
     /// How much of a log's end is read: room for 200 long lines and the noise around them.

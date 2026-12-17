@@ -133,6 +133,9 @@ struct MongoHealth: Sendable {
     static func isBackground(_ op: BSON.Document) -> Bool {
         let command = op["command"]?.document ?? [:]
         if command["currentOp"] != nil || command["pipeline"]?.array?.first?.document?["$currentOp"] != nil { return true }
+        // On mongos, currentOp itself goes to each shard as an aggregate over admin and comes back by getMore.
+        if command["getMore"] != nil, command["collection"]?.stringValue == "$cmd.aggregate" { return true }
+        if op["originatingCommand"]?.document?["pipeline"]?.array?.first?.document?["$currentOp"] != nil { return true }
         if let first = command.keys.first, ["hello", "isMaster", "ismaster"].contains(first) { return true }
         if let desc = op["desc"]?.stringValue, !desc.hasPrefix("conn") { return true }
         if op["ns"]?.stringValue == "local.oplog.rs" { return true }

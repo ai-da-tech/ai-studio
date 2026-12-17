@@ -377,7 +377,13 @@ struct SQLHealth: Sendable {
             SELECT wait_age_secs AS waiting, locked_table, waiting_pid, LEFT(waiting_query, 1000) AS waiting_query, blocking_pid, LEFT(blocking_query, 1000) AS blocking_query
             FROM sys.innodb_lock_waits ORDER BY wait_age_secs DESC LIMIT 20
             """, "sys.innodb_lock_waits", &lockNotes)
-        if waits == nil {
+        // information_schema.INNODB_LOCK_WAITS is MariaDB's and MySQL 5.7's: on 8.0 and later it isn't there, and
+        // asking for it only adds an error to the server's own counts — which sql_errors reads.
+        let version = variables["version"] ?? ""
+        let modernMySQL = !version.lowercased().contains("mariadb") && (Int(version.prefix { $0 != "." }) ?? 0) >= 8
+        if waits == nil, modernMySQL {
+            notes += lockNotes
+        } else if waits == nil {
             waits = await rows("""
                 SELECT TIMESTAMPDIFF(SECOND, r.trx_wait_started, NOW()) AS waiting, r.trx_mysql_thread_id AS waiting_pid, LEFT(r.trx_query, 1000) AS waiting_query,
                        b.trx_mysql_thread_id AS blocking_pid, LEFT(b.trx_query, 1000) AS blocking_query
@@ -392,7 +398,10 @@ struct SQLHealth: Sendable {
         var replication: [String: Any] = [:]
         var ignored: [String] = []
         let replica = await rows("SHOW REPLICA STATUS", "SHOW REPLICA STATUS", &ignored)
-        let followed = (replica?.isEmpty == false ? replica : await rows("SHOW SLAVE STATUS", "SHOW SLAVE STATUS", &ignored))?.first ?? [:]
+        // SHOW SLAVE STATUS only where SHOW REPLICA STATUS isn't known yet (before MySQL 8.0.22, MariaDB before 10.5.1);
+        // 8.4 has no SLAVE, and a refused REPLICA STATUS would be refused again.
+        let older = ignored.contains { $0.localizedCaseInsensitiveContains("syntax") }
+        let followed = (replica?.isEmpty == false ? replica : older ? await rows("SHOW SLAVE STATUS", "SHOW SLAVE STATUS", &ignored) : nil)?.first ?? [:]
         if let source = followed["source_host"] ?? followed["master_host"] {
             replication = HealthShape.object([
                 "role": "replica", "source": source,
@@ -558,6 +567,9 @@ struct SQLHealth: Sendable {
                                         "first": HealthShape.time(group.first), "last": HealthShape.time(group.last), "message": HealthShape.cut(group.message)])
                 },
             ])
+        } else if let why = ignored.first, why.localizedCaseInsensitiveContains("denied") {
+            // The table is there but the user may not read it: say so, not that the version lacks it.
+            notes.append(why + ". It needs SELECT on performance_schema (GRANT SELECT ON performance_schema.* TO the user)")
         } else {
             notes.append("The server's error log isn't readable as a table here (performance_schema.error_log is MySQL 8.0.22's and later's); it is in the file log_error names.")
         }
@@ -582,7 +594,7 @@ struct SQLHealth: Sendable {
             SELECT UNIX_TIMESTAMP() - (SELECT VARIABLE_VALUE FROM performance_schema.global_status WHERE VARIABLE_NAME = 'Uptime') + h.TIMER_START / 1e12 AS seen_at,
                    h.MYSQL_ERRNO AS code, h.RETURNED_SQLSTATE AS sql_state, LEFT(h.MESSAGE_TEXT, 500) AS message, h.CURRENT_SCHEMA AS db, LEFT(h.SQL_TEXT, 1000) AS query
             FROM performance_schema.events_statements_history_long h
-            WHERE h.ERRORS > 0
+            WHERE h.ERRORS > 0 AND h.THREAD_ID <> (SELECT THREAD_ID FROM performance_schema.threads WHERE PROCESSLIST_ID = CONNECTION_ID())
             HAVING seen_at >= \(since) AND seen_at <= \(until)
             ORDER BY seen_at DESC LIMIT \(limit + 1)
             """, "history", &ignored), !failing.isEmpty {
@@ -595,6 +607,8 @@ struct SQLHealth: Sendable {
             SELECT SUM_ERRORS AS errors, COUNT_STAR AS calls, SCHEMA_NAME AS db, UNIX_TIMESTAMP(LAST_SEEN) AS last_seen, LEFT(DIGEST_TEXT, 1000) AS query
             FROM performance_schema.events_statements_summary_by_digest
             WHERE SUM_ERRORS > 0 AND LAST_SEEN >= FROM_UNIXTIME(\(since)) AND FIRST_SEEN <= FROM_UNIXTIME(\(until))
+              AND DIGEST_TEXT NOT LIKE 'SHOW %' AND DIGEST_TEXT NOT LIKE '%`performance_schema` .%'
+              AND DIGEST_TEXT NOT LIKE '%`information_schema` .%' AND DIGEST_TEXT NOT LIKE '%`sys` .%'
             ORDER BY SUM_ERRORS DESC LIMIT \(limit + 1)
             """, "performance_schema's statement digests", &notes, hint: "It needs performance_schema = ON in my.cnf (a restart)"), !digests.isEmpty {
             answer["statements_with_errors"] = HealthShape.capped(digests, limit, "statements", &notes).map { row in
@@ -969,7 +983,7 @@ struct SQLHealth: Sendable {
         }
         let running = await clickHouseRunning(options.minMS / 1000, &notes)
         if !running.isEmpty { answer["running_now"] = running }
-        notes.append("This server's query_log only: for a cluster's, ask sql_query for clusterAllReplicas('cluster', system.query_log).")
+        notes.append("This server's query_log only: for a cluster's, ask sql_query for clusterAllReplicas('cluster', system.query_log). The server writes it every 7.5 seconds or so: the last few may not be there yet.")
         answer["notes"] = notes
         return answer
     }

@@ -397,9 +397,11 @@ public struct GitLabTools: Sendable {
         return request
     }
 
-    /// A job's log without its ANSI colours and GitLab's section markers.
+    /// A job's log without its ANSI colours, GitLab's section markers and the time and stream GitLab puts before
+    /// each line when its runner writes timestamps (`2026-12-16T12:06:58.871603Z 00O+ `).
     static func plain(_ log: String) -> String {
-        var text = log.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
+        var text = log.replacingOccurrences(of: "(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z [0-9a-f]{2}[OE]\\+? ?", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "\u{1B}\\[[0-9;]*[A-Za-z]", with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "section_(start|end):[0-9]+:[A-Za-z0-9_.-]+(\\[[^\\]]*\\])?\r?", with: "", options: .regularExpression)
         return text.replacingOccurrences(of: "\r\n", with: "\n")
     }

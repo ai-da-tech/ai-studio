@@ -23,6 +23,37 @@
 
 ## Дальше (по порядку)
 
+**2026-12-17, по просьбе пользователя: у встроенных MCP-серверов отдельные команды на статус, ошибки и медленное, и выборка за период.**
+Общий период — `ToolPeriod` (`since`/`until`: ISO-время, день, `15m`/`2h`/`7d`, `today`, `yesterday`); всё только чтение.
+- [x] APM: `apm_status` (по сервисам: запросы в минуту, доля падений, avg/p95/p99, ошибки, сравнение с прошлым периодом
+  и пометка ухудшившихся), `apm_slow` (медленные транзакции и спаны — запросы к БД и внешние вызовы — с примером трассы),
+  `apm_timeline` (запросы, падения и задержки по интервалам), `apm_errors`/`apm_find_traces` за период. Elastic —
+  агрегации, Jaeger — по выборке трасс (так и сказано). **Вживую не проверено:** ключ APM в Связке ключей — нужно
+  открытое приложение с сервером apm проекта lime.
+- [x] Базы: `sql_status`/`sql_slow_queries`/`sql_errors` для PostgreSQL (pg_stat_statements, журнал сервера), MySQL
+  (performance_schema, slow_log), SQL Server (кэш планов, Query Store, ring buffer, system_health), ClickHouse
+  (query_log, system.errors); `mongodb_status`/`mongodb_slow_queries`/`mongodb_errors` (getLog, system.profile,
+  currentOp, шарды и балансировщик на mongos); `redis_status`/`redis_slowlog`/`redis_errors`. Чего сервер не хранит или
+  не даёт прочитать — сказано, как включить. Проверено на scripts/test-databases (PG 17, MySQL 8.4, ClickHouse 25.3,
+  Mongo 8 standalone и шардированный, Redis 7.4); найдено и исправлено: пробные запросы MySQL попадали в его же
+  ошибки, служебный getMore mongos — в «выполняется сейчас». SQL Server вживую не проверен.
+- [x] Kubernetes — свой сервер `AIStudio mcp kube` на модуле Kube вместо k8s-mcp (тот остался пресетом
+  «Kubernetes (k8s-mcp)»): `kube_contexts`, `kube_status`, `kube_errors` (Warning-события, падающие контейнеры с
+  хвостом лога, упавшие job за период), `kube_logs` (pod или deployment/…, период, grep, только ошибки), `kube_events`,
+  `kube_top`, `kube_get` (Secrets — только ключи), `kube_describe`. Проверено на lime-test-k2 только чтением, белый
+  список контекстов отказывает в проде.
+- [x] GitLab: период у `gitlab_failing_pipelines`, `gitlab_list_pipelines`, `gitlab_list_jobs`, `gitlab_list_deployments`;
+  новые `gitlab_ci_errors` (упавшие джобы по имени и причине, нестабильные помечены, хвост лога до ошибки — без
+  уборки раннера и меток времени), `gitlab_slow_jobs`, `gitlab_ci_stats` (с прошлым периодом). Проверено на
+  base/lime/lime-shine/shine.
+- [x] GitHub — свой сервер `AIStudio mcp github` (REST, токен AI Studio или git, GHE через `GITHUB_API_URL`), пресет
+  «GitHub Actions», добавляется к GitHub-проектам рядом с облачным: `github_ci_status`, `github_ci_errors`,
+  `github_slow_jobs`, `github_ci_stats`, `github_runs`, `github_releases`, `github_job_log`. Проверено на
+  ai-da-tech/ai-studio.
+- [x] Числа в ответах всех встроенных серверов пишутся коротко (97.7, а не 97.700000000000003).
+- [ ] Полный прогон тестов пакета однажды завис (17.12) на `SubscriptionBackendTests.theProgramRunsInAnEmptyFolderGoneAfter`
+  в `waitUntilExit` (блокирующие ожидания в async-тестах при параллельном прогоне); отдельно AgentClientsTests проходят.
+
 **2026-12-17, по просьбе пользователя: что делают субагенты и воркфлоу, живы ли они; доделать брошенное @dev.**
 - [x] Воркфлоу Claude Code видно целиком: имя из `meta` скрипта (а не «Workflow»), фазы, агенты каждой фазы с
   состоянием, последним шагом, числом вызовов, токенами и ответом. Через `claude -p` — из `task_progress`
@@ -54,8 +85,8 @@
 - [x] GitHub: облачному серверу теперь передаётся `X-MCP-Toolsets` с `actions` помимо умолчаний (`MCPCatalog.gitHubToolsets`)
   — в пресете, в `gitHubServer(tokenAccount:)` и при подключении уже сохранённых серверов (`completingGitHub`, свой
   `X-MCP-Toolsets`/`X-MCP-Tools` или путь `/x/…` не трогается). Запись (`actions_run_trigger`) идёт через разрешение как
-  `external`: риск берётся из `readOnlyHint`. Логи упавших джобов даёт `get_job_logs` (`failed_only`, `tail_lines`) —
-  своего сервера для GitHub не нужно. **Проверить вживую:** что облачный сервер читает `default` в `X-MCP-Toolsets` и что
+  `external`: риск берётся из `readOnlyHint`. Логи упавших джобов даёт `get_job_logs` (`failed_only`, `tail_lines`); с
+  2026-12-17 есть и свой сервер `AIStudio mcp github` (ниже). **Проверить вживую:** что облачный сервер читает `default` в `X-MCP-Toolsets` и что
   `actions_*` приходят с `readOnlyHint`.
 
 **2026-12-15, проверка 1 по просьбе пользователя: t.project во всех окружениях — каждый контейнер и мобилка

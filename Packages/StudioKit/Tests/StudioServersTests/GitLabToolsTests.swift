@@ -11,6 +11,13 @@ private func text(_ result: CallTool.Result) -> String {
     #expect(GitLabTools.segment("group/sub/name") == "group%2Fsub%2Fname")
     #expect(GitLabTools.segment("src/a b+c.go") == "src%2Fa%20b%2Bc.go")
     #expect(GitLabTools.plain("section_start:1700000000:build_script[collapsed=true]\r\u{1B}[0K\u{1B}[32;1m$ make\u{1B}[0;m\r\nok\n") == "$ make\nok\n")
+    // A failed job's tail is the script's end and GitLab's verdict, not the runner's cleaning up.
+    #expect(GitLabTools.withoutHousekeeping("$ make\nmake: *** [all] Error 2\nUploading artifacts...\nartifacts: found 2\nCleaning up project directory and file based variables\nERROR: Job failed: exit code 1")
+            == "$ make\nmake: *** [all] Error 2\nERROR: Job failed: exit code 1")
+    #expect(GitLabTools.withoutHousekeeping("$ make\nok") == "$ make\nok")
+    // A runner that writes timestamps puts the time and the stream before each line.
+    #expect(GitLabTools.plain("2026-12-16T12:06:58.871603Z 00O+Cleaning up\n2026-12-16T12:06:59.372646Z 01O\n2026-12-16T12:06:59.410353Z 00E ERROR: Job failed\n")
+            == "Cleaning up\n\nERROR: Job failed\n")
     #expect(GitLabTools(host: "https://git.example.com/", token: "t", allowsWrites: false).base.absoluteString == "https://git.example.com/api/v4/")
     #expect(GitLabTools(host: "gitlab.com", token: "t", allowsWrites: false).base.absoluteString == "https://gitlab.com/api/v4/")
     #expect(!GitLabTools(host: "", token: "t", allowsWrites: false).tools.contains { $0.name == "gitlab_comment" })

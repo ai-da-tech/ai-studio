@@ -20,8 +20,23 @@ public enum ToolOutput {
     }
 
     static func json(_ value: Any) throws -> String {
-        let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
+        let data = try JSONSerialization.data(withJSONObject: tidy(value), options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
         return String(decoding: data, as: UTF8.self)
+    }
+
+    /// The value with its fractions written as they read: JSONSerialization writes a double's every digit, 97.7 as
+    /// 97.700000000000003 — longer, and an agent may quote it so.
+    static func tidy(_ value: Any) -> Any {
+        switch value {
+        case let array as [Any]: return array.map(tidy)
+        case let object as [String: Any]: return object.mapValues(tidy)
+        case let number as NSNumber where !(number is NSDecimalNumber):
+            guard CFGetTypeID(number) != CFBooleanGetTypeID(), ["d", "f"].contains(String(cString: number.objCType)) else { return number }
+            let double = number.doubleValue
+            guard double.isFinite, double != double.rounded() else { return number }
+            return NSDecimalNumber(string: "\(double)", locale: Locale(identifier: "en_US_POSIX"))
+        default: return value
+        }
     }
 
     /// The value with its long strings cut to `longValue` characters.

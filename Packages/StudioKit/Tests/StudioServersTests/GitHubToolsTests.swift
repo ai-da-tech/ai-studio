@@ -275,3 +275,16 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     let text = ciText(await refused.call("github_releases", [:]))
     #expect(text.contains("didn't accept GITHUB_TOKEN") && text.contains("Bad credentials"), "\(text)")
 }
+
+@Test func aFailedJobsTailEndsAtItsLastError() {
+    let log = GitHubTools.plainLog("""
+    2026-12-10T15:36:40.1Z ##[group]Run swift test
+    2026-12-10T15:36:41.1Z ✘ Test aTest failed
+    2026-12-10T15:36:42.1Z ##[error]Process completed with exit code 1.
+    2026-12-10T15:36:43.1Z Post job cleanup.
+    2026-12-10T15:36:44.1Z Cleaning up orphan processes
+    """)
+    let cut = GitHubTools.untilFailure(log)
+    #expect(cut.hasSuffix("error: Process completed with exit code 1.") && cut.contains("✘ Test aTest failed") && !cut.contains("orphan"))
+    #expect(GitHubTools.untilFailure("no errors here\nat all") == "no errors here\nat all")
+}

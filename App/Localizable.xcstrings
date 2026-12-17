@@ -48394,17 +48394,6 @@
       },
       "extractionState": "manual"
     },
-    "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проекты, задачи, merge request с диффами и комментариями, пайплайны и джобы с причинами падений и хвостами логов, релизы и деплои через собственный сервер GitLab в AI Studio — ничего ставить не нужно. Работает с gitlab.com и своим GitLab; новые задачи и комментарии — только если разрешено."
-          }
-        }
-      },
-      "extractionState": "manual"
-    },
     "Queues, exchanges, bindings and messages with Amazon MQ’s server, for any RabbitMQ with the management plugin; read-only unless changes are allowed. The Databases page shows the queues too.": {
       "localizations": {
         "ru": {
@@ -48444,17 +48433,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Кластеры вашего kubeconfig через k8s-mcp: поды и почему они падают, логи, события и объекты любого вида — только чтение; масштабирование, rollout restart и удаление подов — если разрешено. Ограничьте тестовыми контекстами, если не имеете в виду прод."
-          }
-        }
-      },
-      "extractionState": "manual"
-    },
-    "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open; an agent's first call opens the project there (XcodeOpenWorkspace), and Xcode asks you once to let AI Studio in, with that project's folder. Reading the project, its log and the documentation doesn't ask; building, running, testing and editing do.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Инструменты открытого Xcode через мост Apple: сборка и тесты проекта, лог сборки и ошибки, превью SwiftUI, поиск по документации Apple. Xcode должен быть открыт; первый вызов агента открывает в нём проект (XcodeOpenWorkspace), и Xcode один раз спрашивает, пустить ли AI Studio к папке этого проекта. Чтение проекта, лога и документации не спрашивает; сборка, запуск, тесты и правки — спрашивают."
           }
         }
       },
@@ -57622,6 +57600,86 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Скрипт"
+          }
+        }
+      }
+    },
+    "The open Xcode's own tools through Apple's bridge: build and test its project, read the build log and issues, render SwiftUI previews, search Apple's documentation. Xcode must be open; an agent's first call opens the project there (XcodeOpenWorkspace), and Xcode asks you once to let AI Studio in, with that project's folder. Reading the project, its log and the documentation doesn't ask; building, running, testing and editing do. The bridge runs only while agents call its tools — with Xcode's hammer in the menu bar — and stops a minute after the last call or when they are done." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Инструменты открытого Xcode через мост Apple: сборка и тесты проекта, лог сборки и ошибки, превью SwiftUI, поиск по документации Apple. Xcode должен быть открыт; первый вызов агента открывает в нём проект (XcodeOpenWorkspace), и Xcode один раз спрашивает, пустить ли AI Studio к папке этого проекта. Чтение проекта, лога и документации не спрашивает; сборка, запуск, тесты и правки — спрашивают. Мост работает, только пока агенты вызывают его инструменты — с молотком Xcode в строке меню, — и останавливается через минуту после последнего вызова или когда они закончили."
+          }
+        }
+      }
+    },
+    "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, a period’s CI errors with flaky jobs marked, the slowest jobs and the success rate against the period before, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проекты, задачи, merge request с диффами и комментариями, пайплайны и джобы с причинами падений и хвостами логов, ошибки CI за период с пометкой нестабильных джобов, самые медленные джобы и доля успешных против прошлого периода, релизы и деплои через собственный сервер GitLab в AI Studio — ничего ставить не нужно. Работает с gitlab.com и своим GitLab; новые задачи и комментарии — только если разрешено."
+          }
+        }
+      }
+    },
+    "The clusters of your kubeconfig with AI Studio’s own server — nothing to install. Agents read the cluster’s health, what went wrong in a period with the crashed containers’ last lines, logs and events for a period, what is near its limits, and objects; Secrets only by their keys. Limit it to test contexts unless you mean production." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кластеры вашего kubeconfig через собственный сервер AI Studio — ничего ставить не нужно. Агенты читают состояние кластера, что сломалось за период с последними строками упавших контейнеров, логи и события за период, что упирается в лимиты, и объекты; Secrets — только по именам ключей. Ограничьте тестовыми контекстами, если не имеете в виду прод."
+          }
+        }
+      }
+    },
+    "Workflow runs and checks with AI Studio’s own server — nothing to install: how a branch, commit or pull request stands, a period’s failed jobs grouped with their failed steps and log tails, flaky jobs, the slowest workflows and jobs, the success rate against the period before, and releases with their build. Signs in with AI Studio’s GitHub token or git’s when no token is given. Read only." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запуски workflow и проверки через собственный сервер AI Studio — ничего ставить не нужно: как обстоят дела у ветки, коммита или pull request, упавшие за период джобы по группам с упавшими шагами и хвостами логов, нестабильные джобы, самые медленные workflow и джобы, доля успешных против прошлого периода и релизы с их сборкой. Входит с токеном GitHub из AI Studio или с входом git, если токен не задан. Только чтение."
+          }
+        }
+      }
+    },
+    "GitHub Actions" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub Actions"
+          }
+        }
+      }
+    },
+    "Kubernetes (k8s-mcp)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kubernetes (k8s-mcp)"
+          }
+        }
+      }
+    },
+    "API address" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адрес API"
+          }
+        }
+      }
+    },
+    "Allow scale, restart and pod delete on the Kubernetes page" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Разрешить масштабирование, перезапуск и удаление подов на странице Kubernetes"
           }
         }
       }

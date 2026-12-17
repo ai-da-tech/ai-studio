@@ -35,3 +35,9 @@ import Testing
     #expect(cut.contains("\n… [AI Studio shortened this answer of"))
     #expect(cut.split(separator: "\n").dropLast().allSatisfy { $0 == "{ _id: 1, name: 'short' }" })
 }
+
+@Test func fractionsGoAsTheyRead() throws {
+    let parsed = try JSONSerialization.jsonObject(with: Data(#"{"d":125.548544,"t":true,"n":3}"#.utf8))
+    let text = try ToolOutput.text(["rate": 97.7, "tiny": 0.05, "whole": 12.0, "count": 5, "ok": false, "parsed": parsed] as [String: Any])
+    #expect(text == #"{"count":5,"ok":false,"parsed":{"d":125.548544,"n":3,"t":true},"rate":97.7,"tiny":0.05,"whole":12}"#)
+}
