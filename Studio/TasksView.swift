@@ -121,6 +121,17 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = .asked }
             // `-StudioCreateInTracker YES` opens the Create in Tracker window.
             if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
+            // `-StudioRenderSpend <file>` draws the task's spend, as its popover shows it, into a PNG: all of it, not
+            // only what a window's height shows.
+            if let file = UserDefaults.standard.string(forKey: "StudioRenderSpend") {
+                let renderer = ImageRenderer(content: TaskSpendDetail(workspace: workspace, task: task)
+                    .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark))
+                renderer.scale = 2
+                if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(filePath: file))
+                }
+            }
             // `-StudioAgentMap YES` opens the agent map with made-up helpers.
             if UserDefaults.standard.bool(forKey: "StudioAgentMap") { session.showDemoHelpers(); session.showsAgents = true }
             // `-StudioSheet approvalPanel` asks for app_ui and shows the question in its own window, as its notification does.

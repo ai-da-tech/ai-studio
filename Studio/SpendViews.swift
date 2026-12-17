@@ -71,6 +71,23 @@ struct TaskSpendDetail: View {
         var id: Int { index }
     }
 
+    /// Round marks from 0 past `most`: three or four of them, a step of 1, 2, 2.5 or 5 times a power of ten.
+    static func marks(upTo most: Int) -> [Int] {
+        let most = Double(max(most, 1))
+        let magnitude = pow(10, floor(log10(most / 3)))
+        let step = [1, 2, 2.5, 5, 10].map { $0 * magnitude }.first { most / $0 <= 4 } ?? magnitude * 10
+        let top = ceil(most / step) * step
+        return stride(from: 0, through: top + step / 2, by: step).map { Int($0) }
+    }
+
+    /// Where an axis label sits on its mark: the first starts there, the last ends there, the rest are centred —
+    /// so none runs out of the chart.
+    static func labelAnchor(_ index: Int, of count: Int) -> UnitPoint {
+        if count > 1, index == count - 1 { return .topTrailing }
+        if count > 1, index == 0 { return .topLeading }
+        return .top
+    }
+
     private func spendRow(_ title: LocalizedStringKey, _ value: String) -> some View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
@@ -128,6 +145,8 @@ struct TaskSpendDetail: View {
             // user, 2026-12-14). One scale and one order of colours for every row; the axis and the legend under the last.
             let kinds = [String(localized: "Read"), String(localized: "Into the cache"), String(localized: "From the cache"), String(localized: "Written")]
             let most = max(models.map { $0.input + $0.output }.max() ?? 0, 1)
+            // Round marks, the last of them the chart's right edge: its label ends there, inside the panel.
+            let marks = Self.marks(upTo: most)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(models.enumerated()), id: \.element.model) { index, model in
                     let last = index == models.count - 1
@@ -140,16 +159,19 @@ struct TaskSpendDetail: View {
                             .foregroundStyle(by: .value("Kind", part.kind))
                     }
                     .chartForegroundStyleScale(domain: kinds)
-                    .chartXScale(domain: 0...most)
+                    .chartXScale(domain: 0...(marks.last ?? most))
                     .chartYAxis(.hidden)
                     .chartXAxis {
                         if last {
-                            AxisMarks { value in
+                            AxisMarks(values: marks) { value in
                                 AxisGridLine()
-                                AxisValueLabel { if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) } }
+                                // The outer ones inside the chart: centred, the last ran off the panel's edge.
+                                AxisValueLabel(anchor: Self.labelAnchor(value.index, of: value.count)) {
+                                    if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) }
+                                }
                             }
                         } else {
-                            AxisMarks { _ in AxisGridLine() }
+                            AxisMarks(values: marks) { _ in AxisGridLine() }
                         }
                     }
                     .chartLegend(last ? .visible : .hidden)
@@ -157,16 +179,28 @@ struct TaskSpendDetail: View {
                 }
             }
 
-            if records.count > 1 {
+            if records.count > 1, let start = records.first?.at, let end = records.last?.at, end > start {
                 Text("Over time").font(.subheadline.weight(.semibold))
+                // Four times from the first call to the last, the outer ones at the chart's edges.
+                let times = (0...3).map { start.addingTimeInterval(end.timeIntervalSince(start) * Double($0) / 3) }
+                let format: Date.FormatStyle = end.timeIntervalSince(start) < 240 ? .dateTime.hour().minute().second() : .dateTime.hour().minute()
                 Chart(points(records)) { point in
                     LineMark(x: .value("Time", point.at), y: .value("Tokens", point.tokens))
                         .foregroundStyle(by: .value("Model", point.model))
                         .interpolationMethod(.stepEnd)
                 }
-                .chartYAxis { AxisMarks { value in
+                // The tokens on the left, so the line ends at the chart's right edge, clear of them; the time in
+                // several steps, the outer ones inside the chart (the user, 2026-12-17: one time under the chart, the
+                // line running into the numbers).
+                .chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) { value in
                     AxisGridLine()
                     AxisValueLabel { if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) } }
+                } }
+                .chartXScale(domain: start...end)
+                .chartXAxis { AxisMarks(values: times) { value in
+                    AxisGridLine()
+                    AxisTick()
+                    AxisValueLabel(format: format, anchor: Self.labelAnchor(value.index, of: value.count))
                 } }
                 .frame(height: 140)
             }
@@ -191,6 +225,7 @@ struct TaskSpendDetail: View {
                         }
                     }
                     .font(.caption.monospacedDigit())
+                    .multilineTextAlignment(.trailing)
                 }
             }
         }

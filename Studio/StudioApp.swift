@@ -588,9 +588,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.handOff(settings.id, to: "review", note: "Check the settings screen.")
         try database.tasks.setStatus(.waiting, of: settings.id)
         // The goal's tokens and its subtasks', for its spend by task.
+        // Calls spread over the last 40 minutes, as a real goal's are, the conversation growing with each.
         for (taskID, agent, input, cached) in [(goal.id, "lead", 96_000, 70_000), (source.id, "dev", 640_000, 590_000), (settings.id, "review", 48_000, 30_000)] {
-            try database.usage.record(UsageRecord(projectID: project.id, taskID: taskID, agentID: agent, provider: "anthropic", model: "claude-opus-5-5",
-                                                  inputTokens: input, outputTokens: input / 40, cachedTokens: cached))
+            let calls = agent == "review" ? 3 : 13
+            for call in 0..<calls {
+                let share = Double(call + 1) / Double(calls * (calls + 1) / 2)
+                try database.usage.record(UsageRecord(projectID: project.id, taskID: taskID, agentID: agent, provider: "anthropic", model: "claude-opus-5-5",
+                                                      inputTokens: Int(Double(input) * share), outputTokens: Int(Double(input) * share) / 40,
+                                                      cachedTokens: Int(Double(cached) * share), cacheWriteTokens: Int(Double(input - cached) * share) / 2,
+                                                      at: .now.addingTimeInterval(-2_400 + Double(call * 2_400 / calls) + (agent == "dev" ? 90 : 0))))
+            }
         }
         try database.tasks.append(TaskEntry(taskID: goal.id, kind: .turn(agentID: "lead", prompt: "Plan it and see it through.", answer: "Split the goal into two tasks: the GitHub issues server for @dev, and the settings, now with @review.", steps: ["list_files Packages/StudioKit/Sources", "create_task GitHub issues MCP server", "create_task Task source settings"], error: nil)))
         let sessions = try database.tasks.add(ProjectTask(projectID: project.id, title: "Keep sessions in SQLite", details: "Store module: sessions and their turns."))
