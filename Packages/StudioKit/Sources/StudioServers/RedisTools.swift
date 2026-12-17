@@ -3,8 +3,8 @@ import Foundation
 import MCP
 
 /// AI Studio's own Redis MCP server's tools, over the native RESP client of the Databases page: the server, keys by
-/// pattern, a key's value whatever its type, and commands as typed in redis-cli — those that only read always, the
-/// others only when the server is allowed writes.
+/// pattern, a key's value whatever its type, the server's status, slow log and errors, and commands as typed in
+/// redis-cli — those that only read always, the others only when the server is allowed writes.
 public actor RedisTools {
     let connection: SQLConnection
     let allowsWrites: Bool
@@ -41,6 +41,34 @@ public actor RedisTools {
                 name: "redis_command",
                 description: "Runs a command that only reads, written as in redis-cli (HGETALL user:1, ZRANGE board 0 9 WITHSCORES, XINFO STREAM events); the reply as redis-cli prints it.",
                 inputSchema: KafkaTools.schema(["command": .object(["type": "string"])], required: ["command"]),
+                annotations: read
+            ),
+            Tool(
+                name: "redis_status",
+                description: """
+                How the server is now: version, uptime, role with its replicas and their lag (or its master and the link), clients \
+                against the maximum, memory used, peak and maximum with fragmentation, evictions, keyspace hit ratio, persistence \
+                and operations per second.
+                """,
+                inputSchema: KafkaTools.schema([:]),
+                annotations: read
+            ),
+            Tool(
+                name: "redis_slowlog",
+                description: "The slow log's commands of a period: the slowest with when, how long, the command and the client, and their totals by command name.",
+                inputSchema: KafkaTools.schema(ToolPeriod.schema().merging([
+                    "min_ms": .object(["type": "number", "description": "Only commands that took this long; all the slow log has by default."]),
+                    "limit": .object(["type": "integer", "description": "Slowest commands, up to 100; 20 by default."]),
+                ]) { $1 }),
+                annotations: read
+            ),
+            Tool(
+                name: "redis_errors",
+                description: """
+                What went wrong: error replies by kind (INFO errorstats), commands that failed or were refused, rejected connections, \
+                evictions, failed saves and AOF writes, and latency events with whether the last was in the period.
+                """,
+                inputSchema: KafkaTools.schema(ToolPeriod.schema()),
                 annotations: read
             ),
         ]
@@ -107,11 +135,24 @@ public actor RedisTools {
                                                       : "This server is read-only, and \(line.split(separator: " ").first.map(String.init) ?? "that") may change data.")
             }
             return try await session.command(line)
+        case "redis_status":
+            return await health(session).status()
+        case "redis_slowlog":
+            let period = try ToolPeriod.parse(arguments)
+            let options = try HealthShape.options(arguments, minMS: 0)
+            return await health(session).slowlog(period, minMS: options.minMS, limit: options.limit)
+        case "redis_errors":
+            return await health(session).errors(try ToolPeriod.parse(arguments))
         case "redis_execute" where allowsWrites:
             return try await session.command(text("command"))
         default:
             throw KafkaTools.Problem("There's no tool \(name).")
         }
+    }
+
+    /// The server's state, read with commands that only read.
+    private func health(_ session: RedisSession) async -> RedisHealth {
+        RedisHealth(cluster: await session.isCluster) { command in try await session.call(command) }
     }
 
     public func close() async {

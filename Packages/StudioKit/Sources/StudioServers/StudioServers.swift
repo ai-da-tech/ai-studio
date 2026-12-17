@@ -65,7 +65,7 @@ public enum StudioServers {
             }
             let tools = SQLTools(connection: found.connection, allowsWrites: !found.readOnly)
             let engine = found.connection.engine.title
-            let result = await serve("sql", instructions: "\(engine) through AI Studio: tables, columns and indexes, read-only queries and plans\(found.readOnly ? "" : ", and statements that change data when needed").",
+            let result = await serve("sql", instructions: "\(engine) through AI Studio: tables, columns and indexes, read-only queries and plans\(found.readOnly ? "" : ", and statements that change data when needed"). How the server is now: sql_status; the slowest statements of a period: sql_slow_queries; its errors: sql_errors (since and until name the period).",
                                      tools: tools.tools) { await tools.call($0, $1) }
             await tools.close()
             return result
@@ -73,14 +73,14 @@ public enum StudioServers {
             guard let uri = environment["MDB_MCP_CONNECTION_STRING"], !uri.isEmpty else { return fail("Set MDB_MCP_CONNECTION_STRING.") }
             let readOnly = environment["MDB_MCP_READ_ONLY"]?.lowercased() == "true"
             let tools = MongoTools(uri: uri, readOnly: readOnly)
-            let result = await serve("mongodb", instructions: "MongoDB through AI Studio: databases, collections, schema, find, aggregate, indexes and explain\(readOnly ? "" : ", and inserts, updates and deletes"). Filters, pipelines and documents are written as in mongosh.",
+            let result = await serve("mongodb", instructions: "MongoDB through AI Studio: databases, collections, schema, find, aggregate, indexes and explain\(readOnly ? "" : ", and inserts, updates and deletes"). Filters, pipelines and documents are written as in mongosh. How the server is now: mongodb_status; slow operations of a period: mongodb_slow_queries; its errors: mongodb_errors (since and until name the period).",
                                      tools: tools.tools) { await tools.call($0, $1) }
             await tools.close()
             return result
         case "redis":
             guard let found = SQLConnection.from(environment: environment), found.connection.engine == .redis else { return fail("Set REDIS_HOST.") }
             let tools = RedisTools(connection: found.connection, allowsWrites: !found.readOnly)
-            let result = await serve("redis", instructions: "Redis through AI Studio: keys by pattern, values of any type, and commands as in redis-cli\(found.readOnly ? " that only read" : "").",
+            let result = await serve("redis", instructions: "Redis through AI Studio: keys by pattern, values of any type, and commands as in redis-cli\(found.readOnly ? " that only read" : ""). How the server is now: redis_status; slow commands of a period: redis_slowlog; errors: redis_errors.",
                                      tools: tools.tools) { await tools.call($0, $1) }
             await tools.close()
             return result

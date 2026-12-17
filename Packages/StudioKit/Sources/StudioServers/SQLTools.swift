@@ -3,8 +3,8 @@ import Foundation
 import MCP
 
 /// AI Studio's own SQL MCP server's tools — PostgreSQL, MySQL and MariaDB, SQL Server — over the native drivers of the
-/// Databases page: the tables, a table's columns and indexes, read-only queries, and statements that change things
-/// only when the server is allowed writes.
+/// Databases page: the tables, a table's columns and indexes, read-only queries, the server's status, slow statements
+/// and errors of a period, and statements that change things only when the server is allowed writes.
 public actor SQLTools {
     let connection: SQLConnection
     let allowsWrites: Bool
@@ -32,7 +32,8 @@ public actor SQLTools {
                 name: "sql_query",
                 description: """
                 Runs SQL in \(engine)'s dialect and returns the rows of its last result set, values as the database writes \
-                them. It runs read-only: \(Self.readOnlyHow(connection.engine)). Use it for SELECT, EXPLAIN and the like.
+                them. It runs read-only: \(Self.readOnlyHow(connection.engine)). Use it for SELECT, EXPLAIN and the like. \
+                For a period, filter on a time column: \(Self.periodExample(connection.engine)).
                 """,
                 inputSchema: KafkaTools.schema([
                     "sql": .object(["type": "string"]),
@@ -43,6 +44,42 @@ public actor SQLTools {
             Tool(
                 name: "sql_explain", description: "The database's plan for a statement, without running it where \(engine) allows.",
                 inputSchema: KafkaTools.schema(["sql": .object(["type": "string"])], required: ["sql"]),
+                annotations: .init(readOnlyHint: true, openWorldHint: true)
+            ),
+            Tool(
+                name: "sql_status",
+                description: """
+                How \(engine) is now: version, uptime, the database's size, connections by state against the maximum, statements \
+                running longer than min_seconds, blocked sessions and who blocks them, replication and its lag, cache hits, \
+                deadlocks and rollbacks since start\(Self.statusExtra(connection.engine)). What the user may not read is named in notes.
+                """,
+                inputSchema: KafkaTools.schema([
+                    "min_seconds": .object(["type": "number", "description": "Running statements this long or longer; 5 by default."]),
+                ]),
+                annotations: .init(readOnlyHint: true, openWorldHint: true)
+            ),
+            Tool(
+                name: "sql_slow_queries",
+                description: """
+                The slowest statements of a period, grouped by statement with calls, total, mean and longest time, and rows: \
+                \(Self.slowSources(connection.engine)). Statements running now longer than min_ms come too.
+                """,
+                inputSchema: KafkaTools.schema(ToolPeriod.schema().merging([
+                    "min_ms": .object(["type": "number", "description": "Only statements that took this long at least once; 500 by default."]),
+                    "limit": .object(["type": "integer", "description": "Statements, up to 100; 20 by default."]),
+                    "order": .object(["type": "string", "enum": ["total", "mean", "max", "calls"], "description": "By total time (default), mean, longest or calls."]),
+                ]) { $1 }),
+                annotations: .init(readOnlyHint: true, openWorldHint: true)
+            ),
+            Tool(
+                name: "sql_errors",
+                description: """
+                The errors of a period, grouped with counts and first and last time: \(Self.errorSources(connection.engine)).
+                """,
+                inputSchema: KafkaTools.schema(ToolPeriod.schema().merging([
+                    "limit": .object(["type": "integer", "description": "Kinds of errors per source, up to 100; 20 by default."]),
+                    "warnings": .object(["type": "boolean", "description": "Warnings from the server's log as well, where it is read."]),
+                ]) { $1 }),
                 annotations: .init(readOnlyHint: true, openWorldHint: true)
             ),
         ]
@@ -65,6 +102,46 @@ public actor SQLTools {
         case .mssql: "inside a transaction that is always rolled back"
         case .clickhouse: "with ClickHouse's readonly setting, so writes and schema changes fail"
         default: "in a read-only transaction, so writes fail"
+        }
+    }
+
+    static func periodExample(_ engine: SQLConnection.Engine) -> String {
+        switch engine {
+        case .postgres: "WHERE created_at >= now() - interval '1 hour', or >= '2026-12-17 09:00+03' AND < '2026-12-17 10:00+03'"
+        case .mysql: "WHERE created_at >= NOW() - INTERVAL 1 HOUR, or BETWEEN '2026-12-17 09:00:00' AND '2026-12-17 10:00:00' (the session's time zone)"
+        case .mssql: "WHERE created_at >= DATEADD(hour, -1, SYSDATETIME()), or >= '2026-12-17T09:00:00' AND < '2026-12-17T10:00:00'"
+        case .clickhouse: "WHERE event_time >= now() - INTERVAL 1 HOUR, or BETWEEN '2026-12-17 09:00:00' AND '2026-12-17 10:00:00'; a table's date column first, when it is sorted by it"
+        case .redis: ""
+        }
+    }
+
+    static func statusExtra(_ engine: SQLConnection.Engine) -> String {
+        switch engine {
+        case .postgres: ", replication slots and transaction ID age"
+        case .mysql: ", InnoDB lock waits and Galera's state where it is one"
+        case .mssql: ", the top waits, page life expectancy and availability groups' queues"
+        case .clickhouse: ", memory, merges and replicated tables that lag"
+        case .redis: ""
+        }
+    }
+
+    static func slowSources(_ engine: SQLConnection.Engine) -> String {
+        switch engine {
+        case .postgres: "pg_stat_statements' totals since its reset (it keeps no per-period times), and the period's own from the server log when log_min_duration_statement is set and the log may be read"
+        case .mysql: "performance_schema's statement digests last run in the period (totals since first seen), and the period's own from mysql.slow_log or the statement history"
+        case .mssql: "the plan cache's statements last run in the period (totals since cached), and the period's own from Query Store where it is on"
+        case .clickhouse: "system.query_log's finished queries of the period, with the 95th percentile"
+        case .redis: ""
+        }
+    }
+
+    static func errorSources(_ engine: SQLConnection.Engine) -> String {
+        switch engine {
+        case .postgres: "the server log's ERROR, FATAL and PANIC entries where the log may be read, and each database's deadlocks, conflicts, rollbacks and temp files since reset"
+        case .mysql: "the error log (performance_schema.error_log, MySQL 8.0.22+), errors by number last raised in the period, failed statements and connection errors"
+        case .mssql: "the exceptions ring buffer and the system_health session's errors and deadlocks, and error counters since start"
+        case .clickhouse: "system.query_log's failed queries by exception code, system.errors last seen in the period, and replication queue failures"
+        case .redis: ""
         }
     }
 
@@ -116,10 +193,34 @@ public actor SQLTools {
             // EXPLAIN ANALYZE runs the statement, and a second statement after it would run too.
             let sql = try text("sql")
             return Self.rows(try await session.readOnly(sql, plan: true))
+        case "sql_status":
+            return await health(session).status(minSeconds: max(0, HealthShape.double(arguments["min_seconds"]) ?? 5))
+        case "sql_slow_queries":
+            let period = try ToolPeriod.parse(arguments)
+            return await health(session).slowQueries(period, try HealthShape.options(arguments, minMS: 500))
+        case "sql_errors":
+            let period = try ToolPeriod.parse(arguments)
+            let limit = min(100, max(1, Int(HealthShape.double(arguments["limit"]) ?? 20)))
+            return await health(session).errors(period, limit: limit, warnings: arguments["warnings"]?.boolValue ?? false)
         case "sql_execute" where allowsWrites:
             return Self.rows(try await session.query(try text("sql"), maxRows: maxRows))
         default:
             throw KafkaTools.Problem("There's no tool \(name).")
+        }
+    }
+
+    /// The server's views of itself, read the way sql_query reads.
+    private func health(_ session: SQLSession) -> SQLHealth {
+        SQLHealth(engine: connection.engine) { sql in Self.named(try await session.readOnly(sql, maxRows: 2000)) }
+    }
+
+    /// A result's rows by lowercased column name; NULLs left out.
+    static func named(_ result: SQLResult) -> [HealthShape.Row] {
+        let names = result.columns.map { $0.name.lowercased() }
+        return result.rows.map { row in
+            var named: HealthShape.Row = [:]
+            for (index, cell) in row.enumerated() where index < names.count { if let cell { named[names[index]] = cell } }
+            return named
         }
     }
 

@@ -3,8 +3,8 @@ import Foundation
 import MCP
 
 /// AI Studio's own MongoDB MCP server's tools, over the native driver of the Databases page: databases, collections,
-/// schema, find, aggregate, count, indexes and explain; inserts, updates, deletes and new indexes only when the
-/// server isn't read-only. Filters, pipelines and documents are written as in mongosh, and come back that way.
+/// schema, find, aggregate, count, indexes and explain; the server's status, slow operations and errors of a period;
+/// inserts, updates, deletes and new indexes only when the server isn't read-only. Filters, pipelines and documents are written as in mongosh, and come back that way.
 public actor MongoTools {
     let uri: String
     let readOnly: Bool
@@ -17,7 +17,7 @@ public actor MongoTools {
 
     private static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
     private static let place: [String: Value] = ["database": .object(["type": "string"]), "collection": .object(["type": "string"])]
-    private static let filter = string("A query filter in mongosh syntax, such as { status: 'open', placed: { $gte: ISODate('2026-12-01') } }; all documents when empty.")
+    private static let filter = string("A query filter in mongosh syntax, such as { status: 'open', placed: { $gte: ISODate('2026-12-01') } }; all documents when empty. For a period, a date field between two ISODates: { placed: { $gte: ISODate('2026-12-17T09:00:00Z'), $lt: ISODate('2026-12-17T10:00:00Z') } }.")
 
     nonisolated public var tools: [Tool] {
         let read = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
@@ -34,7 +34,7 @@ public actor MongoTools {
                 annotations: read
             ),
             Tool(
-                name: "mongodb_find", description: "Documents matching a filter, in mongosh's notation.",
+                name: "mongodb_find", description: "Documents matching a filter, in mongosh's notation. For a period, filter on a date field with ISODate bounds and sort by it.",
                 inputSchema: KafkaTools.schema(Self.place.merging([
                     "filter": Self.filter,
                     "projection": Self.string("Fields to return, such as { name: 1, _id: 0 }."),
@@ -46,8 +46,10 @@ public actor MongoTools {
             ),
             Tool(
                 name: "mongodb_aggregate",
-                description: readOnly ? "Runs an aggregation pipeline, in mongosh syntax, and returns its first documents. $out and $merge aren't allowed: this server is read-only."
-                    : "Runs an aggregation pipeline, in mongosh syntax, and returns its first documents. A pipeline ending in $out or $merge writes its result and runs whole.",
+                description: (readOnly ? "Runs an aggregation pipeline, in mongosh syntax, and returns its first documents. $out and $merge aren't allowed: this server is read-only."
+                    : "Runs an aggregation pipeline, in mongosh syntax, and returns its first documents. A pipeline ending in $out or $merge writes its result and runs whole.")
+                    + " For a period, start with { $match: { placed: { $gte: ISODate('2026-12-17T09:00:00Z'), $lt: ISODate('2026-12-17T10:00:00Z') } } }; "
+                    + "to count by hour, { $group: { _id: { $dateTrunc: { date: '$placed', unit: 'hour' } }, n: { $sum: 1 } } }.",
                 inputSchema: KafkaTools.schema(Self.place.merging([
                     "pipeline": Self.string("Such as [{ $match: { paid: true } }, { $group: { _id: '$city', total: { $sum: '$total' } } }]."),
                     "limit": .object(["type": "integer", "description": "Up to 100; 10 by default."]),
@@ -62,6 +64,43 @@ public actor MongoTools {
                 name: "mongodb_explain", description: "How the server runs a find: its plan's stages, keys and documents examined, time, and what could be better.",
                 inputSchema: KafkaTools.schema(Self.place.merging(["filter": Self.filter, "sort": Self.string("Such as { placed: -1 }.")]) { $1 },
                                               required: ["database", "collection"]),
+                annotations: read
+            ),
+            Tool(
+                name: "mongodb_status",
+                description: """
+                How the server is now: version, uptime, connections, operation counters, memory, WiredTiger cache, lock queues and \
+                asserts (serverStatus); a replica set's members with their state and lag; a sharded cluster's shards and balancer; \
+                operations running longer than min_seconds.
+                """,
+                inputSchema: KafkaTools.schema(["min_seconds": .object(["type": "number", "description": "Running operations this long or longer; 5 by default."])]),
+                annotations: read
+            ),
+            Tool(
+                name: "mongodb_slow_queries",
+                description: """
+                The slow operations of a period, grouped by namespace, command and query shape with calls, total, mean and longest \
+                time, documents and keys examined and the plan: the server log's "Slow query" lines it keeps in memory, a database's \
+                system.profile when profiling is on there, and operations running now longer than min_ms.
+                """,
+                inputSchema: KafkaTools.schema(ToolPeriod.schema().merging([
+                    "min_ms": .object(["type": "number", "description": "Only operations that took this long; 100 by default, as slowms."]),
+                    "database": .object(["type": "string", "description": "Read this database's system.profile too."]),
+                    "limit": .object(["type": "integer", "description": "Kinds of operations per source, up to 100; 20 by default."]),
+                    "order": .object(["type": "string", "enum": ["total", "mean", "max", "calls"], "description": "By total time (default), mean, longest or calls."]),
+                ]) { $1 }),
+                annotations: read
+            ),
+            Tool(
+                name: "mongodb_errors",
+                description: """
+                The server log's errors and fatal entries of a period (warnings too when asked), grouped by the log's id and \
+                message with counts and first and last time, and serverStatus' asserts since start.
+                """,
+                inputSchema: KafkaTools.schema(ToolPeriod.schema().merging([
+                    "limit": .object(["type": "integer", "description": "Kinds of entries, up to 100; 20 by default."]),
+                    "warnings": .object(["type": "boolean", "description": "Warnings as well."]),
+                ]) { $1 }),
                 annotations: read
             ),
         ]
@@ -109,6 +148,13 @@ public actor MongoTools {
         _ = try await session.connect(uri)
         self.session = session
         return session
+    }
+
+    /// The server's state, read with commands that only read.
+    private func health(_ session: MongoSession) async -> MongoHealth {
+        MongoHealth(topology: await session.server?.topology ?? "standalone") { command, database in
+            try await session.diagnostic(command, database: database)
+        }
     }
 
     private func answer(_ name: String, _ arguments: [String: Value]) async throws -> Any {
@@ -203,6 +249,14 @@ public actor MongoTools {
                 answer["time_ms"] = stats.executionTimeMillis ?? NSNull()
             }
             return answer
+        case "mongodb_status":
+            return await health(session).status(minSeconds: max(0, HealthShape.double(arguments["min_seconds"]) ?? 5))
+        case "mongodb_slow_queries":
+            let period = try ToolPeriod.parse(arguments)
+            return await health(session).slowQueries(period, try HealthShape.options(arguments, minMS: 100), database: arguments["database"]?.stringValue)
+        case "mongodb_errors":
+            let period = try ToolPeriod.parse(arguments)
+            return await health(session).errors(period, limit: min(100, max(1, integer("limit") ?? 20)), warnings: flag("warnings"))
         case "mongodb_insert" where !readOnly:
             return ["inserted": try await session.insert(try required("database"), try required("collection"), documents: try required("documents"))]
         case "mongodb_update" where !readOnly:
