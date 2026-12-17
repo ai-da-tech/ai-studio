@@ -112,14 +112,3 @@ struct TurnEngineLabel: View {
         .lineLimit(1)
     }
 }
-
-/// Where the conversation is scrolled: the offset, to tell the reader's scroll up from content growing, and
-/// whether its end shows.
-struct ChatScroll: Equatable {
-    let offset: CGFloat
-    let atBottom: Bool
-    /// Scrolled past the end of a conversation taller than the window: it got shorter under a still offset.
-    var pastEnd = false
-    /// The content's height, so content shrinking again while already past the end is seen too.
-    var height: CGFloat = 0
-}

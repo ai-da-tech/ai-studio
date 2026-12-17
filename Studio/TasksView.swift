@@ -217,7 +217,7 @@ struct TaskDetail: View {
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
                  }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
-                 afterTurn: { start, end in self.comments(comments, from: start, until: end) }, afterCount: comments.count) {
+                 afterTurn: { start, end in self.comments(comments, from: start, until: end) }) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = Set(session.turns.filter { $0.transcript.isFinished || $0.errorMessage != nil }.map { ChatList.KeptKey(prompt: $0.question, answer: $0.transcript.text) })
             let later = Set(comments.map(\.id))

@@ -76,6 +76,7 @@ struct TurnView: View, Equatable {
                         .foregroundStyle(.secondary)
                 }
                 RunView(transcript: turn.transcript)
+                    .modifier(StreamingHeight(active: !turn.transcript.isFinished && turn.errorMessage == nil))
                 if let steps = turn.transcript.pausedAfter {
                     HStack(spacing: 10) {
                         Label("Paused after \(steps) steps; the work so far is kept.", systemImage: "pause.circle")
@@ -298,5 +299,30 @@ struct ComposerAgentLabel: View {
         .padding(.trailing, 9)
         .padding(.vertical, 3)
         .background(.quaternary, in: Capsule())
+    }
+}
+
+/// Measure the natural height independently of the animated frame. A new measurement retargets
+/// the current animation, even if a command finishes before the previous lines have settled.
+private struct StreamingHeight: ViewModifier {
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var height: CGFloat?
+
+    func body(content: Content) -> some View {
+        let animateHeight = active && !reduceMotion
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize?.self) { geometry in
+                animateHeight ? geometry.size : nil
+            } action: { old, new in
+                guard let new else { height = nil; return }
+                let animate = height != nil && old?.width == new.width
+                withAnimation(animate ? .smooth(duration: 0.18) : nil) {
+                    height = new.height
+                }
+            }
+            .frame(height: animateHeight ? height : nil, alignment: .top)
+            .clipped()
     }
 }

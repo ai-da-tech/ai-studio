@@ -28,16 +28,13 @@ struct ChatView<History: View>: View {
     /// What came after a turn of this session, drawn under it: a task's comments from its tracker that arrived
     /// while the conversation went on (the user, 2026-12-16: a new comment from Jira at the bottom, with its text).
     var afterTurn: ((Date, Date?) -> AnyView?)?
-    /// How many such things there are, so the end is followed when one comes.
-    var afterCount = 0
     @ViewBuilder var history: () -> History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     @State private var atEnd = true
     @State private var chatID = UUID()
-    /// The one follow of the end waiting, so the updates of an answer coming in make a smooth scroll now and then
-    /// rather than a jump each (the user, 2026-12-14: the task's scrolling jerked).
-    @State private var follow: Task<Void, Never>?
+    @State private var scrollingByHand = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let preview {
@@ -45,6 +42,10 @@ struct ChatView<History: View>: View {
         } else {
             conversation
         }
+    }
+
+    private static func nearEnd(_ geometry: ScrollGeometry) -> Bool {
+        geometry.visibleRect.maxY >= geometry.contentSize.height - 16
     }
 
     private var conversation: some View {
@@ -93,40 +94,34 @@ struct ChatView<History: View>: View {
                 // Kept to the end as it grows only while the reader is there: reading further up, the text stays put.
                 .defaultScrollAnchor(atEnd ? .bottom : .top, for: .sizeChanges)
                 .defaultScrollAnchor(.top, for: .alignment)
-                // Only the reader leaves the end: content growing under a still offset — a step, its output — left
-                // the end behind by itself before, and the answer stopped being followed until scrolled by hand.
-                .onScrollGeometryChange(for: ChatScroll.self) { geometry in
-                    ChatScroll(offset: geometry.contentOffset.y,
-                               atBottom: geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 48,
-                               pastEnd: geometry.contentSize.height > geometry.containerSize.height
-                                   && geometry.contentOffset.y + geometry.containerSize.height > geometry.contentSize.height + 2,
-                               height: geometry.contentSize.height)
-                } action: { old, new in
-                    // A finished turn giving way to its shorter kept entry left empty space under the answer: back
-                    // to the end — each time the content gets shorter, not only the first; a bounce at the end
-                    // doesn't change the height and is left alone.
-                    if new.pastEnd, !old.pastEnd || new.height < old.height {
-                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
-                    }
-                    if new.atBottom {
-                        atEnd = true
-                    } else if new.offset < old.offset - 1 {
-                        atEnd = false
+                // Layout changes (especially folding completed tool output) move the offset too.
+                // Only a gesture or its momentum can change whether we follow the conversation.
+                .onScrollPhaseChange { _, phase, context in
+                    switch phase {
+                    case .tracking, .interacting, .decelerating:
+                        scrollingByHand = true
+                    default:
+                        if scrollingByHand { atEnd = Self.nearEnd(context.geometry) }
+                        scrollingByHand = false
                     }
                 }
-                .onChange(of: session.turns.last?.transcript) {
-                    guard atEnd, follow == nil else { return }
-                    // After the new lines are laid out, and the ones that come meanwhile with them. Without an animation:
-                    // one animated every 150 ms kept the whole conversation laid out again at every frame while an
-                    // agent wrote, and AI Studio took a whole core (the user, 2026-12-14).
-                    follow = Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(300))
-                        follow = nil
-                        guard atEnd else { return }
-                        proxy.scrollTo("end", anchor: .bottom)
-                    }
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    Self.nearEnd(geometry)
+                } action: { _, nearEnd in
+                    if scrollingByHand { atEnd = nearEnd }
+                }
+                .onChange(of: ObjectIdentifier(session)) {
+                    atEnd = true
+                    scrollingByHand = false
                 }
                 #if DEBUG
+                // Record only geometry in demo runs so the live output and the fold can be checked frame by frame.
+                .onScrollGeometryChange(for: CGPoint.self) { geometry in
+                    guard ChatScrollTrace.enabled else { return .zero }
+                    return CGPoint(x: geometry.visibleRect.maxY, y: geometry.contentSize.height)
+                } action: { _, point in
+                    FileHandle.standardError.write(Data("scroll \(CACurrentMediaTime()) \(point.x) \(point.y)\n".utf8))
+                }
                 // `-StudioConversationTop YES` shows the conversation from its start, for screenshots of its history.
                 .task {
                     guard UserDefaults.standard.bool(forKey: "StudioConversationTop") else { return }
@@ -134,26 +129,15 @@ struct ChatView<History: View>: View {
                     proxy.scrollTo("top", anchor: .top)
                 }
                 #endif
-                // Something new under the turns — a comment from the tracker — is followed only from the end.
-                .onChange(of: afterCount) { old, new in
-                    guard new > old, atEnd else { return }
-                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
-                }
-                // What was just sent — added to the turn at work, or queued — shows at the end, wherever the reader was.
-                .onChange(of: session.queued.count) { old, new in
-                    guard new > old else { return }
+                // Explicit sends may return to the bottom. Streaming uses only the size-change anchor.
+                .onChange(of: [session.queued.count, session.turns.last?.added.count ?? 0, session.turns.count]) { old, new in
+                    let sent = new[0] > old[0] || new[1] > old[1]
+                    let asked = new[2] > old[2] && session.turns.last?.unprompted == false
+                    guard sent || asked else { return }
                     atEnd = true
-                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
-                }
-                .onChange(of: session.turns.last?.added.count ?? 0) { old, new in
-                    guard new > old else { return }
-                    atEnd = true
-                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
-                }
-                // A new question goes to the end, wherever the reader was.
-                .onChange(of: session.turns.count) {
-                    atEnd = true
-                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+                        proxy.scrollTo("end", anchor: .bottom)
+                    }
                 }
             }
             // The question and the agents' line share one stack and one animation, so neither slides over the other.
@@ -709,3 +693,9 @@ private struct SessionTurns: View {
         }
     }
 }
+
+#if DEBUG
+private enum ChatScrollTrace {
+    static let enabled = UserDefaults.standard.bool(forKey: "StudioDemo") && UserDefaults.standard.bool(forKey: "StudioTraceScroll")
+}
+#endif
