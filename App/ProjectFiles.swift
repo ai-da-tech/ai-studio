@@ -24,6 +24,8 @@ struct FileTree: View {
     var changes: [String: Int] = [:]
     /// What git says of each file and folder: the name in its colour, a letter or a dot at the end; ignored ones dimmed.
     var decorations = GitDecorations()
+    /// A changed file's way to its diff, nil for one with no change: a "Show the Diff" in its menu and on its letter.
+    var diffAction: (URL) -> (() -> Void)? = { _ in nil }
     /// Opens the Git page on a repository.
     var showInGit: ((String) -> Void)?
     /// Adds a folder to the project, as its settings do; nil where the project's files aren't on this Mac.
@@ -168,8 +170,21 @@ struct FileTree: View {
     }
 
     /// VS Code's mark at a row's end: the change's letter for a file, a dot for a folder holding changes.
-    @ViewBuilder private func gitMark(_ kind: ChangedFile.Kind, isFolder: Bool) -> some View {
-        if isFolder {
+    @ViewBuilder private func gitMark(_ kind: ChangedFile.Kind, isFolder: Bool, showDiff: (() -> Void)? = nil) -> some View {
+        if let showDiff, !isFolder {
+            // The letter is the way to the file's diff, as it is in the Git page's list.
+            Button(action: showDiff) {
+                Text(verbatim: kind.letter)
+                    .font(.code(-2).weight(.semibold))
+                    .foregroundStyle(kind.color)
+                    .padding(.horizontal, 2)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(Text(verbatim: "\(kind.title) — \(String(localized: "Show the Diff"))"))
+            .accessibilityLabel("Show the Diff")
+            .accessibilityValue(Text(verbatim: kind.title))
+        } else if isFolder {
             Circle().fill(kind.color).frame(width: 6, height: 6)
                 .padding(.trailing, 3)
                 .help("Holds changes")
@@ -252,7 +267,7 @@ struct FileTree: View {
                                              ?? (decorations.isIgnored(Self.key(row.entry.url)) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)))
                         if let kind {
                             Spacer(minLength: 4)
-                            gitMark(kind, isFolder: row.entry.isFolder)
+                            gitMark(kind, isFolder: row.entry.isFolder, showDiff: row.entry.isFolder ? nil : diffAction(row.entry.url))
                         }
                     }
                 }
@@ -283,6 +298,9 @@ struct FileTree: View {
                     Divider()
                 }
                 if !entry.isFolder {
+                    if let showDiff = diffAction(url) {
+                        Button("Show the Diff", systemImage: "plusminus") { showDiff() }
+                    }
                     Button("History…", systemImage: "clock.arrow.circlepath") { history = url }
                     Button("Annotate…", systemImage: "person.text.rectangle") { annotated = url }
                 }
@@ -670,6 +688,8 @@ struct FileViewer: View {
     var languages: ProjectLanguages?
     /// Runs a command in the Run panel: the bar over a pubspec.yaml uses it.
     var run: ((RunConfiguration) -> Void)?
+    /// The way to the file's diff while it has changes; nil while it has none.
+    var showDiff: (() -> Void)?
     @State private var editorProblem: String?
     @State private var showsHistory = false
     @State private var showsAnnotate = false
@@ -810,6 +830,12 @@ struct FileViewer: View {
                     .labelsHidden()
                     .fixedSize()
                     .controlSize(.small)
+                }
+                if let showDiff {
+                    Button(action: showDiff) { Image(systemName: "plusminus").foregroundStyle(.secondary) }
+                        .buttonStyle(.borderless)
+                        .help("Show the Diff")
+                        .accessibilityLabel("Show the Diff")
                 }
                 Button { showsHistory.toggle() } label: {
                     Image(systemName: "clock.arrow.circlepath").foregroundStyle(showsHistory ? StudioColor.accent : .secondary)

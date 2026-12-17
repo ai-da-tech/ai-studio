@@ -93,7 +93,7 @@ public enum StudioServers {
                                     projectHost: projectHost, trust: ServerTrust.from(environment: environment, prefix: "GITLAB")) { host in
                 GitSignIn.password(for: host, in: folder)
             }
-            return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines, jobs and their logs, files and search. Projects are named by their path, such as group/name.",
+            return await serve("gitlab", instructions: "GitLab through AI Studio: projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and the tails of their logs, releases with the state of their tag's build, tags, deployments, files and search. Projects are named by their path, such as group/name. To see what is failing, start with gitlab_failing_pipelines or gitlab_pipeline_status.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "youtrack", "redmine", "openproject":
             let prefix = kind.uppercased()

@@ -201,6 +201,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
                 handle(event)
             }
         }
+        // The process is gone, and what it ran in the background with it.
+        if let workHandler { for found in work.programEnded() { workHandler(found) } }
         finish("ended")
     }
 

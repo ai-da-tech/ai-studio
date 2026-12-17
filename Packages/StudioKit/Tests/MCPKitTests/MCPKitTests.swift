@@ -139,3 +139,15 @@ func xcodesOwnServerAnswers() async throws {
     #expect(!result.isError && result.content.contains(URL(filePath: project).deletingPathExtension().lastPathComponent))
     await hub.stop()
 }
+
+/// GitHub's hosted server, once it is asked for Actions, lists tools that only read next to one that triggers, re-runs
+/// and cancels runs: the permission gate must ask for that one, and not for the others.
+@Test func gitHubActionsToolsAreGatedByTheirAnnotations() {
+    let reading = Tool.Annotations(title: "List workflow runs", readOnlyHint: true)
+    #expect(MCPTool.risk(of: reading) == .read)
+    // actions_run_trigger: run_workflow, rerun_workflow_run, rerun_failed_jobs, cancel_workflow_run, delete_workflow_run_logs.
+    #expect(MCPTool.risk(of: .init(title: "Trigger GitHub Actions workflow actions", readOnlyHint: false, destructiveHint: true)) == .external)
+    #expect(MCPTool.risk(of: .init(readOnlyHint: false)) == .external)
+    // Without any annotation a tool is taken to change things.
+    #expect(MCPTool.risk(of: .init()) == .external)
+}

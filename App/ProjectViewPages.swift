@@ -111,7 +111,7 @@ extension ProjectView {
     var tabBar: some View {
         VStack(spacing: 0) {
             TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, git: hasGit && workspace.git.showsPage ? changedFiles : nil, active: $activeTab,
-                   hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, close: close) {
+                   hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, diffAction: diffAction, close: close) {
                 workspace.git.showsPage = false
                 if activeTab == .git { activeTab = showsTasksTab ? .tasks : fallbackTab }
             }
@@ -224,6 +224,17 @@ extension ProjectView {
         activeTab = .git
     }
 
+    /// A changed file's way to its diff: shown in Git's changes, as a click on the file there does. nil for a file with
+    /// no change, or while the project has no repository.
+    func diffAction(for url: URL) -> (() -> Void)? {
+        let path = FileTree.key(url)
+        guard hasGit, workspace.changes.decorations.files[path] != nil else { return nil }
+        return { [changes = workspace.changes] in
+            guard let change = changes.change(at: path) else { return }
+            changes.show(change.file, in: change.root)
+        }
+    }
+
     /// What keeps Git and the diff with what the user looks at.
     func followingGit(_ content: some View) -> some View {
         content
@@ -313,7 +324,7 @@ extension ProjectView {
                 }
             } trailing: {
                 VStack(spacing: 0) {
-                    SplitTabBar(split: split, files: files, close: closeInSplit)
+                    SplitTabBar(split: split, files: files, diffAction: diffAction, close: closeInSplit)
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
                     if let url = split.active {
                         fileViewer(url) { file in
@@ -335,7 +346,7 @@ extension ProjectView {
             url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
             editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
             entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
-            run: { [runs = workspace.runs] in runs.run($0) }, openFile: openFile
+            run: { [runs = workspace.runs] in runs.run($0) }, showDiff: diffAction(for: url), openFile: openFile
         )
     }
 

@@ -48,12 +48,159 @@ public enum AgentWorkEvent: Sendable, Equatable {
     case step(id: String, String)
     /// The tokens it has taken so far, all told, and its tool calls, where the engine counts them.
     case spent(id: String, tokens: Int, tools: Int?)
+    /// A workflow's phases and agents as they stand now: the whole of it each time.
+    case workflow(id: String, WorkflowProgress)
     case ended(id: String, AgentWork.Outcome, report: String?)
 
     public var workID: String {
         switch self {
         case .started(let work): work.id
-        case .activity(let id, _), .step(let id, _), .spent(let id, _, _), .ended(let id, _, _): id
+        case .activity(let id, _), .step(let id, _), .spent(let id, _, _), .workflow(let id, _), .ended(let id, _, _): id
+        }
+    }
+}
+
+/// A Claude Code workflow's phases and the agents it started in them, each with its state and its last step — what
+/// shows that a workflow is at work, and on what, rather than a bare "Workflow · Working" (the user, 2026-12-17: one
+/// couldn't tell whether a workflow's agents were stuck or dead).
+public struct WorkflowProgress: Sendable, Equatable {
+    public struct Agent: Sendable, Equatable {
+        public enum State: String, Sendable, Equatable {
+            case queued, working, done, failed, stopped
+        }
+
+        public var index: Int
+        public var label: String
+        public var phase: String?
+        public var state: State
+        public var model: String?
+        /// Its last tool call: "Bash swift test --filter Colima".
+        public var lastStep: String?
+        public var toolCalls: Int?
+        public var tokens: Int?
+        public var startedAt: Date?
+        /// When it last did anything: what tells an agent at work from one that hangs.
+        public var lastNewsAt: Date?
+        public var endedAt: Date?
+        /// The start of its answer.
+        public var result: String?
+
+        public init(index: Int, label: String, phase: String? = nil, state: State, model: String? = nil, lastStep: String? = nil,
+                    toolCalls: Int? = nil, tokens: Int? = nil, startedAt: Date? = nil, lastNewsAt: Date? = nil, endedAt: Date? = nil,
+                    result: String? = nil) {
+            self.index = index
+            self.label = label
+            self.phase = phase
+            self.state = state
+            self.model = model
+            self.lastStep = lastStep
+            self.toolCalls = toolCalls
+            self.tokens = tokens
+            self.startedAt = startedAt
+            self.lastNewsAt = lastNewsAt
+            self.endedAt = endedAt
+            self.result = result
+        }
+
+        public var isWorking: Bool { state == .working }
+    }
+
+    /// The phases' titles, in order, as the script names them.
+    public var phases: [String]
+    public var agents: [Agent]
+
+    public init(phases: [String] = [], agents: [Agent] = []) {
+        self.phases = phases
+        self.agents = agents
+    }
+
+    /// The phase at work: the latest one an agent works in, else the latest one started.
+    public var currentPhase: String? {
+        agents.last(where: \.isWorking)?.phase ?? agents.last?.phase
+    }
+
+    /// When anything in it last happened.
+    public var lastNewsAt: Date? {
+        agents.compactMap { $0.lastNewsAt ?? $0.endedAt ?? $0.startedAt }.max()
+    }
+
+    /// Claude Code's `workflow_progress`: `workflow_phase` and `workflow_agent` entries, as `task_progress`,
+    /// `task_notification` and the run's record on disk carry them. Nil when there is none.
+    public static func parse(_ value: JSONValue?) -> WorkflowProgress? {
+        guard let entries = value?.arrayValue, !entries.isEmpty else { return nil }
+        var progress = WorkflowProgress()
+        var phases: [(Int, String)] = []
+        for entry in entries {
+            switch entry["type"]?.stringValue {
+            case "workflow_phase":
+                if let title = entry["title"]?.stringValue { phases.append((entry["index"]?.intValue ?? phases.count + 1, title)) }
+            case "workflow_agent":
+                guard let label = entry["label"]?.stringValue else { continue }
+                let step = [entry["lastToolName"]?.stringValue, entry["lastToolSummary"]?.stringValue]
+                    .compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: " ")
+                let duration = entry["durationMs"]?.numberValue
+                let started = date(entry["startedAt"])
+                let state = Agent.state(entry["state"]?.stringValue)
+                progress.agents.append(Agent(
+                    index: entry["index"]?.intValue ?? progress.agents.count + 1, label: label,
+                    phase: entry["phaseTitle"]?.stringValue, state: state, model: entry["model"]?.stringValue,
+                    lastStep: step.isEmpty ? nil : step, toolCalls: entry["toolCalls"]?.intValue, tokens: entry["tokens"]?.intValue,
+                    startedAt: started, lastNewsAt: date(entry["lastProgressAt"]),
+                    endedAt: state == .working || state == .queued ? nil : started.flatMap { start in duration.map { start + $0 / 1000 } },
+                    result: entry["resultPreview"]?.stringValue))
+            default:
+                continue
+            }
+        }
+        progress.phases = phases.sorted { $0.0 < $1.0 }.map(\.1)
+        return progress.phases.isEmpty && progress.agents.isEmpty ? nil : progress
+    }
+
+    /// `workflow_agent_tool_calls`: the agents' tool calls so far, by index, between the full reports.
+    public mutating func countCalls(_ value: JSONValue?) {
+        for entry in value?.arrayValue ?? [] {
+            guard let index = entry["index"]?.intValue, let calls = entry["toolCalls"]?.intValue,
+                  let at = agents.firstIndex(where: { $0.index == index }) else { continue }
+            if calls != agents[at].toolCalls { agents[at].lastNewsAt = .now }
+            agents[at].toolCalls = calls
+        }
+    }
+
+    /// A time in milliseconds since 1970, as Claude Code writes it.
+    static func date(_ value: JSONValue?) -> Date? {
+        value?.numberValue.map { Date(timeIntervalSince1970: $0 / 1000) }
+    }
+
+    /// The script's own words for itself: its `meta`'s description, else its name.
+    public static func title(ofScript script: String) -> String? {
+        guard let meta = script.firstRange(of: "meta").map({ script[$0.upperBound...].prefix(2000) }) else { return nil }
+        if let match = meta.firstMatch(of: /\bdescription\s*:\s*(?:'([^'\n]+)'|"([^"\n]+)"|`([^`]+)`)/) {
+            return String(match.output.1 ?? match.output.2 ?? match.output.3 ?? "")
+        }
+        if let match = meta.firstMatch(of: /\bname\s*:\s*(?:'([^'\n]+)'|"([^"\n]+)"|`([^`]+)`)/) {
+            return String(match.output.1 ?? match.output.2 ?? match.output.3 ?? "")
+        }
+        return nil
+    }
+
+    /// The phases its `meta` names, in order.
+    public static func phases(ofScript script: String) -> [String] {
+        guard let start = script.firstRange(of: "phases"),
+              let open = script[start.upperBound...].firstIndex(of: "["),
+              let close = script[open...].firstIndex(of: "]") else { return [] }
+        return script[open...close].matches(of: /title\s*:\s*(?:'([^'\n]+)'|"([^"\n]+)"|`([^`]+)`)/)
+            .compactMap { ($0.output.1 ?? $0.output.2 ?? $0.output.3).map(String.init) }
+    }
+}
+
+extension WorkflowProgress.Agent {
+    static func state(_ raw: String?) -> State {
+        switch raw {
+        case "queued", "pending", "waiting": .queued
+        case "done", "completed", "success", "result": .done
+        case "error", "failed", "failure": .failed
+        case "killed", "stopped", "cancelled", "aborted", "interrupted": .stopped
+        default: .working
         }
     }
 }
@@ -68,6 +215,8 @@ public struct ClaudeWorkReader: Sendable {
     private var open: Set<String> = []
     /// Agent calls whose result is the subagent's answer (not launched in the background).
     private var awaited: Set<String> = []
+    /// Workflows' progress so far, by call: their agents' tool calls come between the full reports.
+    private var workflows: [String: WorkflowProgress] = [:]
 
     public init() {}
 
@@ -90,9 +239,15 @@ public struct ClaudeWorkReader: Sendable {
                     // A workflow always runs in the background: its call's result is that it started, not its end.
                     if name != "Workflow" { awaited.insert(id) }
                     found.append(.started(AgentWork(id: id, kind: name == "Workflow" ? .workflow : .subagent,
-                                                     title: input["description"]?.stringValue ?? name,
+                                                     title: Self.title(of: name, input: input),
                                                      prompt: input["prompt"]?.stringValue ?? input["script"]?.stringValue ?? "",
                                                      agentType: input["subagent_type"]?.stringValue, model: input["model"]?.stringValue)))
+                    // Its phases, from the script, before its first agent starts.
+                    let phases = WorkflowProgress.phases(ofScript: input["script"]?.stringValue ?? "")
+                    if name == "Workflow", !phases.isEmpty {
+                        workflows[id] = WorkflowProgress(phases: phases)
+                        found.append(.workflow(id: id, WorkflowProgress(phases: phases)))
+                    }
                 }
             }
             return found
@@ -139,12 +294,16 @@ public struct ClaudeWorkReader: Sendable {
             if let tokens = event["usage"]?["total_tokens"]?.intValue {
                 found.append(.spent(id: id, tokens: tokens, tools: event["usage"]?["tool_uses"]?.intValue))
             }
+            if let progress = workflowProgress(event, of: id) { found.append(.workflow(id: id, progress)) }
             return found
         case "task_notification":
             guard let id = event["tool_use_id"]?.stringValue ?? task.flatMap({ calls[$0] }) else { return [] }
             open.remove(id)
             awaited.remove(id)
-            return [.ended(id: id, Self.outcome(event["status"]?.stringValue), report: event["summary"]?.stringValue)]
+            var found: [AgentWorkEvent] = []
+            if let progress = workflowProgress(event, of: id) { found.append(.workflow(id: id, progress)) }
+            workflows[id] = nil
+            return found + [.ended(id: id, Self.outcome(event["status"]?.stringValue), report: event["summary"]?.stringValue)]
         case "task_updated":
             // Only its end matters here, when no notification brings it.
             guard let task, let id = calls[task], open.contains(id),
@@ -154,6 +313,37 @@ public struct ClaudeWorkReader: Sendable {
         default:
             return []
         }
+    }
+
+    /// The program ended: whatever it still ran in the background ended with it.
+    public mutating func programEnded() -> [AgentWorkEvent] {
+        defer { open = []; awaited = []; workflows = [:] }
+        return open.sorted().map { .ended(id: $0, .stopped, report: nil) }
+    }
+
+    /// A workflow's progress after `event`: its full report, with the tool calls counted since kept, or the counts
+    /// alone. Nil when it tells nothing of the kind.
+    private mutating func workflowProgress(_ event: JSONValue, of id: String) -> WorkflowProgress? {
+        let calls = event["workflow_agent_tool_calls"]
+        guard var progress = WorkflowProgress.parse(event["workflow_progress"]) ?? workflows[id] else { return nil }
+        if let earlier = workflows[id] {
+            if progress.phases.isEmpty { progress.phases = earlier.phases }
+            for at in progress.agents.indices where progress.agents[at].toolCalls == nil {
+                progress.agents[at].toolCalls = earlier.agents.first { $0.index == progress.agents[at].index }?.toolCalls
+            }
+        }
+        progress.countCalls(calls)
+        guard progress != workflows[id] else { return nil }
+        workflows[id] = progress
+        return progress
+    }
+
+    /// A subagent's or workflow's title: its description; a workflow's script names itself in its `meta`.
+    static func title(of tool: String, input: JSONValue) -> String {
+        if let description = input["description"]?.stringValue, !description.isEmpty { return description }
+        if let script = input["script"]?.stringValue, let title = WorkflowProgress.title(ofScript: script) { return title }
+        if let name = input["name"]?.stringValue, !name.isEmpty { return name }
+        return tool
     }
 
     /// The tools that start a subagent.
@@ -190,6 +380,8 @@ public struct ACPWorkReader: Sendable {
     private var launched: Set<String> = []
     /// Their calls already told as steps.
     private var told: Set<String> = []
+    /// Workflows whose run is followed on disk.
+    private var followed: Set<String> = []
 
     public init() {}
 
@@ -216,7 +408,12 @@ public struct ACPWorkReader: Sendable {
         var found: [AgentWorkEvent] = []
         var work = known[id] ?? AgentWork(id: id, kind: tool == "Workflow" ? .workflow : .subagent, title: tool)
         let before = work
-        if let title = input?["description"]?.stringValue, !title.isEmpty { work.title = title }
+        if let input, input.objectValue?.isEmpty == false {
+            let title = ClaudeWorkReader.title(of: tool, input: input)
+            if title != tool || work.title.isEmpty { work.title = title }
+        }
+        // A workflow's call ends at once, saying what it is: its summary, the run's folder.
+        if let summary = claude?["toolResponse"]?["summary"]?.stringValue, !summary.isEmpty { work.title = summary }
         if let prompt = input?["prompt"]?.stringValue ?? input?["script"]?.stringValue { work.prompt = prompt }
         if let type = input?["subagent_type"]?.stringValue { work.agentType = type }
         if let model = claude?["toolResponse"]?["resolvedModel"]?.stringValue ?? input?["model"]?.stringValue { work.model = model }
@@ -240,6 +437,23 @@ public struct ACPWorkReader: Sendable {
     static func text(_ update: JSONValue) -> String? {
         let joined = (update["content"]?.arrayValue ?? []).compactMap { $0["content"]?["text"]?.stringValue }.joined(separator: "\n")
         return joined.isEmpty ? nil : joined
+    }
+
+    /// The program ended: its subagents and workflows with it.
+    public mutating func programEnded() -> [AgentWorkEvent] {
+        defer { open = [] }
+        return open.sorted().map { .ended(id: $0, .stopped, report: nil) }
+    }
+
+    /// A workflow launched in the background, as its call's update tells it: the call, the run's folder on the
+    /// agent's machine — where it can be followed (`WorkflowJournal`) — and its phases, from its script.
+    public mutating func launchedWorkflow(in update: JSONValue) -> (id: String, folder: String, phases: [String])? {
+        guard let id = update["toolCallId"]?.stringValue, let claude = update["_meta"]?["claudeCode"],
+              claude["toolName"]?.stringValue == "Workflow",
+              let folder = claude["toolResponse"]?["transcriptDir"]?.stringValue, !folder.isEmpty,
+              !followed.contains(id) else { return nil }
+        followed.insert(id)
+        return (id, folder, WorkflowProgress.phases(ofScript: known[id]?.prompt ?? ""))
     }
 }
 
@@ -310,6 +524,11 @@ public struct CodexWorkReader: Sendable {
             }
         }
         return found
+    }
+
+    /// The app-server ended: its threads with it.
+    public mutating func programEnded() -> [AgentWorkEvent] {
+        threads.subtracting(ended).sorted().flatMap { end($0, .stopped, report: nil) }
     }
 
     private mutating func end(_ thread: String, _ outcome: AgentWork.Outcome, report: String?) -> [AgentWorkEvent] {

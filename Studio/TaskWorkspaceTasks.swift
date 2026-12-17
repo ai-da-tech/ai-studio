@@ -208,8 +208,14 @@ extension TaskWorkspace {
     /// the end and @lead hear of it (the user, 2026-12-17: "it must stop at once").
     private func putAside(_ taskID: ProjectTask.ID) {
         if let session = sessions[taskID] {
+            // What the agent hadn't read yet goes with what was queued: a stop sends it on as the next turn.
+            if let last = session.turns.indices.last {
+                for left in session.pendingInterjections { session.turns[last].added.discard(left.id) }
+            }
+            session.pendingInterjections.removeAll()
             session.queued.removeAll()
-            if session.isRunning || session.approval != nil { session.stop() }
+            // Its subagents and workflows too: a turn over with them still at work is a task at work.
+            if session.isRunning || session.approval != nil || session.worksInBackground { session.stop() }
         }
         for subtask in perform({ try $0.subtasks(of: taskID) }) ?? [] where subtask.status == .running || (subtask.status == .waiting && sessions[subtask.id]?.isRunning == true) {
             setStatus(.queued, of: subtask)
@@ -429,13 +435,23 @@ extension TaskWorkspace {
         }
         // An agent at work is a task at work, whatever started its turn (the user, 2026-12-15: a task waited for
         // them while its agent worked).
-        session.onTurnStarted = { [weak self] in
-            guard let self, let task = self.task(taskID), task.status != .running else { return }
+        session.onTurnStarted = { [weak self, weak session] in
+            guard let self, let session, let task = self.task(taskID), task.status != .running else { return }
+            // A turn the program took by itself — its background work came back — doesn't take up a task put aside:
+            // it stops, as the task did (a review, 2026-12-17: a paused task came back to work on its own).
+            if task.status.putsAside, session.turns.last?.unprompted == true {
+                session.stop()
+                return
+            }
             self.setStatus(.running, of: task)
         }
         session.onApprovalChanged = { [weak self] waiting in
             guard let self, let task = self.task(taskID) else { return }
             self.approvalChanged(waiting, for: task)
+        }
+        session.onBackgroundChanged = { [weak self] working in
+            guard !working else { return }
+            self?.backgroundEnded(of: taskID)
         }
         // The project's MCP servers start with the task's conversation, not only with the project's page: a task
         // opened in the Tasks window had none, and an agent there no Figma.
@@ -542,6 +558,20 @@ extension TaskWorkspace {
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
     }
 
+    /// The last of a finished turn's subagents or workflows ended: the task is the user's — unless its program takes
+    /// a turn of its own with what came back, as Claude Code does, which then ends it as any turn. A few seconds'
+    /// grace for that turn to start, so the task doesn't flicker to waiting and back.
+    func backgroundEnded(of taskID: ProjectTask.ID) {
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self, let session = self.sessions[taskID], !session.isRunning, !session.worksInBackground,
+                  session.queued.isEmpty, let task = self.task(taskID), task.status == .running else { return }
+            // A goal stays at work while the tasks its lead gave out are.
+            if self.isLead(task.assignee), (self.perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) { return }
+            self.setStatus(.waiting, of: task)
+        }
+    }
+
     /// The project's VS Code setup for an agent's briefing, so it builds, runs and debugs as the project does instead of
     /// working out commands of its own (the user, 2026-12-15: agents got lost and started the wrong server).
     func vscodeBriefing() -> String? {
@@ -612,9 +642,11 @@ extension TaskWorkspace {
         let isRunTurn = automationTurns.remove(taskID) != nil
         // Flagged by its agent, or a tool it needed never worked: the answer is short of what was asked.
         let flagged = flaggedForUser.removeValue(forKey: taskID) ?? (isRunTurn && turn.errorMessage == nil ? AutomationTurn.trouble(in: turn.transcript.steps) : nil)
-        if let task = self.task(taskID), case .automation = task.source {
+        // Its subagents or workflow still at work: not the user's yet, and nothing to tell them.
+        let inBackground = turn.errorMessage == nil && sessions[taskID]?.worksInBackground == true
+        if !inBackground, let task = self.task(taskID), case .automation = task.source {
             Notifier.post(title: task.title, body: turn.errorMessage ?? flagged ?? turn.transcript.text, needsYou: turn.errorMessage != nil || flagged != nil, task: taskID)
-        } else if let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
+        } else if !inBackground, let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
                   sessions[taskID]?.queued.isEmpty ?? true {
             // The user's own task: told once an agent is done with a turn and it is theirs again — not a lead's
             // subtask, whose lead reports, nor a turn with the user's next message queued after it.
@@ -623,12 +655,16 @@ extension TaskWorkspace {
                           subtitle: project.name + " · " + agent + (turn.errorMessage == nil ? String(localized: "Waiting for you") : String(localized: "Failed")), task: taskID)
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
-        perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.question, answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
+        perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question), answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
                                                                          cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
-        // The user's next message, queued while the agent worked, starts the next turn at once: still at work.
-        let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true)
-        if task.status == .running || task.status == .waiting, !goesOn {
+        // The user's next message, queued while the agent worked, starts the next turn at once: still at work. So is
+        // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
+        // Workflow worked) — it is the user's once they end, in `backgroundEnded(of:)`.
+        let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true) || inBackground
+        if inBackground, task.status == .waiting {
+            setStatus(.running, of: task)
+        } else if task.status == .running || task.status == .waiting, !goesOn {
             // A finished turn is the user's turn: done is theirs to set, an automation's run included (the user,
             // 2026-12-16: "I'll move them myself") — or the agent's when told, where the tracker syncs (`finish_task`).
             setStatus(.waiting, of: task)

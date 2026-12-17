@@ -51,21 +51,6 @@ struct TurnView: View, Equatable {
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.leading, 80)
             }
-            // What the user wrote while it worked, taken into this turn.
-            ForEach(Array(turn.added.enumerated()), id: \.offset) { _, text in
-                VStack(alignment: .trailing, spacing: 3) {
-                    Label("Added while it worked", systemImage: "text.badge.plus")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(verbatim: text)
-                        .textSelection(.enabled)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 80)
-            }
             if turn.unprompted {
                 Label("Went on by itself: work it left running came back", systemImage: "arrow.uturn.backward.circle")
                     .font(.caption)
@@ -115,7 +100,46 @@ struct TurnView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // What the user wrote while it worked: here at the end, where the reader is, from the moment it was sent.
+            ForEach(turn.added) { message in
+                SentWhileWorking(text: message.shown, caption: message.state == .taken
+                                 ? String(localized: "Added while it worked")
+                                 : String(localized: "Sent: the agent reads it at its next step"),
+                                 symbol: message.state == .taken ? "text.badge.plus" : "paperplane")
+            }
         }
+    }
+}
+
+/// A message the user wrote while the agent worked, in the conversation as the user's own, with where it stands.
+struct SentWhileWorking: View {
+    let text: String
+    let caption: String
+    let symbol: String
+    /// Takes a message that is still waiting back; nil where it can't be.
+    var withdraw: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 6) {
+                Label(caption, systemImage: symbol)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let withdraw {
+                    Button(action: withdraw) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.borderless)
+                        .help("Don't send it")
+                        .accessibilityLabel("Don't send it")
+                }
+            }
+            Text(verbatim: text)
+                .textSelection(.enabled)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.leading, 80)
     }
 }
 

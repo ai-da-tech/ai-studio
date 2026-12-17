@@ -1,5 +1,6 @@
 import Containers
 import MCPKit
+import Running
 import Environments
 import StudioArt
 import SwiftUI
@@ -367,13 +368,12 @@ struct ContainersPage: View {
 
     /// Colima's program, where Homebrew and AI Studio's tools are.
     private static var colima: String? {
-        MCPConnection.toolPath.split(separator: ":").map { "\($0)/colima" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        ColimaCLI.locate(in: MCPConnection.toolPath)
     }
 
     /// The Colima profile an engine's socket is of (`~/.colima/<profile>/docker.sock`); nil for other engines.
     private static func colimaProfile(of engine: DockerEndpoint) -> String? {
-        guard engine.socket.path(percentEncoded: false).contains("/.colima/") else { return nil }
-        return engine.socket.deletingLastPathComponent().lastPathComponent
+        ColimaCLI.profile(ofSocket: engine.socket)
     }
 
     /// Starts Colima, or restarts it, as one would by hand when it hangs: `colima stop --force` first, then `colima start`.
@@ -383,31 +383,21 @@ struct ContainersPage: View {
     private func startColima(_ colima: String, profile: String, restart: Bool = false) {
         startingEngine = true
         Task {
-            let said = await Task.detached { () -> (Int32, String) in
-                func run(_ arguments: [String]) -> (Int32, String) {
-                    let process = Process()
-                    process.executableURL = URL(filePath: colima)
-                    process.arguments = arguments + ["--profile", profile]
-                    var environment = ProcessInfo.processInfo.environment
-                    environment["PATH"] = MCPConnection.toolPath
-                    process.environment = environment
-                    let pipe = Pipe()
-                    process.standardOutput = pipe
-                    process.standardError = pipe
-                    process.standardInput = FileHandle.nullDevice
-                    do { try process.run() } catch { return (-1, error.localizedDescription) }
-                    let output = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-                    process.waitUntilExit()
-                    return (process.terminationStatus, output)
-                }
-                // A Start on a machine that is half there (its status fails) clears it first, as a Restart always does.
-                if restart || run(["status"]).0 != 0 {
-                    _ = run(["stop", "--force"])
-                }
-                return run(["start"])
-            }.value
+            func run(_ arguments: [String]) async -> (status: Int32, output: String, timedOut: Bool) {
+                await ColimaCLI.run(colima, arguments, profile: profile, path: MCPConnection.toolPath)
+            }
+            // A Run may be starting the profile this moment: its start is waited for, not doubled or forced to stop
+            // half way (a review, 2026-12-17).
+            while await ColimaEngines.shared.isStarting(profile: profile) {
+                try? await Task.sleep(for: .seconds(1))
+            }
+            // A Start on a machine that is half there (its status fails) clears it first, as a Restart always does.
+            var clearFirst = restart
+            if !clearFirst { clearFirst = await run(["status"]).status != 0 }
+            if clearFirst { _ = await run(["stop", "--force"]) }
+            let said = await run(["start"])
             startingEngine = false
-            if said.0 != 0 { problem = said.1.split(separator: "\n").last.map(String.init) ?? problem }
+            if said.status != 0 { problem = said.output.split(separator: "\n").last.map(String.init) ?? problem }
         }
     }
 

@@ -180,17 +180,55 @@ public enum MCPCatalog {
     }
 
     static let github = MCPPreset(
-        id: "github", name: "GitHub", summary: "Repositories, issues, pull requests and Actions, through GitHub’s hosted server.",
+        id: "github", name: "GitHub", summary: "Repositories, issues, pull requests, releases and Actions — workflow runs, jobs and failed-job logs — through GitHub’s hosted server. Starting, re-running or cancelling a run asks first.",
         category: .code, needs: "", docs: URL(string: "https://github.com/github/github-mcp-server")!,
         fields: [.init("token", "Personal access token", kind: .secret, placeholder: "github_pat_…", required: true)]
     ) { values in
-        .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer \(values["token"] ?? "")"])
+        .http(url: gitHubURL, headers: ["Authorization": "Bearer \(values["token"] ?? "")", toolsetsHeader: gitHubToolsets])
     }
+
+    static let gitHubURL = "https://api.githubcopilot.com/mcp/"
+    static let toolsetsHeader = "X-MCP-Toolsets"
+
+    /// What GitHub's hosted server is asked for: its defaults (`context`, `repos`, `issues`, `pull_requests`, `users`
+    /// — named too, in case `default` isn't read on the remote server, which ignores names it doesn't know) and
+    /// `actions`, which isn't among them: workflow runs, jobs, their logs and artifacts, and triggering, re-running
+    /// and cancelling a run. Without it an agent saw releases but not whether their build passed or why a run failed.
+    /// By the `X-MCP-Toolsets` header: a URL path (`/x/actions`) takes one toolset only and drops the others.
+    public static let gitHubToolsets = "default,context,repos,issues,pull_requests,users,actions"
 
     /// GitHub's hosted server with the token AI Studio keeps for GitHub (Settings → Task Sources), by reference:
     /// added by itself to a project whose repository is on GitHub.
     public static func gitHubServer(tokenAccount: String) -> MCPServerConfig {
-        MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer keychain:\(tokenAccount)"]))
+        MCPServerConfig(name: "github", transport: .http(url: gitHubURL, headers: ["Authorization": "Bearer keychain:\(tokenAccount)", toolsetsHeader: gitHubToolsets]))
+    }
+
+    /// GitHub's hosted server as it connects: one saved before Actions came in — default URL, no toolsets chosen —
+    /// is asked for `gitHubToolsets` too, so projects already set up get the Actions tools without being edited. A
+    /// server the user pointed at a toolset themselves — an `X-MCP-Toolsets` or `X-MCP-Tools` header, or a
+    /// `/x/<toolset>` path — and any other server is left as it is.
+    public static func completingGitHub(_ server: MCPServerConfig) -> MCPServerConfig {
+        func completed(_ url: String, _ headers: [String: String]) -> [String: String]? {
+            guard let parts = URLComponents(string: url), parts.host?.lowercased() == "api.githubcopilot.com" else { return nil }
+            var path = parts.path
+            while path.hasSuffix("/") { path.removeLast() }
+            guard path == "/mcp" || path == "/mcp/readonly" else { return nil }
+            let chosen = headers.keys.contains { ["x-mcp-toolsets", "x-mcp-tools"].contains($0.lowercased()) }
+            guard !chosen else { return nil }
+            return headers.merging([toolsetsHeader: gitHubToolsets]) { old, _ in old }
+        }
+        var server = server
+        switch server.transport {
+        case .http(let url, let headers):
+            guard let headers = completed(url, headers) else { return server }
+            server.transport = .http(url: url, headers: headers)
+        case .sse(let url, let headers):
+            guard let headers = completed(url, headers) else { return server }
+            server.transport = .sse(url: url, headers: headers)
+        case .stdio:
+            break
+        }
+        return server
     }
 
     /// Whether a server is GitHub's hosted one, however it was named.
@@ -222,7 +260,7 @@ public enum MCPCatalog {
 
     static let gitlab = MCPPreset(
         id: "gitlab", name: "GitLab",
-        summary: "Projects, issues, merge requests with diffs and comments, pipelines and job logs with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
+        summary: "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.",
         category: .code, needs: "", docs: URL(string: "https://docs.gitlab.com/user/profile/personal_access_tokens/")!,
         fields: [
             // Both may stay empty: the host is then the one the project's repositories are on, and the server signs in

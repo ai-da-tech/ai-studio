@@ -1,3 +1,4 @@
+import AgentClients
 import AgentKit
 import Orchestration
 import StudioArt
@@ -29,8 +30,20 @@ struct AgentHelper: Identifiable, Equatable {
     var report = ""
     /// What it does now, as its program says.
     var activity: String?
+    /// A workflow's phases and agents, as its program tells them or its files show.
+    var workflow: WorkflowProgress?
+    /// When its program last told anything of it: one at work that says nothing for long may hang.
+    var lastNewsAt: Date?
 
     var isRunning: Bool { endedAt == nil }
+
+    /// When anything of it was last heard of.
+    var lastHeard: Date {
+        [lastNewsAt, workflow?.lastNewsAt].compactMap(\.self).max() ?? startedAt
+    }
+
+    /// Quiet for this long while at work: told as such, so a hung one doesn't pass for one at work.
+    static let quietAfter: TimeInterval = 180
 
     var symbol: String {
         switch kind {
@@ -117,7 +130,7 @@ struct AgentDock: View {
             session.showsAgents.toggle()
         } label: {
             HStack(spacing: 10) {
-                WorkDot(working: session.isRunning && session.approval == nil, failed: false, waiting: session.approval != nil)
+                WorkDot(working: (session.isRunning || session.worksInBackground) && session.approval == nil, failed: false, waiting: session.approval != nil)
                 Text(verbatim: "@\(session.agent.id)").fontWeight(.semibold)
                 Text(verbatim: activity).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
@@ -170,6 +183,8 @@ struct AgentDock: View {
     /// "Working · read_file Studio/AgentSession.swift", "Waiting for your approval", "Done".
     private var activity: String {
         if session.approval != nil { return String(localized: "Waiting for your approval") }
+        // The turn is over, its subagents or workflow aren't: not finished yet (the user, 2026-12-17).
+        if !session.isRunning, session.worksInBackground { return String(localized: "Working in the background") }
         guard session.isRunning else { return session.turns.isEmpty ? String(localized: "Idle") : String(localized: "Finished") }
         if let step = session.turns.last?.transcript.steps.last(where: { $0.state == .running }) ?? session.turns.last?.transcript.steps.last {
             return String(localized: "Working") + " · " + (step.subject.isEmpty ? step.tool : "\(step.tool) \(step.subject)")
@@ -188,7 +203,19 @@ struct AgentDock: View {
                 }
                 if !session.helpers.isEmpty {
                     group("Agents") {
-                        ForEach(session.helpers) { helper in helperRow(helper) }
+                        // Their times go on, and one quiet too long says so, with nothing new from its program.
+                        TimelineView(.periodic(from: .now, by: 5)) { context in
+                            VStack(spacing: 2) {
+                                ForEach(session.helpers) { helper in helperRow(helper, now: context.date) }
+                            }
+                            #if DEBUG
+                            // `-StudioAgentMapUnfold <n>`: the n-th helper open, for a screenshot.
+                            .onAppear {
+                                let at = UserDefaults.standard.integer(forKey: "StudioAgentMapUnfold")
+                                if at > 0, at <= session.helpers.count { unfolded = session.helpers[at - 1].id }
+                            }
+                            #endif
+                        }
                     }
                 }
                 if !subtasks.isEmpty {
@@ -212,7 +239,7 @@ struct AgentDock: View {
         }
     }
 
-    private func helperRow(_ helper: AgentHelper) -> some View {
+    private func helperRow(_ helper: AgentHelper, now: Date) -> some View {
         let isOpen = unfolded == helper.id
         return VStack(alignment: .leading, spacing: 0) {
             Button { unfolded = isOpen ? nil : helper.id } label: {
@@ -222,16 +249,23 @@ struct AgentDock: View {
                         .foregroundStyle(.secondary).frame(width: 16)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: helper.kind == .colleague ? "@\(helper.title)" : helper.title).fontWeight(.medium).lineLimit(1)
-                        // What it does now, while it works: the program's words, else its last step.
-                        if helper.isRunning, let now = helper.activity ?? helper.steps.last {
-                            Text(verbatim: now).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        // What it does now, while it works: the program's words, else its last step — or that
+                        // nothing came from it for long, which a hung one looks like.
+                        if helper.isRunning {
+                            let quiet = now.timeIntervalSince(helper.lastHeard)
+                            if quiet >= AgentHelper.quietAfter {
+                                Label(String(localized: "No news for \(AgentMapFormat.duration(quiet)): it may be stuck"), systemImage: "clock.badge.exclamationmark")
+                                    .font(.caption).foregroundStyle(StudioColor.waiting).lineLimit(1)
+                            } else if let doing = AgentMapFormat.doing(helper) {
+                                Text(verbatim: doing).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            }
                         }
                     }
                     if helper.writes {
                         Text("Changes files").font(.caption).foregroundStyle(StudioColor.waiting)
                     }
                     Spacer(minLength: 8)
-                    Text(verbatim: AgentMapFormat.summary(helper)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: AgentMapFormat.summary(helper, now: now)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
                 }
@@ -241,15 +275,19 @@ struct AgentDock: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(RowButtonStyle(selected: isOpen))
-            if isOpen { detail(helper).padding(.leading, 42).padding(.trailing, 8).padding(.bottom, 8) }
+            if isOpen { detail(helper, now: now).padding(.leading, 42).padding(.trailing, 8).padding(.bottom, 8) }
         }
     }
 
-    private func detail(_ helper: AgentHelper) -> some View {
+    private func detail(_ helper: AgentHelper, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let workflow = helper.workflow, !workflow.phases.isEmpty || !workflow.agents.isEmpty {
+                workflowSection(workflow, now: now)
+            }
             if !helper.prompt.isEmpty {
-                section(helper.kind == .command ? "Command" : "Asked") {
-                    Text(verbatim: helper.prompt).textSelection(.enabled).lineLimit(12)
+                section(helper.kind == .command ? "Command" : helper.kind == .workflow ? "Script" : "Asked") {
+                    Text(verbatim: helper.prompt).textSelection(.enabled).lineLimit(helper.kind == .workflow ? 6 : 12)
+                        .font(helper.kind == .workflow ? .code() : .callout)
                 }
             }
             if !helper.steps.isEmpty {
@@ -269,6 +307,48 @@ struct AgentDock: View {
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A workflow's phases in order, each with the agents it started: what each does or did, and for how long.
+    private func workflowSection(_ workflow: WorkflowProgress, now: Date) -> some View {
+        let phases = workflow.phases + Set(workflow.agents.compactMap(\.phase)).subtracting(workflow.phases).sorted()
+        let loose = workflow.agents.filter { $0.phase == nil }
+        return section("Phases") {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Array(phases.enumerated()), id: \.offset) { number, phase in
+                    let agents = workflow.agents.filter { $0.phase == phase }
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: "\(number + 1). \(phase)").fontWeight(.medium)
+                                .foregroundStyle(agents.isEmpty ? .tertiary : .primary)
+                            if agents.isEmpty { Text("not started").font(.caption).foregroundStyle(.tertiary) }
+                        }
+                        ForEach(agents, id: \.index) { agent in workflowAgentRow(agent, now: now) }
+                    }
+                }
+                ForEach(loose, id: \.index) { agent in workflowAgentRow(agent, now: now) }
+            }
+        }
+    }
+
+    private func workflowAgentRow(_ agent: WorkflowProgress.Agent, now: Date) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            WorkDot(working: agent.state == .working, failed: agent.state == .failed)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(verbatim: agent.label).font(.code())
+                    Text(verbatim: AgentMapFormat.summary(agent, now: now)).font(.caption).foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                if let line = AgentMapFormat.line(agent, now: now) {
+                    Text(verbatim: line.text).font(.caption).lineLimit(2).truncationMode(.middle)
+                        .foregroundStyle(line.quiet ? StudioColor.waiting : Color.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+        }
+        .padding(.leading, 12)
     }
 
     private func section(_ title: LocalizedStringKey, @ViewBuilder content: () -> some View) -> some View {
@@ -339,13 +419,68 @@ struct WorkDot: View {
 
 enum AgentMapFormat {
     /// "Working · 12 s · 84.1K tokens · read_file …", "Failed · …", "qwen · 22 s · 29.5K tokens".
-    static func summary(_ helper: AgentHelper) -> String {
-        let seconds = Int((helper.endedAt ?? .now).timeIntervalSince(helper.startedAt).rounded())
+    static func summary(_ helper: AgentHelper, now: Date = .now) -> String {
+        let seconds = Int((helper.endedAt ?? now).timeIntervalSince(helper.startedAt).rounded())
         var parts = [helper.isRunning ? String(localized: "Working") : helper.failed ? String(localized: "Failed")
                      : helper.stopped ? String(localized: "Stopped") : String(localized: "Done")]
         parts.append(Duration.seconds(seconds).formatted(.units(allowed: [.minutes, .seconds], width: .narrow)))
         if helper.usage.input + helper.usage.output > 0 { parts.append(tokens(helper.usage)) }
         return parts.joined(separator: " · ")
+    }
+
+    /// What a helper at work does now: a workflow's phase and its latest agent's step — "Review · 2 working ·
+    /// review:bugs — Bash swift test" — else its program's words or its last step.
+    static func doing(_ helper: AgentHelper) -> String? {
+        if let workflow = helper.workflow {
+            let working = workflow.agents.filter(\.isWorking)
+            guard let phase = workflow.currentPhase ?? workflow.phases.first else { return helper.activity }
+            var parts = [phase]
+            if working.count > 1 { parts.append(String(localized: "\(working.count) working")) }
+            if let latest = working.max(by: { ($0.lastNewsAt ?? .distantPast) < ($1.lastNewsAt ?? .distantPast) }) {
+                parts.append(latest.lastStep.map { "\(latest.label) — \($0)" } ?? latest.label)
+            } else if workflow.agents.isEmpty {
+                parts.append(String(localized: "Starting…"))
+            }
+            return parts.joined(separator: " · ")
+        }
+        return helper.activity ?? helper.steps.last
+    }
+
+    /// A workflow's agent: "Working · 4m 12s · 18 calls", "Done · 52s · 31.2K tokens".
+    static func summary(_ agent: WorkflowProgress.Agent, now: Date) -> String {
+        var parts = [state(agent.state)]
+        if let started = agent.startedAt {
+            parts.append(duration((agent.endedAt ?? (agent.state == .working ? now : agent.lastNewsAt ?? now)).timeIntervalSince(started)))
+        }
+        if let calls = agent.toolCalls, calls > 0 { parts.append(String(localized: "\(calls) calls")) }
+        if let tokens = agent.tokens, tokens > 0 { parts.append(Self.tokens(TokenUsage(input: tokens, output: 0))) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Under a workflow's agent: its last step while it works — or how long it has said nothing —, its answer after.
+    static func line(_ agent: WorkflowProgress.Agent, now: Date) -> (text: String, quiet: Bool)? {
+        if agent.state == .working, let heard = agent.lastNewsAt ?? agent.startedAt, now.timeIntervalSince(heard) >= AgentHelper.quietAfter {
+            return (String(localized: "No news for \(duration(now.timeIntervalSince(heard))): it may be stuck"), true)
+        }
+        if agent.state == .working || agent.result == nil { return agent.lastStep.map { ($0, false) } }
+        return agent.result.map { ($0.replacingOccurrences(of: "\n", with: " "), false) }
+    }
+
+    static func state(_ state: WorkflowProgress.Agent.State) -> String {
+        switch state {
+        case .queued: String(localized: "Queued")
+        case .working: String(localized: "Working")
+        case .done: String(localized: "Done")
+        case .failed: String(localized: "Failed")
+        case .stopped: String(localized: "Stopped")
+        }
+    }
+
+    /// "52s", "4m 12s", "1h 5m".
+    static func duration(_ seconds: TimeInterval) -> String {
+        let whole = max(0, Int(seconds.rounded()))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = whole >= 3600 ? [.hours, .minutes] : [.minutes, .seconds]
+        return Duration.seconds(whole).formatted(.units(allowed: units, width: .narrow))
     }
 
     static func tokens(_ usage: TokenUsage) -> String {

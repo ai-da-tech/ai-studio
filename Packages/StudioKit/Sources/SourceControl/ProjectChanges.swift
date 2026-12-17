@@ -45,6 +45,25 @@ public final class ProjectChanges {
 
     public var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
 
+    /// The change of the file at a full path on the host, with the root of the repository that holds it — the
+    /// innermost one when repositories nest; nil for a file with no change. What the file tree's, the tab's and the
+    /// editor's "Show the Diff" ask for.
+    public func change(at path: String) -> (root: String, file: ChangedFile)? {
+        func trimmed(_ path: String) -> String { path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path }
+        let path = trimmed(path)
+        var found: (root: String, file: ChangedFile)?
+        var length = -1
+        for repository in repositories {
+            let root = trimmed(repository.root)
+            guard root.count > length, path.hasPrefix(root + "/") else { continue }
+            let relative = String(path.dropFirst(root.count + 1))
+            guard let file = repository.files.first(where: { $0.path == relative }) else { continue }
+            found = (repository.root, file)
+            length = root.count
+        }
+        return found
+    }
+
     /// Where to read from, once the repositories' folders on the host are known.
     public func configure(host: any ProjectHost, roots: [String]) {
         self.host = host

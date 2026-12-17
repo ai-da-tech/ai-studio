@@ -48394,12 +48394,12 @@
       },
       "extractionState": "manual"
     },
-    "Projects, issues, merge requests with diffs and comments, pipelines and job logs with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.": {
+    "Projects, issues, merge requests with diffs and comments, pipelines and jobs with why they failed and their log tails, releases and deployments with AI Studio’s own GitLab server — nothing to install. Works with gitlab.com and self-managed GitLab; new issues and comments only when allowed.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проекты, задачи, merge request с диффами и комментариями, пайплайны и логи джобов через собственный сервер GitLab в AI Studio — ничего ставить не нужно. Работает с gitlab.com и своим GitLab; новые задачи и комментарии — только если разрешено."
+            "value": "Проекты, задачи, merge request с диффами и комментариями, пайплайны и джобы с причинами падений и хвостами логов, релизы и деплои через собственный сервер GitLab в AI Studio — ничего ставить не нужно. Работает с gitlab.com и своим GitLab; новые задачи и комментарии — только если разрешено."
           }
         }
       },
@@ -48416,12 +48416,12 @@
       },
       "extractionState": "manual"
     },
-    "Repositories, issues, pull requests and Actions, through GitHub’s hosted server.": {
+    "Repositories, issues, pull requests, releases and Actions — workflow runs, jobs and failed-job logs — through GitHub’s hosted server. Starting, re-running or cancelling a run asks first.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Репозитории, задачи, pull request и Actions через облачный сервер GitHub."
+            "value": "Репозитории, задачи, pull request, релизы и Actions — запуски workflow, джобы и логи упавших джобов — через облачный сервер GitHub. Запуск, перезапуск и отмена спрашивают разрешения."
           }
         }
       },
@@ -52586,6 +52586,16 @@
         }
       }
     },
+    "Working in the background": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работает в фоне"
+          }
+        }
+      }
+    },
     "Thinking…": {
       "localizations": {
         "ru": {
@@ -56226,6 +56236,16 @@
         }
       }
     },
+    "Sent: the agent reads it at its next step" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправлено: агент прочитает на следующем шаге"
+          }
+        }
+      }
+    },
     "Added while it worked" : {
       "localizations" : {
         "ru" : {
@@ -57556,6 +57576,56 @@
         }
       }
     },
+    "No news for %@: it may be stuck" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Молчит уже %@: возможно, завис"
+          }
+        }
+      }
+    },
+    "%lld working" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "работают: %lld"
+          }
+        }
+      }
+    },
+    "%lld calls" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "вызовов: %lld"
+          }
+        }
+      }
+    },
+    "Phases" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фазы"
+          }
+        }
+      }
+    },
+    "Script" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрипт"
+          }
+        }
+      }
+    },
     "Claude Pro/Max and ChatGPT Plus/Pro, through Claude Code and Codex signed in on this Mac. Ultracode is on each agent’s card, under Runs on.": {
       "localizations": {
         "ru": {
@@ -57802,6 +57872,56 @@
           "stringUnit": {
             "state": "translated",
             "value": "Рабочая копия переносится на этот Mac…"
+          }
+        }
+      }
+    },
+    "Docker isn’t answering at %@: starting Colima, profile “%@”…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker не отвечает по адресу %@: запускается Colima, профиль «%@»…"
+          }
+        }
+      }
+    },
+    "[Colima is up: Docker answers at %@]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Colima запущена: Docker отвечает по адресу %@]"
+          }
+        }
+      }
+    },
+    "[Docker isn’t answering at %@, and Colima isn’t installed, so it can’t be started (brew install colima)]": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Docker не отвечает по адресу %@, а Colima не установлена, поэтому её не запустить (brew install colima)]"
+          }
+        }
+      }
+    },
+    "Colima couldn’t be started: %@. The command was not run.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colima не запустилась: %@. Команда не запускалась."
+          }
+        }
+      }
+    },
+    "Colima didn’t bring Docker up at %@ within %lld minutes. The command was not run.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colima не подняла Docker по адресу %@ за %lld мин. Команда не запускалась."
           }
         }
       }

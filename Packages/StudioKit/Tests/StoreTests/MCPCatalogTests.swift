@@ -28,7 +28,48 @@ private func preset(_ id: String) throws -> MCPPreset {
 
 @Test func githubUsesTheHostedServerWithTheToken() throws {
     let server = try preset("github").server(named: "github", values: ["token": " github_pat_x "])
-    #expect(server.transport == .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer github_pat_x"]))
+    #expect(server.transport == .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer github_pat_x", "X-MCP-Toolsets": MCPCatalog.gitHubToolsets]))
+}
+
+@Test func githubIsAskedForActionsBesidesItsDefaults() throws {
+    // GitHub's hosted server takes one toolset in the URL (/x/actions) and several in X-MCP-Toolsets: the header keeps
+    // context, repos, issues, pull_requests and users, which the default had, and adds actions.
+    let toolsets = Set(MCPCatalog.gitHubToolsets.split(separator: ",").map(String.init))
+    #expect(toolsets.isSuperset(of: ["context", "repos", "issues", "pull_requests", "users", "actions"]))
+    guard case .http(let url, let headers) = MCPCatalog.gitHubServer(tokenAccount: "github-token").transport else { Issue.record("not http"); return }
+    #expect(url == "https://api.githubcopilot.com/mcp/")
+    #expect(headers["Authorization"] == "Bearer keychain:github-token" && headers["X-MCP-Toolsets"] == MCPCatalog.gitHubToolsets)
+    // The toolsets aren't a secret: the token's reference is the only thing kept in the keychain.
+    #expect(!MCPSecrets.isSecret(name: "X-MCP-Toolsets", value: MCPCatalog.gitHubToolsets))
+    #expect(MCPCatalog.preset(of: MCPCatalog.gitHubServer(tokenAccount: "x")) == nil)
+}
+
+@Test func aGitHubServerSavedBeforeActionsIsAskedForThemWhenItConnects() {
+    let saved = MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer x"]))
+    let expected = MCPServerConfig(name: "github", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["Authorization": "Bearer x", "X-MCP-Toolsets": MCPCatalog.gitHubToolsets]))
+    #expect(MCPCatalog.completingGitHub(saved) == expected)
+    // However it was named, with or without the slash, over SSE too, and read-only by its path.
+    let named = MCPServerConfig(name: "gh", transport: .http(url: "https://api.githubcopilot.com/mcp", headers: [:]))
+    #expect(MCPCatalog.completingGitHub(named).transport == .http(url: "https://api.githubcopilot.com/mcp", headers: ["X-MCP-Toolsets": MCPCatalog.gitHubToolsets]))
+    let events = MCPServerConfig(name: "gh", transport: .sse(url: "https://api.githubcopilot.com/mcp/", headers: [:]))
+    #expect(MCPCatalog.completingGitHub(events).transport == .sse(url: "https://api.githubcopilot.com/mcp/", headers: ["X-MCP-Toolsets": MCPCatalog.gitHubToolsets]))
+    let readOnly = MCPServerConfig(name: "gh", transport: .http(url: "https://api.githubcopilot.com/mcp/readonly", headers: [:]))
+    #expect(MCPCatalog.completingGitHub(readOnly) != readOnly)
+    // Already asked for: idempotent.
+    #expect(MCPCatalog.completingGitHub(expected) == expected)
+}
+
+@Test func aGitHubServerWithItsOwnToolsetsIsLeftAlone() {
+    let own: [MCPServerConfig] = [
+        MCPServerConfig(name: "a", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["x-mcp-toolsets": "repos"])),
+        MCPServerConfig(name: "b", transport: .http(url: "https://api.githubcopilot.com/mcp/", headers: ["X-MCP-Tools": "get_me"])),
+        MCPServerConfig(name: "c", transport: .http(url: "https://api.githubcopilot.com/mcp/x/repos", headers: [:])),
+        MCPServerConfig(name: "d", transport: .http(url: "https://api.githubcopilot.com/mcp/x/all/", headers: [:])),
+        MCPServerConfig(name: "e", transport: .http(url: "https://example.com/mcp/", headers: [:])),
+        MCPServerConfig(name: "f", transport: .http(url: "https://api.githubcopilot.com.evil.test/mcp/", headers: [:])),
+        MCPServerConfig(name: "g", transport: .stdio(command: "github-mcp-server", args: ["stdio"], env: [:])),
+    ]
+    for server in own { #expect(MCPCatalog.completingGitHub(server) == server, "\(server.name)") }
 }
 
 @Test func databasesRunBuiltInWithToolboxsVariables() throws {

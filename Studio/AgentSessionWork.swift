@@ -1,5 +1,6 @@
 import AgentClients
 import AgentKit
+import Orchestration
 import Store
 import Foundation
 
@@ -40,6 +41,7 @@ extension AgentSession {
     }
 
     func applyWork(_ event: AgentWorkEvent) {
+        if let id = workHelpers[event.workID] { helpers.change(id) { $0.lastNewsAt = .now } }
         switch event {
         case .started(let work):
             let kind: AgentHelper.Kind = switch work.kind {
@@ -69,6 +71,14 @@ extension AgentSession {
         case .spent(let workID, let tokens, _):
             guard let id = workHelpers[workID] else { return }
             helpers.change(id) { $0.usage = TokenUsage(input: tokens, output: 0) }
+        case .workflow(let workID, let progress):
+            guard let id = workHelpers[workID] else { return }
+            helpers.change(id) { helper in
+                helper.workflow = progress
+                // Its agents' tokens, where its program gives none of its own.
+                let tokens = progress.agents.compactMap(\.tokens).reduce(0, +)
+                if tokens > helper.usage.input + helper.usage.output { helper.usage = TokenUsage(input: tokens, output: 0) }
+            }
         case .ended(let workID, let outcome, let report):
             guard let id = workHelpers[workID] else { return }
             helpers.change(id) { helper in
@@ -111,33 +121,51 @@ extension AgentSession {
         }
     }
 
-    /// What AI Studio's own agent takes between its steps.
+    /// What AI Studio's own agent takes between its steps: the messages it had waiting turn from pending to taken.
     func takeInterjections() -> [String] {
         defer { pendingInterjections = [] }
-        let taken = pendingInterjections.map { MessageAttachments.prompt($0.text, files: $0.files.map(TaskAttachments.forAgent)) }
+        let waiting = pendingInterjections
+        let taken = waiting.map { MessageAttachments.prompt($0.text, files: $0.files.map(TaskAttachments.forAgent)) }
         takenInterjections += taken
+        if let last = turns.indices.last { turns[last].added.markTaken(waiting.map(\.id)) }
         return taken
     }
 
     /// Gives the turn at work what the user wrote: AI Studio's own agent reads it before its next step, an agent's
-    /// program — Claude Code, Codex, an ACP agent that queues prompts — in the same way. False when the turn can't
-    /// take it (`codex exec`, an agent asking for approval in plan…): it then waits for the turn's end.
-    func interject(_ text: String, files: [URL]) async -> Bool {
-        guard isRunning, let index = turns.indices.last else { return false }
-        let taken: Bool
+    /// program — Claude Code, Codex, an ACP agent that queues prompts — in the same way. The message is in the
+    /// conversation at once, pending until the agent has it; where the turn can't take it (`codex exec`, a program
+    /// still starting, an agent asking for approval in plan…) it is queued at once, to go when the turn ends. Never
+    /// waits on the agent: what the user sent shows before anything is awaited.
+    func interject(_ text: String, files: [URL]) {
+        guard isRunning, let index = turns.indices.last else { return queue(text, files: files) }
+        let message = Queued(text: text, files: files)
+        let shown = AddedMessage(id: message.id, text: text, fileNames: files.map(\.lastPathComponent))
         if runtimeTurnOpen {
-            pendingInterjections.append(Queued(text: text, files: files))
-            taken = true
+            pendingInterjections.append(message)
+            turns[index].added.append(shown)
         } else if let external, externalTurnOpen || turns[index].unprompted {
-            let message = MessageAttachments.prompt(text, files: files.map(TaskAttachments.forAgent))
-            taken = (try? await external.steer(Interjection.text(message))) ?? false
+            let turnID = turns[index].id
+            let stopsBefore = stops
+            turns[index].added.append(shown)
+            let prompt = MessageAttachments.prompt(text, files: files.map(TaskAttachments.forAgent))
+            Task { @MainActor [weak self] in
+                let taken = (try? await external.steer(Interjection.text(prompt))) ?? false
+                guard let self else { return }
+                let at = self.turns.firstIndex { $0.id == turnID }
+                if taken, let at {
+                    self.turns[at].added.markTaken([message.id])
+                } else {
+                    // The program wouldn't take it: it waits for the turn's end like any other, in the queue.
+                    if let at { self.turns[at].added.discard(message.id) }
+                    self.queued.append(message)
+                    // Not after a stop or a pause meanwhile: it waits for the user to go on.
+                    if !self.isRunning, self.stops == stopsBefore { self.deliverQueued() }
+                }
+            }
         } else {
             // A program still starting has no turn to take it into: it waits for the turn's end.
-            return false
+            queued.append(message)
         }
-        guard taken, turns.indices.contains(index) else { return false }
-        turns[index].added.append(text)
-        return true
     }
 }
 

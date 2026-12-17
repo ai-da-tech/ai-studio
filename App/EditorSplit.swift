@@ -115,6 +115,8 @@ final class EditorSplit {
 struct SplitTabBar: View {
     let split: EditorSplit
     let files: OpenFiles
+    /// A changed file's way to its diff, nil for one with no change.
+    var diffAction: (URL) -> (() -> Void)? = { _ in nil }
     /// Closes the tab; the file itself closes when no half shows it.
     let close: (URL) -> Void
 
@@ -134,7 +136,13 @@ struct SplitTabBar: View {
             .buttonStyle(.borderless)
             .help(split.axis == .horizontal ? "Split down instead" : "Split right instead")
             .accessibilityLabel("Change the split's direction")
-            Button { split.unsplit() } label: { Image(systemName: "xmark") }
+            Button { split.unsplit() } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.borderless)
                 .help("Close the split: its files go back to the main half (⌘\\)")
                 .accessibilityLabel("Close the split")
@@ -151,14 +159,17 @@ struct SplitTabBar: View {
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
+            // The same as the main half's tabs: one size, one contrast, one hint (an audit, 2026-12-17).
             Button { close(url) } label: {
                 Image(systemName: files.isDirty(url) ? "circle.fill" : "xmark")
-                    .font(.system(size: files.isDirty(url) ? 7 : 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: 12, height: 12)
+                    .font(files.isDirty(url) ? .caption2.weight(.semibold) : .caption.weight(.semibold))
+                    .foregroundStyle(files.isDirty(url) || isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Close \(url.lastPathComponent)")
+            .help("Close \(url.lastPathComponent)")
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
@@ -174,6 +185,9 @@ struct SplitTabBar: View {
         .contextMenu {
             Button("Close") { close(url) }
             Button("Move to the Main Half") { split.moveToMain(url) }
+            if let showDiff = diffAction(url) {
+                Button("Show the Diff") { showDiff() }
+            }
             Divider()
             Button("Close the Split") { split.unsplit() }
         }

@@ -66,6 +66,15 @@ struct ChatView<History: View>: View {
                             .equatable()
                             if let after = afterTurn?(turn.id) { after }
                         }
+                        // What was written while it worked and can't be given to it before the turn ends: in the
+                        // conversation at once, queued, and still to be taken back.
+                        ForEach(session.queued) { message in
+                            SentWhileWorking(text: message.text.isEmpty ? message.files.map(\.lastPathComponent).joined(separator: ", ") : message.text,
+                                             caption: String(localized: "After this turn"), symbol: "clock") {
+                                session.queued.removeAll { $0.id == message.id }
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
                     }
                     .pageWidth(.reading, alignment: .leading)
                     .padding(.horizontal, 24)
@@ -126,6 +135,17 @@ struct ChatView<History: View>: View {
                 // Something new under the turns — a comment from the tracker — is followed only from the end.
                 .onChange(of: afterCount) { old, new in
                     guard new > old, atEnd else { return }
+                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
+                }
+                // What was just sent — added to the turn at work, or queued — shows at the end, wherever the reader was.
+                .onChange(of: session.queued.count) { old, new in
+                    guard new > old else { return }
+                    atEnd = true
+                    withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
+                }
+                .onChange(of: session.turns.last?.added.count ?? 0) { old, new in
+                    guard new > old else { return }
+                    atEnd = true
                     withAnimation(.smooth(duration: 0.35)) { proxy.scrollTo("end", anchor: .bottom) }
                 }
                 // A new question goes to the end, wherever the reader was.
@@ -375,26 +395,6 @@ struct ChatComposer: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(session.queued) { message in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: "clock").foregroundStyle(.secondary)
-                    Text(verbatim: message.text.isEmpty ? message.files.map(\.lastPathComponent).joined(separator: ", ") : message.text)
-                        .lineLimit(2)
-                    Spacer(minLength: 4)
-                    Text("After this turn").font(.caption).foregroundStyle(.secondary)
-                    Button {
-                        session.queued.removeAll { $0.id == message.id }
-                    } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                    .buttonStyle(.borderless)
-                    .help("Don't send it")
-                    .accessibilityLabel("Don't send it")
-                }
-                .font(.callout)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
             if let note = commandNote {
                 ChatCommandNoteView(note: note) { commandNote = nil }
             }
@@ -638,9 +638,7 @@ struct ChatComposer: View {
             if action == .queue {
                 session.queue(text, files: files)
             } else {
-                Task {
-                    if await !session.interject(text, files: files) { session.queue(text, files: files) }
-                }
+                session.interject(text, files: files)
             }
             return
         }

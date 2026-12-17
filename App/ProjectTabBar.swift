@@ -28,6 +28,8 @@ struct TabBar: View {
     /// Whether the code is split, so a tab's menu opens or moves its file to the other half rather than splitting.
     var isSplit = false
     var splitAction: ((URL, EditorSplit.Action) -> Void)?
+    /// A changed file's way to its diff, nil for one with no change: "Show the Diff" in its tab's menu.
+    var diffAction: (URL) -> (() -> Void)? = { _ in nil }
     let close: ([URL]) -> Void
     let closeGit: () -> Void
 
@@ -169,6 +171,9 @@ struct TabBar: View {
                         Button("Split Down") { splitAction(closable, .down) }
                     }
                     Divider()
+                }
+                if let showDiff = diffAction(closable) {
+                    Button("Show the Diff") { showDiff() }
                 }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([closable]) }
             } else if !files.urls.isEmpty {

@@ -142,6 +142,24 @@ private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -
         #expect(try await sh("cat base.txt", in: one) == "changed")
     }
 
+    /// A file's change is found by its full path, in the repository that holds it, so the tree, the tab and the
+    /// editor can show its diff; a file with no change has none.
+    @Test func aFilesChangeIsFoundByItsPath() async throws {
+        let one = try await repository("find-one", branch: "main")
+        let two = try await repository("find-two", branch: "main")
+        for folder in [one, two] { _ = try await sh("printf 'changed\\n' > base.txt", in: folder) }
+        _ = try await sh("printf 'x' > other.txt", in: two)
+        let changes = ProjectChanges()
+        changes.configure(host: SlowHost("local"), roots: [one, two])
+        #expect(await eventually { changes.count == 3 })
+        let found = try #require(changes.change(at: two + "/base.txt"))
+        #expect(found.root == two && found.file.path == "base.txt")
+        #expect(changes.change(at: one + "/base.txt")?.root == one)
+        #expect(changes.change(at: two + "/other.txt")?.file.kind == .untracked)
+        #expect(changes.change(at: two + "/missing.txt") == nil)
+        #expect(changes.change(at: two + "-extra/base.txt") == nil)
+    }
+
     private struct Refused: LocalizedError { var errorDescription: String? { "refused on the last host" } }
 
     /// An action begun on the last host that fails after the project moved doesn't put its error on the new host.

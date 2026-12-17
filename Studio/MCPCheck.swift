@@ -75,7 +75,7 @@ struct MCPCheckButton: View {
     nonisolated static func check(_ config: MCPServerConfig, workingDirectory: URL?) async -> CheckState {
         let vault = KeychainVault()
         do {
-            let resolved = try await Task.detached { try MCPSecrets.resolve(config, from: vault) }.value
+            let resolved = try await Task.detached { MCPCatalog.completingGitHub(try MCPSecrets.resolve(config, from: vault)) }.value
                 .resolvingBuiltin(executable: Bundle.main.executablePath ?? "")
             let oauth = MCPOAuth(vault: vault) { url in await MainActor.run { _ = NSWorkspace.shared.open(url) } }
             let connection = MCPConnection(config: resolved, workingDirectory: workingDirectory, oauth: oauth)

@@ -583,7 +583,9 @@ extension AgentSession {
                 try? await claude.cancel()
                 try? await Task.sleep(for: .milliseconds(500))
                 let id = await claude.sessionID
-                guard self.external === claude, !self.isRunning else { return }
+                // A turn it took by itself after the stop — a message it had already read, its background work
+                // back — goes too.
+                guard self.external === claude, !self.isRunning || self.turns.last?.unprompted == true else { return }
                 let options = self.agentOptions
                 self.claudeResume = id
                 self.closeExternal()
@@ -596,7 +598,7 @@ extension AgentSession {
             Task {
                 try? await acp.cancel()
                 try? await Task.sleep(for: .milliseconds(500))
-                guard self.external === acp, !self.isRunning else { return }
+                guard self.external === acp, !self.isRunning || self.turns.last?.unprompted == true else { return }
                 if await acp.canContinue, let id = await acp.sessionID {
                     let options = self.agentOptions
                     self.acpResume = id
@@ -604,7 +606,8 @@ extension AgentSession {
                     self.agentOptions = options
                 } else {
                     try? await Task.sleep(for: .milliseconds(4_500))
-                    if self.external === acp, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
+                    // Its subagents and workflows run on in the program: closed with it.
+                    if self.external === acp, self.externalTurnOpen || self.worksInBackground, !self.isRunning { self.closeExternal() }
                 }
             }
         } else if let external {
@@ -612,9 +615,10 @@ extension AgentSession {
             Task {
                 try? await stopping.cancel()
                 try? await Task.sleep(for: .seconds(5))
-                if self.external === stopping, self.externalTurnOpen, !self.isRunning { self.closeExternal() }
+                if self.external === stopping, self.externalTurnOpen || self.worksInBackground, !self.isRunning { self.closeExternal() }
             }
         }
+        stops += 1
         task?.cancel()
         task = nil
         // The turn ends here, not when the agent says so: its running steps show as stopped, not spinning on.

@@ -49,8 +49,9 @@ final class AgentSession {
         var estimated = false
         /// The agent went on by itself, with no question: its background work came back.
         var unprompted = false
-        /// What the user wrote while it worked, which it took into the turn.
-        var added: [String] = []
+        /// What the user wrote while it worked: in the conversation from the moment it was sent, pending until the
+        /// agent takes it into the turn.
+        var added: [AddedMessage] = []
     }
 
     /// Where the project is and how to work there, for the agent's instructions; nil outside projects.
@@ -215,7 +216,17 @@ final class AgentSession {
     var onTurnFinished: (Turn) -> Void = { _ in }
     var turns: [Turn] = []
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
-    var helpers: [AgentHelper] = []
+    var helpers: [AgentHelper] = [] {
+        didSet {
+            let working = worksInBackground
+            if working != oldValue.contains(where: { $0.isRunning && $0.kind != .command }) { onBackgroundChanged(working) }
+        }
+    }
+    /// Subagents or workflows still at work — after the turn that started them too. Not a command left running in
+    /// the background: a dev server never ends, and its task would never be the user's again.
+    var worksInBackground: Bool { helpers.contains { $0.isRunning && $0.kind != .command } }
+    /// Called when the first helper starts or the last one ends: a task stays at work while its helpers are.
+    var onBackgroundChanged: (Bool) -> Void = { _ in }
     /// The agent's program's background work by its id, to its helper on the map.
     @ObservationIgnored var workHelpers: [String: UUID] = [:]
     /// What the user wrote while AI Studio's own agent worked, not yet taken by it between its steps.
@@ -225,6 +236,9 @@ final class AgentSession {
     /// Whether AI Studio's own runtime is running the turn: only then do interjections wait for its next step —
     /// an external agent kept from earlier in the conversation doesn't take them meanwhile.
     @ObservationIgnored var runtimeTurnOpen = false
+    /// How many times the agent was stopped: work deferred past a stop — a message the program wouldn't take —
+    /// doesn't start the agent again after it.
+    @ObservationIgnored var stops = 0
     /// Ends the listening to the last program's background work and its turns of its own.
     @ObservationIgnored var stopListening: () -> Void = {}
     /// The message being written and its files, not sent yet: kept while another task or chat is looked at.
@@ -238,11 +252,9 @@ final class AgentSession {
             if !isRunning { flushStream() }
             // What AI Studio's own agent didn't take before its run ended waits for the next turn, first.
             if oldValue, !isRunning, !pendingInterjections.isEmpty {
-                // Not shown twice: they leave "Added while it worked" and go as the next question.
+                // Not shown twice: they leave "Added while it worked" and wait, queued, to go as the next question.
                 if let last = turns.indices.last {
-                    for left in pendingInterjections {
-                        if let at = turns[last].added.lastIndex(of: left.text) { turns[last].added.remove(at: at) }
-                    }
+                    for left in pendingInterjections { turns[last].added.discard(left.id) }
                 }
                 queued.insert(contentsOf: pendingInterjections, at: 0)
                 pendingInterjections = []
@@ -321,10 +333,10 @@ final class AgentSession {
     }
 
     /// The next message waiting, after the turn's own follow-ups (a hand-off) have had their moment.
-    private func deliverQueued() {
+    func deliverQueued() {
         Task { @MainActor [weak self] in
             await Task.yield()
-            guard let self, !self.isRunning, !self.queued.isEmpty else { return }
+            guard let self, !self.isRunning, !self.isMakingOwnCopy, !self.queued.isEmpty else { return }
             let next = self.queued.removeFirst()
             if let send = self.sendQueued { send(next) } else { self.ask(next.text, files: next.files) }
         }
@@ -432,18 +444,31 @@ final class AgentSession {
     /// `files` are copied into AI Studio's attachments first, so the turn keeps them as they were.
     func ask(_ question: String, files: [URL] = [], byAgent: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !isRunning, !isMakingOwnCopy, !question.isEmpty || !files.isEmpty else { return }
+        guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
+        // Written while the working copy is being made: queued, in view at once, rather than lost.
+        if isMakingOwnCopy {
+            if !byAgent { queued.append(Queued(text: question, files: files)) }
+            return
+        }
         // A task that works in its own worktree gets it first: the tools, the instructions and the agent's program
-        // are all made for where it works.
+        // are all made for where it works. The question shows meanwhile, in its turn, which the real one replaces.
         if needsOwnCopy() {
             isMakingOwnCopy = true
+            let waiting = Turn(agentID: agent.id, question: question, files: files)
+            turns.append(waiting)
             Task {
                 let failure = await makeOwnCopy()
                 isMakingOwnCopy = false
-                guard let failure else { return ask(question, files: files, byAgent: byAgent) }
-                var turn = Turn(agentID: agent.id, question: question, files: files)
-                turn.errorMessage = failure
-                turns.append(turn)
+                turns.removeAll { $0.id == waiting.id }
+                if let failure {
+                    var turn = Turn(agentID: agent.id, question: question, files: files)
+                    turn.errorMessage = failure
+                    turns.append(turn)
+                } else {
+                    ask(question, files: files, byAgent: byAgent)
+                }
+                // What was written meanwhile goes after it, if nothing else would send it.
+                deliverQueued()
             }
             return
         }
@@ -572,7 +597,17 @@ final class AgentSession {
                     turns[index].usage = turns[index].usage + usage
                 }
             }
-            defer { subagentSink.finish(); spendSink.finish(); progressSink.finish() }
+            defer {
+                subagentSink.finish(); spendSink.finish(); progressSink.finish()
+                // Stopped: its subagents' ends would come into a stream already finished, and they would show at
+                // work for good — and keep the task "running" with them (a review, 2026-12-17).
+                if Task.isCancelled {
+                    let programs = Set(workHelpers.values)
+                    for helper in helpers where helper.isRunning && helper.kind == .subagent && !programs.contains(helper.id) {
+                        helpers.change(helper.id) { $0.endedAt = .now; $0.stopped = true }
+                    }
+                }
+            }
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             runtime.interjections = { await self.takeInterjections() }
             runtimeTurnOpen = true
@@ -669,9 +704,29 @@ final class AgentSession {
             AgentHelper(id: UUID(), kind: .command, title: "Run the test suite", prompt: "swift test --package-path Packages/StudioKit",
                         model: "", startedAt: now.addingTimeInterval(-70)),
         ]
+        // Workflows: one at work in its second phase, one of its agents quiet too long; one killed with the program.
+        let working = WorkflowProgress(phases: ["Implement", "Review", "Fix & verify"], agents: [
+            .init(index: 1, label: "implement", phase: "Implement", state: .done, model: "claude-sonnet-5-5", lastStep: "Bash swift test --filter Colima",
+                  toolCalls: 51, tokens: 1_840_000, startedAt: now.addingTimeInterval(-1260), lastNewsAt: now.addingTimeInterval(-420),
+                  endedAt: now.addingTimeInterval(-420), result: "ColimaEngines starts the profile a Run's docker needs; 51 tests pass."),
+            .init(index: 2, label: "review:bugs", phase: "Review", state: .working, model: "claude-opus-5-5", lastStep: "Read Sources/Running/ColimaEngines.swift",
+                  toolCalls: 14, startedAt: now.addingTimeInterval(-415), lastNewsAt: now.addingTimeInterval(-12)),
+            .init(index: 3, label: "review:ui", phase: "Review", state: .working, model: "claude-opus-5-5", lastStep: "Bash xcodebuild -scheme AIStudio",
+                  toolCalls: 6, startedAt: now.addingTimeInterval(-415), lastNewsAt: now.addingTimeInterval(-390)),
+        ])
+        helpers.insert(AgentHelper(id: UUID(), kind: .workflow, title: "Autostart the right Colima profile before local docker Runs",
+                                   prompt: "export const meta = {\n  name: 'colima-autostart',\n  phases: [{ title: 'Implement' }, { title: 'Review' }, { title: 'Fix & verify' }],\n}",
+                                   model: "", startedAt: now.addingTimeInterval(-1265), usage: TokenUsage(input: 2_310_000, output: 0),
+                                   workflow: working, lastNewsAt: now.addingTimeInterval(-12)), at: 0)
+        let killed = WorkflowProgress(phases: ["Implement", "Review"], agents: [
+            .init(index: 1, label: "implement:diff", phase: "Implement", state: .stopped, toolCalls: 40, startedAt: now.addingTimeInterval(-2000)),
+        ])
+        helpers.insert(AgentHelper(id: UUID(), kind: .workflow, title: "Editor: show a changed file's diff", prompt: "",
+                                   model: "", startedAt: now.addingTimeInterval(-2000), endedAt: now.addingTimeInterval(-1700), stopped: true,
+                                   report: "Editor: show a changed file's diff\nError: Workflow aborted", workflow: killed), at: 1)
         // `-StudioAgentMapRunning YES`: the agent at work, a message written while it works, one taken into its turn.
         if UserDefaults.standard.bool(forKey: "StudioAgentMapRunning") {
-            turns.append(Turn(agentID: agent.id, question: "Сделай миграцию для способа оплаты", added: ["И проверь, что старые платежи без способа оплаты читаются"]))
+            turns.append(Turn(agentID: agent.id, question: "Сделай миграцию для способа оплаты", added: [AddedMessage(text: "И проверь, что старые платежи без способа оплаты читаются", state: .taken), AddedMessage(text: "Ещё обнови README")]))
             turns.append(Turn(agentID: agent.id, question: "", unprompted: true))
             isRunning = true
             draft = "Ещё обнови README"

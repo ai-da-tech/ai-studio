@@ -345,6 +345,10 @@ final class RunSession: Identifiable {
     private var watching: Task<Void, Never>?
     private var command: RunningCommand?
     private var reading: Task<Void, Never>?
+    /// The wait for a Colima profile to come up, before the command runs.
+    private var starting: Task<Void, Never>?
+    /// Tells this start from an earlier one whose wait is still ending.
+    private var startToken = UUID()
     private var stopping = false
 
     static let limit = 1_000_000
@@ -367,19 +371,88 @@ final class RunSession: Identifiable {
     }
 
     /// Starts it on `host`; `moved` is the configuration as it runs there when that differs, such as on a copy here.
+    /// On this Mac, a command that uses docker waits first for the Colima profile whose engine it will talk to, if
+    /// that isn't running: it is started, with its progress in the output, and the command runs once the engine answers.
     func start(on host: any ProjectHost, preface: String = "", configuration moved: RunConfiguration? = nil) {
         let configuration = moved ?? configuration
         command?.stop()
+        command = nil
         reading?.cancel()
+        starting?.cancel()
+        starting = nil
         clear()
         append(preface)
         append("$ \(configuration.command)\n")
         state = .running
         stopping = false
-        let command = host.start(configuration.script, in: configuration.folder)
-        self.command = command
         ready = false
         watching?.cancel()
+        let engines = host is LocalHost ? DockerAutostart.targets(for: configuration.steps) : []
+        guard !engines.isEmpty else { launch(on: host, configuration: configuration); return }
+        let token = UUID()
+        startToken = token
+        starting = Task { [weak self] in
+            guard let self else { return }
+            let proceed = await bringUp(engines, token: token)
+            guard proceed, !Task.isCancelled, startToken == token else { return }
+            starting = nil
+            launch(on: host, configuration: configuration)
+        }
+    }
+
+    /// Waits for the Docker engines of these Colima profiles to answer, starting the profiles that are stopped.
+    /// False when the run is not to go on: Colima didn't come up (the run has failed), or it was stopped meanwhile.
+    private func bringUp(_ targets: [ColimaTarget], token: UUID) async -> Bool {
+        enum Event: Sendable {
+            case waiting
+            case output(String)
+        }
+        for target in targets {
+            let socket = (target.socketPath as NSString).abbreviatingWithTildeInPath
+            let (events, sink) = AsyncStream.makeStream(of: Event.self)
+            // What colima prints reaches the output in order, and not after the run was stopped or started again.
+            let reader = Task {
+                for await event in events where startToken == token {
+                    switch event {
+                    case .waiting: appendLine(String(localized: "Docker isn’t answering at \(socket): starting Colima, profile “\(target.profile)”…"))
+                    case .output(let text): append(Self.plain(text))
+                    }
+                }
+            }
+            let outcome = await ColimaEngines.shared.ensure(target, output: { sink.yield(.output($0)) }, waiting: { sink.yield(.waiting) })
+            sink.finish()
+            await reader.value
+            guard !Task.isCancelled, startToken == token else { return false }
+            switch outcome {
+            case .alreadyUp:
+                break
+            case .started:
+                appendLine(String(localized: "[Colima is up: Docker answers at \(socket)]"))
+            case .notInstalled:
+                // Nothing to start it with: the command runs as before and docker says what it says.
+                appendLine(String(localized: "[Docker isn’t answering at \(socket), and Colima isn’t installed, so it can’t be started (brew install colima)]"))
+            case .failed(let why):
+                appendLine("")
+                fail(String(localized: "Colima couldn’t be started: \(why). The command was not run."))
+                starting = nil
+                return false
+            case .timedOut:
+                let minutes = Int(ColimaEngines.timeout.components.seconds / 60)
+                appendLine("")
+                fail(String(localized: "Colima didn’t bring Docker up at \(socket) within \(minutes) minutes. The command was not run."))
+                starting = nil
+                return false
+            case .cancelled:
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Runs the command: its output and its end come from here on.
+    private func launch(on host: any ProjectHost, configuration: RunConfiguration) {
+        let command = host.start(configuration.script, in: configuration.folder)
+        self.command = command
         // Ports on this Mac only: a remote host's localhost isn't this one's.
         if host is LocalHost, !configuration.readyPorts.isEmpty { watching = Task { [weak self] in await self?.watch() } }
         reading = Task { [weak self] in
@@ -405,6 +478,15 @@ final class RunSession: Identifiable {
         guard state == .running else { return }
         stopping = true
         watching?.cancel()
+        // Still waiting for Colima: the wait ends and the command never runs.
+        if let starting {
+            starting.cancel()
+            self.starting = nil
+            startToken = UUID()
+            state = .stopped
+            append("\n[stopped]\n")
+            return
+        }
         command?.stop()
     }
 
@@ -426,6 +508,12 @@ final class RunSession: Identifiable {
     func clear() {
         output = ""
         resets += 1
+    }
+
+    /// A line of its own: after a new line, with one at its end.
+    private func appendLine(_ text: String) {
+        if !output.isEmpty, !output.hasSuffix("\n") { append("\n") }
+        if !text.isEmpty { append(text + "\n") }
     }
 
     private func append(_ text: String) {

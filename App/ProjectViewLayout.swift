@@ -770,6 +770,7 @@ extension ProjectView {
                      summaries: workspace.git.summaries,
                      changes: changeCounts,
                      decorations: workspace.changes.decorations,
+                     diffAction: diffAction,
                      showInGit: { root in
                          workspace.git.root = root
                          showGit(.history)

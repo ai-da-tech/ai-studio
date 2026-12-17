@@ -35,6 +35,11 @@ public actor CodexAppServerSession: CodingAgentSession {
     private var work = CodexWorkReader()
     private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
 
+    /// The app-server is gone: its subagents' threads with it.
+    private func programEnded() {
+        if let workHandler { for found in work.programEnded() { workHandler(found) } }
+    }
+
     public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
         workHandler = handler
     }
@@ -67,6 +72,7 @@ public actor CodexAppServerSession: CodingAgentSession {
             for await notification in connection.notifications {
                 self.received(notification.method, notification.params)
             }
+            self.programEnded()
             self.finishUpdates("ended")
             self.serverEnded()
         }

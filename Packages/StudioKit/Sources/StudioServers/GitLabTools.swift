@@ -17,9 +17,10 @@ public struct GitLabTools: Sendable {
     /// The GitLab the project's repositories are on, when it isn't `base`'s: named when the token is turned down.
     let projectHost: String?
 
-    /// `gitPassword`: what git keeps for the host, asked once the token is missing or turned down.
+    /// `gitPassword`: what git keeps for the host, asked once the token is missing or turned down. `session`: for tests,
+    /// a stand-in for GitLab; the trust's own session when nil.
     public init(host: String, token: String, allowsWrites: Bool, projectHost: String? = nil, trust: ServerTrust = ServerTrust(),
-                gitPassword: (@Sendable (String) -> String?)? = nil) {
+                session: URLSession? = nil, gitPassword: (@Sendable (String) -> String?)? = nil) {
         var address = host.trimmingCharacters(in: .whitespacesAndNewlines)
         if address.isEmpty { address = "gitlab.com" }
         if !address.contains("://") { address = "https://" + address }
@@ -31,13 +32,13 @@ public struct GitLabTools: Sendable {
         signIn = SignIn(token: token.trimmingCharacters(in: .whitespacesAndNewlines), host: name, projectHost: other) { gitPassword?($0) }
         self.allowsWrites = allowsWrites
         self.trust = trust
-        session = trust.session()
+        self.session = session ?? trust.session()
     }
 
-    private static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
-    private static let project = string("The project's path, such as group/subgroup/name, or its numeric id.")
+    static func string(_ description: String) -> Value { .object(["type": "string", "description": .string(description)]) }
+    static let project = string("The project's path, such as group/subgroup/name, or its numeric id.")
     private static let iid = Value.object(["type": "integer", "description": "The number shown after # or !."])
-    private static let limit = Value.object(["type": "integer", "description": "Up to 100; 20 by default."])
+    static let limit = Value.object(["type": "integer", "description": "Up to 100; 20 by default."])
 
     public var tools: [Tool] {
         let read = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
@@ -73,12 +74,14 @@ public struct GitLabTools: Sendable {
                 name: "gitlab_list_pipelines", description: "A project's pipelines, newest first.",
                 inputSchema: KafkaTools.schema([
                     "project": Self.project, "ref": Self.string("A branch or tag."),
+                    "sha": Self.string("A commit's SHA, whole or its start."),
                     "status": .object(["type": "string", "enum": ["running", "pending", "success", "failed", "canceled", "skipped", "manual"]]), "limit": Self.limit,
                 ], required: ["project"]),
                 annotations: read
             ),
             Tool(name: "gitlab_get_pipeline", description: "A pipeline and its jobs: stage, status, duration and why a job failed.",
-                 inputSchema: KafkaTools.schema(["project": Self.project, "pipeline_id": .object(["type": "integer"])], required: ["project", "pipeline_id"]), annotations: read),
+                 inputSchema: KafkaTools.schema(["project": Self.project, "pipeline_id": .object(["type": "integer"]),
+                                                 "only_failed": .object(["type": "boolean", "description": "Only the jobs that failed."])], required: ["project", "pipeline_id"]), annotations: read),
             Tool(
                 name: "gitlab_job_log", description: "The end of a job's log, colour codes removed.",
                 inputSchema: KafkaTools.schema([
@@ -103,6 +106,7 @@ public struct GitLabTools: Sendable {
                 annotations: read
             ),
         ]
+        tools += Self.ciTools
         if allowsWrites {
             tools += [
                 Tool(name: "gitlab_create_issue", description: "Opens an issue in a project.",
@@ -216,11 +220,14 @@ public struct GitLabTools: Sendable {
             var query = ["per_page": limit]
             if let ref = text("ref") { query["ref"] = ref }
             if let status = text("status") { query["status"] = status }
+            if let sha = text("sha") { query["sha"] = try await fullSHA(sha, in: try project()) }
             return try await list(try project() + "/pipelines", query).map { Self.pick($0, ["id", "status", "ref", "sha", "source", "created_at", "updated_at", "web_url"]) }
         case "gitlab_get_pipeline":
             let path = try project() + "/pipelines/\(try number("pipeline_id"))"
             var pipeline = Self.pick(try await object(path), ["id", "status", "ref", "sha", "source", "duration", "created_at", "finished_at", "web_url"])
-            pipeline["jobs"] = try await list(path + "/jobs", ["per_page": "100"]).map { job in
+            var jobQuery = ["per_page": "100"]
+            if arguments["only_failed"]?.boolValue == true { jobQuery["scope[]"] = "failed" }
+            pipeline["jobs"] = try await list(path + "/jobs", jobQuery).map { job in
                 var entry = Self.pick(job, ["id", "name", "stage", "status", "duration", "failure_reason", "allow_failure", "web_url"])
                 if entry["failure_reason"] == nil { entry.removeValue(forKey: "failure_reason") }
                 return entry
@@ -259,23 +266,32 @@ public struct GitLabTools: Sendable {
             let note = try await object(try project() + "/\(kind)/\(try number("iid"))/notes", method: "POST", body: ["body": try required("body")])
             return Self.pick(note, ["id", "created_at"])
         default:
+            if let answer = try await ciAnswer(name, Arguments(arguments)) { return answer }
             throw KafkaTools.Problem("There's no tool \(name).")
         }
     }
 
     // MARK: - REST
 
+    /// A query, its names and values escaped all but the unreserved characters.
+    static func query(_ items: [String: String]) -> String {
+        items.sorted { $0.key < $1.key }.map { segment($0.key) + "=" + segment($0.value) }.joined(separator: "&")
+    }
+
     /// One path segment, slashes and all escaped, as GitLab wants a project's path or a file's.
     static func segment(_ text: String) -> String {
         text.addingPercentEncoding(withAllowedCharacters: CharacterSet.alphanumerics.union(.init(charactersIn: "-._~"))) ?? text
     }
 
-    private func request(_ method: String, _ path: String, query: [String: String] = [:], body: JSON? = nil) async throws -> Data {
+    func request(_ method: String, _ path: String, query: [String: String] = [:], body: JSON? = nil,
+                 headers: [String: String] = [:]) async throws -> Data {
         guard var components = URLComponents(string: base.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
-        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        // Escaped as GitLab reads them: a `+` left bare is a space to it, and `v1.2.3+45` would match no tag.
+        if !query.isEmpty { components.percentEncodedQuery = Self.query(query) }
         guard components.url != nil else { throw KafkaTools.Problem("Bad path \(path).") }
         var request = URLRequest(url: base)
         request.httpMethod = method
+        for (field, value) in headers { request.setValue(value, forHTTPHeaderField: field) }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -322,13 +338,13 @@ public struct GitLabTools: Sendable {
         return data
     }
 
-    private func object(_ path: String, method: String = "GET", body: JSON? = nil) async throws -> JSON {
+    func object(_ path: String, method: String = "GET", body: JSON? = nil) async throws -> JSON {
         let data = try await request(method, path, body: body)
         guard let object = try JSONSerialization.jsonObject(with: data) as? JSON else { throw KafkaTools.Problem("GitLab's answer to \(path) isn't an object.") }
         return object
     }
 
-    private func list(_ path: String, _ query: [String: String]) async throws -> [JSON] {
+    func list(_ path: String, _ query: [String: String]) async throws -> [JSON] {
         let data = try await request("GET", path, query: query)
         guard let list = try JSONSerialization.jsonObject(with: data) as? [JSON] else { throw KafkaTools.Problem("GitLab's answer to \(path) isn't a list.") }
         return list

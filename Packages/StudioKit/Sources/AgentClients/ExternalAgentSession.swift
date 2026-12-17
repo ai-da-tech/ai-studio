@@ -115,6 +115,8 @@ public actor ExternalAgentSession {
     private var backgroundCandidates: Set<String> = []
     private var work = ACPWorkReader()
     private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
+    /// Workflows followed on disk, by call.
+    private var workflowWatchers: [String: Task<Void, Never>] = [:]
     /// Whether the agent takes a prompt while one is at work, reading it into that turn (Claude Code's adapter says
     /// `promptQueueing`): the first prompt then ends, and the turn goes on under the second.
     private var queuesPrompts = false
@@ -175,6 +177,7 @@ public actor ExternalAgentSession {
                 if notification.method == "session/update" { self.received(notification.params["update"] ?? .null) }
                 self.countHandled()
             }
+            self.programEnded()
             self.finishUpdates("ended")
         }
         let result = try await connection.request("initialize", .object([
@@ -338,7 +341,39 @@ public actor ExternalAgentSession {
         try await connection.notify("session/cancel", .object(["sessionId": .string(sessionID)]))
     }
 
+    /// Follows a workflow the agent launched through its files, every two seconds until it is over — where they are on
+    /// this Mac; elsewhere it shows as started, and ends with the agent.
+    private func follow(_ run: (id: String, folder: String, phases: [String]), with handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
+        guard host is LocalHost else { return }
+        let journal = WorkflowJournal(folder: URL(fileURLWithPath: run.folder), phases: run.phases)
+        workflowWatchers[run.id] = Task.detached(priority: .utility) {
+            var journal = journal
+            var told: WorkflowProgress?
+            while !Task.isCancelled {
+                let reading = journal.read()
+                if reading.progress != told, !reading.progress.agents.isEmpty || told == nil {
+                    told = reading.progress
+                    handler(.workflow(id: run.id, reading.progress))
+                }
+                if let outcome = reading.ended {
+                    handler(.ended(id: run.id, outcome, report: reading.report))
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// The agent's process is gone, and what it ran in the background with it.
+    private func programEnded() {
+        for watcher in workflowWatchers.values { watcher.cancel() }
+        workflowWatchers = [:]
+        if let workHandler { for found in work.programEnded() { workHandler(found) } }
+    }
+
     public func close() {
+        for watcher in workflowWatchers.values { watcher.cancel() }
+        workflowWatchers = [:]
         for terminal in terminals.values { terminal.command.stop() }
         terminals = [:]
         terminalTools = [:]
@@ -451,7 +486,10 @@ public actor ExternalAgentSession {
         }
         // A loaded session's history replayed: it was shown when it happened.
         guard !replaying else { return }
-        if let workHandler { for found in work.events(from: update) { workHandler(found) } }
+        if let workHandler {
+            for found in work.events(from: update) { workHandler(found) }
+            if let run = work.launchedWorkflow(in: update) { follow(run, with: workHandler) }
+        }
         let kind = update["sessionUpdate"]?.stringValue
         // Only something new opens a turn of the agent's own: an update of a call, or a plan, coming after a
         // prompt's answer (or its cancel) belongs to the turn that ended, and would have opened one with nothing in it.
