@@ -6,21 +6,24 @@ import Foundation
 public enum ProcessExit {
     /// Launches `process`; the returned function waits for it to end and gives its status.
     public static func launch(_ process: Process) throws -> @Sendable () async -> Int32 {
-        let (ended, continuation) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        process.terminationHandler = { process in
-            continuation.yield(process.terminationStatus)
-            continuation.finish()
-        }
+        // A cancelled caller must still wait. Foundation raises an exception if the
+        // termination status is read before the process has actually exited.
+        let ended = DispatchGroup()
+        ended.enter()
+        process.terminationHandler = { _ in ended.leave() }
         do {
             try process.run()
         } catch {
             process.terminationHandler = nil
-            continuation.finish()
+            ended.leave()
             throw error
         }
         return {
-            for await status in ended { return status }
-            return process.terminationStatus
+            await withCheckedContinuation { continuation in
+                ended.notify(queue: .global()) {
+                    continuation.resume(returning: process.terminationStatus)
+                }
+            }
         }
     }
 }
