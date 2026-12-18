@@ -197,6 +197,8 @@ public struct AppUpdater: Sendable {
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "ai-studio-update-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var handedOff = false
+        defer { if !handedOff { try? FileManager.default.removeItem(at: folder) } }
         let zip = folder.appending(path: AppRelease.archiveName(release.version, product: product))
         try archive.write(to: zip)
         step(.unpacking)
@@ -205,6 +207,8 @@ public struct AppUpdater: Sendable {
         guard let app = apps.first(where: { $0.pathExtension == "app" }) else { throw UpdateError("The archive holds no app.") }
         step(.checkingSignature)
         try Self.verify(app, signedLike: installed)
+        try FileManager.default.removeItem(at: zip)
+        handedOff = true
         return app
     }
 
@@ -232,24 +236,68 @@ public struct AppUpdater: Sendable {
         }
     }
 
-    /// Swaps the new app in for the installed one once AI Studio (`pid`) has quit, keeping the old one in the
-    /// Trash's place of the temporary folder, and opens it. The script runs on after AI Studio quits.
+    /// Only remove the workspace created by download, never a caller's arbitrary parent directory.
+    static func discardDownload(_ app: URL) {
+        let contents = app.deletingLastPathComponent()
+        let root = contents.deletingLastPathComponent()
+        guard contents.lastPathComponent == "app",
+              root.lastPathComponent.hasPrefix("ai-studio-update-"),
+              UUID(uuidString: String(root.lastPathComponent.dropFirst("ai-studio-update-".count))) != nil,
+              root.deletingLastPathComponent().standardizedFileURL.path == FileManager.default.temporaryDirectory.standardizedFileURL.path
+        else { return }
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    /// Stage beside the destination so both moves (including rollback) stay on one volume.
     @discardableResult
-    public static func install(_ app: URL, replacing installed: URL, after pid: Int32, reopen: Bool = true) throws -> Process {
+    public static func install(_ app: URL, replacing installed: URL, after pid: Int32, reopen: Bool = true,
+                               failureMessage: String = "The update failed.") throws -> Process {
+        defer { discardDownload(app) }
         try checkReplaceable(installed)
-        let old = app.deletingLastPathComponent().deletingLastPathComponent().appending(path: "previous.app")
-        let script = """
-        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-        mv \(quote(installed)) \(quote(old)) && mv \(quote(app)) \(quote(installed)) || mv \(quote(old)) \(quote(installed))
-        xattr -dr com.apple.quarantine \(quote(installed)) 2>/dev/null
-        \(reopen ? "open \(quote(installed))" : "")
-        """
+        let stage = installed.deletingLastPathComponent().appending(path: ".studio-update-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        var started = false
+        defer { if !started { try? FileManager.default.removeItem(at: stage) } }
+        let next = stage.appending(path: "next.app")
+        try FileManager.default.copyItem(at: app, to: next)
+        try verify(next, signedLike: installed)
         let process = Process()
         process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", script]
+        process.arguments = ["-c", swapScript, "studio-update", installed.path, stage.path, String(pid),
+                             reopen ? "yes" : "no", failureMessage]
         try process.run()
+        started = true
         return process
     }
+
+    static let swapScript = """
+    target=$1
+    stage=$2
+    old="$stage/previous.app"
+    failed() {
+        if [ "$4" = yes ]; then
+            /usr/bin/osascript -e 'on run argv' -e 'display alert (item 1 of argv) as critical' -e 'end run' "$5"
+            if [ -d "$target" ]; then /usr/bin/open "$target"; else /usr/bin/open "$stage"; fi
+        fi
+        exit 1
+    }
+    while kill -0 "$3" 2>/dev/null; do sleep 0.2; done
+    if ! /bin/mv "$target" "$old"; then
+        /bin/rm -rf "$stage/next.app"
+        /bin/rmdir "$stage"
+        failed "$@"
+    fi
+    if ! /bin/mv "$stage/next.app" "$target"; then
+        if /bin/mv "$old" "$target"; then /bin/rm -rf "$stage"; fi
+        failed "$@"
+    fi
+    /usr/bin/xattr -dr com.apple.quarantine "$target" 2>/dev/null
+    if [ "$4" = yes ] && ! /usr/bin/open "$target"; then
+        /bin/mv "$target" "$stage/next.app" && /bin/mv "$old" "$target" && /bin/rm -rf "$stage"
+        failed "$@"
+    fi
+    /bin/rm -rf "$stage"
+    """
 
     /// The installed app can be swapped where it is: not run from macOS's read-only copy of a downloaded app
     /// (App Translocation), and in a folder the user can write to. Checked before AI Studio quits.
@@ -263,10 +311,6 @@ public struct AppUpdater: Sendable {
         }
     }
 
-    static func quote(_ url: URL) -> String {
-        "'" + url.path(percentEncoded: false).replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
     static func run(_ tool: String, _ arguments: [String]) throws {
         let process = Process()
         process.executableURL = URL(filePath: tool)
@@ -274,9 +318,10 @@ public struct AppUpdater: Sendable {
         let errors = Pipe()
         process.standardError = errors
         try process.run()
+        let diagnostics = errors.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            let message = String(decoding: diagnostics, as: UTF8.self)
             throw UpdateError("\(URL(filePath: tool).lastPathComponent) failed: \(message.trimmingCharacters(in: .whitespacesAndNewlines))")
         }
     }

@@ -256,10 +256,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, Send
                 if ApprovalStyle.chosen != .task, await MainActor.run(body: { ApprovalDesk.show(request, of: id) }) { return }
             }
         }
-        await MainActor.run { AppDelegate.current?.openMainWindow() }
-        // The window, just opened, listens a moment later.
-        try? await Task.sleep(for: .milliseconds(400))
-        await MainActor.run { NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: id) }
+        await MainActor.run { SidebarItem.openTask(id) }
     }
 }
 

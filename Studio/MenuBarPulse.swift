@@ -1,3 +1,4 @@
+import AgentKit
 import AppKit
 import Observation
 import SwiftUI
@@ -33,9 +34,9 @@ final class MenuBarPulse {
     func start(projects: ProjectList, workspaces: TaskWorkspaces) {
         guard loop == nil else { return }
         loop = Task { [weak self] in
-            var tick = 0
+            var polling = ActivityPolling()
             while !Task.isCancelled, let self {
-                if tick % 12 == 0 {
+                if polling.shouldSample {
                     let items = AgentActivity.items(projects: projects, workspaces: workspaces)
                     let working = items.filter { $0.task.status == .running }.count
                     let waiting = items.count - working
@@ -43,14 +44,8 @@ final class MenuBarPulse {
                     if waiting != self.waiting { self.waiting = waiting }
                 }
                 if self.working > 0 { self.frame = (self.frame + 1) % Self.frames }
-                tick += 1
-                // Twelve frames a second only while it pulses; otherwise a look once a second.
-                if self.working > 0 {
-                    try? await Task.sleep(for: .milliseconds(83))
-                } else {
-                    tick = 11
-                    try? await Task.sleep(for: .seconds(1))
-                }
+                let delay = polling.advance(working: self.working > 0)
+                try? await Task.sleep(for: delay)
             }
         }
     }

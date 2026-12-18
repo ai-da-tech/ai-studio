@@ -21,7 +21,7 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         case section(SidebarItem)
         case addProject
         case newChat
-        case task(Project.ID, ProjectTask.ID)
+        case task(Project.ID?, ProjectTask.ID)
     }
 
     // The menu bar survives closing the main window. Keep the request until the window can consume it.
@@ -38,8 +38,11 @@ enum SidebarItem: String, CaseIterable, Identifiable {
         NotificationCenter.default.post(name: openNotification, object: nil)
     }
 
-    /// Posted with a task's ID to open it in the main window, from an approval or automation.
-    static let openTaskNotification = Notification.Name("StudioOpenTask")
+    @MainActor static func openTask(_ id: ProjectTask.ID) {
+        pending = .task(nil, id)
+        AppDelegate.current?.openMainWindow()
+        NotificationCenter.default.post(name: openNotification, object: nil)
+    }
 
     var title: LocalizedStringKey {
         switch self {
@@ -181,8 +184,11 @@ struct MainWindow: View {
             if let chat = chats.newChat() { selection = .chat(chat.id) }
         case .addProject:
             showsNewProject = true
-        case .task(let project, let task):
-            guard workspaces.workspaces[project]?.tasks.contains(where: { $0.id == task }) == true else {
+        case .task(let projectID, let task):
+            guard let project = projects.projects.first(where: { candidate in
+                (projectID == nil || candidate.id == projectID) &&
+                    workspaces.workspace(for: candidate).tasks.contains { $0.id == task }
+            })?.id else {
                 selection = .section(.inbox)
                 return
             }
@@ -373,13 +379,6 @@ struct MainWindow: View {
             selection = .task(project.id, tasks[(current + 1) % tasks.count].id)
         }
         #endif
-        .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openTaskNotification)) { note in
-            // Any task a notification names: at work, waiting, or one a tracker brought news of.
-            guard let id = note.object as? ProjectTask.ID,
-                  let project = projects.projects.first(where: { workspaces.workspace(for: $0).tasks.contains { $0.id == id } })
-            else { selection = .section(.inbox); return }
-            selection = .task(project.id, id)
-        }
         .onChange(of: projects.projects) {
             // A removed project's page has nothing left to show.
             if let id = selection.projectID, projects.project(id) == nil {

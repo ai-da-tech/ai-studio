@@ -12,8 +12,7 @@ enum ApprovalPanel {
         let view = ApprovalPanelView(session: session, title: title,
                                      openTask: {
                                          close()
-                                         AppDelegate.current?.openMainWindow()
-                                         NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: task)
+                                         SidebarItem.openTask(task)
                                      },
                                      close: close)
         let host = NSHostingController(rootView: view.glassWindow())

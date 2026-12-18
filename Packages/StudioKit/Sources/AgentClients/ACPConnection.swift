@@ -32,7 +32,7 @@ public actor ACPConnection {
     private var nextID = 0
     private var waiting: [Int: CheckedContinuation<(JSONValue, Int), any Error>] = [:]
     /// Notifications put on the stream so far.
-    private var notified = 0
+    private(set) var notified = 0
     private var buffer = Data()
     private var ended = false
 

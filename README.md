@@ -164,6 +164,8 @@ query with a literal plus, an ampersand and Cyrillic text. No service credential
 
 A release is built here and published with `bash scripts/publish-release.sh <version>`: from a clean main that is pushed, it builds and signs both apps and makes the `v<version>` release of each — AI Studio's here, AI Studio Code's in ai-da-tech/editor — with its disk image and update archive. `bash scripts/make-dmg.sh <version> [folder]` builds the same disk images without publishing anything.
 
+If an upload stops, run `bash scripts/publish-release.sh <version> --resume` from the same commit. Both drafts use the saved files in `releases/<version>/`. The script checks existing asset digests and stops on a mismatch. Run `bash scripts/check-release-resume.sh` to simulate an interrupted upload and an interrupted publication locally.
+
 macOS forgets microphone and screen-recording permissions when an app's signature changes, and ad-hoc signatures change with every build. Run `bash scripts/make-signing-identity.sh` once to create a stable local certificate that `scripts/build.sh` then uses.
 
 ## Layout

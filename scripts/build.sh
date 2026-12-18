@@ -21,6 +21,7 @@ scheme="${STUDIO_SCHEME:-AIStudio}"
 id_suffix=""
 [ "$build_dir" = "build" ] || id_suffix=".check"
 
+bash scripts/prepare-lint.sh "$build_dir"
 xcodebuild \
     -project AIStudio.xcodeproj \
     -scheme "$scheme" \

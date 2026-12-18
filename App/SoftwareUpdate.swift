@@ -95,7 +95,11 @@ final class SoftwareUpdate {
             let app = try await updater.download(release, matching: installed, fetch: urlSessionProgressTransport) { step in
                 Task { @MainActor in self.show(step) }
             }
-            try AppUpdater.install(app, replacing: installed, after: ProcessInfo.processInfo.processIdentifier)
+            let failure = String(localized: "The update failed.")
+            _ = try await Task.detached {
+                try AppUpdater.install(app, replacing: installed, after: ProcessInfo.processInfo.processIdentifier,
+                                       failureMessage: failure)
+            }.value
             show(.restarting)
             // From the run loop, not from this task: quitting waits for AI Studio to stop its sandboxes and
             // containers, and that work runs on the main actor — which this task held while AppKit waited inside

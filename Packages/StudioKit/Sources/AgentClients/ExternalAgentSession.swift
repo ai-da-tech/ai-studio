@@ -657,6 +657,9 @@ public actor ExternalAgentSession {
             try terminal(params).command.stop()
             return .object([:])
         case "terminal/release":
+            // Requests run concurrently with the notification stream. A fast command can
+            // finish before its tool_call is processed. Keep its output until that point.
+            await handled(await connection.notified)
             let id = params["terminalId"]?.stringValue ?? ""
             terminals.removeValue(forKey: id)?.command.stop()
             terminalTools[id] = nil

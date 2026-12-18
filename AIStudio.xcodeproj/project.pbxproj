@@ -369,6 +369,7 @@
 					"@executable_path/../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				LD = "$(SRCROOT)/scripts/release-link.sh";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "tech.ai-da.studio.code$(STUDIO_ID_SUFFIX)";
 				PRODUCT_NAME = AIStudioCode;
@@ -460,6 +461,7 @@
 					"@executable_path/../Frameworks",
 				);
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				LD = "$(SRCROOT)/scripts/release-link.sh";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "tech.ai-da.studio$(STUDIO_ID_SUFFIX)";
 				PRODUCT_NAME = AIStudio;

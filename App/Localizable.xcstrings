@@ -81,6 +81,16 @@
         }
       }
     },
+    "The update failed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось установить обновление."
+          }
+        }
+      }
+    },
     "The title it shows here; a tracker’s item keeps its own": {
       "localizations": {
         "ru": {

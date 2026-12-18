@@ -15,6 +15,7 @@ cd "$project_dir"
 
 # STUDIO_BUILD_DIR keeps the release apart from build/, the Debug copy one may be testing.
 build_dir="$project_dir/${STUDIO_BUILD_DIR:-build}"
+bash scripts/prepare-lint.sh "$build_dir"
 out="$build_dir/release"
 rm -rf "$out"
 mkdir -p "$out"

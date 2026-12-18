@@ -91,6 +91,9 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
         let updater = AppUpdater(token: "t", transport: serving(files, release: release("v0.2.0")))
         let offered = try #require(try await updater.newer(than: AppVersion("0.1.0")!))
         let unpacked = try await updater.download(offered, matching: installed)
+        defer { AppUpdater.discardDownload(unpacked) }
+        let root = unpacked.deletingLastPathComponent().deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["app"])
         #expect(unpacked.lastPathComponent == "AIStudio.app")
         #expect(FileManager.default.fileExists(atPath: unpacked.appending(path: "Contents/MacOS/AIStudio").path(percentEncoded: false)))
 
@@ -102,7 +105,9 @@ private func release(_ tag: String, prerelease: Bool = false) -> [String: Any] {
             progress(Int64(data.count), Int64(data.count))
             return (data, answer)
         }
-        _ = try await updater.download(offered, matching: installed, fetch: fetch) { step in steps.withLock { $0.append(step) } }
+        let second = try await updater.download(offered, matching: installed, fetch: fetch) { step in steps.withLock { $0.append(step) } }
+        AppUpdater.discardDownload(second)
+        #expect(!FileManager.default.fileExists(atPath: second.path))
         let size = Int64(same.count)
         #expect(steps.withLock { $0 } == [.downloading(received: 0, total: nil), .downloading(received: size / 2, total: size),
                                          .downloading(received: size, total: size), .checkingChecksum, .unpacking, .checkingSignature])
@@ -140,4 +145,28 @@ func aDownloadReportsItsProgress() async throws {
     #expect(answer.statusCode == 200)
     #expect(seen.count > 10)
     #expect(seen.last?.0 == Int64(data.count) && seen.last?.1 == Int64(data.count))
+}
+
+@Test func drainsLargeDiagnosticsBeforeWaiting() throws {
+    #expect(throws: UpdateError.self) {
+        try AppUpdater.run("/bin/sh", ["-c", "head -c 262144 /dev/zero >&2; exit 1"])
+    }
+}
+
+@Test func missingReplacementRestoresInstalledApp() throws {
+    let root = try folder()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let installed = try makeApp(in: root, saying: "original")
+    let stage = root.appending(path: "staging folder")
+    try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false)
+    let gone = Process()
+    gone.executableURL = URL(filePath: "/usr/bin/true")
+    try gone.run()
+    gone.waitUntilExit()
+    #expect(throws: UpdateError.self) {
+        try AppUpdater.run("/bin/sh", ["-c", AppUpdater.swapScript, "test", installed.path, stage.path,
+                                      String(gone.processIdentifier), "no", "failed"])
+    }
+    try AppUpdater.verify(installed, signedLike: installed)
+    #expect(!FileManager.default.fileExists(atPath: stage.path))
 }
