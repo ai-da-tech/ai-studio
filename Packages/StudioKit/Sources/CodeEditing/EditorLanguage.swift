@@ -705,11 +705,15 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             textView.addSubview(layer)
             underlines = layer
         }
-        let text = controller.text as NSString
-        layer.marks = problems.filter { $0.severity <= .warning }.map { problem in
-            let start = Self.offset(of: problem.start, in: text)
-            let end = Self.offset(of: problem.end, in: text)
-            return (NSRange(location: start, length: max(end - start, 0)), problem.severity == .error ? DebugMarks.errorColor : DebugMarks.warningColor)
+        let visible = problems.filter { $0.severity <= .warning }
+        if visible.isEmpty {
+            layer.marks = []
+        } else {
+            let index = DiagnosticLines(controller.text, problems: visible)
+            layer.marks = visible.compactMap { problem in
+                guard let range = index.range(for: problem) else { return nil }
+                return (range, problem.severity == .error ? DebugMarks.errorColor : DebugMarks.warningColor)
+            }
         }
         layer.textView = textView
         layer.language = self

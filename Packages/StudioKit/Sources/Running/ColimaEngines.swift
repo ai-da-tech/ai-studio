@@ -190,6 +190,12 @@ public actor ColimaEngines {
             start.task = Task { await self.perform(target, colima: colima, start: start) }
         }
         guard let start = starts[target] else { return .cancelled }
+        // The original deadline has already fired. Joining now would leave a new waiter
+        // without a timer until the background process ends.
+        if start.expired {
+            if await ping(target.socketPath) { return .alreadyUp }
+            return Task.isCancelled ? .cancelled : .timedOut
+        }
         nextID += 1
         let id = nextID
         return await withTaskCancellationHandler {
@@ -219,7 +225,7 @@ public actor ColimaEngines {
         for sink in start.sinks.values { sink(text) }
     }
 
-    /// The runs waiting gave up at the deadline; the start goes on, and a run asking next joins it.
+    /// The runs waiting gave up at the deadline; the start goes on without accepting new waiters.
     private func expire(_ start: Start, of target: ColimaTarget) {
         start.expired = true
         // With colima over, nothing goes on: gone from the table first, as at an end.
@@ -243,9 +249,9 @@ public actor ColimaEngines {
         }
         let result = await ColimaCLI.run(colima, ["start"], profile: target.profile, home: target.home, path: path,
                                          timeout: max(timeout, .seconds(3600))) { sink.yield($0) }
+        start.colimaEnded = true
         sink.finish()
         await relay.value
-        start.colimaEnded = true
         // What it printed as it ended — a start that fails at once — comes only with its output, not live.
         let rest = result.output.hasPrefix(start.log) ? String(result.output.dropFirst(start.log.count)) : start.log.isEmpty ? result.output : ""
         if !rest.isEmpty { say(rest, in: start) }

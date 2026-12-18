@@ -60,6 +60,18 @@ final class TaskWorkspace {
     let flutter: FlutterTargets
     /// Completions, definitions and problems from the project's language servers.
     let languages = ProjectLanguages()
+
+    #if EDITOR_ONLY
+    // Several windows may display the same workspace. Keep unsaved buffers when the last one leaves.
+    @ObservationIgnored private var editorWindows = Set<UUID>()
+
+    func attachEditor(_ id: UUID) { editorWindows.insert(id) }
+
+    func detachEditor(_ id: UUID) {
+        guard editorWindows.remove(id) != nil, editorWindows.isEmpty else { return }
+        languages.stopAll()
+    }
+    #endif
     /// What has changed in its repositories, read again after each agent's turn.
     let changes = ProjectChanges()
     /// Its repositories' branches and the merge or rebase waiting, for the Git tab.
@@ -259,6 +271,7 @@ final class TaskWorkspaces {
     /// and its workspace goes — it stayed until the app quit (the check of 2026-12-16).
     func forget(_ id: Project.ID) {
         guard let workspace = workspaces.removeValue(forKey: id) else { return }
+        workspace.languages.stopAll()
         #if !EDITOR_ONLY
         workspace.syncLoop?.cancel()
         for session in workspace.sessions.values where session.isRunning { session.stop() }

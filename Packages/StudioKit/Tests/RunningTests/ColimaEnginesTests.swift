@@ -224,6 +224,10 @@ final class FakeColima: @unchecked Sendable {
         let started = ContinuousClock.now
         #expect(await engines.ensure(target) == .timedOut)
         #expect(ContinuousClock.now - started < .seconds(5))
+        // On a busy machine even the stub process may outlive the 400 ms caller deadline.
+        while await engines.running != 0, ContinuousClock.now - started < .seconds(5) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
         #expect(await engines.running == 0)
     }
 
@@ -235,6 +239,10 @@ final class FakeColima: @unchecked Sendable {
         #expect(ContinuousClock.now - started < .seconds(2))
         // Not killed half way: still starting, for the Containers page to wait for, then up.
         #expect(await engines.isStarting(profile: target.profile))
+        let retry = ContinuousClock.now
+        #expect(await engines.ensure(target) == .timedOut)
+        #expect(ContinuousClock.now - retry < .seconds(1))
+        #expect(colima.calls.count == 1)
         try await Task.sleep(for: .milliseconds(2500))
         #expect(FileManager.default.fileExists(atPath: colima.up))
         #expect(await engines.running == 0)

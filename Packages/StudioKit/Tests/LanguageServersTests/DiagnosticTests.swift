@@ -58,3 +58,34 @@ extension LiveLanguageServerTests {
         #expect(sawError && cleared && reopened)
     }
 }
+
+extension LiveLanguageServerTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_RUFF"] != nil), .timeLimit(.minutes(1)))
+    func pythonLintTracksUnsavedImports() async throws {
+        let executable = try #require(ProcessInfo.processInfo.environment["STUDIO_RUFF"])
+        var spec = try #require(LanguageServerSpec.linters(for: "app.py").first { $0.id == "ruff" })
+        spec.launch = "exec " + LanguageServer.quote(executable) + " server"
+        let folder = try Self.folder()
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        let path = folder + "/app.py"
+        try "[lint]\nselect = [\"F401\"]\n".write(toFile: folder + "/ruff.toml", atomically: true, encoding: .utf8)
+        let source = "import os\n"
+        try source.write(toFile: path, atomically: true, encoding: .utf8)
+        let server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
+        let before = UUID(), after = UUID()
+        await server.open(path, languageID: "python", text: source, revision: before)
+        var found = false, fixed = false
+        for await report in server.diagnostics where report.path == path {
+            if report.revision == before, !found, report.items.contains(where: { $0.code?.stringValue == "F401" }) {
+                found = true
+                await server.change(path, text: source + "\nprint(os.name)\n", revision: after)
+            } else if report.revision == after, report.items.isEmpty {
+                fixed = true
+                break
+            }
+        }
+        await server.close(path)
+        await server.stop()
+        #expect(found && fixed)
+    }
+}

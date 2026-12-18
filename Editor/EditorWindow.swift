@@ -13,6 +13,7 @@ struct EditorWindow: View {
     let opened: OpenedFolders
     @Environment(\.openWindow) private var openWindow
     @State private var project: Project?
+    @State private var windowID = UUID()
     @State private var noTask: ProjectTask.ID?
     @State private var cloning = false
     private var recent: RecentFolders { RecentFolders.shared }
@@ -20,8 +21,11 @@ struct EditorWindow: View {
     var body: some View {
         Group {
             if let project {
-                ProjectView(project: project, projects: projects, workspace: workspaces.workspace(for: project), taskID: $noTask,
+                let workspace = workspaces.workspace(for: project)
+                ProjectView(project: project, projects: projects, workspace: workspace, taskID: $noTask,
                             edit: { NSWorkspace.shared.activateFileViewerSelecting([folder].compactMap(\.self)) }, newTask: {})
+                    .onAppear { workspace.attachEditor(windowID) }
+                    .onDisappear { workspace.detachEditor(windowID) }
                     .id(project.id)
             } else if let file = folder, !Self.isFolder(file) {
                 SingleFileEditor(url: file) { folder = file.deletingLastPathComponent() }

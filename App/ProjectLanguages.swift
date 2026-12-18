@@ -40,6 +40,7 @@ final class ProjectLanguages {
     private(set) var forwardStack: [EditorLocation] = []
 
     @ObservationIgnored private var servers: [String: Task<LanguageServer?, Never>] = [:]
+    @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retried = Set<String>()
     @ObservationIgnored private var editors: [String: EditorLanguage] = [:]
     @ObservationIgnored private var current: [String: String] = [:]
@@ -480,12 +481,20 @@ final class ProjectLanguages {
     }
 
     func stopAll() {
+        generation = UUID()
         for path in editors.keys { closed(URL(filePath: path)) }
+        let closing = tails.values.flatMap { $0.values }
+        tails.removeAll()
         let running = servers.values
         servers = [:]
         retried.removeAll()
         status.removeAll()
-        Task { for task in running { await task.value?.stop() } }
+        Task {
+            for task in closing { await task.value }
+            await withTaskGroup(of: Void.self) { group in
+                for task in running { group.addTask { await task.value?.stop() } }
+            }
+        }
     }
 
     /// The server for a file's language and root, started once.
@@ -494,17 +503,22 @@ final class ProjectLanguages {
         let key = spec.id + "|" + root
         if let running = servers[key] { return running }
         let host = host
+        let generation = self.generation
         // Asked while the editor draws; the status changes after.
-        Task { [weak self] in if !spec.isLinter, self?.status[key] == nil { self?.status[key] = .starting } }
+
         let task = Task<LanguageServer?, Never> { [weak self] in
+            guard self?.generation == generation else { return nil }
+            if !spec.isLinter { self?.status[key] = .starting }
             do {
                 let server = try await LanguageServer.start(spec, root: root, on: host)
+                guard self?.generation == generation else { await server.stop(); return nil }
                 if !spec.isLinter { self?.status[key] = .running }
                 self?.follow(server, key: key)
                 // A command's edits come back as the server's own request.
                 await server.onApplyEdit { [weak self] edits in await self?.applyFromServer(edits) ?? false }
                 return server
             } catch {
+                guard self?.generation == generation else { return nil }
                 let message = error.localizedDescription
                 // A linter that isn't there is simply left out; the main server's status is what shows.
                 if !spec.isLinter {
