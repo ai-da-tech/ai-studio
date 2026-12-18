@@ -763,9 +763,13 @@ private struct ProjectTaskRows: View {
                         .frame(width: 14, height: 18)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Subtasks")
                 .help("Subtasks")
+            } else {
+                // Keep sibling status dots aligned even when only one task has a disclosure button.
+                Color.clear.frame(width: 14, height: 18)
+                    .accessibilityHidden(true)
             }
             let working = workspace.isWorking(task.id)
             let finished = workspace.finishedUnseen(task.id)
