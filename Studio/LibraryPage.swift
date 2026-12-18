@@ -180,7 +180,7 @@ private struct RulesLibrary: View {
     var body: some View {
         // The rules are text to read: the chosen template takes the page's width, the list of templates a column on
         // its left — in a 320-point panel they couldn't be read (the user, 2026-12-13).
-        HStack(spacing: 0) {
+        RememberedSplit(storageKey: "LibraryList", minLeading: 340, minTrailing: 360, panel: .resizableLeading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -224,9 +224,8 @@ private struct RulesLibrary: View {
                 }
                 .padding(16)
             }
-            .frame(width: 380)
+        } trailing: {
             if let shown {
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 RulesTemplateInspector(template: shown, projects: projects, workspaces: workspaces, saved: saved,
                                        duplicate: { create($0.rules, named: String(localized: "Copy of \($0.name)")) },
                                        changed: { file in
@@ -515,7 +514,7 @@ private struct TemplatesLibrary: View {
 
     var body: some View {
         let _ = version
-        HStack(spacing: 0) {
+        RememberedSplit(storageKey: "TemplateInspector", minLeading: 360, minTrailing: 300, panel: .trailing) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -553,7 +552,7 @@ private struct TemplatesLibrary: View {
                 .pageWidth(.reading)
                 .padding(20)
             }
-            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+        } trailing: {
             Group {
                 switch picked {
                 case .team(let template):
@@ -563,7 +562,6 @@ private struct TemplatesLibrary: View {
                 }
             }
             .id(picked)
-            .frame(width: 320)
         }
     }
 

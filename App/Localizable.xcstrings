@@ -7029,76 +7029,6 @@
         }
       }
     },
-    "Agent activity": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Активность агента"
-          }
-        }
-      }
-    },
-    "Recorded turns": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Записано ответов"
-          }
-        }
-      }
-    },
-    "Turns with errors": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ответов с ошибкой"
-          }
-        }
-      }
-    },
-    "Turns with token data": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ответов с данными о токенах"
-          }
-        }
-      }
-    },
-    "Recorded tokens": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Учтено токенов"
-          }
-        }
-      }
-    },
-    "Days": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Дни"
-          }
-        }
-      }
-    },
-    "Counts saved task turns, including subtasks. A turn without an error does not imply the task was accepted.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Учитываются сохранённые ответы по задачам и подзадачам. Ответ без ошибки не означает, что результат принят."
-          }
-        }
-      }
-    },
     "Switching to backup model %@": {
       "localizations": {
         "ru": {
@@ -57105,22 +57035,22 @@
         }
       }
     },
-    "Connected for the agents: %@" : {
+    "MCP Servers (%lld)" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Подключено для агентов: %@"
+            "value" : "MCP-серверы (%lld)"
           }
         }
       }
     },
-    "The hammer in the menu bar is Xcode’s: its tools answer AI Studio’s agents — builds, tests, previews." : {
+    "Xcode hammer: builds, tests and previews" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Молоточек в меню-баре — это Xcode: её инструменты отвечают агентам AI Studio — сборки, тесты, превью."
+            "value" : "Молоток Xcode — сборка, тесты и превью"
           }
         }
       }

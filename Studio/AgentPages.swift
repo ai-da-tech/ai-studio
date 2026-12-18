@@ -185,20 +185,23 @@ struct AgentsPage: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                HStack(spacing: 0) {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 24) {
-                            builtInSection
-                            teamsSection
+                GeometryReader { bounds in
+                    if bounds.size.width < 720, picked != nil, let pick = shownPick {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Button("Back", systemImage: "chevron.left") { picked = nil }
+                                .buttonStyle(.borderless)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 8)
+                            inspector(pick)
                         }
-                        .pageWidth(.reading)
-                        .padding(20)
-                    }
-                    // The chosen agent's settings, beside the list as every page's panel is.
-                    if let pick = shownPick {
-                        Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                        inspector(pick)
-                            .frame(width: 320)
+                    } else if bounds.size.width >= 720, let pick = shownPick {
+                        RememberedSplit(storageKey: "AgentInspector", minLeading: 390, minTrailing: 320, panel: .trailing) {
+                            agentList
+                        } trailing: {
+                            inspector(pick)
+                        }
+                    } else {
+                        agentList
                     }
                 }
             }
@@ -212,6 +215,17 @@ struct AgentsPage: View {
                 CustomAgents.shared.save(agent, replacing: draft.original)
                 picked = .builtIn(agent.id)
             }
+        }
+    }
+
+    private var agentList: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                builtInSection
+                teamsSection
+            }
+            .pageWidth(.reading)
+            .padding(20)
         }
     }
 
@@ -388,24 +402,32 @@ struct AgentRow<Badge: View>: View {
     let pick: () -> Void
     @ViewBuilder var badge: Badge
 
+    private var agentName: some View {
+        Text(verbatim: "@\(handle)")
+            .font(.body.weight(.semibold))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .layoutPriority(1)
+    }
+
     var body: some View {
         Button(action: pick) {
             HStack(spacing: 10) {
                 AgentAvatar(agentID: handle, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: "@\(handle)").font(.body.weight(.semibold))
-                        badge
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { agentName; badge }
+                        VStack(alignment: .leading, spacing: 2) { agentName; badge }
                     }
                     summary.font(.callout).foregroundStyle(.secondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 12)
+                Spacer(minLength: 4)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(verbatim: engine).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: engine).font(.callout).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing).truncationMode(.middle)
                     Label { Text(mode.title) } icon: { Image(systemName: mode.symbol) }
                         .font(.caption).foregroundStyle(.tertiary).lineLimit(1)
                 }
-                .frame(maxWidth: 190, alignment: .trailing)
+                .frame(maxWidth: 260, alignment: .trailing)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
@@ -563,10 +585,6 @@ private struct BuiltInAgentInspector: View {
             InspectorHead(handle: agent.id, summary: Text(AgentsSection.summary(agent.id)))
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
-                AgentResponsibilities(agent).details
-                AgentActivitySection(handle: agent.id, store: workspaces.store, projects: projects.projects)
-                AgentBackupSection(handle: agent.id)
-                AgentAccessSection(handle: agent.id, leads: agent.id == "lead")
                 Section("Runs on") {
                     EngineRows(provider: $providerID, model: $model, effort: $effort)
                         .id(commonProviderID)
@@ -591,6 +609,9 @@ private struct BuiltInAgentInspector: View {
                     LabeledContent("Tools") { tools.foregroundStyle(.secondary).multilineTextAlignment(.trailing) }
                     AgentOwnLimitRows(agentID: agent.id)
                 }
+                AgentResponsibilities(agent).details
+                AgentAccessSection(handle: agent.id, leads: agent.id == "lead")
+                AgentBackupSection(handle: agent.id)
                 if let edit, let delete {
                     Section {
                         HStack {
@@ -622,7 +643,7 @@ private struct TeamMemberInspector: View {
 
     private func bind<Value>(_ path: WritableKeyPath<ProjectAgent, Value>) -> Binding<Value> {
         Binding(get: { member[keyPath: path] }, set: { value in
-            var changed = member
+            guard var changed = workspace.project.team.first(where: { $0.id == member.id }) else { return }
             changed[keyPath: path] = value
             workspace.changeTeamMember(changed)
         })
@@ -634,14 +655,10 @@ private struct TeamMemberInspector: View {
                           summary: member.isCoordinator ? Text("Leads the project: plans first, calls the others and hands out parts of big tasks") : Text(verbatim: member.whenToCall))
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Form {
-                AgentResponsibilities(member).details
-                AgentActivitySection(handle: member.handle, store: workspace.store, projects: [project])
-                AgentBackupSection(handle: member.handle, project: project.id)
-                AgentAccessSection(handle: member.handle, leads: member.isCoordinator, project: project.id)
                 Section("Runs on") {
                     EngineRows(provider: bind(\.provider), model: bind(\.model),
                                effort: Binding(get: { member.effort ?? "" }, set: { bind(\.effort).wrappedValue = $0.isEmpty ? nil : $0 }),
-                               inherited: AgentEngineText.inherited(member.handle))
+                               inheritedHandle: member.handle)
                     if UltracodeToggle.runsOnClaudeCode(provider: member.provider, handle: member.handle) {
                         UltracodeToggle(agentID: member.handle)
                     }
@@ -659,6 +676,9 @@ private struct TeamMemberInspector: View {
                         LabeledContent("Calls a day") { Text(verbatim: "\(member.dailyLimit)").monospacedDigit().foregroundStyle(.secondary) }
                     }
                 }
+                AgentResponsibilities(member).details
+                AgentAccessSection(handle: member.handle, leads: member.isCoordinator, project: project.id)
+                AgentBackupSection(handle: member.handle, project: project.id)
                 Section {
                     Button("Edit Team…", action: editTeam)
                 } footer: {
@@ -740,10 +760,26 @@ struct EngineRows: View {
     @Binding var provider: String
     @Binding var model: String
     @Binding var effort: String
-    /// What nothing chosen runs on, when it isn't Settings': a team member takes the built-in agent's of its handle.
-    var inherited: String?
+    var inheritedHandle: String?
 
     private var kind: ProviderKind? { ProviderKind(rawValue: provider) }
+    private var defaultProvider: ProviderKind {
+        inheritedHandle.flatMap { ProviderSettings.ownProvider(for: $0) } ?? ProviderSettings.provider
+    }
+
+    // An explicit model belongs to a provider. Pin both when editing an inherited choice.
+    private var modelChoice: Binding<String> {
+        Binding {
+            if kind == nil, let inheritedHandle {
+                let inherited = ProviderSettings.agentEngine(inheritedHandle)
+                return inherited.model.isEmpty ? model : inherited.model
+            }
+            return kind == nil ? "" : model
+        } set: { chosen in
+            if kind == nil { provider = defaultProvider.rawValue }
+            model = chosen
+        }
+    }
 
     /// Another provider starts from its own model and effort: one named for the last would be asked of the wrong
     /// provider (OpenAI asked for `claude-opus-5-5`).
@@ -760,20 +796,19 @@ struct EngineRows: View {
 
     var body: some View {
         Picker("Provider", selection: providerChoice) {
-            if let inherited {
+            if let inheritedHandle, let inherited = AgentEngineText.inherited(inheritedHandle) {
                 Text(verbatim: inherited).tag("")
             } else {
-                // Short, as Effort's beside it: the narrow panel cut "Default: …" off; the provider is in the help.
                 Text("Default").tag("")
             }
             Divider()
             ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
         }
-        .help(provider.isEmpty && inherited == nil ? Text("Default: \(ProviderSettings.provider.title)") : Text(verbatim: ""))
-        if let kind {
-            ModelField(provider: kind, model: $model, labeled: true)
-        }
-        EffortPicker(provider: kind ?? ProviderSettings.provider, effort: $effort, labeled: true)
+        .help(Text("Default: \(defaultProvider.title)"))
+        let effective = kind ?? defaultProvider
+        ModelField(provider: effective, model: modelChoice, labeled: true)
+            .id(effective)
+        EffortPicker(provider: effective, effort: $effort, labeled: true)
         if let kind, kind.needsKey, kind.keychain.isSavedForView == false {
             Text("Add an API key for \(kind.title) in Agents → Providers.")
                 .font(.caption)
@@ -845,7 +880,11 @@ struct ModelField: View {
     /// A model not on the list is typed: its menu's last item, not a button beside it.
     private func picker(_ list: [ModelChoice], labeled: Bool) -> some View {
         Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
-            Text("Default: \(settingsChoice)").tag("")
+            if settingsChoice == "default" {
+                Text("Default").tag("")
+            } else {
+                Text("Default: \(settingsChoice)").tag("")
+            }
             Divider()
             ForEach(list) { choice in Text(verbatim: choice.name ?? choice.id).tag(choice.id) }
             if !model.isEmpty, !list.contains(where: { $0.id == model }) { Text(verbatim: model).tag(model) }

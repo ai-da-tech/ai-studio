@@ -61,10 +61,22 @@ struct MenuBarGlyph: View {
     let pulse: MenuBarPulse
     @Environment(\.openWindow) private var openWindow
 
+    private var activity: Text {
+        if pulse.working > 0, pulse.waiting > 0 {
+            let running = String(localized: "Working now: \(pulse.working)")
+            let waiting = String(localized: "Waiting for you: \(pulse.waiting)")
+            return Text(verbatim: running + " · " + waiting)
+        }
+        if pulse.waiting > 0 { return Text("Waiting for you: \(pulse.waiting)") }
+        if pulse.working > 0 { return Text("Working now: \(pulse.working)") }
+        return Text("No agents running")
+    }
+
     var body: some View {
         Image(nsImage: pulse.image)
             .accessibilityLabel(Text(verbatim: "AIStudio"))
-            .accessibilityValue(pulse.working > 0 ? Text("Working now: \(pulse.working)") : pulse.waiting > 0 ? Text("Waiting for you") : Text(verbatim: ""))
+            .accessibilityValue(activity)
+            .help(activity)
             // The menu bar is there even with every window closed: a notification's click opens the main one from here.
             .onAppear { AppDelegate.current?.openWindowAction = openWindow }
     }

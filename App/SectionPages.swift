@@ -7,14 +7,16 @@ import SwiftUI
 struct SectionPage<Content: View, Accessory: View>: View {
     let title: LocalizedStringKey
     let subtitle: LocalizedStringKey
+    let showsAccessory: Bool
     @ViewBuilder let content: () -> Content
     @ViewBuilder let accessory: () -> Accessory
 
-    init(title: LocalizedStringKey, subtitle: LocalizedStringKey, @ViewBuilder content: @escaping () -> Content,
+    init(title: LocalizedStringKey, subtitle: LocalizedStringKey, showsAccessory: Bool = true, @ViewBuilder content: @escaping () -> Content,
          @ViewBuilder accessory: @escaping () -> Accessory) {
         self.title = title
         self.subtitle = subtitle
         self.content = content
+        self.showsAccessory = showsAccessory
         self.accessory = accessory
     }
 
@@ -28,7 +30,7 @@ struct SectionPage<Content: View, Accessory: View>: View {
                     PageTitle(title: title, subtitle: subtitle)
                 }
                 .sharedBackgroundVisibility(.hidden)
-                if Accessory.self != EmptyView.self {
+                if showsAccessory, Accessory.self != EmptyView.self {
                     // Without a middle item the line fills from the left: the page's controls go to its right end.
                     ToolbarSpacer(.flexible)
                     ToolbarItem(placement: .primaryAction) {

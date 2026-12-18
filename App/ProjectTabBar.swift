@@ -367,7 +367,17 @@ struct RememberedSplit<Leading: View, Trailing: View>: View {
             let minimum = min(minLeading, available / 2)
             return min(max(value, min(minTrailing, available - minimum) / length), (available - minimum) / length)
         }
-        guard length > minLeading + minTrailing else { return 0.5 }
-        return min(max(value, minTrailing / length), 1 - minLeading / length)
+        guard length > 1 else { return 0.5 }
+        let available = length - 1
+        if available < minLeading + minTrailing {
+            // Keep the navigator at its minimum while the document shrinks. Jumping to
+            // equal halves here widened the navigator just as the window got narrower.
+            switch panel {
+            case .leading: return (available - min(minLeading, available / 2)) / length
+            case .trailing: return min(minTrailing, available / 2) / length
+            default: return 0.5
+            }
+        }
+        return min(max(value, minTrailing / length), (available - minLeading) / length)
     }
 }

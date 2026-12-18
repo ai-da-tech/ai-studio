@@ -25,7 +25,7 @@ struct SandboxesPage: View {
     @State private var showsTerminals = true
 
     var body: some View {
-        SectionPage(title: "Sandboxes", subtitle: subtitle) {
+        SectionPage(title: "Sandboxes", subtitle: subtitle, showsAccessory: model.daemon == .running) {
             switch model.daemon {
             case nil:
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -62,10 +62,8 @@ struct SandboxesPage: View {
                     .animation(.snappy, value: model.started == nil)
             }
         } accessory: {
-            if model.daemon == .running, !model.needsLogin { actions }
-            if model.daemon == .running {
-                PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the details and the disk (⌥⌘0)")
-            }
+            if !model.needsLogin { actions }
+            PanelToggle(side: .trailing, shown: $showsInspector, help: "Show or hide the details and the disk (⌥⌘0)")
         }
         .task {
             // Kept current while the page is open.

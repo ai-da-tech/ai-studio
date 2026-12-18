@@ -169,18 +169,9 @@ private struct TeamAgentSection: View {
         let _ = (settingsChanged, commonProviderID)
         Section {
             TextField("Handle", text: Binding(get: { agent.handle }, set: { agent.handle = ProjectAgent.handle(from: $0) }), prompt: Text(verbatim: "planner"))
-            Picker("Provider", selection: $agent.provider) {
-                if let inherited = AgentEngineText.inherited(agent.handle) {
-                    Text(verbatim: inherited).tag("")
-                } else {
-                    Text("Default: \(ProviderSettings.provider.title)").tag("")
-                }
-                Divider()
-                ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
-            }
-            ModelField(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider, model: $agent.model, labeled: true)
-            EffortPicker(provider: ProviderKind(rawValue: agent.provider) ?? ProviderSettings.provider,
-                         effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }), labeled: true)
+            EngineRows(provider: $agent.provider, model: $agent.model,
+                       effort: Binding(get: { agent.effort ?? "" }, set: { agent.effort = $0.isEmpty ? nil : $0 }),
+                       inheritedHandle: agent.handle)
             MemberModePicker(handle: agent.handle, mode: $agent.mode)
             Picker("Tools", selection: $agent.tools) {
                 ForEach(ProjectAgent.Tools.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -205,11 +196,6 @@ private struct TeamAgentSection: View {
                      : "When the lead asks it, \(program.name) answers, reading the project itself; it changes nothing.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            }
-            if let provider = ProviderKind(rawValue: agent.provider), provider.needsKey, provider.keychain.isSavedForView == false {
-                Text("Add an API key for \(provider.title) in Agents → Providers.")
-                    .font(.caption)
-                    .foregroundStyle(StudioColor.waiting)
             }
         } header: {
             HStack(spacing: 8) {

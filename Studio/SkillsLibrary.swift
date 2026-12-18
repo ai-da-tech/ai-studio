@@ -29,7 +29,7 @@ struct SkillsLibrary: View {
     var body: some View {
         // A skill is text to read, as rules are: the list is a column on the left and the chosen skill takes the page,
         // its instructions on it — they were behind a button in a 320-point panel (the check of 2026-12-14).
-        HStack(spacing: 0) {
+        RememberedSplit(storageKey: "LibraryList", minLeading: 340, minTrailing: 360, panel: .resizableLeading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -60,9 +60,8 @@ struct SkillsLibrary: View {
                 }
                 .padding(16)
             }
-            .frame(width: 380)
+        } trailing: {
             if let shown {
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 SkillInspector(skill: shown, projects: projects, workspaces: workspaces, disabled: $disabled,
                                isReplaced: shown.isBuiltIn && mine.contains { $0.name == shown.name })
                     .id(Self.id(shown))

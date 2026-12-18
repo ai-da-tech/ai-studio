@@ -17,19 +17,28 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     /// Posted with a section's raw value to open it in the main window, from Settings for one.
     static let openNotification = Notification.Name("StudioOpenSidebarSection")
 
-    /// A section asked for before the main window was open: it opens there when the window appears.
-    @MainActor static var pending: SidebarItem?
-
-    /// Opens the section in the main window and brings the window forward — from a chat's menu, say, which used to
-    /// send the user to Settings for what is now on Agents' tabs.
-    @MainActor static func show(_ item: SidebarItem, with openWindow: OpenWindowAction) {
-        pending = item
-        openWindow(id: "main")
-        NSApp.activate()
-        NotificationCenter.default.post(name: openNotification, object: item.rawValue)
+    enum Destination {
+        case section(SidebarItem)
+        case addProject
+        case newChat
+        case task(Project.ID, ProjectTask.ID)
     }
 
-    /// Posted with a task's ID to open it in the main window, from the menu bar menu; its project is found by it.
+    // The menu bar survives closing the main window. Keep the request until the window can consume it.
+    @MainActor static var pending: Destination?
+
+    @MainActor static func show(_ item: SidebarItem, with openWindow: OpenWindowAction) {
+        open(.section(item), with: openWindow)
+    }
+
+    @MainActor static func open(_ destination: Destination, with openWindow: OpenWindowAction) {
+        pending = destination
+        openWindow(id: "main")
+        NSApp.activate()
+        NotificationCenter.default.post(name: openNotification, object: nil)
+    }
+
+    /// Posted with a task's ID to open it in the main window, from an approval or automation.
     static let openTaskNotification = Notification.Name("StudioOpenTask")
 
     var title: LocalizedStringKey {
@@ -161,6 +170,26 @@ struct MainWindow: View {
     @State private var searchRequests = 0
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
+
+    private func openPendingDestination() {
+        guard let destination = SidebarItem.pending else { return }
+        SidebarItem.pending = nil
+        switch destination {
+        case .section(let item):
+            selection = .section(item)
+        case .newChat:
+            if let chat = chats.newChat() { selection = .chat(chat.id) }
+        case .addProject:
+            showsNewProject = true
+        case .task(let project, let task):
+            guard workspaces.workspaces[project]?.tasks.contains(where: { $0.id == task }) == true else {
+                selection = .section(.inbox)
+                return
+            }
+            selection = .task(project, task)
+            NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task)
+        }
+    }
 
     var body: some View {
         // The system's sidebar, as Xcode's: its glass, the window buttons above it, its own button in the toolbar
@@ -326,13 +355,13 @@ struct MainWindow: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openNotification)) { note in
-            if let section = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
-            SidebarItem.pending = nil
+            if let section = (note.object as? String).flatMap(SidebarItem.init(rawValue:)) {
+                selection = .section(section)
+            } else {
+                openPendingDestination()
+            }
         }
-        .onAppear {
-            if let section = SidebarItem.pending { selection = .section(section) }
-            SidebarItem.pending = nil
-        }
+        .onAppear { openPendingDestination() }
         #if DEBUG
         // `tech.ai-da.studio.demo.nextTask`, posted from outside: the next task of the shown project opens, to time
         // switching between tasks without the mouse.

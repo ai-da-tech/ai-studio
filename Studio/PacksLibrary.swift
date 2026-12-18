@@ -24,7 +24,7 @@ struct PacksLibrary: View {
     private var shown: Pack? { all.first { $0.id == picked } ?? library.installed.first ?? library.base }
 
     var body: some View {
-        HStack(spacing: 0) {
+        RememberedSplit(storageKey: "LibraryList", minLeading: 340, minTrailing: 360, panel: .resizableLeading) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     VStack(alignment: .leading, spacing: 12) {
@@ -60,9 +60,8 @@ struct PacksLibrary: View {
                 }
                 .padding(16)
             }
-            .frame(width: 380)
+        } trailing: {
             if let shown {
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
                 PackInspector(pack: shown, library: library, projects: projects, workspaces: workspaces) { removing = $0 }
                     .id(shown.id)
                     .frame(maxWidth: .infinity)

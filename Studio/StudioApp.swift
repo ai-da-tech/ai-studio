@@ -129,6 +129,22 @@ private struct SimulatorButton: View {
 
 /// The menu bar menu: what AI Studio is doing, then the ways in.
 private struct StatusMenu: View {
+    // Native menus size every row to the longest title, including pasted line breaks.
+    private static func menuTitle(_ text: String, width: CGFloat = 300) -> String {
+        let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let font = NSFont.menuFont(ofSize: 0)
+        func fits(_ value: String) -> Bool {
+            (value as NSString).size(withAttributes: [.font: font]).width <= width
+        }
+        guard !fits(line) else { return line }
+        var result = ""
+        for character in line {
+            guard fits(result + String(character) + "…") else { break }
+            result.append(character)
+        }
+        return result + "…"
+    }
+
     /// The MCP servers connected in the projects open now, by name, and whether Xcode's bridge is one.
     static func connectedServers(_ workspaces: TaskWorkspaces) -> (names: [String], xcode: Bool) {
         var names: [String] = []
@@ -146,59 +162,97 @@ private struct StatusMenu: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
+    private typealias Item = (project: Project, task: ProjectTask)
+
+    private func taskButton(_ item: Item, symbol: String) -> some View {
+        let task = item.task
+        let context = item.project.name + (task.assignee.map { " · @\($0)" } ?? "")
+        let title = (task.source.label.map { $0 + " · " } ?? "") + task.title
+        return Button {
+            SidebarItem.open(.task(item.project.id, task.id), with: openWindow)
+        } label: {
+            Label {
+                Text(verbatim: Self.menuTitle(title, width: 200) + " — " + Self.menuTitle(context, width: 110))
+            } icon: {
+                Image(systemName: symbol)
+            }
+        }
+        .help(Text(verbatim: title + " — " + context))
+    }
+
+    @ViewBuilder private func taskGroup(_ items: [Item], title: LocalizedStringKey, symbol: String) -> some View {
+        if !items.isEmpty {
+            Section(title) {
+                ForEach(items.prefix(3), id: \.task.id) { taskButton($0, symbol: symbol) }
+                if items.count > 3 {
+                    Menu("And \(items.count - 3) more", systemImage: "ellipsis.circle") {
+                        ForEach(items.dropFirst(3), id: \.task.id) { taskButton($0, symbol: symbol) }
+                    }
+                }
+            }
+        }
+    }
+
     var body: some View {
-        // What the sidebar's foot shows: how many agents work, then the tasks, waiting for the user first.
+        Button("New Chat", systemImage: "plus.bubble") {
+            SidebarItem.open(.newChat, with: openWindow)
+        }
+        if let calls = AppDelegate.current?.calls {
+            Button {
+                calls.toggle()
+                AppDelegate.current?.callWatcher?.showForRecording()
+            } label: {
+                switch calls.state {
+                case .idle: Label("Record a Call", systemImage: "phone.and.waveform")
+                case .starting: Label("Starting…", systemImage: "record.circle")
+                case .recording: Label("Stop Recording the Call", systemImage: "stop.circle.fill")
+                case .stopping: Label("Stopping…", systemImage: "stop.circle")
+                }
+            }
+            .disabled(calls.state == .starting || calls.state == .stopping)
+        }
+        Button("Add Project…", systemImage: "folder.badge.plus") {
+            SidebarItem.open(.addProject, with: openWindow)
+        }
         if let app = AppDelegate.current {
             let items = AgentActivity.items(projects: app.projects, workspaces: app.workspaces)
-            Text(AgentActivity.summary(items))
-            ForEach(items.prefix(6), id: \.task.id) { item in
-                Button {
-                    openWindow(id: "main")
-                    NSApp.activate()
-                    NotificationCenter.default.post(name: SidebarItem.openTaskNotification, object: item.task.id)
-                } label: {
-                    Text(verbatim: (item.task.status == .waiting ? "✋ " : "") + item.task.title
-                        + " — " + item.project.name + (item.task.assignee.map { " · @\($0)" } ?? ""))
-                }
+            let waiting = items.filter { $0.task.status == .waiting }
+            let running = items.filter { $0.task.status == .running }
+            if items.isEmpty {
+                Divider()
+                Text("No agents running")
             }
-            if items.count > 6 {
-                Button("And \(items.count - 6) more") {
-                    openWindow(id: "main")
-                    NSApp.activate()
-                    NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.inbox.rawValue)
-                }
-            }
+            taskGroup(waiting, title: "Waiting for you: \(waiting.count)", symbol: "hand.raised.fill")
+            taskGroup(running, title: "Working now: \(running.count)", symbol: "play.fill")
             // What else runs for the agents now: the projects' MCP servers that are connected. Xcode's bridge puts a
             // hammer of its own in the menu bar, Xcode's and not to be renamed: said here what it is (the user,
             // 2026-12-16: "write what it does and what is going on").
             let connected = StatusMenu.connectedServers(app.workspaces)
             if !connected.names.isEmpty {
                 Divider()
-                Text("Connected for the agents: \(connected.names.joined(separator: ", "))")
-                if connected.xcode {
-                    Text("The hammer in the menu bar is Xcode’s: its tools answer AI Studio’s agents — builds, tests, previews.")
+                Menu("MCP Servers (\(connected.names.count))", systemImage: "server.rack") {
+                    ForEach(connected.names, id: \.self) { name in
+                        Text(verbatim: Self.menuTitle(name)).help(Text(verbatim: name))
+                    }
+                    if connected.xcode {
+                        Divider()
+                        Text("Xcode hammer: builds, tests and previews")
+                    }
                 }
             }
         }
         Divider()
-        if let calls = AppDelegate.current?.calls {
-            Button(calls.isRecording ? "Stop Recording the Call" : "Record a Call") {
-                calls.toggle()
-                AppDelegate.current?.callWatcher?.showForRecording()
-            }
-            Divider()
-        }
-        Button("Open AI Studio") {
+        Button("Open AI Studio", systemImage: "macwindow") {
             openWindow(id: "main")
             NSApp.activate()
         }
-        Button("Settings…") {
+        Button("Settings…", systemImage: "gearshape") {
             openSettings()
             NSApp.activate()
         }
         .keyboardShortcut(",")
         Divider()
-        Button("Quit AI Studio") { NSApp.terminate(nil) }
+        Button("Quit AI Studio", systemImage: "power") { NSApp.terminate(nil) }
             .keyboardShortcut("q")
     }
 }

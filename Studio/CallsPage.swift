@@ -222,35 +222,39 @@ struct MeetingDetail: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    if lines.isEmpty && (!isCurrent || calls.live.values.allSatisfy(\.isEmpty)) {
-                        if isCurrent {
-                            ContentUnavailableView("Listening…", systemImage: "waveform", description: Text("What is said shows here as it is heard."))
+            GeometryReader { bounds in
+                let stacked = bounds.size.width < 600
+                RememberedSplit(storageKey: stacked ? "CallNotesVertical" : "CallNotesHorizontal",
+                                minLeading: stacked ? 180 : 320, minTrailing: stacked ? 140 : 260,
+                                defaultFraction: 0.4, vertical: stacked) {
+                    VStack(spacing: 0) {
+                        if lines.isEmpty && (!isCurrent || calls.live.values.allSatisfy(\.isEmpty)) {
+                            if isCurrent {
+                                ContentUnavailableView("Listening…", systemImage: "waveform", description: Text("What is said shows here as it is heard."))
+                            } else {
+                                ContentUnavailableView("Nothing was heard", systemImage: "waveform")
+                            }
                         } else {
-                            ContentUnavailableView("Nothing was heard", systemImage: "waveform")
+                            CallTranscriptView(lines: lines, live: isCurrent ? calls.live : [:], selection: $selection) { askAboutSelection() }
                         }
-                    } else {
-                        CallTranscriptView(lines: lines, live: isCurrent ? calls.live : [:], selection: $selection) { askAboutSelection() }
+                        Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                        askBar
                     }
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                    askBar
-                }
-                .frame(maxWidth: .infinity)
-                Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        hints
-                        if !isCurrent {
-                            summary
-                            tasks
-                            MeetingAudio(id: meeting.id)
+                    .frame(maxWidth: .infinity)
+                } trailing: {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            hints
+                            if !isCurrent {
+                                summary
+                                tasks
+                                MeetingAudio(id: meeting.id)
+                            }
                         }
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(width: 360)
             }
             .frame(minHeight: 0, maxHeight: .infinity)
         }
