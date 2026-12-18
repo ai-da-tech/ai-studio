@@ -15,15 +15,44 @@ public enum KanbanSettings {
         max(0, defaults.integer(forKey: keepsDoneDaysKey))
     }
 
-    /// Only the user can opt a subtask into a separate card. Its parent and retention rules stay intact.
-    public static let pinnedSubtasksKey = "KanbanPinnedSubtasks"
-
-    public static func pinnedSubtasks(in data: Data) -> Set<UUID> {
-        (try? JSONDecoder().decode(Set<UUID>.self, from: data)) ?? []
+    /// Follow the same tree as the sidebar, stopping at missing parents or malformed cycles.
+    public static func root(of task: ProjectTask, lookup: (UUID) -> ProjectTask?) -> ProjectTask {
+        var current = task
+        var seen = Set<UUID>()
+        while let id = current.parentID, seen.insert(current.id).inserted, let parent = lookup(id) {
+            current = parent
+        }
+        return current
     }
 
-    public static func isShown(_ task: ProjectTask, keepsDoneDays days: Int, pinnedSubtasks: Set<UUID> = [], now: Date = .now) -> Bool {
-        guard task.parentID == nil || pinnedSubtasks.contains(task.id) else { return false }
+    /// One sidebar row per root. A family can be running and waiting at the same time.
+    public struct Family<Project> {
+        public let project: Project
+        public let task: ProjectTask
+        public fileprivate(set) var running = false
+        public fileprivate(set) var waiting = false
+    }
+
+    public static func families<Project>(
+        _ active: [(project: Project, task: ProjectTask)], lookup: (Project, UUID) -> ProjectTask?
+    ) -> [Family<Project>] {
+        var rows: [Family<Project>] = []
+        var indices: [UUID: Int] = [:]
+        for (project, task) in active {
+            let root = root(of: task) { lookup(project, $0) }
+            let index = indices[root.id] ?? rows.count
+            if index == rows.count {
+                indices[root.id] = index
+                rows.append(Family(project: project, task: root))
+            }
+            if task.status == .running { rows[index].running = true }
+            if task.status == .waiting { rows[index].waiting = true }
+        }
+        return rows
+    }
+
+    public static func isShown(_ task: ProjectTask, keepsDoneDays days: Int, now: Date = .now) -> Bool {
+        guard task.parentID == nil else { return false }
         return task.status != .done || days <= 0 || now.timeIntervalSince(task.updatedAt) < TimeInterval(days) * 24 * 3600
     }
 

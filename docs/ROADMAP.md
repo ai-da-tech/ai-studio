@@ -334,6 +334,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Slide the browser independently of chat layout. Check display intervals with a local WebKit page using `python3 scripts/check-preview.py`.
 - [x] Preview the main sidebar divider during drag and resize once on release. Check resize, Escape and collapse with `bash scripts/check-sidebar.sh`.
 - [x] Keep sidebar subtasks collapsible without a numeric counter, show progress in task details and preserve the board’s completed-task retention setting.
+- [x] Show only root tasks on Kanban and group sidebar selection and activity by root, including nested subtasks.
 - [x] Configure shared and project-specific restrictions for actions mediated by Studio.
 - [x] Run a sequence of reviewed handovers with reusable project templates and explicit stage acceptance.
 - [x] Save selected answers as categorized project notes and search the notes from a task.

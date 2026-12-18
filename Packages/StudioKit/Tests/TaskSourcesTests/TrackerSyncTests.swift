@@ -233,18 +233,22 @@ private final class Routes: Sendable {
         #expect(routes.calls.filter { $0 == "GET /rest/api/3/myself" }.count == 1)
     }
 
-    @Test func subtaskCardsRequireAnExplicitChoiceAndStillExpire() throws {
+    @Test func onlyRootTasksHaveCardsAndSidebarSelection() {
         let goal = ProjectTask(projectID: UUID(), title: "Goal")
-        var child = ProjectTask(projectID: goal.projectID, title: "Child", parentID: goal.id)
-        let nested = ProjectTask(projectID: goal.projectID, title: "Nested", parentID: child.id)
-        let pinned = KanbanSettings.pinnedSubtasks(in: try JSONEncoder().encode(Set([child.id])))
-        #expect(KanbanSettings.isShown(goal, keepsDoneDays: 0))
-        #expect(!KanbanSettings.isShown(child, keepsDoneDays: 0))
-        #expect(KanbanSettings.isShown(child, keepsDoneDays: 0, pinnedSubtasks: pinned))
-        #expect(!KanbanSettings.isShown(nested, keepsDoneDays: 0, pinnedSubtasks: pinned))
-        child.status = .done
-        child.updatedAt = .now.addingTimeInterval(-2 * 24 * 3600)
-        #expect(!KanbanSettings.isShown(child, keepsDoneDays: 1, pinnedSubtasks: pinned))
+        let child = ProjectTask(projectID: goal.projectID, title: "Child", status: .running, parentID: goal.id)
+        let nested = ProjectTask(projectID: goal.projectID, title: "Nested", status: .waiting, parentID: child.id)
+        let tasks = [goal, child, nested]
+        let rows = KanbanSettings.families([(goal.projectID, nested), (goal.projectID, child)]) { _, id in
+            tasks.first { $0.id == id }
+        }
+        #expect(rows.map(\.task.id) == [goal.id])
+        #expect(rows.first?.running == true)
+        #expect(rows.first?.waiting == true)
+        #expect(tasks.filter { KanbanSettings.isShown($0, keepsDoneDays: 0) }.map(\.id) == [goal.id])
+        for task in tasks {
+            let root = KanbanSettings.root(of: task) { id in tasks.first { $0.id == id } }
+            #expect(root.id == goal.id)
+        }
     }
 
     @Test func theKanbanKeepsDoneTasksForTheDaysChosen() {

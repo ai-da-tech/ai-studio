@@ -489,7 +489,6 @@ struct TaskDetail: View {
             Divider()
             Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
             Button("Edit…", systemImage: "pencil") { editing = true }
-            if task.parentID != nil { SubtaskCardButton(id: task.id) }
             Button("Add Subtask…", systemImage: "list.bullet.indent") { addingSubtask = true }
             if case .user = task.source, !workspace.creatingSources.isEmpty {
                 Button("Create in Tracker…", systemImage: "arrow.up.forward.square") { creatingInTracker = true }
@@ -730,7 +729,6 @@ private struct TaskTimeline: View, Equatable {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .contextMenu { SubtaskCardButton(id: subtask.id) }
                             .opacity(subtask.status == .done ? 0.55 : 1)
                         }
                     }

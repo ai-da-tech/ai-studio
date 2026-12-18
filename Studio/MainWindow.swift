@@ -641,6 +641,10 @@ private struct Sidebar: View {
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
             get: {
+                if case .task(let project, let id) = selection,
+                   let workspace = workspaces.workspaces[project], let task = workspace.task(id) {
+                    return .task(project, KanbanSettings.root(of: task, lookup: workspace.task).id)
+                }
                 if case .chat = selection { return .section(.chats) }
                 if case .section(let item) = selection, let group = item.setupGroup { return .section(group.items[0]) }
                 return selection
@@ -897,11 +901,7 @@ enum AgentActivity {
         return a.task.id.uuidString < b.task.id.uuidString
     }
 
-    /// One line for all of it: nothing, how many agents work, or that the rest waits for the user.
-    static func summary(_ items: [(project: Project, task: ProjectTask)]) -> LocalizedStringKey {
-        let running = items.filter { $0.task.status == .running }.count
-        return items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you"
-    }
+
 }
 
 /// What runs now, at the foot of the sidebar: agents at work and tasks waiting for the user, across projects.
@@ -912,15 +912,19 @@ private struct ActivityCard: View {
     let openTask: (Project, ProjectTask) -> Void
 
     var body: some View {
-        let items = AgentActivity.items(projects: projects, workspaces: workspaces)
-        let running = items.filter { $0.task.status == .running }.count
+        let active = AgentActivity.items(projects: projects, workspaces: workspaces)
+        let items = KanbanSettings.families(active) { project, id in
+            workspaces.workspaces[project.id]?.task(id)
+        }
+        let running = items.filter(\.running).count
+        let summary: LocalizedStringKey = items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you"
         VStack(alignment: .leading, spacing: 6) {
             Button(action: openInbox) {
                 HStack(spacing: 8) {
                     HaloMark(isThinking: running > 0)
                         .frame(width: 16, height: 16)
                         .opacity(running > 0 ? 1 : 0.5)
-                    Text(AgentActivity.summary(items))
+                    Text(summary)
                         .foregroundStyle(items.isEmpty ? .secondary : .primary)
                     Spacer()
                 }
@@ -934,13 +938,13 @@ private struct ActivityCard: View {
                         if let agent = item.task.assignee {
                             AgentAvatar(agentID: agent, size: 14)
                         } else {
-                            StatusDot(status: item.task.status)
+                            StatusDot(status: item.running ? .running : .waiting)
                         }
                         Text(verbatim: item.task.title)
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 0)
-                        if item.task.status == .waiting {
+                        if item.waiting {
                             Image(systemName: "hand.raised.fill")
                                 .foregroundStyle(StudioColor.waiting)
                                 .help("Waits for you")

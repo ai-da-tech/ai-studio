@@ -7279,26 +7279,6 @@
         }
       }
     },
-    "Show on Kanban": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Показать на канбане"
-          }
-        }
-      }
-    },
-    "Hide from Kanban": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Скрыть с канбана"
-          }
-        }
-      }
-    },
     "Drag a card to change its status": {
       "localizations": {
         "ru": {

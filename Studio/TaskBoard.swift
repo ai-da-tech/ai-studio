@@ -16,12 +16,9 @@ struct TaskBoard: View {
     /// Done tasks leave after this many days without a change; 0 keeps them (Settings → Projects → Kanban).
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 
-    @AppStorage(KanbanSettings.pinnedSubtasksKey) private var pinnedData = Data()
-
     var body: some View {
-        let pinned = KanbanSettings.pinnedSubtasks(in: pinnedData)
         let cards = workspace.tasks.filter {
-            Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays, pinnedSubtasks: pinned)
+            Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays)
                 && workspace.isVisibleBeforeTrackerFilter($0)
         }
         let visible = cards.filter { task in workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true }
@@ -58,21 +55,6 @@ struct TaskBoard: View {
 
 }
 
-/// A local board preference. Agents never receive a tool for changing it.
-struct SubtaskCardButton: View {
-    let id: UUID
-    @AppStorage(KanbanSettings.pinnedSubtasksKey) private var pinnedData = Data()
-
-    var body: some View {
-        let pinned = KanbanSettings.pinnedSubtasks(in: pinnedData).contains(id)
-        Button(pinned ? "Hide from Kanban" : "Show on Kanban", systemImage: pinned ? "pin.slash" : "pin") {
-            var ids = KanbanSettings.pinnedSubtasks(in: pinnedData)
-            if pinned { ids.remove(id) } else { ids.insert(id) }
-            if let data = try? JSONEncoder().encode(ids) { pinnedData = data }
-        }
-    }
-}
-
 /// One status: its cards, and the place a card is dropped onto.
 private struct BoardColumn: View {
     let status: TaskStatus
@@ -104,7 +86,6 @@ private struct BoardColumn: View {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
                             }
                             .contextMenu {
-                                if task.parentID != nil { SubtaskCardButton(id: task.id) }
                                 Button("Rename…") { renaming = task }
                                 Menu("Status") {
                                     ForEach(TaskStatus.allCases, id: \.self) { status in
