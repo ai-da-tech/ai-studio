@@ -519,7 +519,7 @@ final class OpenFiles {
     var host: any ProjectHost = LocalHost()
     var changed: (URL, String) -> Void = { _, _ in }
     /// Told of each file saved, such as for Flutter's hot reload.
-    var saved: (URL) -> Void = { _ in }
+    var saved: (URL, String) -> Void = { _, _ in }
     /// The text to save in place of the editor's, as a formatter makes it; nil keeps it.
     var beforeSave: (URL, String) async -> String? = { _, _ in nil }
 
@@ -528,7 +528,7 @@ final class OpenFiles {
         guard contents[url] == nil else { return }
         let host = host
         let changed: (URL, String) -> Void = { [weak self] in self?.changed($0, $1) }
-        let saved: (URL) -> Void = { [weak self] in self?.saved($0) }
+        let saved: (URL, String) -> Void = { [weak self] in self?.saved($0, $1) }
         let beforeSave: (URL, String) async -> String? = { [weak self] url, text in await self?.beforeSave(url, text) }
         Task {
             let read = await Self.read(url, from: host)
@@ -628,11 +628,11 @@ final class FileBuffer {
     @ObservationIgnored private var autoSave: Task<Void, Never>?
     private(set) var errorMessage: String?
     private let host: any ProjectHost
-    private let didSave: (URL) -> Void
+    private let didSave: (URL, String) -> Void
     private let didChange: (URL, String) -> Void
     private let beforeSave: (URL, String) async -> String?
 
-    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }, didChange: @escaping (URL, String) -> Void = { _, _ in }, beforeSave: @escaping (URL, String) async -> String? = { _, _ in nil }) {
+    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL, String) -> Void = { _, _ in }, didChange: @escaping (URL, String) -> Void = { _, _ in }, beforeSave: @escaping (URL, String) async -> String? = { _, _ in nil }) {
         self.url = url
         self.text = text
         self.savedText = text
@@ -667,7 +667,7 @@ final class FileBuffer {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
             savedText = saving
             errorMessage = nil
-            didSave(url)
+            didSave(url, saving)
             return true
         } catch {
             errorMessage = error.localizedDescription
@@ -794,8 +794,8 @@ struct FileViewer: View {
                         .lineLimit(1)
                 }
                 if let languages, let (spec, _) = languages.main(for: url.path(percentEncoded: false)) {
-                    LanguageStatus(spec: spec, languages: languages, report: languages.problems[url.path(percentEncoded: false)])
-                    if languages.status[spec.id] == .running {
+                    LanguageStatus(spec: spec, url: url, languages: languages, report: languages.problems[url.path(percentEncoded: false)])
+                    if languages.status(for: spec, url: url) == .running {
                         Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }
                             .buttonStyle(.borderless)
                             .keyboardShortcut("f", modifiers: [.shift, .option])
@@ -1035,12 +1035,18 @@ private struct PubspecBar: View {
 /// The file's language server in its header: its problems once it runs, or that there is none and how to get one.
 private struct LanguageStatus: View {
     let spec: LanguageServerSpec
+    let url: URL
     let languages: ProjectLanguages
     let report: [EditorProblem]?
     @State private var installing = false
 
+    private var retryButton: some View {
+        Button("Retry") { languages.retry(spec, url: url) }
+            .controlSize(.mini)
+    }
+
     var body: some View {
-        switch languages.status[spec.id] {
+        switch languages.status(for: spec, url: url) {
         case .running?:
             let problems = report ?? []
             let errors = problems.filter { $0.severity == .error }.count
@@ -1064,6 +1070,7 @@ private struct LanguageStatus: View {
         case .missing(let install)?:
             HStack(spacing: 6) {
                 Text("No language server").font(.caption).foregroundStyle(.secondary)
+                retryButton
                 if install != nil {
                     if installing {
                         ProgressView().controlSize(.mini)
@@ -1071,7 +1078,7 @@ private struct LanguageStatus: View {
                         Button("Install") {
                             installing = true
                             Task {
-                                await languages.install(spec.id)
+                                await languages.install(spec, url: url)
                                 installing = false
                             }
                         }
@@ -1082,10 +1089,13 @@ private struct LanguageStatus: View {
             }
             .help(Text(verbatim: spec.title))
         case .failed(let message)?:
-            Image(systemName: "exclamationmark.octagon")
-                .font(.caption)
-                .foregroundStyle(StudioColor.failure)
-                .help(Text(verbatim: spec.title + ": " + message))
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.octagon")
+                    .font(.caption)
+                    .foregroundStyle(StudioColor.failure)
+                retryButton
+            }
+            .help(Text(verbatim: spec.title + ": " + message))
         case nil:
             EmptyView()
         }

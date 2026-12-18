@@ -17,7 +17,7 @@ final class ProjectLanguages {
         case failed(String)
     }
 
-    /// By language id (`go`, `python`…).
+    /// Each language server belongs to one project root.
     private(set) var status: [String: Status] = [:]
     /// Each open file's problems, by path: its main server's and its linters' together.
     private(set) var problems: [String: [EditorProblem]] = [:]
@@ -395,8 +395,10 @@ final class ProjectLanguages {
         return edits
     }
 
-    func saved(_ url: URL) {
+    func saved(_ url: URL, text: String) {
         let path = url.path(percentEncoded: false)
+        // A remote write may finish after another edit. Never announce unsaved text as saved.
+        guard let latest = current[path], latest.utf8.elementsEqual(text.utf8) else { return }
         flush(path)
         for id in (endpoints[path] ?? [:]).keys {
             enqueue(path, id) { await $0.save(path) }
@@ -421,24 +423,51 @@ final class ProjectLanguages {
         }
     }
 
-    /// Sets up a missing server with its install command, then tries again.
-    func install(_ specID: String) async {
-        guard let spec = LanguageServerSpec.all.first(where: { $0.id == specID }), let install = spec.install else { return }
-        status[specID] = .starting
+    private func serverKey(_ spec: LanguageServerSpec, path: String) -> String {
+        spec.id + "|" + root(of: path, for: spec)
+    }
+
+    func status(for spec: LanguageServerSpec, url: URL) -> Status? {
+        status[serverKey(spec, path: url.path(percentEncoded: false))]
+    }
+
+    func retry(_ spec: LanguageServerSpec, url: URL) {
+        let key = serverKey(spec, path: url.path(percentEncoded: false))
+        switch status[key] {
+        case .failed?, .missing?: restart(spec, key: key)
+        default: break
+        }
+    }
+
+    private func restart(_ spec: LanguageServerSpec, key: String) {
+        let paths = endpoints.keys.filter {
+            endpoints[$0]?[spec.id] != nil && serverKey(spec, path: $0) == key
+        }
+        servers[key] = nil
+        retried.remove(key)
+        status[key] = paths.isEmpty ? nil : .starting
+        for path in paths { reconnect(spec, path: path) }
+    }
+
+    /// Only reconnect roots that were missing this executable.
+    func install(_ spec: LanguageServerSpec, url: URL) async {
+        let key = serverKey(spec, path: url.path(percentEncoded: false))
+        guard case .missing? = status[key], let install = spec.install else { return }
+        status[key] = .starting
         do {
             let result = try await host.run(install, in: folders.first ?? "/", timeout: .seconds(900))
             guard result.status == 0 else {
-                status[specID] = .failed(result.output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(600).description)
+                status[key] = .failed(result.output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(600).description)
                 return
             }
         } catch {
-            status[specID] = .failed(error.localizedDescription)
+            status[key] = .failed(error.localizedDescription)
             return
         }
-        // Start again for the files open in that language.
-        for key in servers.keys where key.hasPrefix(specID + "|") { servers[key] = nil }
-        let open = editors.keys.filter { ([main(for: $0)?.spec].compactMap { $0 } + others(for: $0)).contains(spec) }
-        for path in open { reconnect(spec, path: path) }
+        restart(spec, key: key)
+        for other in status.keys where other.hasPrefix(spec.id + "|") {
+            if case .missing? = status[other] { restart(spec, key: other) }
+        }
     }
 
     private func reconnect(_ spec: LanguageServerSpec, path: String) {
@@ -455,6 +484,7 @@ final class ProjectLanguages {
         let running = servers.values
         servers = [:]
         retried.removeAll()
+        status.removeAll()
         Task { for task in running { await task.value?.stop() } }
     }
 
@@ -465,11 +495,11 @@ final class ProjectLanguages {
         if let running = servers[key] { return running }
         let host = host
         // Asked while the editor draws; the status changes after.
-        Task { [weak self] in if !spec.isLinter, self?.status[spec.id] == nil { self?.status[spec.id] = .starting } }
+        Task { [weak self] in if !spec.isLinter, self?.status[key] == nil { self?.status[key] = .starting } }
         let task = Task<LanguageServer?, Never> { [weak self] in
             do {
                 let server = try await LanguageServer.start(spec, root: root, on: host)
-                if !spec.isLinter { self?.status[spec.id] = .running }
+                if !spec.isLinter { self?.status[key] = .running }
                 self?.follow(server, key: key)
                 // A command's edits come back as the server's own request.
                 await server.onApplyEdit { [weak self] edits in await self?.applyFromServer(edits) ?? false }
@@ -478,7 +508,7 @@ final class ProjectLanguages {
                 let message = error.localizedDescription
                 // A linter that isn't there is simply left out; the main server's status is what shows.
                 if !spec.isLinter {
-                    self?.status[spec.id] = message.contains("No ") && message.contains("language server") || message.contains("unavailable")
+                    self?.status[key] = message.contains("No ") && message.contains("language server") || message.contains("unavailable")
                         ? .missing(install: spec.install) : .failed(message)
                 }
                 return nil
@@ -513,13 +543,13 @@ final class ProjectLanguages {
                 self.problemsBySource[path]?[spec.id] = nil
                 self.refreshProblems(path)
             }
-            guard !affected.isEmpty else { return }
+            guard !affected.isEmpty else { self.status[key] = nil; return }
             // One automatic retry per root prevents a broken executable from looping.
             guard self.retried.insert(key).inserted else {
-                if !spec.isLinter { self.status[spec.id] = .failed(String(localized: "Language server stopped unexpectedly.")) }
+                if !spec.isLinter { self.status[key] = .failed(String(localized: "Language server stopped unexpectedly.")) }
                 return
             }
-            if !spec.isLinter { self.status[spec.id] = .starting }
+            if !spec.isLinter { self.status[key] = .starting }
             for path in affected { self.reconnect(spec, path: path) }
         }
     }

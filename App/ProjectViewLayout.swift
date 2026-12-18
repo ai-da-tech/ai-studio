@@ -27,7 +27,7 @@ extension ProjectView {
         files.changed = { languages.changed($0, text: $1) }
         files.saved = {
             debugger.saved($0)
-            languages.saved($0)
+            languages.saved($0, text: $1)
             changes.refresh(quietly: true)
         }
         files.beforeSave = { url, text in
