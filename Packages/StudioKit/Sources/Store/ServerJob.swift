@@ -62,6 +62,15 @@ extension ServerJob: FetchableRecord, PersistableRecord {
 public struct ServerJobStore: Sendable {
     let writer: any DatabaseWriter
 
+    /// Persist the intent before contacting SSH. A crash or lost reply leaves a job to reconcile,
+    /// and a repeated submit cannot replace the original job or run its command twice.
+    public func reserve(_ job: ServerJob) throws {
+        var pending = job
+        pending.state = "scheduling"
+        let record = pending
+        try writer.write { db in try record.insert(db) }
+    }
+
     public func save(_ job: ServerJob) throws {
         try writer.write { db in try job.save(db) }
     }

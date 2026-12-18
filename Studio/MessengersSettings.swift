@@ -10,6 +10,7 @@ struct MessengersSettings: View {
     var body: some View {
         Form {
             Section {
+                if let error = service.migrationError { Text(verbatim: error).foregroundStyle(.red) }
                 if service.connections.isEmpty {
                     Text("No messengers yet.").foregroundStyle(.secondary)
                 }

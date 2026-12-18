@@ -357,4 +357,8 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Measure display callback delays through the long chat demo and check reading position during streaming.
 - [x] Verify Prometheus, Grafana and Sentry through the built app's MCP stdio interface and a local HTTP fixture with `python3 scripts/check-monitoring.py`.
 - [x] Measure CPU and resident memory in the Debug demo during a streamed answer and 30 terminal cycles with `bash scripts/check-session.sh`.
+- [x] Preserve existing attachments on a failed replacement and reject damaged credential records before writing.
+- [x] Serialize credential writes between processes and roll back password changes if saving the SSH configuration fails.
+- [x] Record server jobs before connecting and check their status after a lost reply or a failed cancellation.
+- [x] Bound ACP terminal output by UTF-8 bytes and resume waiting requests on terminal release.
 - [ ] Validate integrations against live test projects and profile actual frame presentation during long agent sessions.

@@ -542,7 +542,12 @@ final class AgentSession {
         var files = files
         if !files.isEmpty {
             let folder = UUID()
-            TaskAttachments.set(files, of: folder)
+            guard TaskAttachments.set(files, of: folder) else {
+                var turn = Turn(agentID: agent.id, question: question, files: files)
+                turn.errorMessage = String(localized: "Could not save the attachments.")
+                turns.append(turn)
+                return
+            }
             files = TaskAttachments.files(of: folder)
         }
         if let start = externalStart(turn: turns.count) {

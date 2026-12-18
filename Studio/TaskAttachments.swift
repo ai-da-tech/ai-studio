@@ -1,3 +1,4 @@
+import Store
 import AgentKit
 import AppKit
 import Foundation
@@ -21,25 +22,11 @@ enum TaskAttachments {
 
     /// Makes the task's files `wanted`: those from elsewhere are copied in (a name taken gets a number), those of
     /// the task no longer wanted are deleted.
-    static func set(_ wanted: [URL], of task: UUID) {
-        let folder = folder(of: task)
-        let manager = FileManager.default
-        let kept = Set(wanted.filter { $0.deletingLastPathComponent().standardizedFileURL == folder.standardizedFileURL }.map(\.lastPathComponent))
-        for file in files(of: task) where !kept.contains(file.lastPathComponent) {
-            try? manager.removeItem(at: file)
-            try? manager.removeItem(at: sidecar(of: file))
-            for copy in agentCopies(of: file) { try? manager.removeItem(at: copy) }
-        }
-        let incoming = wanted.filter { $0.deletingLastPathComponent().standardizedFileURL != folder.standardizedFileURL }
-        guard !incoming.isEmpty else { return }
-        try? manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        for source in incoming {
-            let scoped = source.startAccessingSecurityScopedResource()
-            defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-            let target = free(name: source.lastPathComponent, in: folder)
-            guard (try? manager.copyItem(at: source, to: target)) != nil else { continue }
-            // Reading a large screenshot's text takes seconds: away from the window, which would stop for them.
-            if isImage(target) {
+    @MainActor @discardableResult
+    static func set(_ wanted: [URL], of task: UUID) -> Bool {
+        do {
+            let added = try AttachmentFiles.replace(in: folder(of: task), with: wanted)
+            for target in added where isImage(target) {
                 let sidecar = sidecar(of: target)
                 let copies = agentCopies(of: target)
                 Task.detached(priority: .utility) {
@@ -49,6 +36,10 @@ enum TaskAttachments {
                     }
                 }
             }
+            return true
+        } catch {
+            NSApp.presentError(error)
+            return false
         }
     }
 
@@ -121,18 +112,6 @@ enum TaskAttachments {
 
     private static func isImage(_ file: URL) -> Bool {
         UTType(filenameExtension: file.pathExtension)?.conforms(to: .image) == true
-    }
-
-    private static func free(name: String, in folder: URL) -> URL {
-        var target = folder.appending(path: name)
-        let stem = (name as NSString).deletingPathExtension
-        let ext = (name as NSString).pathExtension
-        var number = 2
-        while FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) {
-            target = folder.appending(path: ext.isEmpty ? "\(stem) \(number)" : "\(stem) \(number).\(ext)")
-            number += 1
-        }
-        return target
     }
 
     /// The text on an image, top to bottom, read with Vision on this Mac.

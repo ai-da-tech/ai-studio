@@ -42,6 +42,7 @@ struct ServerJobCard: View {
                 }
                 Spacer()
                 if jobs.busy.contains(job.id) { ProgressView().controlSize(.small) }
+                if job.state == "scheduling" { Text("Confirming schedule…") }
                 if let state = job.jobState {
                     HStack(spacing: 6) {
                         Circle().fill(state.color).frame(width: 8, height: 8)
@@ -62,7 +63,7 @@ struct ServerJobCard: View {
                 .fixedSize()
                 .help("More")
             }
-            if let text = problem ?? job.problem {
+            if let text = problem ?? job.problem ?? jobs.errorMessage {
                 Label { Text(verbatim: text) } icon: { Image(systemName: "exclamationmark.triangle") }
                     .font(.caption)
                     .foregroundStyle(StudioColor.failure)
@@ -88,13 +89,13 @@ struct ServerJobCard: View {
     @ViewBuilder private var actions: some View {
         Button("Show What It Did…") { showsLog = true }
         Button("Ask the Server Now") { Task { await jobs.check(job) } }
-            .disabled(job.scheduler == nil || job.jobState == .cancelled)
+            .disabled(!job.canCheck || job.jobState == .cancelled)
         Divider()
         if job.jobState == .scheduled {
             Button("Cancel on the Server") { Task { problem = await jobs.cancel(job) } }
         }
         Button("Schedule Again…") { again(job.again()) }
-        if job.isOver || job.scheduler == nil {
+        if job.isOver || !job.canCheck {
             Divider()
             Button("Remove", role: .destructive) { jobs.remove(job) }
         }
@@ -142,7 +143,7 @@ struct ServerJobLogSheet: View {
             Divider()
             HStack {
                 Button("Ask the Server Now") { Task { await jobs.check(job) } }
-                    .disabled(job.scheduler == nil || jobs.busy.contains(job.id))
+                    .disabled(!job.canCheck || jobs.busy.contains(job.id))
                 if jobs.busy.contains(job.id) { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Done", action: close).keyboardShortcut(.defaultAction)

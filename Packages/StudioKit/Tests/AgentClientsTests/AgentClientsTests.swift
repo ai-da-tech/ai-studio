@@ -60,6 +60,36 @@ import Testing
         #expect(!AgentPermissionRequest(title: "ai-studio: hand_off", kind: "other", detail: "", options: options).callsAIStudio)
     }
 
+    @Test(.timeLimit(.minutes(1))) func concurrentAgentsReleaseRunningTerminals() async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    let fixture = ExternalAgentSessionTests()
+                    let path = try fixture.folder()
+                    defer { try? FileManager.default.removeItem(atPath: path) }
+                    let agent = try fixture.session(in: path, allow: true)
+                    try await agent.connect()
+                    try await agent.startSession()
+                    var message = ""
+                    for await event in try await agent.prompt("release-running-terminal") {
+                        if case .message(let text) = event { message += text }
+                    }
+                    await agent.close()
+                    #expect(message == "143")
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    @Test func terminalOutputRespectsUTF8ByteLimit() {
+        let text = String(repeating: "🚀", count: 600) + "конец"
+        let tail = ExternalAgentSession.outputTail(text, limit: 1000)
+        #expect(tail.utf8.count <= 1000)
+        #expect(text.hasSuffix(tail))
+        #expect(tail.hasSuffix("конец"))
+    }
+
     @Test func aTurnUsesFilesPermissionAndATerminal() async throws {
         let folder = try folder()
         defer { try? FileManager.default.removeItem(atPath: folder) }

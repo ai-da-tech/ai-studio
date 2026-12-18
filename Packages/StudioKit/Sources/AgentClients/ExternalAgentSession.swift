@@ -366,6 +366,7 @@ public actor ExternalAgentSession {
 
     /// The agent's process is gone, and what it ran in the background with it.
     private func programEnded() {
+        for id in Array(terminals.keys) { releaseTerminal(id) }
         for watcher in workflowWatchers.values { watcher.cancel() }
         workflowWatchers = [:]
         if let workHandler { for found in work.programEnded() { workHandler(found) } }
@@ -374,9 +375,7 @@ public actor ExternalAgentSession {
     public func close() {
         for watcher in workflowWatchers.values { watcher.cancel() }
         workflowWatchers = [:]
-        for terminal in terminals.values { terminal.command.stop() }
-        terminals = [:]
-        terminalTools = [:]
+        for id in Array(terminals.keys) { releaseTerminal(id) }
         connection.close()
     }
 
@@ -661,8 +660,7 @@ public actor ExternalAgentSession {
             // finish before its tool_call is processed. Keep its output until that point.
             await handled(await connection.notified)
             let id = params["terminalId"]?.stringValue ?? ""
-            terminals.removeValue(forKey: id)?.command.stop()
-            terminalTools[id] = nil
+            releaseTerminal(id)
             return .object([:])
         default:
             throw ACPConnection.RemoteError(code: -32601, message: "Method not found: \(method)")
@@ -728,15 +726,27 @@ public actor ExternalAgentSession {
         return .object(["terminalId": .string(id)])
     }
 
+    static func outputTail(_ output: String, limit: Int) -> String {
+        let bytes = output.utf8.suffix(limit).drop(while: { $0 & 0xC0 == 0x80 })
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
     private func terminalPrinted(_ id: String, _ text: String) {
         guard var terminal = terminals[id] else { return }
         terminal.output += text
         if terminal.output.utf8.count > terminal.limit {
-            terminal.output = String(terminal.output.suffix(terminal.limit / 2))
+            terminal.output = Self.outputTail(terminal.output, limit: terminal.limit)
             terminal.truncated = true
         }
         terminals[id] = terminal
         showTerminal(id)
+    }
+
+    private func releaseTerminal(_ id: String) {
+        guard let terminal = terminals.removeValue(forKey: id) else { return }
+        terminalTools[id] = nil
+        terminal.command.stop()
+        terminal.waiters.forEach { $0.resume(returning: 143) }
     }
 
     private func terminalExited(_ id: String, _ code: Int32) {

@@ -16,7 +16,7 @@ public enum KeychainError: LocalizedError {
 
 /// A secret, such as a provider's API key, kept by AI Studio in the login keychain.
 ///
-/// AI Studio's own secrets all live in one keychain item, read once per launch and kept in memory: macOS asks
+/// AI Studio's own secrets all live in one keychain item, cached for reads and refreshed on writes: macOS asks
 /// for access per item, and again after each new build of an app signed without a team, so a dozen items
 /// asked a dozen times — and again on every read when only "Allow" was chosen. A secret saved before as an
 /// item of its own moves into that one the first time it's read. Other services are items of their own.
@@ -91,10 +91,13 @@ final class SecretStore: Sendable {
             // Saved by an earlier version as an item of its own: moved in, read from here from now on. Looked for
             // once only when the keychain answered: access refused this time is asked for again on the next read.
             let own = try items.read(account)
+            guard let value = own else {
+                state.looked.insert(account)
+                return nil
+            }
+            try change(&state) { if $0[account] == nil { $0[account] = value } }
             state.looked.insert(account)
-            guard let value = own else { return nil }
-            try change(&state) { $0[account] = value }
-            return value
+            return state.secrets?[account]
         }
     }
 
@@ -118,17 +121,17 @@ final class SecretStore: Sendable {
 
     func save(_ value: String, as account: String) throws {
         try state.withLock { state in
-            state.looked.insert(account)
             try change(&state) { $0[account] = value }
+            state.looked.insert(account)
         }
     }
 
     func delete(_ account: String) throws {
         try state.withLock { state in
-            state.looked.insert(account)
             try change(&state) { $0[account] = nil }
+            state.looked.insert(account)
             // An item of its own from an earlier version goes too, or it would come back on the next launch.
-            if !state.inMemory { try? items.delete(account) }
+            if !state.inMemory { try items.delete(account) }
         }
     }
 
@@ -141,22 +144,29 @@ final class SecretStore: Sendable {
 
     private func stored() throws -> [String: String] {
         guard let json = try items.read(Self.account) else { return [:] }
-        return (try? JSONDecoder().decode([String: String].self, from: Data(json.utf8))) ?? [:]
+        return try JSONDecoder().decode([String: String].self, from: Data(json.utf8))
     }
 
-    /// Applies one change to the secrets as read this launch and keeps them, writing the item only when it
-    /// changes: each touch of the item may make macOS ask for access again.
+    /// The app and its helper processes share one item. Serialize the entire read/modify/write.
     private func change(_ state: inout State, _ apply: (inout [String: String]) -> Void) throws {
-        var secrets = try loaded(&state)
-        let before = secrets
-        apply(&secrets)
-        guard secrets != before else { return }
-        guard !state.inMemory else {
-            state.secrets = secrets
+        if state.inMemory {
+            var memory = state.secrets ?? [:]
+            apply(&memory)
+            state.secrets = memory
             return
         }
-        let data = try JSONEncoder().encode(secrets)
-        try items.save(String(decoding: data, as: UTF8.self), as: Self.account)
+        let lock = URL.applicationSupportDirectory.appending(path: "AI Studio")
+        try FileManager.default.createDirectory(at: lock, withIntermediateDirectories: true)
+        let fd = open(lock.appending(path: ".secrets.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC | O_EXLOCK, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        let before = try stored()
+        var secrets = before
+        apply(&secrets)
+        if secrets != before {
+            let data = try JSONEncoder().encode(secrets)
+            try items.save(String(decoding: data, as: UTF8.self), as: Self.account)
+        }
         state.secrets = secrets
     }
 }
@@ -198,8 +208,8 @@ struct KeychainItem: Sendable {
         let status = SecItemCopyMatching(request as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess else { throw KeychainError.unexpectedStatus(status) }
-        guard let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else { throw KeychainError.unexpectedStatus(errSecDecode) }
+        return value
     }
 
     func save(_ value: String) throws {
@@ -229,6 +239,22 @@ public protocol SecretVault: Sendable {
     func read(_ account: String) throws -> String?
     func save(_ value: String, as account: String) throws
     func delete(_ account: String) throws
+}
+
+public extension SecretVault {
+    /// Keep the previous credential until the related settings have been committed.
+    func replacing(_ account: String, with value: String?, commit: () throws -> Void) throws {
+        let old = try read(account)
+        guard old != value else { return try commit() }
+        func write(_ item: String?) throws {
+            if let item { try save(item, as: account) } else { try delete(account) }
+        }
+        try write(value)
+        do { try commit() } catch {
+            try write(old)
+            throw error
+        }
+    }
 }
 
 /// Secrets as generic passwords of AI Studio's keychain service.

@@ -86,6 +86,7 @@ final class SoftwareUpdate {
 
     /// Downloads and checks the release, then quits; a script swaps the app and opens the new one.
     func install(_ release: AppRelease) async {
+        guard state == .available(release) else { return }
         state = .installing(release)
         step = nil
         do {

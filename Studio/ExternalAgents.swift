@@ -130,9 +130,9 @@ final class ExternalAgents {
         (try? KeychainVault().read(Self.keyAccount(agent))) ?? nil
     }
 
-    func setAPIKey(_ key: String, for agent: ExternalAgent) {
+    func setAPIKey(_ key: String, for agent: ExternalAgent) throws {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { try? KeychainVault().delete(Self.keyAccount(agent)) } else { try? KeychainVault().save(trimmed, as: Self.keyAccount(agent)) }
+        if trimmed.isEmpty { try KeychainVault().delete(Self.keyAccount(agent)) } else { try KeychainVault().save(trimmed, as: Self.keyAccount(agent)) }
     }
 
     // MARK: Starting

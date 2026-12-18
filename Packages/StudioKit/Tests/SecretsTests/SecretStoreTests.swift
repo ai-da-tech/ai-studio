@@ -103,9 +103,29 @@ private final class Items: SecretItems {
         #expect(try store.read("openai") == "sk-1")
     }
 
-    @Test func aDamagedItemReadsAsNoSecrets() throws {
+    @Test func aDamagedItemCannotBeOverwritten() throws {
         let items = Items([SecretStore.account: "not json"])
-        #expect(try SecretStore(items: items).read("openai") == nil)
+        let store = SecretStore(items: items)
+        #expect(throws: DecodingError.self) { try store.read("openai") }
+        #expect(throws: DecodingError.self) { try store.save("new", as: "other") }
+        #expect(throws: DecodingError.self) { try store.delete("openai") }
+        #expect(items.writes == 0)
+    }
+
+    @Test func separateStoresMergeChanges() async throws {
+        let items = Items()
+        let stores = (0..<12).map { _ in SecretStore(items: items) }
+        for store in stores { store.preload() }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for (index, store) in stores.enumerated() {
+                group.addTask { try store.save("test", as: String(index)) }
+            }
+            try await group.waitForAll()
+        }
+        #expect(items.kept.count == stores.count)
+        try stores[0].delete("1")
+        try stores[1].save("changed", as: "0")
+        #expect(items.kept["1"] == nil)
     }
 
     @Test func memoryVaultKeepsWhatItIsGiven() throws {
@@ -115,4 +135,17 @@ private final class Items: SecretItems {
         try vault.delete("a")
         #expect(try vault.read("a") == nil && vault.accounts.isEmpty)
     }
+}
+
+@Test func failedSettingsCommitRestoresOldPassword() throws {
+    let vault = MemoryVault()
+    try vault.save("old", as: "host")
+    #expect(throws: CocoaError.self) {
+        try vault.replacing("host", with: "new") { throw CocoaError(.fileWriteNoPermission) }
+    }
+    #expect(try vault.read("host") == "old")
+    #expect(throws: CocoaError.self) {
+        try vault.replacing("newHost", with: "new") { throw CocoaError(.fileWriteNoPermission) }
+    }
+    #expect(try vault.read("newHost") == nil)
 }

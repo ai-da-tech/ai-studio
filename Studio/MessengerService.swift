@@ -30,29 +30,32 @@ final class MessengerService {
         load()
     }
 
+    private(set) var migrationError: String?
+
     private func load() {
         if let data = defaults.data(forKey: Self.connectionsKey), let saved = try? JSONDecoder().decode([MessengerConnection].self, from: data) {
             connections = saved
         }
-        moveOldTelegram()
+        do { try moveOldTelegram() } catch { migrationError = error.localizedDescription }
     }
 
     /// The Telegram bot set before there were several connections becomes the first of them.
-    private func moveOldTelegram() {
-        let old = KeychainSecret(account: "telegram-bot-token")
+    private func moveOldTelegram() throws {
+        let old = "telegram-bot-token"
         guard defaults.object(forKey: "TelegramEnabled") != nil else { return }
         var connection = MessengerConnection(kind: .telegram, name: "Telegram",
                                              chats: MessengerConnection.chats(from: defaults.string(forKey: "TelegramChats") ?? ""),
                                              asks: defaults.bool(forKey: "TelegramAsks"), isEnabled: defaults.bool(forKey: "TelegramEnabled"))
-        if let token = (try? old.read()) ?? nil, !token.isEmpty {
-            try? vault.save(token, as: connection.tokenAccount)
-            try? old.delete()
+        if let token = try vault.read(old), !token.isEmpty {
+            try vault.save(token, as: connection.tokenAccount)
         } else {
             connection.isEnabled = false
         }
+        let data = try JSONEncoder().encode(connections + [connection])
+        defaults.set(data, forKey: Self.connectionsKey)
         connections.append(connection)
         for key in ["TelegramEnabled", "TelegramChats", "TelegramAsks"] { defaults.removeObject(forKey: key) }
-        save()
+        try vault.delete(old)
     }
 
     private func save() {

@@ -45,9 +45,13 @@ final class ServerJobs {
 
     /// Puts the job on its server to start at its time. Nil when it is there; else why it isn't.
     func schedule(_ job: ServerJob) async -> String? {
+        guard let store else { return String(localized: "The server job store is unavailable.") }
+        guard busy.insert(job.id).inserted else { return String(localized: "This job is busy.") }
         var job = job
-        busy.insert(job.id)
         defer { busy.remove(job.id) }
+        do {
+            try store.reserve(job)
+        } catch { return error.localizedDescription }
         do {
             let scheduler = try await UnattendedJobs.install(job.unattended, on: host(of: job))
             job.scheduler = scheduler.rawValue
@@ -57,30 +61,48 @@ final class ServerJobs {
             job.log = ""
             job.problem = nil
             job.checkedAt = .now
-            try store?.save(job)
+            try store.save(job)
             return nil
         } catch {
+            // SSH may have installed the job before the reply was lost.
+            job.state = "scheduling"
+            job.problem = error.localizedDescription
+            do { try store.save(job) } catch { report(error) }
             return error.localizedDescription
         }
     }
 
-    /// Asks the servers about the jobs whose time has come and that aren't over: before its time a job has nothing
-    /// to say, so no server is reached for it.
+    /// Reconcile unconfirmed submissions immediately. Confirmed jobs wait for their run time.
     func checkDue(now: Date = .now) async {
-        for job in jobs where job.scheduler != nil && !job.isOver && job.runAt <= now {
+        for job in jobs where job.state == "scheduling" || (job.canCheck && !job.isOver && job.runAt <= now) {
             await check(job)
         }
     }
 
     /// Reads from the server where the job is, and tells the user when it has just ended.
     func check(_ job: ServerJob) async {
-        guard job.scheduler != nil, !busy.contains(job.id) else { return }
-        var job = job
+        guard job.canCheck, !busy.contains(job.id) else { return }
         busy.insert(job.id)
         defer { busy.remove(job.id) }
+        await refresh(job)
+    }
+
+    private func report(_ error: Error) {
+        errorMessage = error.localizedDescription
+    }
+
+    private func refresh(_ original: ServerJob) async {
+        var job = original
         let before = job.jobState
         do {
             let status = try await UnattendedJobs.status(of: job.unattended, on: host(of: job))
+            job.scheduler = status.scheduler?.rawValue ?? job.scheduler
+            if job.scheduler == nil && status.state == .scheduled {
+                job.problem = String(localized: "The server has not confirmed the schedule.")
+                job.checkedAt = .now
+                try store?.save(job)
+                return
+            }
             job.state = status.state.rawValue
             job.startedAt = status.startedAt
             job.finishedAt = status.finishedAt
@@ -90,7 +112,7 @@ final class ServerJobs {
             job.problem = error.localizedDescription
         }
         job.checkedAt = .now
-        try? store?.save(job)
+        do { try store?.save(job) } catch { report(error); return }
         if let state = job.jobState, state.isFinal, before?.isFinal != true, state != .cancelled {
             Notifier.post(title: job.name, body: "\(job.server): \(state.sentence)", needsYou: state != .succeeded)
         }
@@ -98,8 +120,8 @@ final class ServerJobs {
 
     /// Takes a job that hasn't started off its server. Nil when done; else why not.
     func cancel(_ job: ServerJob) async -> String? {
+        guard busy.insert(job.id).inserted else { return String(localized: "This job is busy.") }
         var job = job
-        busy.insert(job.id)
         defer { busy.remove(job.id) }
         do {
             try await UnattendedJobs.cancel(job.unattended, on: host(of: job))
@@ -108,14 +130,15 @@ final class ServerJobs {
             try store?.save(job)
             return nil
         } catch {
-            await check(job)
+            await refresh(job)
             return error.localizedDescription
         }
     }
 
     /// Forgets a job that is over, and clears its folder off the server when the server answers.
     func remove(_ job: ServerJob) {
-        try? store?.remove(job.id)
+        guard !busy.contains(job.id), job.isOver || !job.canCheck else { return }
+        do { try store?.remove(job.id) } catch { report(error); return }
         guard job.scheduler != nil else { return }
         let host = host(of: job)
         let unattended = job.unattended
@@ -124,6 +147,8 @@ final class ServerJobs {
 }
 
 extension ServerJob {
+    var canCheck: Bool { scheduler != nil || state == "scheduling" || (jobState != nil && !isOver) }
+
     var unattended: UnattendedJob {
         UnattendedJob(id: id, name: name, folder: folder, runAt: runAt, deploy: deploy, check: check, rollback: rollback,
                       checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes)

@@ -147,3 +147,11 @@ private func date(_ text: String) -> Date {
     try database.automations.add(check)
     #expect(try database.automations.all().first?.files == ["/docs/runbook.md", "/gone/old.md"])
 }
+
+@Test func reservingAServerJobSurvivesALostReplyAndRejectsDuplicateSubmission() throws {
+    let store = try StudioDatabase().serverJobs
+    let job = ServerJob(name: "demo", projectID: nil, server: "test", folder: "~", runAt: .now, deploy: "true")
+    try store.reserve(job)
+    #expect(throws: (any Error).self) { try store.reserve(job) }
+    #expect(try store.all().map(\.state) == ["scheduling"])
+}

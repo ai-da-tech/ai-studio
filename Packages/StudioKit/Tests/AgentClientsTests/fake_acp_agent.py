@@ -47,6 +47,22 @@ for line in sys.stdin:
             # The history replayed before the answer, as ACP has it.
             update(params["sessionId"], sessionUpdate="agent_message_chunk", content={"type": "text", "text": "old answer"})
         send({"jsonrpc": "2.0", "id": ident, "result": {"modes": {"currentModeId": method, "availableModes": [{"id": method, "name": method}]}}})
+    elif method == "session/prompt" and params["prompt"][0]["text"] == "release-running-terminal":
+        session = params["sessionId"]
+        term, _ = call("terminal/create", {"sessionId": session, "command": "sleep", "args": ["5"], "cwd": cwd})
+        args = {"terminalId": term["terminalId"], "sessionId": session}
+        send({"jsonrpc": "2.0", "id": 9001, "method": "terminal/wait_for_exit", "params": args})
+        # A round trip lets the first request register before the release.
+        call("terminal/output", args)
+        send({"jsonrpc": "2.0", "id": 9002, "method": "terminal/release", "params": args})
+        answers = {}
+        for reply in sys.stdin:
+            response = json.loads(reply)
+            answers[response["id"]] = response.get("result")
+            if 9001 in answers and 9002 in answers:
+                break
+        update(session, sessionUpdate="agent_message_chunk", content={"type": "text", "text": str(answers[9001]["exitCode"])})
+        send({"jsonrpc": "2.0", "id": ident, "result": {"stopReason": "end_turn"}})
     elif method == "session/prompt" and params["prompt"][0]["text"] == "background":
         # Claude Code's way: a command left running, the turn ends; its result comes later in a turn of the agent's
         # own, which ends with what it cost.

@@ -79,10 +79,9 @@ final class VaultBrowser {
                     let token = try await VaultOIDC.signIn(client, mount: mount, role: role) { url in
                         Task { @MainActor in NSWorkspace.shared.open(url) }
                     }
-                    try? connection.saveToken(token)
                     await client.use(token)
                     await connect()
-                    if state == .connected { signedIn?() }
+                    if state == .connected { finishSignIn(token) }
                 } catch is CancellationError {
                     state = .signedOut(nil)
                 } catch {
@@ -94,12 +93,15 @@ final class VaultBrowser {
             Task {
                 await client.use(token)
                 await connect()
-                if state == .connected {
-                    try? connection.saveToken(token)
-                    signedIn?()
-                }
+                if state == .connected { finishSignIn(token) }
             }
         }
+    }
+
+    private func finishSignIn(_ token: String) {
+        do { try connection.saveToken(token) }
+        catch { NSApp.presentError(error) }
+        signedIn?()
     }
 
     func cancelSignIn() {

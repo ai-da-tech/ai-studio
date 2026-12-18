@@ -175,7 +175,7 @@ extension TaskWorkspace {
     func startSubtask(_ text: String, files: [URL], of task: ProjectTask) {
         let line = text.split(separator: "\n").first.map { String($0.prefix(80)) } ?? ""
         guard let subtask = create(title: line.isEmpty ? String(localized: "Subtask") : line, details: text, parent: task.id) else { return }
-        if !files.isEmpty { TaskAttachments.set(files, of: subtask.id) }
+        if !files.isEmpty, !TaskAttachments.set(files, of: subtask.id) { return }
         let agent = sessions[task.id]?.agent ?? agents.first { $0.id == task.assignee } ?? agents[0]
         handOff(subtask, to: agent, note: text)
     }

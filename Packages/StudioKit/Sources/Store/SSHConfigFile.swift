@@ -181,12 +181,20 @@ public enum SSHConfigFile {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700])
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        if !old.isEmpty {
-            try Data(old.utf8).write(to: url.appendingPathExtension("ai-studio-backup"), options: .atomic)
+        let old: String
+        do { old = try String(contentsOf: url, encoding: .utf8) }
+        catch CocoaError.fileReadNoSuchFile { old = "" }
+        func writePrivate(_ text: String, to destination: URL) throws {
+            let temporary = destination.deletingLastPathComponent().appending(path: ".studio-ssh-\(UUID())")
+            defer { try? fileManager.removeItem(at: temporary) }
+            guard fileManager.createFile(atPath: temporary.path, contents: Data(text.utf8),
+                                         attributes: [.posixPermissions: 0o600]) else { throw CocoaError(.fileWriteUnknown) }
+            guard rename(temporary.path, destination.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
         }
-        try Data(edit(old).utf8).write(to: url, options: .atomic)
-        try fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path(percentEncoded: false))
+        if !old.isEmpty { try writePrivate(old, to: url.appendingPathExtension("ai-studio-backup")) }
+        try writePrivate(edit(old), to: url)
     }
 }
 

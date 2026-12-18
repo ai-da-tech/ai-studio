@@ -101,3 +101,14 @@ import Testing
     #expect(edited.hasPrefix("Host b\n  User x\n"))
     #expect(edited.hasSuffix("Host a\n  HostName 1.2.3.4\n"))
 }
+
+@Test func unreadableSSHConfigIsNeverReplaced() throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let file = root.appending(path: "config")
+    let bytes = Data([0xff, 0xff, 0xff])
+    try bytes.write(to: file)
+    #expect(throws: (any Error).self) { try SSHConfigFile.change({ _ in "new" }, at: file) }
+    #expect(try Data(contentsOf: file) == bytes)
+}

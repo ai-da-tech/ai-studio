@@ -422,7 +422,9 @@ private struct ExternalAgentDetails: View {
     private var keySaved: Bool { KeychainSecret(account: ExternalAgents.keyAccount(agent)).isSavedForView == true }
 
     private func save() {
-        ExternalAgents.shared.setAPIKey(key, for: agent)
+        do { try ExternalAgents.shared.setAPIKey(key, for: agent) }
+        catch { failure = error.localizedDescription; return }
+        failure = nil
         key = ""
         showsKey = false
     }

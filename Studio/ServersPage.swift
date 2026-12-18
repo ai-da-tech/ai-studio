@@ -312,30 +312,29 @@ struct ServersPage: View {
     /// Writes the host into `~/.ssh/config` — a new block, or `original`'s changed — and how it is signed in to.
     private func save(_ host: SSHConfigFile.Host, replacing original: String?, password: ServerSheet.Password) {
         do {
-            if let original {
-                try SSHConfigFile.change { SSHConfigFile.editing(original, to: host, in: $0) }
-            } else {
-                try SSHConfigFile.change { SSHConfigFile.adding(host, to: $0) }
-            }
             let vault = KeychainVault()
-            let account = SSHLogin(method: .password).passwordAccount(host: host.name)
-            if let original, original != host.name {
-                // The password goes with the name, as the login does.
-                let old = SSHLogin(method: .password).passwordAccount(host: original)
-                if case .keep = password, let kept = try vault.read(old) { try vault.save(kept, as: account) }
-                try? vault.delete(old)
+            let login = SSHLogin(method: .password)
+            let account = login.passwordAccount(host: host.name)
+            let old = original.flatMap { $0 == host.name ? nil : login.passwordAccount(host: $0) }
+            let next: String?
+            switch password {
+            case .none: next = nil
+            case .keep:
+                guard let value = try vault.read(old ?? account) else { throw CocoaError(.fileReadNoSuchFile) }
+                next = value
+            case .new(let value): next = value
+            }
+            try vault.replacing(account, with: next) {
+                try SSHConfigFile.change { text in
+                    if let original { return SSHConfigFile.editing(original, to: host, in: text) }
+                    return SSHConfigFile.adding(host, to: text)
+                }
+            }
+            ServersModel.setUsesPassword(next != nil, host: host.name)
+            if let original, let old {
                 ServersModel.setUsesPassword(false, host: original)
                 model.forget(original)
-            }
-            switch password {
-            case .none:
-                ServersModel.setUsesPassword(false, host: host.name)
-                try? vault.delete(account)
-            case .keep:
-                ServersModel.setUsesPassword(true, host: host.name)
-            case .new(let value):
-                try vault.save(value, as: account)
-                ServersModel.setUsesPassword(true, host: host.name)
+                do { try vault.delete(old) } catch { configProblem = error.localizedDescription }
             }
             model.forget(host.name)
             configVersion += 1

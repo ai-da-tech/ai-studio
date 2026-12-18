@@ -81,6 +81,56 @@
         }
       }
     },
+    "Could not save the attachments.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить вложения."
+          }
+        }
+      }
+    },
+    "The server job store is unavailable.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хранилище серверных заданий недоступно."
+          }
+        }
+      }
+    },
+    "This job is busy.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операция с этим заданием уже выполняется."
+          }
+        }
+      }
+    },
+    "The server has not confirmed the schedule.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер пока не подтвердил расписание."
+          }
+        }
+      }
+    },
+    "Confirming schedule…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем расписание…"
+          }
+        }
+      }
+    },
     "The update failed." : {
       "localizations" : {
         "ru" : {
