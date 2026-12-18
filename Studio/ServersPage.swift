@@ -357,12 +357,16 @@ struct ServersPage: View {
                                    edit: canEdit(server) ? { edit(server) } : nil) { model.disconnect(server.name) }
                             .id(name)
                     } else {
-                        ContentUnavailableView {
-                            Label("Choose a Server", systemImage: "server.rack")
-                        } description: {
-                            Text("Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.")
+                        ConnectionOverview(title: "Choose a Server",
+                                           hint: "Its files and processes open here. AI Studio connects only to the server you choose, with ssh and your keys.") {
+                            ForEach(servers) { server in
+                                ConnectionChoice(name: ServerBrowser.title(server.name),
+                                                 icon: server.name == ServerBrowser.thisMac ? "laptopcomputer" : "server.rack",
+                                                 detail: [server.project, server.detail].compactMap { $0 }.joined(separator: " · ")) {
+                                    model.selection = server.name
+                                }
+                            }
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,0 +1,60 @@
+import Foundation
+import Store
+import Testing
+
+@Test func sidebarKeepsTheSelectedRootAndWaitingTasks() {
+    let project = UUID()
+    var roots = (0..<8).map { index in
+        ProjectTask(projectID: project, title: String(index), createdAt: Date(timeIntervalSince1970: Double(index)))
+    }
+    roots[1].status = .waiting
+    let child = ProjectTask(projectID: project, title: "Child", parentID: roots[0].id)
+    let selected = KanbanSettings.root(of: child) { id in roots.first { $0.id == id } }
+    let visible = KanbanSettings.sidebarRoots(roots + [child], selected: selected.id, limit: 5) { $0.id != selected.id }
+    #expect(visible.tasks.map(\.title) == ["7", "6", "5", "4", "3", "1", "0"])
+    #expect(visible.hidden == 1)
+}
+
+@Test func expandedBranchesKeepTheirOrderAndStopAtCycles() throws {
+    let root = ProjectTask(projectID: UUID(), title: "Root")
+    var chain = [root]
+    for depth in 1...20 {
+        chain.append(ProjectTask(projectID: root.projectID, title: String(depth), parentID: chain.last?.id))
+    }
+    let sibling = ProjectTask(projectID: root.projectID, title: "Sibling", parentID: root.id)
+    let last = try #require(chain.last)
+    let rows = KanbanSettings.rows([root], expanded: Set(chain.map(\.id))) { id in
+        if id == last.id { return [root] }
+        return (chain + [sibling]).filter { $0.parentID == id }
+    }
+    #expect(rows.map(\.task.id) == (chain + [sibling]).map(\.id))
+    #expect(rows.map(\.depth) == Array(0...20) + [1])
+    #expect(KanbanSettings.rows([root], expanded: []) { _ in [sibling] }.count == 1)
+}
+
+@Test func nestedActivityStaysOnItsBranchUntilRead() {
+    let root = ProjectTask(projectID: UUID(), title: "Root")
+    let middle = ProjectTask(projectID: root.projectID, title: "Group", parentID: root.id)
+    let work = ProjectTask(projectID: root.projectID, title: "Work", status: .running, parentID: middle.id)
+    let question = ProjectTask(projectID: root.projectID, title: "Question", status: .waiting, parentID: root.id)
+    let other = ProjectTask(projectID: root.projectID, title: "Unrelated")
+    let tasks = [question, middle, other, root, work]
+    let activity = KanbanSettings.activity(tasks) { task in
+        if task.id == work.id { return .init(working: true, news: 2) }
+        if task.id == question.id { return .init(waiting: true, finished: true, news: 3) }
+        return .init()
+    }
+    #expect(activity[root.id] == .init(working: true, waiting: true, finished: true, news: 5))
+    #expect(activity[middle.id] == .init(working: true, news: 2))
+    #expect(activity[other.id] == nil)
+    let visible = KanbanSettings.sidebarRoots(tasks, selected: nil, limit: 0, attention: Set(activity.keys)) { _ in true }
+    #expect(visible.tasks.map(\.id) == [root.id])
+    let families = KanbanSettings.families([(root.projectID, question), (root.projectID, work)]) { _, id in
+        tasks.first { $0.id == id }
+    }
+    #expect(families.count == 1)
+    #expect(families.filter(\.runningOnly).isEmpty)
+    #expect(families.filter(\.waiting).count == 1)
+    #expect(families.first?.members.map(\.id) == [question.id, work.id])
+    #expect(KanbanSettings.activity(tasks) { _ in .init() }.isEmpty)
+}

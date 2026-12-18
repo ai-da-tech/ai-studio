@@ -63,11 +63,21 @@ struct ProjectDock: View {
     @Namespace private var glass
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            buttons(labeled: true)
+            buttons(labeled: false)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+        .animation(.snappy(duration: 0.22), value: chosen)
+    }
+
+    private func buttons(labeled: Bool) -> some View {
         GlassEffectContainer(spacing: 4) {
             HStack(spacing: 4) {
-                Spacer(minLength: 0)
                 ForEach(items, id: \.mode) { item in
-                    DockButton(item: item, isChosen: item.mode == chosen, glass: glass) { pick(item.mode) }
+                    DockButton(item: item, isChosen: item.mode == chosen, glass: glass, showsTitle: labeled || item.mode == chosen) { pick(item.mode) }
                         .contextMenu {
                             if let openInWindow, item.mode == .agents || item.mode == .editor {
                                 Button(item.mode == .agents ? "Open Tasks in New Window" : "Open Code in New Window") { openInWindow(item.mode) }
@@ -76,9 +86,6 @@ struct ProjectDock: View {
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 34)
-        .animation(.snappy(duration: 0.22), value: chosen)
     }
 }
 
@@ -87,6 +94,7 @@ struct DockButton: View {
     let item: ProjectDock.Item
     let isChosen: Bool
     let glass: Namespace.ID
+    let showsTitle: Bool
     let action: () -> Void
     @State private var hovered = false
 
@@ -97,10 +105,10 @@ struct DockButton: View {
                     .font(.callout.weight(.semibold))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : hovered ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-                if isChosen {
+                if showsTitle {
                     Text(item.title)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .font(.callout.weight(isChosen ? .semibold : .regular))
+                        .foregroundStyle(isChosen || hovered ? .primary : .secondary)
                         .fixedSize()
                         .transition(.opacity.combined(with: .move(edge: .leading)))
                 }

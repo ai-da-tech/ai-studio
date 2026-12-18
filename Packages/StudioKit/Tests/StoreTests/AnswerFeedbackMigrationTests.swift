@@ -18,7 +18,12 @@ import Testing
     }
     let queue = try DatabaseQueue(path: url.path)
     try queue.write { db in
-        try db.execute(sql: "DROP TABLE answerFeedback; DELETE FROM grdb_migrations WHERE identifier = 'v34: explicit answer feedback'")
+        try db.execute(sql: """
+            DROP TRIGGER taskEntryEdited;
+            ALTER TABLE taskEntry DROP COLUMN revision;
+            DROP TABLE answerFeedback;
+            DELETE FROM grdb_migrations WHERE identifier IN ('v34: explicit answer feedback', 'v35: track history edits');
+            """)
     }
     try queue.close()
     do {

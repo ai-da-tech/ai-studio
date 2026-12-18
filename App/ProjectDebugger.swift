@@ -483,7 +483,10 @@ final class ProjectDebugger {
         }
         runs.run(task)
         guard let session = runs.session(for: task) else { return false }
-        while session.state == .running { try? await Task.sleep(for: .milliseconds(200)) }
+        while session.state == .running {
+            do { try await Task.sleep(for: .milliseconds(200)) }
+            catch { return false }
+        }
         return session.state == .exited(0)
     }
 

@@ -25,12 +25,90 @@ public enum KanbanSettings {
         return current
     }
 
+    /// Include the open task's root even when it would be hidden by age or the recent task limit.
+    public static func sidebarRoots(_ tasks: [ProjectTask], selected: UUID?, limit: Int, attention: Set<UUID> = [],
+                                    visible: (ProjectTask) -> Bool) -> (tasks: [ProjectTask], hidden: Int) {
+        let ids = Set(tasks.map(\.id))
+        let top = tasks.filter { task in
+            if task.parentID.map(ids.contains) == true { return false }
+            return task.id == selected || visible(task)
+        }.sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
+        let shown = top.enumerated().compactMap { index, task in
+            index < limit || task.status == .waiting || attention.contains(task.id) || task.id == selected ? task : nil
+        }
+        return (shown, top.count - shown.count)
+    }
+
+    /// Traverse expanded branches in display order without recursion or a depth limit.
+    public static func rows(_ roots: [ProjectTask], expanded: Set<UUID>, children: (UUID) -> [ProjectTask])
+        -> [(task: ProjectTask, depth: Int)] {
+        var seen = Set<UUID>()
+        var result: [(task: ProjectTask, depth: Int)] = []
+        var stack = roots.reversed().map { ($0, 0) }
+        while let (task, depth) = stack.popLast() {
+            guard seen.insert(task.id).inserted else { continue }
+            result.append((task, depth))
+            if expanded.contains(task.id) {
+                stack.append(contentsOf: children(task.id).reversed().map { ($0, depth + 1) })
+            }
+        }
+        return result
+    }
+
+    /// A signal belongs to its original task. Its ancestors show it until that task is read.
+    public struct Activity: Sendable, Equatable {
+        public var working: Bool
+        public var waiting: Bool
+        public var finished: Bool
+        public var news: Int
+
+        public init(working: Bool = false, waiting: Bool = false, finished: Bool = false, news: Int = 0) {
+            self.working = working
+            self.waiting = waiting
+            self.finished = finished
+            self.news = news
+        }
+    }
+
+    /// Fold each branch from the leaves up, visiting each task once even for very deep trees.
+    public static func activity(_ tasks: [ProjectTask], direct: (ProjectTask) -> Activity) -> [UUID: Activity] {
+        var pending: [UUID: Int] = [:]
+        var parents: [UUID: UUID] = [:]
+        var result: [UUID: Activity] = [:]
+        for task in tasks {
+            if let parent = task.parentID {
+                parents[task.id] = parent
+                pending[parent, default: 0] += 1
+            }
+            let own = direct(task)
+            if own != Activity() { result[task.id] = own }
+        }
+        var leaves = tasks.compactMap { pending[$0.id] == nil ? $0.id : nil }
+        while let id = leaves.popLast() {
+            guard let parent = parents[id] else { continue }
+            if let child = result[id] {
+                var total = result[parent] ?? Activity()
+                total.working = total.working || child.working
+                total.waiting = total.waiting || child.waiting
+                total.finished = total.finished || child.finished
+                total.news += child.news
+                result[parent] = total
+            }
+            pending[parent, default: 0] -= 1
+            if pending[parent] == 0 { leaves.append(parent) }
+        }
+        return result
+    }
+
     /// One sidebar row per root. A family can be running and waiting at the same time.
     public struct Family<Project> {
         public let project: Project
         public let task: ProjectTask
+        public fileprivate(set) var members: [ProjectTask] = []
         public fileprivate(set) var running = false
         public fileprivate(set) var waiting = false
+        /// A branch with both kinds of activity appears once, under Waiting.
+        public var runningOnly: Bool { running && !waiting }
     }
 
     public static func families<Project>(
@@ -45,6 +123,7 @@ public enum KanbanSettings {
                 indices[root.id] = index
                 rows.append(Family(project: project, task: root))
             }
+            rows[index].members.append(task)
             if task.status == .running { rows[index].running = true }
             if task.status == .waiting { rows[index].waiting = true }
         }

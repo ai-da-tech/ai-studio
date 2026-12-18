@@ -22,7 +22,7 @@ struct TaskWorkflowSheet: View {
     }
 
     private var entries: [TaskEntry] { workspace.entries[task.id] ?? [] }
-    private var busy: Bool { workspace.isWorking(task.id) || workspace.sessions[task.id]?.worksInBackground == true || workspace.subtasks(of: task.id).contains { workspace.isWorking($0.id) } }
+    private var busy: Bool { workspace.branchActivity[task.id]?.working == true }
     private var agents: [String] { workspace.agents.map(\.id) }
 
     var body: some View {

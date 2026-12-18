@@ -53,10 +53,14 @@ extension TaskWorkspace {
 
     @discardableResult
     /// A new task, or with `parent` a subtask of that one; any task can have subtasks, at any depth.
-    func create(title: String, details: String, source: TaskSource = .user, parent: ProjectTask.ID? = nil) -> ProjectTask? {
+    func create(title: String, details: String, source: TaskSource = .user, parent: ProjectTask.ID? = nil, files: [URL] = []) -> ProjectTask? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        return perform { try $0.add(ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, parentID: parent)) }
+        let task = ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, parentID: parent)
+        guard !files.isEmpty, let store else { return perform { try $0.add(task) } }
+        var saved: ProjectTask?
+        guard TaskAttachments.set(files, of: task.id, commit: { saved = try store.add(task) }) else { return nil }
+        return saved
     }
 
     /// A task's subtasks, oldest first.
@@ -187,20 +191,35 @@ extension TaskWorkspace {
     /// the tracker isn't told, its review being another thing.
     func looked(at id: ProjectTask.ID) {
         guard let task = task(id), task.status == .queued, sessions[id]?.isRunning != true else { return }
-        setStatus(.review, of: task, inTracker: false)
+        perform { try $0.transition(.review, of: id, origin: .opened) }
     }
 
-    /// Sets the status; with sync on for the task's source, the tracker's item moves along too, unless
-    /// `inTracker` is false, as when a report has just moved it.
     func setStatus(_ status: TaskStatus, of task: ProjectTask, inTracker: Bool = true) {
-        let changed = (self.task(task.id)?.status ?? task.status) != status
-        let closed = perform { try $0.setStatus(status, of: task.id) } ?? []
-        guard changed else { return }
+        do {
+            try applyStatus(status, of: task, origin: .user, inTracker: inTracker)
+            errorMessage = nil
+        } catch { errorMessage = error.localizedDescription }
+    }
+
+    /// Stop sessions and update trackers only after the whole change has committed.
+    private func applyStatus(_ status: TaskStatus, of task: ProjectTask, origin: TaskStore.StatusOrigin, inTracker: Bool) throws {
+        guard let store else { throw HostFailure(String(localized: "AI Studio’s database isn’t open, so tasks can’t be kept.")) }
+        let active = status.putsAside ? Set(sessions.compactMap { id, session in
+            session.isRunning || session.approval != nil || session.worksInBackground ? id : nil
+        }) : []
+        guard let result = try store.transition(status, of: task.id, origin: origin, activeSessions: active) else { return }
         if status == .done { Task { await releaseOwnCopy(task.id) } }
         statusChanges[task.id, default: 0] += 1
         if inTracker { pushStatus(status, of: task) }
-        closedWithGoal(closed, inTracker: inTracker)
-        if status.putsAside { putAside(task.id) }
+        closedWithGoal(result.closed, inTracker: inTracker)
+        if status.putsAside {
+            putAside(task.id)
+            for child in result.paused {
+                putAside(child.id)
+                statusChanges[child.id, default: 0] += 1
+                if inTracker { pushStatus(.queued, of: child) }
+            }
+        }
     }
 
     /// A task put aside — queued or in review, by the user or by a lead — stops its agent at once, with what it had
@@ -217,9 +236,7 @@ extension TaskWorkspace {
             // Its subagents and workflows too: a turn over with them still at work is a task at work.
             if session.isRunning || session.approval != nil || session.worksInBackground { session.stop() }
         }
-        for subtask in perform({ try $0.subtasks(of: taskID) }) ?? [] where subtask.status == .running || (subtask.status == .waiting && sessions[subtask.id]?.isRunning == true) {
-            setStatus(.queued, of: subtask)
-        }
+        pendingReports[taskID] = nil
     }
 
     /// The tasks a done one closed under it: their agents stop — a report of one would start the goal's lead again —
@@ -314,29 +331,39 @@ extension TaskWorkspace {
     }
 
     func remove(_ task: ProjectTask) {
+        let own = ownCopy(of: task.id)
+        guard perform({ try $0.remove(task.id) }) != nil else { return }
         sessions[task.id]?.discardConversation()
         sessions[task.id] = nil
         // Its worktrees go with it, unless work is left uncommitted in them.
-        if let own = ownCopy(of: task.id) {
+        if let own {
             let host = ProjectHosts.host(for: project)
             Task { for (folder, worktree) in own.folders { await TaskWorktrees.remove(worktree, of: folder, branch: own.branch, on: host) } }
         }
         // And the copies Xcode built it from on this Mac, if it had them.
         let homes = MacBuildCopy.homes(for: project)
         if !homes.isEmpty { Task { for home in homes { await MacBuildCopy.remove(task: "\(task.id)", from: home) } } }
-        perform { try $0.remove(task.id) }
         TaskAttachments.removeAll(of: task.id)
     }
 
     /// Starts keeping the task's history in step with the database.
-    func watchEntries(of id: ProjectTask.ID) {
-        guard let store, watched.insert(id).inserted else { return }
-        Task { [weak self] in
-            do {
-                for try await entries in store.entryChanges(of: id) { self?.entries[id] = entries }
-            } catch {
-                self?.errorMessage = error.localizedDescription
+    func watchEntries(of id: ProjectTask.ID) async {
+        guard let store else { return }
+        historyReaders[id, default: 0] += 1
+        defer {
+            historyReaders[id, default: 1] -= 1
+            if historyReaders[id] == 0 {
+                historyReaders[id] = nil
+                entries[id] = nil
             }
+        }
+        do {
+            for try await value in store.entryChanges(of: id) {
+                guard !Task.isCancelled else { return }
+                entries[id] = value
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 
@@ -356,6 +383,28 @@ extension TaskWorkspace {
         if UserDefaults.standard.bool(forKey: "StudioDemoActivity"), task(taskID)?.status == .waiting, shownTask != taskID { return true }
         #endif
         return finishedUnseen.contains(taskID)
+    }
+
+    var branchActivity: [UUID: KanbanSettings.Activity] {
+        let working = Set(sessions.compactMap { id, session in
+            session.isRunning || session.worksInBackground ? id : nil
+        })
+        let unread = finishedUnseen
+        let news = trackerNews
+        #if DEBUG
+        let demo = UserDefaults.standard.bool(forKey: "StudioDemoActivity")
+        #else
+        let demo = false
+        #endif
+        return KanbanSettings.activity(tasks) { task in
+            let waiting = task.status == .waiting && (task.assignee != nil || task.trackerState == nil)
+            return KanbanSettings.Activity(
+                working: working.contains(task.id) || (demo && task.status == .running),
+                waiting: waiting,
+                finished: unread.contains(task.id) || (demo && waiting && shownTask != task.id),
+                news: news[task.id] ?? 0
+            )
+        }
     }
 
     func session(for task: ProjectTask) -> AgentSession {
@@ -421,7 +470,7 @@ extension TaskWorkspace {
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
-            var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? [])
+            var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? (try? self.store?.entries(of: taskID)) ?? [])
             if let rules = self.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
                 briefing += "\n\n" + rules
             }
@@ -467,14 +516,8 @@ extension TaskWorkspace {
             let finish: [any Tool] = self.task(taskID).map(self.closesInTracker) == true ? [FinishTaskTool { [weak self] in
                 await MainActor.run {
                     guard let self, let task = self.task(taskID) else { return "The task is gone." }
-                    // Not while a task under it is at work or waits with questions: the user answers them first, and
-                    // Done would close them unanswered (the user, 2026-12-16).
-                    let open = (self.perform { try $0.subtasks(of: taskID) } ?? []).filter { $0.status == .running || $0.status == .waiting }
-                    if !open.isEmpty {
-                        return "Not done: " + open.map { "“\($0.title)” (@\($0.assignee ?? "nobody"), \($0.status.rawValue))" }.joined(separator: ", ")
-                            + " is still at work or waits for the user. Say in your answer what is left; the user closes the task."
-                    }
-                    self.setStatus(.done, of: task)
+                    do { try self.applyStatus(.done, of: task, origin: .agent, inTracker: true) }
+                    catch { return error.localizedDescription }
                     return nil
                 }
             }] : []
@@ -506,7 +549,6 @@ extension TaskWorkspace {
             }
         }
         #endif
-        watchEntries(of: task.id)
         return session
     }
 
@@ -542,7 +584,8 @@ extension TaskWorkspace {
 
     /// Follows the session: waiting while it asks the user, running again once answered.
     func approvalChanged(_ isWaiting: Bool, for task: ProjectTask) {
-        guard let current = self.task(task.id) else { return }
+        // Stopping a session clears approval before the observed task list sees the committed pause.
+        guard let current = try? store?.task(task.id) else { return }
         if isWaiting, current.status == .running {
             setStatus(.waiting, of: current)
             // A tool's request carries Allow and Deny in its notification; a plan is read in the task first.
@@ -674,7 +717,8 @@ extension TaskWorkspace {
             setStatus(.waiting, of: task)
         }
         if isLead(turn.agentID) {
-            // A goal stays at work while the tasks the lead gave out are; one waiting is the user's now, as the goal.
+            // Only direct assignments report back to this lead. Deeper work has its own coordinator.
+            guard !task.status.putsAside else { return }
             if turn.errorMessage == nil, task.status != .done, (perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) {
                 setStatus(.running, of: task)
             }
@@ -865,9 +909,9 @@ extension TaskWorkspace {
         }
         // Through the workspace: a task put aside stops its agent, one closed the tasks under it.
         let setStatus: @Sendable (ProjectTask.ID, TaskStatus) async throws -> Void = { [weak self] id, status in
-            await MainActor.run {
-                guard let self, let task = self.task(id) else { return }
-                self.setStatus(status, of: task, inTracker: false)
+            try await MainActor.run {
+                guard let self, let task = try self.store?.task(id) else { throw HostFailure("The task is gone.") }
+                try self.applyStatus(status, of: task, origin: .lead, inTracker: false)
             }
         }
         return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, closes: closes, setStatus: setStatus) { [weak self] taskID, agent, note in
@@ -879,7 +923,6 @@ extension TaskWorkspace {
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return String(localized: "The task is gone.") }
         guard let agent = agents.first(where: { $0.id == agentID }) else { return "No agent @\(agentID) on this project." }
         if sessions[taskID]?.isRunning == true { return "@\(task.assignee ?? agentID) is still working on this task; wait for its report." }
-        watchEntries(of: taskID)
         handOff(task, to: agent, note: note)
         return nil
     }
@@ -901,8 +944,8 @@ extension TaskWorkspace {
 
     func deliverReports(to goalID: ProjectTask.ID) {
         guard var queue = pendingReports[goalID], !queue.isEmpty, let goal = perform({ try $0.task(goalID) }) ?? nil else { return }
-        // A goal done meanwhile takes no more reports: they would set its lead to work again.
-        guard goal.status != .done else {
+        // A late report must not restart a goal the user paused or closed.
+        guard goal.status != .done, !goal.status.putsAside else {
             pendingReports[goalID] = nil
             return
         }

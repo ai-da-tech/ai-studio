@@ -135,7 +135,7 @@ final class TaskWorkspace {
             }
         }
     }
-    var watched: Set<ProjectTask.ID> = []
+    @ObservationIgnored var historyReaders: [ProjectTask.ID: Int] = [:]
     /// Reports for `@lead` that wait while it is busy, by goal.
     var pendingReports: [ProjectTask.ID: [String]] = [:]
     /// How many reports each goal has sent `@lead`, to stop a loop that never ends.

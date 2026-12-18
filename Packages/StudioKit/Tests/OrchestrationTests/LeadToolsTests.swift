@@ -104,7 +104,8 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
     #expect(try store.task(task.id)?.status == .running)
     try store.setStatus(.waiting, of: task.id)
-    let question = try store.add(ProjectTask(projectID: goal.projectID, title: "Which cluster?", status: .waiting, assignee: "devops", parentID: task.id))
+    let middle = try store.add(ProjectTask(projectID: goal.projectID, title: "Infrastructure", parentID: task.id))
+    let question = try store.add(ProjectTask(projectID: goal.projectID, title: "Which cluster?", status: .waiting, assignee: "devops", parentID: middle.id))
     await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
     try store.setStatus(.done, of: question.id)
     _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))

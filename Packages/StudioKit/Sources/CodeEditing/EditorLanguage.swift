@@ -114,6 +114,10 @@ public struct EditorProblem: Sendable, Equatable, Hashable {
         public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
+    public static func contains(start: (Int, Int), end: (Int, Int), point: (Int, Int)) -> Bool {
+        start == end ? point == start : start <= point && point < end
+    }
+
     public let start: (line: Int, character: Int)
     public let end: (line: Int, character: Int)
     public let severity: Severity
@@ -241,7 +245,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let (line, character) = Self.lineAndCharacter(of: offset, in: text)
         // Only where there is a problem: elsewhere refactorings would crowd every hover.
         guard problems.contains(where: { problem in
-            (problem.start.line, problem.start.character) <= (line, character) && (line, character) <= (problem.end.line, max(problem.end.character, problem.start.character + 1))
+            EditorProblem.contains(start: problem.start, end: problem.end, point: (line, character))
         }) else { return [] }
         return await fixes(line, character)
     }
@@ -253,7 +257,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         guard offset < text.length else { return nil }
         let (line, character) = Self.lineAndCharacter(of: offset, in: text)
         let here = problems.filter { problem in
-            (problem.start.line, problem.start.character) <= (line, character) && (line, character) <= (problem.end.line, max(problem.end.character, problem.start.character + 1))
+            EditorProblem.contains(start: problem.start, end: problem.end, point: (line, character))
         }.map(\.message)
         await sync(controller.text)
         let said = await hover(line, character)
@@ -676,6 +680,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     // MARK: Problems
 
     func showProblems() {
+        underlines?.invalidateHover()
         var lines: [Int: (EditorProblem.Severity, String)] = [:]
         for problem in problems where problem.severity <= .warning {
             let line = problem.start.line + 1
@@ -688,7 +693,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         marks?.problems = lines
         guard let controller else { return }
         // Drawn by a view of our own over the text: the editor's emphases repaint the text in one colour.
-        let textView = controller.textView!
+        guard let textView = controller.textView else { return }
         let layer: ProblemUnderlines
         if let existing = underlines, existing.superview === textView {
             layer = existing
@@ -703,8 +708,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let text = controller.text as NSString
         layer.marks = problems.filter { $0.severity <= .warning }.map { problem in
             let start = Self.offset(of: problem.start, in: text)
-            var end = Self.offset(of: problem.end, in: text)
-            if end <= start { end = min(start + 1, text.length) }
+            let end = Self.offset(of: problem.end, in: text)
             return (NSRange(location: start, length: max(end - start, 0)), problem.severity == .error ? DebugMarks.errorColor : DebugMarks.warningColor)
         }
         layer.textView = textView
@@ -730,7 +734,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         var lineStart = 0
         var index = 0
         while index < offset && index < text.length {
-            if text.character(at: index) == 10 {
+            let unit = text.character(at: index)
+            if unit == 10 || unit == 13 {
+                if unit == 13, index + 1 < min(offset, text.length), text.character(at: index + 1) == 10 { index += 1 }
                 line += 1
                 lineStart = index + 1
             }
@@ -743,12 +749,16 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         var line = 0
         var index = 0
         while line < position.line && index < text.length {
-            if text.character(at: index) == 10 { line += 1 }
+            let unit = text.character(at: index)
+            if unit == 10 || unit == 13 {
+                if unit == 13, index + 1 < text.length, text.character(at: index + 1) == 10 { index += 1 }
+                line += 1
+            }
             index += 1
         }
         var end = index
-        while end < text.length && text.character(at: end) != 10 { end += 1 }
-        return min(index + position.character, end)
+        while end < text.length && text.character(at: end) != 10 && text.character(at: end) != 13 { end += 1 }
+        return index + min(max(0, position.character), end - index)
     }
 }
 
@@ -876,7 +886,7 @@ final class ProblemUnderlines: NSView {
             close()
             return
         }
-        if let shownOffset, abs(shownOffset - offset) <= 2 { return }
+        if shownOffset == offset { return }
         close()
         // Resting the pointer half a second asks; moving on forgets it.
         rest = Task { @MainActor [weak self] in
@@ -889,6 +899,10 @@ final class ProblemUnderlines: NSView {
     }
 
     override func mouseExited(with event: NSEvent) {
+        invalidateHover()
+    }
+
+    func invalidateHover() {
         rest?.cancel()
         close()
     }
@@ -935,7 +949,16 @@ final class ProblemUnderlines: NSView {
         guard let layout = textView?.layoutManager else { return }
         for (range, color) in marks {
             color.setStroke()
-            for rect in layout.rectsFor(range: range) where rect.intersects(dirtyRect.insetBy(dx: 0, dy: -4)) {
+            let rects: [CGRect]
+            if range.length == 0 {
+                // A missing token has a position, including at EOF. Never mark the next character.
+                guard var caret = layout.rectForOffset(range.location) else { continue }
+                caret.size.width = 7
+                rects = [caret]
+            } else {
+                rects = layout.rectsFor(range: range)
+            }
+            for rect in rects where rect.intersects(dirtyRect.insetBy(dx: 0, dy: -4)) {
                 let wave = NSBezierPath()
                 wave.lineWidth = 1
                 let y = rect.maxY - 1.5

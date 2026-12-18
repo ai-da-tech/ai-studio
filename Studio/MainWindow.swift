@@ -353,11 +353,11 @@ struct MainWindow: View {
         #endif
         .sheet(item: $newTaskProject) { project in
             NewTaskSheet { title, details, files in
-                newTaskProject = nil
-                if let title, let task = workspaces.workspace(for: project).create(title: title, details: details) {
-                    TaskAttachments.set(files, of: task.id)
+                if let title {
+                    guard let task = workspaces.workspace(for: project).create(title: title, details: details, files: files) else { return }
                     selection = .task(project.id, task.id)
                 }
+                newTaskProject = nil
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: SidebarItem.openNotification)) { note in
@@ -553,7 +553,7 @@ private struct Sidebar: View {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
-                            ProjectTaskRows(workspace: workspaces.workspace(for: project)) { selection = .project(project.id) }
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project), selected: selectedRoot) { selection = .project(project.id) }
                         } label: {
                             ProjectLabel(project: project)
                                 // The same row clicked again changes no selection: the board comes back all the same.
@@ -636,15 +636,18 @@ private struct Sidebar: View {
         }
     }
 
-    /// The list's selection: an open chat shows as the Chats row, and choosing that row keeps the chat open; a
-    /// Setup tab shows as its row, which opens the tab it showed last.
+    /// Keep a subtask open in the detail view while highlighting its root in the list.
+    private var selectedRoot: UUID? {
+        guard case .task(let project, let id) = selection,
+              let workspace = workspaces.workspaces[project], let task = workspace.task(id) else { return nil }
+        return KanbanSettings.root(of: task, lookup: workspace.task).id
+    }
+
+    /// Chat and setup pages share a sidebar row with their siblings.
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
             get: {
-                if case .task(let project, let id) = selection,
-                   let workspace = workspaces.workspaces[project], let task = workspace.task(id) {
-                    return .task(project, KanbanSettings.root(of: task, lookup: workspace.task).id)
-                }
+                if case .task(let project, _) = selection, let selectedRoot { return .task(project, selectedRoot) }
                 if case .chat = selection { return .section(.chats) }
                 if case .section(let item) = selection, let group = item.setupGroup { return .section(group.items[0]) }
                 return selection
@@ -681,6 +684,7 @@ private struct Sidebar: View {
 // highlighted its tasks with it (the user, 2026-12-14).
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
+    let selected: UUID?
     /// Opens the project's board, where every task is.
     let showAll: () -> Void
 
@@ -692,35 +696,22 @@ private struct ProjectTaskRows: View {
     }
 
     /// The top tasks shown: the newest five, and any older one that waits for the user.
-    private var shownTop: (tasks: [ProjectTask], hidden: Int) {
-        let ids = Set(workspace.tasks.map(\.id))
-        // An automation's finished run is read in the Feed; one waiting for the user still shows.
-        let top = workspace.tasks.filter { ($0.parentID.map { !ids.contains($0) } ?? true) && workspace.isShown($0) && !Self.isFinishedRun($0) }
-            .sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
-        let shown = top.enumerated().filter { $0.offset < Self.shownCount || $0.element.status == .waiting }.map(\.element)
-        return (shown, top.count - shown.count)
+    private func shownTop(_ activity: [UUID: KanbanSettings.Activity]) -> (tasks: [ProjectTask], hidden: Int) {
+        KanbanSettings.sidebarRoots(workspace.tasks, selected: selected, limit: Self.shownCount, attention: Set(activity.keys)) {
+            workspace.isShown($0, hasActivity: activity[$0.id] != nil) && !Self.isFinishedRun($0)
+        }
     }
 
     /// Top tasks by tracker — Jira, GitLab, AI Studio's own — newest first, each followed by its subtasks and theirs,
     /// indented by depth.
     private func groups(_ top: [ProjectTask]) -> [(tracker: String, rows: [(task: ProjectTask, depth: Int)])] {
-        func rows(of tasks: [ProjectTask]) -> [(task: ProjectTask, depth: Int)] {
-            var result: [(task: ProjectTask, depth: Int)] = []
-            func add(_ task: ProjectTask, depth: Int) {
-                result.append((task, depth))
-                // Depth is capped so a cycle in old data can't run away.
-                guard depth < 8, expanded.contains(task.id) else { return }
-                for child in workspace.subtasks(of: task.id) { add(child, depth: depth + 1) }
-            }
-            for task in tasks { add(task, depth: 0) }
-            return result
-        }
         let byTracker = Dictionary(grouping: top, by: workspace.tracker(of:))
-        return byTracker.keys.sorted { ($0.isEmpty ? 1 : 0, $0) < ($1.isEmpty ? 1 : 0, $1) }.map { ($0, rows(of: byTracker[$0] ?? [])) }
+        return byTracker.keys.sorted { ($0.isEmpty ? 1 : 0, $0) < ($1.isEmpty ? 1 : 0, $1) }.map { ($0, KanbanSettings.rows(byTracker[$0] ?? [], expanded: expanded, children: workspace.subtasks)) }
     }
 
     var body: some View {
-        let (top, hidden) = shownTop
+        let activity = workspace.branchActivity
+        let (top, hidden) = shownTop(activity)
         let groups = groups(top)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
@@ -731,7 +722,7 @@ private struct ProjectTaskRows: View {
                     .selectionDisabled()
             }
             ForEach(group.rows, id: \.task.id) { row in
-                taskRow(row)
+                taskRow(row, activity: activity[row.task.id] ?? .init())
             }
         }
         if hidden > 0 {
@@ -748,14 +739,14 @@ private struct ProjectTaskRows: View {
         }
     }
 
-    private func taskRow(_ row: (task: ProjectTask, depth: Int)) -> some View {
+    private func taskRow(_ row: (task: ProjectTask, depth: Int), activity: KanbanSettings.Activity) -> some View {
         let task = row.task
         return HStack(spacing: 8) {
             if row.depth > 0 {
                 Rectangle()
                     .fill(StudioColor.hairline)
                     .frame(width: 1, height: 16)
-                    .padding(.leading, 3 + CGFloat(row.depth - 1) * 12)
+                    .padding(.leading, 3 + CGFloat(min(row.depth - 1, 6)) * 12)
             }
             if !workspace.subtasks(of: task.id).isEmpty {
                 Button {
@@ -775,15 +766,18 @@ private struct ProjectTaskRows: View {
                 Color.clear.frame(width: 14, height: 18)
                     .accessibilityHidden(true)
             }
-            let working = workspace.isWorking(task.id)
-            let finished = workspace.finishedUnseen(task.id)
-            let news = workspace.trackerNews[task.id] ?? 0
+            let working = row.depth == 0 && activity.working
+            let finished = row.depth == 0 && activity.finished
+            let news = row.depth == 0 ? activity.news : 0
             TaskActivityDot(status: task.status, isWorking: working, finished: finished)
             Text(verbatim: task.title)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .font(row.depth > 0 ? .callout : .body)
                 .fontWeight((finished && !working) || news > 0 ? .semibold : nil)
+            if row.depth == 0, activity.waiting, task.status != .waiting || working || finished {
+                Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+            }
             if news > 0 { TrackerNewsBadge(count: news, compact: true) }
             if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                 Spacer(minLength: 4)
@@ -792,7 +786,9 @@ private struct ProjectTaskRows: View {
                     .fixedSize()
             }
         }
-        .help(workspace.isWorking(task.id)
+        .help(activity.working && !workspace.isWorking(task.id)
+              ? Text("An agent is working")
+              : workspace.isWorking(task.id)
               ? Text("\(task.title) — @\(task.assignee ?? "agent") is working")
               : workspace.finishedUnseen(task.id)
               ? Text("\(task.title) — the agent finished; open it to see")
@@ -876,8 +872,14 @@ private struct GroupLabel: View {
 /// Who works on what now, and what waits for the user, across projects: the sidebar's foot and the menu bar menu show it.
 @MainActor
 enum AgentActivity {
+    static func families(projects: ProjectList, workspaces: TaskWorkspaces) -> [KanbanSettings.Family<Project>] {
+        KanbanSettings.families(items(projects: projects, workspaces: workspaces)) { project, id in
+            workspaces.workspaces[project.id]?.task(id)
+        }
+    }
+
     /// Waiting for the user first, then the newest.
-    static func items(projects: ProjectList, workspaces: TaskWorkspaces) -> [(project: Project, task: ProjectTask)] {
+    private static func items(projects: ProjectList, workspaces: TaskWorkspaces) -> [(project: Project, task: ProjectTask)] {
         var items: [(project: Project, task: ProjectTask)] = []
         for project in projects.projects {
             // Agents' work: a tracker's task a person has in progress, with no agent on it, isn't. Only projects
@@ -912,51 +914,46 @@ private struct ActivityCard: View {
     let openTask: (Project, ProjectTask) -> Void
 
     var body: some View {
-        let active = AgentActivity.items(projects: projects, workspaces: workspaces)
-        let items = KanbanSettings.families(active) { project, id in
-            workspaces.workspaces[project.id]?.task(id)
-        }
-        let running = items.filter(\.running).count
-        let summary: LocalizedStringKey = items.isEmpty ? "No agents running" : running > 0 ? "Working now: \(running)" : "Waiting for you"
-        VStack(alignment: .leading, spacing: 6) {
+        let items = AgentActivity.families(projects: projects, workspaces: workspaces)
+        let running = items.filter(\.runningOnly).count
+        let waiting = items.count - running
+        let busy = items.contains(where: \.running)
+        HStack(spacing: 8) {
             Button(action: openInbox) {
                 HStack(spacing: 8) {
-                    HaloMark(isThinking: running > 0)
+                    HaloMark(isThinking: busy)
                         .frame(width: 16, height: 16)
-                        .opacity(running > 0 ? 1 : 0.5)
-                    Text(summary)
-                        .foregroundStyle(items.isEmpty ? .secondary : .primary)
-                    Spacer()
+                        .opacity(items.isEmpty ? 0.5 : 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if items.isEmpty { Text("No agents running").foregroundStyle(.secondary) }
+                        if waiting > 0 { Text("Waiting for you: \(waiting)") }
+                        if running > 0 { Text("Working now: \(running)") }
+                    }
+                    Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Open Inbox")
-            ForEach(items.prefix(3), id: \.task.id) { item in
-                Button { openTask(item.project, item.task) } label: {
-                    HStack(spacing: 6) {
-                        if let agent = item.task.assignee {
-                            AgentAvatar(agentID: agent, size: 14)
-                        } else {
-                            StatusDot(status: item.running ? .running : .waiting)
-                        }
-                        Text(verbatim: item.task.title)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 0)
-                        if item.waiting {
-                            Image(systemName: "hand.raised.fill")
-                                .foregroundStyle(StudioColor.waiting)
-                                .help("Waits for you")
+            if !items.isEmpty {
+                Menu {
+                    ForEach(items, id: \.task.id) { item in
+                        Button { openTask(item.project, item.task) } label: {
+                            Label {
+                                Text(verbatim: item.task.title + " — " + item.project.name)
+                            } icon: {
+                                Image(systemName: item.waiting ? "hand.raised.fill" : "play.fill")
+                            }
                         }
                     }
-                    .contentShape(Rectangle())
+                } label: {
+                    Label("Active Tasks", systemImage: "chevron.down")
+                        .labelStyle(.iconOnly)
                 }
-                .buttonStyle(.plain)
-                .help(Text(verbatim: "\(item.project.name)" + (item.task.assignee.map { " · @\($0)" } ?? "")))
-            }
-            if items.count > 3 {
-                Text("And \(items.count - 3) more").foregroundStyle(.secondary)
+                .menuIndicator(.hidden)
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .help("Active Tasks")
             }
         }
         .font(.caption)

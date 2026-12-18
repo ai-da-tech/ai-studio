@@ -2,18 +2,19 @@ import Foundation
 
 /// Prepare a complete replacement alongside the task, then exchange directories on the same volume.
 public enum AttachmentFiles {
-    public static func replace(in folder: URL, with wanted: [URL]) throws -> [URL] {
+    public static func replace(in folder: URL, with wanted: [URL], commit: () throws -> Void = {}) throws -> [URL] {
         let manager = FileManager.default
         let existing = manager.fileExists(atPath: folder.path)
-        if wanted.isEmpty && !existing { return [] }
+        if wanted.isEmpty && !existing { try commit(); return [] }
         let stage = folder.deletingLastPathComponent().appending(path: ".attachments-\(UUID())", directoryHint: .isDirectory)
         try manager.createDirectory(at: stage, withIntermediateDirectories: true)
-        defer { try? manager.removeItem(at: stage) }
+        var cleanup = true
+        defer { if cleanup { try? manager.removeItem(at: stage) } }
         let local = wanted.filter { $0.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path }
         let kept = Set(local.map(\.lastPathComponent))
         if existing && local.count == wanted.count {
             let names = try manager.contentsOfDirectory(atPath: folder.path).filter { !$0.hasPrefix(".") }
-            if Set(names) == kept { return [] }
+            if Set(names) == kept { try commit(); return [] }
         }
         for name in kept {
             try manager.copyItem(at: folder.appending(path: name), to: stage.appending(path: name))
@@ -47,6 +48,20 @@ public enum AttachmentFiles {
             }
         } else {
             try manager.moveItem(at: stage, to: folder)
+        }
+        // Keep the original directory until the database accepts the change.
+        do {
+            try commit()
+        } catch {
+            if existing {
+                if renamex_np(stage.path, folder.path, UInt32(RENAME_SWAP)) != 0 {
+                    cleanup = false
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSFilePathErrorKey: stage.path])
+                }
+            } else {
+                try manager.removeItem(at: folder)
+            }
+            throw error
         }
         return added
     }

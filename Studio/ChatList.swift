@@ -17,7 +17,7 @@ final class ChatList {
     /// Where chats' spend goes.
     var usage: UsageStore?
     private var sessions: [Chat.ID: AgentSession] = [:]
-    private var watched: Set<Chat.ID> = []
+    @ObservationIgnored private var historyReaders: [Chat.ID: Int] = [:]
 
     /// What a chat is called until its first question names it.
     static var untitled: String { String(localized: "New Chat") }
@@ -48,7 +48,7 @@ final class ChatList {
 
     /// A chat to write in: an untouched one if there is, else a new one.
     func newChat() -> Chat? {
-        if let empty = chats.first(where: { $0.title == Self.untitled && (turns[$0.id] ?? []).isEmpty && sessions[$0.id]?.turns.isEmpty != false }) {
+        if let empty = chats.first(where: { $0.title == Self.untitled && (turns[$0.id] ?? (try? store?.turns(of: $0.id)))?.isEmpty == true && sessions[$0.id]?.turns.isEmpty != false }) {
             return empty
         }
         return perform { try $0.add(Chat(title: Self.untitled)) }
@@ -98,14 +98,23 @@ final class ChatList {
         reindex(chat.id)
     }
 
-    func watchTurns(of id: Chat.ID) {
-        guard let store, watched.insert(id).inserted else { return }
-        Task { [weak self] in
-            do {
-                for try await turns in store.turnChanges(of: id) { self?.turns[id] = turns }
-            } catch {
-                self?.errorMessage = error.localizedDescription
+    func watchTurns(of id: Chat.ID) async {
+        guard let store else { return }
+        historyReaders[id, default: 0] += 1
+        defer {
+            historyReaders[id, default: 1] -= 1
+            if historyReaders[id] == 0 {
+                historyReaders[id] = nil
+                turns[id] = nil
             }
+        }
+        do {
+            for try await value in store.turnChanges(of: id) {
+                guard !Task.isCancelled else { return }
+                turns[id] = value
+            }
+        } catch {
+            if !Task.isCancelled { errorMessage = error.localizedDescription }
         }
     }
 
@@ -231,7 +240,7 @@ struct ChatPage: View {
             }
         }
         .id(chat.id)
-        .onAppear { list.watchTurns(of: chat.id) }
+        .task(id: chat.id) { await list.watchTurns(of: chat.id) }
         #if DEBUG
         // `-StudioAsk <text>` asks it in the chat opened, for watching an answer come in.
         .task {

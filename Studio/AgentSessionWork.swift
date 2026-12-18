@@ -172,11 +172,11 @@ extension AgentSession {
 extension TaskWorkspace {
     /// What the user wrote while the task's agent worked, started as a subtask of its own with an agent of the same
     /// role, beside the work under way (the user, 2026-12-16).
-    func startSubtask(_ text: String, files: [URL], of task: ProjectTask) {
+    func startSubtask(_ text: String, files: [URL], of task: ProjectTask) -> Bool {
         let line = text.split(separator: "\n").first.map { String($0.prefix(80)) } ?? ""
-        guard let subtask = create(title: line.isEmpty ? String(localized: "Subtask") : line, details: text, parent: task.id) else { return }
-        if !files.isEmpty, !TaskAttachments.set(files, of: subtask.id) { return }
+        guard let subtask = create(title: line.isEmpty ? String(localized: "Subtask") : line, details: text, parent: task.id, files: files) else { return false }
         let agent = sessions[task.id]?.agent ?? agents.first { $0.id == task.assignee } ?? agents[0]
         handOff(subtask, to: agent, note: text)
+        return true
     }
 }

@@ -102,16 +102,14 @@ struct TaskOriginBadge: View {
 extension TaskWorkspace {
     /// The tracker a task came from by name, its top task's for a subtask; "" for a task made in AI Studio.
     func tracker(of task: ProjectTask) -> String {
-        var root = task
-        // Depth is capped so a cycle in old data can't run away.
-        for _ in 0..<8 { guard let parent = root.parentID.flatMap(self.task) else { break }; root = parent }
+        let root = KanbanSettings.root(of: task, lookup: self.task)
         return TaskOrigin(root, sources: project.taskSources)?.tracker ?? ""
     }
 
     /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
     /// tracker.
-    func isShown(_ task: ProjectTask) -> Bool {
-        isVisibleBeforeTrackerFilter(task, sidebar: true) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
+    func isShown(_ task: ProjectTask, hasActivity: Bool) -> Bool {
+        isVisibleBeforeTrackerFilter(task, sidebar: !hasActivity) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
     }
 
     func isVisibleBeforeTrackerFilter(_ task: ProjectTask, sidebar: Bool = false) -> Bool {
@@ -124,8 +122,7 @@ extension TaskWorkspace {
         }
         // Cancelled in its tracker before such tasks were taken away: hidden at once.
         if task.status == .done, SourceItem.namesCancelling(task.trackerState), shownTask != task.id { return false }
-        var root = task
-        for _ in 0..<8 { guard let parent = root.parentID.flatMap(self.task) else { break }; root = parent }
+        let root = KanbanSettings.root(of: task, lookup: self.task)
         if case .item(let sourceID, _, _) = root.source, project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false {
             return false
         }

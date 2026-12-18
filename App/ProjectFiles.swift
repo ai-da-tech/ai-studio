@@ -517,6 +517,7 @@ final class OpenFiles {
     private(set) var contents: [URL: Content] = [:]
     /// Where the files are read from and saved to; set to the project's host when its page opens.
     var host: any ProjectHost = LocalHost()
+    var changed: (URL, String) -> Void = { _, _ in }
     /// Told of each file saved, such as for Flutter's hot reload.
     var saved: (URL) -> Void = { _ in }
     /// The text to save in place of the editor's, as a formatter makes it; nil keeps it.
@@ -526,12 +527,14 @@ final class OpenFiles {
         if !urls.contains(url) { urls.append(url) }
         guard contents[url] == nil else { return }
         let host = host
+        let changed: (URL, String) -> Void = { [weak self] in self?.changed($0, $1) }
         let saved: (URL) -> Void = { [weak self] in self?.saved($0) }
         let beforeSave: (URL, String) async -> String? = { [weak self] url, text in await self?.beforeSave(url, text) }
         Task {
             let read = await Self.read(url, from: host)
+            guard urls.contains(url), contents[url] == nil else { return }
             contents[url] = switch read {
-            case .text(let text): .text(FileBuffer(url: url, text: text, host: host, didSave: saved, beforeSave: beforeSave))
+            case .text(let text): .text(FileBuffer(url: url, text: text, host: host, didSave: saved, didChange: changed, beforeSave: beforeSave))
             case .image(let data): NSImage(data: data).map { .image($0) } ?? .unreadable(String(localized: "The image can’t be read."))
             case .binary(let size): .binary(size: size)
             case .unreadable(let message): .unreadable(message)
@@ -619,21 +622,23 @@ final class OpenFiles {
 final class FileBuffer {
     let url: URL
     var text: String {
-        didSet { if text != oldValue { scheduleAutoSave() } }
+        didSet { if !text.utf8.elementsEqual(oldValue.utf8) { didChange(url, text); scheduleAutoSave() } }
     }
     private(set) var savedText: String
     @ObservationIgnored private var autoSave: Task<Void, Never>?
     private(set) var errorMessage: String?
     private let host: any ProjectHost
     private let didSave: (URL) -> Void
+    private let didChange: (URL, String) -> Void
     private let beforeSave: (URL, String) async -> String?
 
-    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }, beforeSave: @escaping (URL, String) async -> String? = { _, _ in nil }) {
+    init(url: URL, text: String, host: any ProjectHost, didSave: @escaping (URL) -> Void = { _ in }, didChange: @escaping (URL, String) -> Void = { _, _ in }, beforeSave: @escaping (URL, String) async -> String? = { _, _ in nil }) {
         self.url = url
         self.text = text
         self.savedText = text
         self.host = host
         self.didSave = didSave
+        self.didChange = didChange
         self.beforeSave = beforeSave
     }
 
@@ -655,7 +660,8 @@ final class FileBuffer {
     func save(formatting: Bool = true) async -> Bool {
         autoSave?.cancel()
         // Formatted first when Settings → Editor says so; the editor shows what was saved.
-        if formatting, let formatted = await beforeSave(url, text) { text = formatted }
+        let original = text
+        if formatting, let formatted = await beforeSave(url, original), text == original { text = formatted }
         let saving = text
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
@@ -717,7 +723,8 @@ struct FileViewer: View {
         guard let buffer = files.buffer(url) else { return }
         let defaults = UserDefaults.standard
         let tab = defaults.object(forKey: EditorSettings.Key.tabWidth) as? Int ?? EditorSettings.Defaults.tabWidth
-        if let formatted = await languages.format(url, text: buffer.text, tabSize: tab, insertSpaces: !defaults.bool(forKey: EditorSettings.Key.indentWithTabs)) {
+        let original = buffer.text
+        if let formatted = await languages.format(url, text: original, tabSize: tab, insertSpaces: !defaults.bool(forKey: EditorSettings.Key.indentWithTabs)), buffer.text == original {
             buffer.text = formatted
         }
     }
@@ -787,7 +794,7 @@ struct FileViewer: View {
                         .lineLimit(1)
                 }
                 if let languages, let (spec, _) = languages.main(for: url.path(percentEncoded: false)) {
-                    LanguageStatus(spec: spec, languages: languages, problems: languages.problems[url.path(percentEncoded: false)] ?? [])
+                    LanguageStatus(spec: spec, languages: languages, report: languages.problems[url.path(percentEncoded: false)])
                     if languages.status[spec.id] == .running {
                         Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }
                             .buttonStyle(.borderless)
@@ -898,11 +905,10 @@ struct FileViewer: View {
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))
-                    // The gutter's Run, Debug and Profile marks follow the text, and the language server hears of it.
+                    // The gutter's Run, Debug and Profile marks follow the text.
                     .task(id: buffer.text) {
-                        try? await Task.sleep(for: .milliseconds(300))
+                        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
                         marks?.entryLines = Set(EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text).map(\.line))
-                        languages?.changed(url, text: buffer.text)
                     }
             case .image(let image)?:
                 ScrollView([.vertical, .horizontal]) {
@@ -1030,18 +1036,23 @@ private struct PubspecBar: View {
 private struct LanguageStatus: View {
     let spec: LanguageServerSpec
     let languages: ProjectLanguages
-    let problems: [EditorProblem]
+    let report: [EditorProblem]?
     @State private var installing = false
 
     var body: some View {
         switch languages.status[spec.id] {
         case .running?:
+            let problems = report ?? []
             let errors = problems.filter { $0.severity == .error }.count
             let warnings = problems.filter { $0.severity == .warning }.count
             HStack(spacing: 6) {
                 if errors > 0 { Label("\(errors)", systemImage: "xmark.circle.fill").foregroundStyle(StudioColor.failure) }
                 if warnings > 0 { Label("\(warnings)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting) }
-                if errors == 0 && warnings == 0 { Image(systemName: "checkmark.circle").foregroundStyle(StudioColor.success) }
+                if report == nil {
+                    Image(systemName: "circle.dotted").foregroundStyle(.secondary)
+                } else if errors == 0 && warnings == 0 {
+                    Image(systemName: "checkmark.circle").foregroundStyle(StudioColor.success)
+                }
             }
             .font(.caption)
             .help(Text(verbatim: problems.isEmpty ? spec.title : problems.prefix(12).map { "\($0.start.line + 1): \($0.message)" }.joined(separator: "\n")))

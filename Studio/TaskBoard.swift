@@ -17,6 +17,7 @@ struct TaskBoard: View {
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 
     var body: some View {
+        let activity = workspace.branchActivity
         let cards = workspace.tasks.filter {
             Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays)
                 && workspace.isVisibleBeforeTrackerFilter($0)
@@ -41,7 +42,7 @@ struct TaskBoard: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Self.columns, id: \.self) { status in
-                        BoardColumn(status: status, tasks: (columns[status] ?? []).sorted { $0.createdAt > $1.createdAt }, workspace: workspace, open: open)
+                        BoardColumn(status: status, tasks: (columns[status] ?? []).sorted { $0.createdAt > $1.createdAt }, workspace: workspace, activity: activity, open: open)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -60,6 +61,7 @@ private struct BoardColumn: View {
     let status: TaskStatus
     let tasks: [ProjectTask]
     let workspace: TaskWorkspace
+    let activity: [UUID: KanbanSettings.Activity]
     let open: (ProjectTask.ID) -> Void
     @State private var targeted = false
     @State private var renaming: ProjectTask?
@@ -79,8 +81,7 @@ private struct BoardColumn: View {
                 LazyVStack(spacing: 8) {
                     ForEach(tasks) { task in
                         BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources,
-                                  isWorking: workspace.isWorking(task.id), finished: workspace.finishedUnseen(task.id),
-                                  news: workspace.trackerNews[task.id] ?? 0)
+                                  activity: activity[task.id] ?? .init())
                             .onTapGesture { open(task.id) }
                             .draggable(task.id.uuidString) {
                                 BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
@@ -124,26 +125,29 @@ private struct BoardCard: View {
     var subtasks: [ProjectTask] = []
     /// The project's task sources, which tell where the task came from.
     var sources: [TaskSourceConfig] = []
-    /// An agent works on it now: its border breathes and it says so.
-    var isWorking = false
-    /// Its agent finished while it wasn't open: green until opened.
-    var finished = false
-    /// New comments in its tracker since it was last opened.
-    var news = 0
+    var activity = KanbanSettings.Activity()
+    private var isWorking: Bool { activity.working }
+    private var finished: Bool { activity.finished }
+    private var news: Int { activity.news }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isWorking || finished || news > 0 {
+            if isWorking || finished || news > 0 || activity.waiting {
                 HStack(spacing: 5) {
                     if isWorking || finished {
                         TaskActivityDot(status: task.status, isWorking: isWorking, finished: finished)
                         Text(isWorking ? "Working…" : "Finished — open to see")
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(isWorking ? StudioColor.accent : StudioColor.success)
                     }
+                    if activity.waiting {
+                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+                    }
                     if news > 0 {
                         if isWorking || finished { Spacer(minLength: 4) }
-                        TrackerNewsBadge(count: news)
+                        TrackerNewsBadge(count: news, compact: isWorking || finished)
                     }
                 }
             }
@@ -260,10 +264,10 @@ struct TaskSourcesSyncLine: View {
                     Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.tertiary)
                     Text("Task sources read \(last, style: .relative) ago").font(.caption).foregroundStyle(.tertiary)
                 }
-                Button("Read Task Sources") { workspace.syncSources(now: true) }
+                Button("Read Task Sources", systemImage: "arrow.clockwise") { workspace.syncSources(now: true) }
                     .help("Refresh sources and restore deleted cards for open items that still match their filters.")
                     .controlSize(.small)
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.bordered)
                     .disabled(workspace.isSyncing)
             }
         }

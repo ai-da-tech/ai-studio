@@ -16,6 +16,15 @@ import Testing
         try AttachmentFiles.replace(in: folder, with: [source, root.appending(path: "missing")])
     }
     #expect(try String(contentsOf: original, encoding: .utf8) == "original")
+    #expect(throws: CocoaError.self) {
+        try AttachmentFiles.replace(in: folder, with: [source]) { throw CocoaError(.fileWriteUnknown) }
+    }
+    #expect(try String(contentsOf: original, encoding: .utf8) == "original")
+    let fresh = root.appending(path: "new")
+    #expect(throws: CocoaError.self) {
+        try AttachmentFiles.replace(in: fresh, with: [source]) { throw CocoaError(.fileWriteUnknown) }
+    }
+    #expect(!FileManager.default.fileExists(atPath: fresh.path))
     let extra = try AttachmentFiles.replace(in: folder, with: [source, original])
     #expect(extra.first?.lastPathComponent == "notes 2.txt")
     #expect(try String(contentsOf: original, encoding: .utf8) == "original")

@@ -16,7 +16,7 @@ struct DebugControls: View {
                 } label: {
                     Image(systemName: "ladybug.fill")
                         .foregroundStyle(debugger.isActive ? StudioColor.waiting : StudioColor.success)
-                        .toolbarIcon()
+                        .toolbarIcon("Debug")
                         .overlay(alignment: .topTrailing) {
                             // Something is being debugged: a pulsing dot, seen with the panel closed too.
                             if debugger.isActive {

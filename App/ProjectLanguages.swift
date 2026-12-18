@@ -40,9 +40,23 @@ final class ProjectLanguages {
     private(set) var forwardStack: [EditorLocation] = []
 
     @ObservationIgnored private var servers: [String: Task<LanguageServer?, Never>] = [:]
+    @ObservationIgnored private var retried = Set<String>()
     @ObservationIgnored private var editors: [String: EditorLanguage] = [:]
-    /// The text each open file had when last sent, so an unchanged one isn't sent again.
-    @ObservationIgnored private var sent: [String: String] = [:]
+    @ObservationIgnored private var current: [String: String] = [:]
+    @ObservationIgnored private var revisions: [String: UUID] = [:]
+    @ObservationIgnored private var scheduled: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var endpoints: [String: [String: Task<LanguageServer?, Never>]] = [:]
+    @ObservationIgnored private var tails: [String: [String: Task<Void, Never>]] = [:]
+
+    // Serialize notifications per document and server, including across close and immediate reopen.
+    private func enqueue(_ path: String, _ id: String, _ send: @escaping @Sendable (LanguageServer) async -> Void) {
+        guard let endpoint = endpoints[path]?[id] else { return }
+        let previous = tails[path]?[id]
+        tails[path, default: [:]][id] = Task {
+            await previous?.value
+            if let server = await endpoint.value { await send(server) }
+        }
+    }
 
     /// The editor's language support for a file, starting its server and opening the file there; nil for a
     /// file no server knows.
@@ -74,11 +88,26 @@ final class ProjectLanguages {
         language.fileName = url.lastPathComponent
         editors[path] = language
         language.problems = problems[path] ?? []
+        configure(language, url: url, spec: spec)
+        let ext = url.pathExtension.lowercased()
+        let revision = UUID()
+        revisions[path] = revision
+        current[path] = text
+        for each in [spec] + others(for: path) {
+            endpoints[path, default: [:]][each.id] = self.server(each, for: path)
+            let id = each.languages[ext] ?? languageID
+            enqueue(path, each.id) { await $0.open(path, languageID: id, text: text, revision: revision) }
+        }
+        return language
+    }
+
+    // Replace closures that captured the previous server, including completion and navigation.
+    private func configure(_ language: EditorLanguage, url: URL, spec: LanguageServerSpec) {
+        let path = url.path(percentEncoded: false)
         let server = self.server(spec, for: path)
         // Companions answer beside the main server: TypeScript in a Vue file's script, Angular in templates.
-        let ext = url.pathExtension.lowercased()
-        let companions = companions(for: path).map { (server: self.server($0, for: path), languageID: $0.languages[ext] ?? languageID) }
-        let all = [server] + companions.map(\.server)
+        let companions = companions(for: path).map { self.server($0, for: path) }
+        let all = [server] + companions
         language.complete = { line, character, trigger in
             // Every server at once, each answer in its place: the main server's first, then the companions'.
             let answers = await withTaskGroup(of: (Int, [(LSPCompletion, LanguageServer)], Bool).self) { group in
@@ -131,9 +160,6 @@ final class ProjectLanguages {
             }
             return nil
         }
-        for companion in companions {
-            Task { await companion.server.value?.open(path, languageID: companion.languageID, text: text) }
-        }
         // What Vue's server asks tsserver goes to the TypeScript server of the same file.
         if spec.id == "vue", let typescript = LanguageServerSpec.all.first(where: { $0.id == "typescript" }) {
             let tsserver = self.server(typescript, for: path)
@@ -147,20 +173,12 @@ final class ProjectLanguages {
         language.open = { [weak self] location in self?.go(to: location) }
         language.fixes = { [weak self] line, character in await self?.fixes(path, line: line, character: character) ?? [] }
         language.sync = { [weak self] text in await self?.sync(url, text: text) }
-        // Linters beside it, such as Ruff for Python: their problems only.
-        for linter in LanguageServerSpec.linters(for: url.lastPathComponent) {
-            let lint = self.server(linter, for: path)
-            Task { await lint.value?.open(path, languageID: languageID, text: text) }
-        }
-        sent[path] = text
         Task { [weak language] in
             guard let server = await server.value else { return }
             var triggers = await server.triggerCharacters
-            for companion in companions { if let other = await companion.server.value { triggers.formUnion(await other.triggerCharacters) } }
+            for companion in companions { if let other = await companion.value { triggers.formUnion(await other.triggerCharacters) } }
             if !triggers.isEmpty { language?.triggerCharacters = triggers }
-            await server.open(path, languageID: languageID, text: text)
         }
-        return language
     }
 
     // MARK: Navigation
@@ -246,7 +264,7 @@ final class ProjectLanguages {
             guard seen.insert("\(location.path):\(start.line):\(start.character)").inserted else { continue }
             if texts[location.path] == nil {
                 let text: String
-                if let open = sent[location.path] {
+                if let open = current[location.path] {
                     text = open
                 } else {
                     text = (try? await host.read(location.path)).map { String(decoding: $0, as: UTF8.self) } ?? ""
@@ -289,43 +307,63 @@ final class ProjectLanguages {
     /// Sends the text now and waits until the servers have it, before a question about it.
     func sync(_ url: URL, text: String) async {
         let path = url.path(percentEncoded: false)
-        guard editors[path] != nil, sent[path] != text, let (spec, _) = main(for: path) else { return }
-        sent[path] = text
-        for each in [spec] + others(for: path) {
-            await server(each, for: path).value?.change(path, text: text)
+        guard current[path] == text else { return }
+        flush(path)
+        for task in (tails[path] ?? [:]).values { await task.value }
+    }
+
+    private func invalidate(_ path: String) {
+        diagnostics[path] = nil
+        problemsBySource[path] = nil
+        if problems[path] != nil { problems[path] = nil }
+        editors[path]?.problems = []
+    }
+
+    func changed(_ url: URL, text: String) {
+        let path = url.path(percentEncoded: false)
+        guard let last = current[path], !last.utf8.elementsEqual(text.utf8) else { return }
+        current[path] = text
+        revisions[path] = UUID()
+        invalidate(path)
+        scheduled[path]?.cancel()
+        scheduled[path] = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            self?.flush(path)
         }
     }
 
-    /// The editor's text changed; a moment's pause has passed.
-    func changed(_ url: URL, text: String) {
-        let path = url.path(percentEncoded: false)
-        guard editors[path] != nil, sent[path] != text, let (spec, _) = main(for: path) else { return }
-        sent[path] = text
-        for each in [spec] + others(for: path) {
-            let server = self.server(each, for: path)
-            Task { await server.value?.change(path, text: text) }
+    private func flush(_ path: String) {
+        guard let timer = scheduled.removeValue(forKey: path), let text = current[path],
+              let revision = revisions[path] else { return }
+        timer.cancel()
+        for id in (endpoints[path] ?? [:]).keys {
+            enqueue(path, id) { await $0.change(path, text: text, revision: revision) }
         }
     }
 
     /// Fixes from each server with a problem at the position — the language's server and its linters — the
     /// preferred first.
     private func fixes(_ path: String, line: Int, character: Int) async -> [EditorFix] {
+        let revision = revisions[path]
         var found: [EditorFix] = []
         let here = LSPPosition(line: line, character: character)
         for (_, entry) in diagnostics[path] ?? [:] {
             let at = entry.items.filter { item in
-                (item.range.start.line, item.range.start.character) <= (line, character) && (line, character) <= (item.range.end.line, max(item.range.end.character, item.range.start.character + 1))
+                EditorProblem.contains(start: (item.range.start.line, item.range.start.character),
+                                       end: (item.range.end.line, item.range.end.character), point: (line, character))
             }
             let range = at.first?.range ?? LSPRange(start: here, end: here)
             let server = entry.server
             guard let actions = try? await server.codeActions(path, range: range, problems: at) else { continue }
             for action in actions {
                 found.append(EditorFix(title: action.title, isPreferred: action.isPreferred) { [weak self] in
+                    guard self?.revisions[path] == revision else { return }
                     if !action.edits.isEmpty { _ = await self?.apply(action.edits) }
                     if let command = action.command { try? await server.run(command) }
                 })
             }
         }
+        guard revisions[path] == revision else { return [] }
         return found.sorted { $0.isPreferred && !$1.isPreferred }
     }
 
@@ -337,7 +375,8 @@ final class ProjectLanguages {
     func format(_ url: URL, text: String, tabSize: Int, insertSpaces: Bool) async -> String? {
         let path = url.path(percentEncoded: false)
         guard let (spec, _) = main(for: path), let server = await server(spec, for: path).value, await server.formats else { return nil }
-        changed(url, text: text)
+        await sync(url, text: text)
+        guard current[path] == text else { return nil }
         guard let edits = try? await server.format(path, tabSize: tabSize, insertSpaces: insertSpaces), !edits.isEmpty else { return nil }
         let formatted = LSPTextEdit.apply(edits, to: text)
         return formatted == text ? nil : formatted
@@ -350,6 +389,7 @@ final class ProjectLanguages {
             throw LSPError(String(localized: "No language server runs for this file."))
         }
         guard await server.renames else { throw LSPError(String(localized: "This language's server can't rename.")) }
+        if let text = current[path] { await sync(url, text: text) }
         let edits = try await server.rename(path, at: LSPPosition(line: position.line, character: position.character), to: name)
         guard !edits.isEmpty else { throw LSPError(String(localized: "There is no symbol to rename here.")) }
         return edits
@@ -357,18 +397,27 @@ final class ProjectLanguages {
 
     func saved(_ url: URL) {
         let path = url.path(percentEncoded: false)
-        guard editors[path] != nil, let (spec, _) = main(for: path) else { return }
-        let server = self.server(spec, for: path)
-        Task { await server.value?.save(path) }
+        flush(path)
+        for id in (endpoints[path] ?? [:]).keys {
+            enqueue(path, id) { await $0.save(path) }
+        }
     }
 
     func closed(_ url: URL) {
         let path = url.path(percentEncoded: false)
-        guard editors.removeValue(forKey: path) != nil, let (spec, _) = main(for: path) else { return }
-        sent[path] = nil
-        for each in [spec] + others(for: path) {
-            let server = self.server(each, for: path)
-            Task { await server.value?.close(path) }
+        scheduled.removeValue(forKey: path)?.cancel()
+        revisions[path] = nil
+        current[path] = nil
+        invalidate(path)
+        editors[path] = nil
+        for id in (endpoints[path] ?? [:]).keys {
+            enqueue(path, id) { await $0.close(path) }
+        }
+        endpoints[path] = nil
+        let closing = tails[path] ?? [:]
+        Task { [weak self] in
+            for task in closing.values { await task.value }
+            if self?.tails[path] == closing { self?.tails[path] = nil }
         }
     }
 
@@ -389,17 +438,23 @@ final class ProjectLanguages {
         // Start again for the files open in that language.
         for key in servers.keys where key.hasPrefix(specID + "|") { servers[key] = nil }
         let open = editors.keys.filter { ([main(for: $0)?.spec].compactMap { $0 } + others(for: $0)).contains(spec) }
-        for path in open {
-            let server = self.server(spec, for: path)
-            let text = sent[path] ?? ""
-            let languageID = spec.languages[(path as NSString).pathExtension.lowercased()] ?? specID
-            Task { await server.value?.open(path, languageID: languageID, text: text) }
-        }
+        for path in open { reconnect(spec, path: path) }
+    }
+
+    private func reconnect(_ spec: LanguageServerSpec, path: String) {
+        guard let language = editors[path], let primary = main(for: path),
+              let text = current[path], let revision = revisions[path] else { return }
+        endpoints[path, default: [:]][spec.id] = server(spec, for: path)
+        let languageID = spec.languages[(path as NSString).pathExtension.lowercased()] ?? primary.languageID
+        enqueue(path, spec.id) { await $0.open(path, languageID: languageID, text: text, revision: revision) }
+        configure(language, url: URL(filePath: path), spec: primary.spec)
     }
 
     func stopAll() {
+        for path in editors.keys { closed(URL(filePath: path)) }
         let running = servers.values
         servers = [:]
+        retried.removeAll()
         Task { for task in running { await task.value?.stop() } }
     }
 
@@ -415,7 +470,7 @@ final class ProjectLanguages {
             do {
                 let server = try await LanguageServer.start(spec, root: root, on: host)
                 if !spec.isLinter { self?.status[spec.id] = .running }
-                self?.follow(server)
+                self?.follow(server, key: key)
                 // A command's edits come back as the server's own request.
                 await server.onApplyEdit { [weak self] edits in await self?.applyFromServer(edits) ?? false }
                 return server
@@ -433,22 +488,48 @@ final class ProjectLanguages {
         return task
     }
 
-    private func follow(_ server: LanguageServer) {
+    private func follow(_ server: LanguageServer, key: String) {
+        guard let owner = servers[key] else { return }
         Task { [weak self] in
             for await published in server.diagnostics {
+                guard let self else { return }
+                guard self.servers[key] == owner, self.endpoints[published.path]?[server.spec.id] == owner,
+                      self.revisions[published.path] == published.revision else { continue }
                 let list = published.items.map { item in
                     EditorProblem(start: (item.range.start.line, item.range.start.character), end: (item.range.end.line, item.range.end.character),
                                   severity: EditorProblem.Severity(rawValue: item.severity.rawValue) ?? .error,
                                   message: item.source.map { "\(item.message) (\($0))" } ?? item.message)
                 }
-                guard let self else { return }
                 self.problemsBySource[published.path, default: [:]][server.spec.id] = list
                 self.diagnostics[published.path, default: [:]][server.spec.id] = (server, published.items)
-                let all = (self.problemsBySource[published.path] ?? [:]).sorted { $0.key < $1.key }.flatMap(\.value)
-                self.problems[published.path] = all
-                self.editors[published.path]?.problems = all
+                self.refreshProblems(published.path)
             }
+            guard let self, self.servers[key] == owner else { return }
+            self.servers[key] = nil
+            let spec = server.spec
+            let affected = self.endpoints.keys.filter { self.endpoints[$0]?[spec.id] == owner }
+            for path in affected {
+                self.diagnostics[path]?[spec.id] = nil
+                self.problemsBySource[path]?[spec.id] = nil
+                self.refreshProblems(path)
+            }
+            guard !affected.isEmpty else { return }
+            // One automatic retry per root prevents a broken executable from looping.
+            guard self.retried.insert(key).inserted else {
+                if !spec.isLinter { self.status[spec.id] = .failed(String(localized: "Language server stopped unexpectedly.")) }
+                return
+            }
+            if !spec.isLinter { self.status[spec.id] = .starting }
+            for path in affected { self.reconnect(spec, path: path) }
         }
+    }
+
+    private func refreshProblems(_ path: String) {
+        var seen = Set<EditorProblem>()
+        let sources = problemsBySource[path] ?? [:]
+        let all = sources.sorted { $0.key < $1.key }.flatMap(\.value).filter { seen.insert($0).inserted }
+        problems[path] = sources.isEmpty ? nil : all
+        editors[path]?.problems = all
     }
 
     /// The file's main server and its language id; none for a server that needs a project root it isn't in.

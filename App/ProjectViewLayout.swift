@@ -24,6 +24,7 @@ extension ProjectView {
         let languages = workspace.languages
         languages.host = host
         let changes = workspace.changes
+        files.changed = { languages.changed($0, text: $1) }
         files.saved = {
             debugger.saved($0)
             languages.saved($0)
@@ -514,6 +515,15 @@ extension ProjectView {
 
     /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
     var showsRunning: Bool { layout != .modes || mode == .editor }
+    private var navigatorTitle: LocalizedStringKey {
+        switch mode {
+        case .databases: "Connections"
+        case .kubernetes: "Clusters"
+        case .team: "Team"
+        default: "Files"
+        }
+    }
+
     var showsPanelToggle: Bool { layout != .modes || mode != .agents }
     /// On Tasks with a task open, ⌥⌘0 is the task's panel — not while the board shows, the task gone.
     var showsTaskPanelToggle: Bool {
@@ -651,7 +661,7 @@ extension ProjectView {
                         Button(action: showBoard) {
                             Image(systemName: "rectangle.split.3x1")
                                 .foregroundStyle(taskID == nil && activeTab == .tasks ? StudioColor.accent : .secondary)
-                                .toolbarIcon()
+                                .toolbarIcon("Kanban")
                         }
                         .help("Kanban (⇧⌘B)")
                         .accessibilityLabel("Kanban")
@@ -661,7 +671,7 @@ extension ProjectView {
                     } label: {
                         Image(systemName: "rectangle.bottomthird.inset.filled")
                             .foregroundStyle(workspace.runs.showsPanel ? StudioColor.accent : .secondary)
-                            .toolbarIcon()
+                            .toolbarIcon("Bottom panel")
                     }
                     .keyboardShortcut("j")
                     .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
@@ -672,7 +682,7 @@ extension ProjectView {
                         } label: {
                             Image(systemName: "bubble.left.and.text.bubble.right")
                                 .foregroundStyle(showsChat ? StudioColor.accent : .secondary)
-                                .toolbarIcon()
+                                .toolbarIcon("Task chat")
                         }
                         .keyboardShortcut("0", modifiers: [.command, .control])
                         .help("Show or hide the task’s chat (⌃⌘0)")
@@ -687,12 +697,12 @@ extension ProjectView {
                             }
                         } label: {
                             Image(systemName: layout == .unified || filesOnRight ? "sidebar.right" : "sidebar.left")
-                                .foregroundStyle(showsSidePanel ? StudioColor.accent : .secondary)
-                                .toolbarIcon()
+                                .foregroundStyle((mode.isResource ? showsPanel : showsSidePanel) ? StudioColor.accent : .secondary)
+                                .toolbarIcon(navigatorTitle)
                         }
                         .keyboardShortcut("0", modifiers: [.command, .option])
-                        .help("Show or hide the files panel (⌥⌘0)")
-                        .accessibilityLabel("Files panel")
+                        .help(mode.isResource ? Text(navigatorTitle) : Text("Show or hide the files panel (⌥⌘0)"))
+                        .accessibilityLabel(Text(navigatorTitle))
                     } else if showsTaskPanelToggle {
                         #if !EDITOR_ONLY
                         PanelToggle(side: .trailing, shown: $showsTaskPanel, help: "Show or hide who took part and what the task spent (⌥⌘0)")

@@ -32,7 +32,7 @@ public struct LeadTools: Sendable {
         self.agents = agents.filter { $0 != lead }
         self.store = store
         self.closes = closes
-        self.setStatus = setStatus ?? { [store] id, status in _ = try store.setStatus(status, of: id) }
+        self.setStatus = setStatus ?? { [store] id, status in _ = try store.transition(status, of: id, origin: .lead) }
         self.dispatch = dispatch
     }
 
@@ -176,7 +176,7 @@ private struct SetStatus: Tool {
         // Not while its agent works, or a task under it works or waits with questions: Done would close them
         // unanswered (the user, 2026-12-16).
         if status == .done {
-            let open = ([task] + (try lead.store.subtasks(of: task.id))).filter { $0.status == .running || ($0.id != task.id && $0.status == .waiting) }
+            let open = (task.status == .running ? [task] : []) + (try lead.store.activeDescendants(of: task.id))
             if !open.isEmpty {
                 throw LeadFailure("\(LeadTools.shortID(task.id)) isn't done: " + open.map { "“\($0.title)” is \($0.status.rawValue)" }.joined(separator: ", ")
                                   + ". Say in your answer what is left; the user closes it.")

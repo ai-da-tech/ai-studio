@@ -66,3 +66,32 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(result.closedSubtasks.map(\.id) == [child.id])
     #expect(try database.tasks.task(child.id)?.status == .done)
 }
+
+@Test func openingAndPausingHaveDifferentEffectsOnDeepWork() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let store = database.tasks
+    let root = try store.add(ProjectTask(projectID: owner.id, title: "Root"))
+    let middle = try store.add(ProjectTask(projectID: owner.id, title: "Group", parentID: root.id))
+    let work = try store.add(ProjectTask(projectID: owner.id, title: "Build", status: .running, parentID: middle.id))
+    let approval = try store.add(ProjectTask(projectID: owner.id, title: "Approval", status: .waiting, parentID: middle.id))
+    let question = try store.add(ProjectTask(projectID: owner.id, title: "Question", status: .waiting, parentID: middle.id))
+    let unrelated = try store.add(ProjectTask(projectID: owner.id, title: "Other", status: .running))
+    _ = try store.transition(.review, of: root.id, origin: .opened)
+    #expect(try store.task(work.id)?.status == .running)
+    #expect(throws: TaskStore.UnfinishedTasks.self) {
+        try store.transition(.done, of: root.id, origin: .agent)
+    }
+    #expect(try store.task(root.id)?.status == .review)
+    #expect(try store.entries(of: root.id).count == 1)
+    let change = try #require(try store.transition(.queued, of: root.id, activeSessions: [approval.id]))
+    #expect(Set(change.paused.map(\.id)) == [work.id, approval.id])
+    #expect(try store.task(work.id)?.status == .queued)
+    #expect(try store.task(question.id)?.status == .waiting)
+    #expect(try store.task(unrelated.id)?.status == .running)
+    #expect(throws: TaskStore.UnfinishedTasks.self) {
+        try store.transition(.done, of: root.id, origin: .lead)
+    }
+    try store.setStatus(.done, of: root.id)
+    #expect(try store.task(question.id)?.status == .done)
+}

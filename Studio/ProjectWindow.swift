@@ -40,11 +40,11 @@ struct ProjectWindow: View {
                 }
                 .sheet(item: $newTaskProject) { project in
                     NewTaskSheet { title, details, files in
-                        newTaskProject = nil
-                        if let title, let task = workspaces.workspace(for: project).create(title: title, details: details) {
-                            TaskAttachments.set(files, of: task.id)
+                        if let title {
+                            guard let task = workspaces.workspace(for: project).create(title: title, details: details, files: files) else { return }
                             taskID = task.id
                         }
+                        newTaskProject = nil
                     }
                 }
             } else {

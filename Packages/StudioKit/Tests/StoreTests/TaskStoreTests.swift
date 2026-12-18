@@ -301,6 +301,16 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.append(TaskEntry(taskID: other.id, kind: .status(.waiting)))
     try database.tasks.append(TaskEntry(taskID: watched.id, kind: .status(.running)))
     #expect(try await updates.next()?.count == 1)
+    // A same-length edit changes neither the row count nor the timestamp.
+    let running = try #require(database.tasks.entries(of: watched.id).first)
+    try database.tasks.rewrite(running.id, as: .status(.waiting))
+    #expect(try await updates.next()?.first?.kind == .status(.waiting))
+    let later = TaskEntry(taskID: watched.id, kind: .status(.done))
+    try database.tasks.append(later)
+    #expect(try await updates.next()?.count == 2)
+    try database.tasks.retime(running.id, at: later.at.addingTimeInterval(-120))
+    let revised = try #require(try await updates.next()?.first)
+    #expect(abs(revised.at.timeIntervalSince(later.at) + 120) < 0.01)
     // A rewritten entry is seen too.
     let entry = try #require(database.tasks.entries(of: watched.id).first)
     try database.tasks.rewrite(entry.id, as: .status(.done))

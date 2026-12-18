@@ -353,6 +353,16 @@ public final class StudioDatabase: Sendable {
                 )
                 """)
         }
+        migrator.registerMigration("v35: track history edits") { db in
+            try db.execute(sql: """
+                ALTER TABLE taskEntry ADD COLUMN revision INTEGER NOT NULL DEFAULT 0;
+                CREATE TRIGGER taskEntryEdited AFTER UPDATE OF kind, at ON taskEntry
+                WHEN NEW.kind IS NOT OLD.kind OR NEW.at IS NOT OLD.at
+                BEGIN
+                    UPDATE taskEntry SET revision = revision + 1 WHERE id = NEW.id;
+                END;
+                """)
+        }
         return migrator
     }
 }

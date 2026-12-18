@@ -426,6 +426,13 @@ final class ProjectDatabases {
         if selection == nil { selection = firstPlace(of: name) }
     }
 
+    func overview(of name: String) -> DatabaseItem? {
+        if sqlBrowser(name)?.session != nil || redisBrowser(name)?.session != nil {
+            return .server(connection: name)
+        }
+        return firstPlace(of: name)
+    }
+
     /// Where a connection opens when it is connected by hand.
     private func firstPlace(of name: String) -> DatabaseItem? {
         if browser(name)?.session != nil { return .server(connection: name) }
@@ -729,7 +736,7 @@ struct DatabasesPage: View {
                         // Nothing chosen and a connection failed: why, in the middle, rather than an empty page.
                         ConnectionUnreachable(name: name, message: message) { Task { await model.reconnect(name) } }
                     } else {
-                        chooseOne
+                        chooseOne(servers)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -813,23 +820,54 @@ struct DatabasesPage: View {
         return { removing = name }
     }
 
-    /// Nothing chosen: what to do next, in the middle rather than a pale line.
-    private var chooseOne: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "cylinder.split.1x2")
-                .font(.largeTitle)
-                .foregroundStyle(.tertiary)
-            Text("Choose a database")
-                .font(.headline)
-            Text("Pick a table, collection or key in the panel on the side to read it here, or add another connection.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 380)
-            Button("Add a Database…") { adding = true }
-                .buttonStyle(.borderedProminent)
+    private func chooseOne(_ servers: [DatabaseServer]) -> some View {
+        ConnectionOverview(title: "Choose a database",
+                           hint: "Select a connection below or choose a table, collection or key in the side panel.") {
+            ForEach(NavigatorOrder.shared.sorted(model.connections, "db", name: \.name), id: \.name) { connection in
+                let name = connection.name
+                let disconnected = model.disconnected.contains(name)
+                let destination = model.overview(of: name)
+                ConnectionChoice(name: name, icon: icon(of: name), reconnect: disconnected) {
+                    if disconnected {
+                        Task { await model.connectAgain(name) }
+                    } else {
+                        model.selection = destination
+                    }
+                }
+                .disabled(!disconnected && destination == nil)
+            }
+            ForEach(servers, id: \.name) { server in
+                if server.kind == .sql {
+                    ConnectionChoice(name: server.name, icon: "cylinder.split.1x2") {
+                        model.selection = .console(server: server.name)
+                    }
+                } else {
+                    DisclosureGroup {
+                        ForEach(model.databases[server.name] ?? [], id: \.self) { database in
+                            DisclosureGroup(database) {
+                                if let collections = model.collections(of: database, on: server.name) {
+                                    if collections.isEmpty { Text("No collections match.").foregroundStyle(.secondary) }
+                                    ForEach(collections, id: \.self) { collection in
+                                        ConnectionChoice(name: collection, icon: "doc.on.doc") {
+                                            model.selection = .collection(server: server.name, database: database, name: collection)
+                                        }
+                                    }
+                                } else {
+                                    Text("Loading…").onAppear { model.loadCollections(of: database, on: server) }
+                                }
+                            }
+                        }
+                        if let error = model.errors[server.name] {
+                            Text(verbatim: error).foregroundStyle(StudioColor.failure)
+                        }
+                    } label: {
+                        Label { Text(verbatim: server.name) } icon: { Image(systemName: "leaf") }
+                    }
+                    .padding(12)
+                }
+            }
+            Button("Add a Database…") { adding = true }.buttonStyle(.borderedProminent).padding(.top, 10)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var empty: some View {

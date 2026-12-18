@@ -10,6 +10,7 @@ import SwiftUI
 final class MenuBarPulse {
     private(set) var working = 0
     private(set) var waiting = 0
+    private var animating = false
     private(set) var frame = 0
     private var loop: Task<Void, Never>?
 
@@ -27,7 +28,7 @@ final class MenuBarPulse {
     private static let waitingImage = StudioGlyph.image(badge: true)
 
     var image: NSImage {
-        if working > 0 { return (waiting > 0 ? Self.pulseWaiting : Self.pulse)[frame % Self.frames] }
+        if animating { return (waiting > 0 ? Self.pulseWaiting : Self.pulse)[frame % Self.frames] }
         return waiting > 0 ? Self.waitingImage : StudioGlyph.menuBar
     }
 
@@ -37,14 +38,17 @@ final class MenuBarPulse {
             var polling = ActivityPolling()
             while !Task.isCancelled, let self {
                 if polling.shouldSample {
-                    let items = AgentActivity.items(projects: projects, workspaces: workspaces)
-                    let working = items.filter { $0.task.status == .running }.count
-                    let waiting = items.count - working
+                    let items = AgentActivity.families(projects: projects, workspaces: workspaces)
+                    // A mixed branch appears under Waiting once, but its running work still animates.
+                    let active = items.contains(where: \.running)
+                    if active != animating { animating = active }
+                    let working = items.filter(\.runningOnly).count
+                    let waiting = items.filter(\.waiting).count
                     if working != self.working { self.working = working }
                     if waiting != self.waiting { self.waiting = waiting }
                 }
-                if self.working > 0 { self.frame = (self.frame + 1) % Self.frames }
-                let delay = polling.advance(working: self.working > 0)
+                if self.animating { self.frame = (self.frame + 1) % Self.frames }
+                let delay = polling.advance(working: self.animating)
                 try? await Task.sleep(for: delay)
             }
         }

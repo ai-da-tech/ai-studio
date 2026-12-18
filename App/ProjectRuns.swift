@@ -182,18 +182,14 @@ final class ProjectRuns {
             shownSessionID = session.id
             showsPanel = true
             panelTab = .run
-            session.preparing(String(localized: "Bringing the working copy to this Mac…"))
             let host = self.host
-            Task {
-                do {
-                    let copy = try await macCopy(repository)
-                    let moved = configuration.onMacCopy(copy, of: repository)
-                    let notes = await LocalhostBridge.prepare(texts: moved.texts, device: moved.device, projectHost: host)
-                    session.start(on: LocalHost(), preface: ([String(localized: "Runs on this Mac from a copy of the working copy: \(copy)")] + notes).map { $0 + "\n" }.joined(),
-                                  configuration: moved)
-                } catch {
-                    session.fail(error.localizedDescription)
-                }
+            session.prepare(String(localized: "Bringing the working copy to this Mac…")) {
+                let copy = try await macCopy(repository)
+                try Task.checkCancellation()
+                let moved = configuration.onMacCopy(copy, of: repository)
+                let notes = await LocalhostBridge.prepare(texts: moved.texts, device: moved.device, projectHost: host)
+                let preface = ([String(localized: "Runs on this Mac from a copy of the working copy: \(copy)")] + notes).map { $0 + "\n" }.joined()
+                return { session.start(on: LocalHost(), preface: preface, configuration: moved) }
             }
             return
         }
@@ -229,23 +225,25 @@ final class ProjectRuns {
         guard !missing.isEmpty || sandbox != nil || device != nil else { session.start(on: host, preface: notes.map { $0 + "\n" }.joined()); return }
         let host = self.host
         let folders = self.folders
-        session.preparing(!missing.isEmpty ? String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…")
+        session.prepare(!missing.isEmpty ? String(localized: "Installing \(missing.map(\.title).joined(separator: ", ")) for docker…")
                           : sandbox != nil ? String(localized: "Checking the hosts the images’ builds need…")
-                          : String(localized: "Bringing the localhost ports to the device…"))
-        Task { [notes] in
+                          : String(localized: "Bringing the localhost ports to the device…")) { [notes] in
             var notes = notes
             if let device {
                 notes += await LocalhostBridge.prepare(texts: configuration.texts, device: device, projectHost: nil)
             }
+            try Task.checkCancellation()
             if let sandbox {
                 let allowed = builds ? await DockerfileHosts.allowForBuild(in: sandbox, folders: folders) : []
                 if !allowed.isEmpty {
                     notes.append(String(localized: "[Allowed in the sandbox for the images’ builds, as the project’s Dockerfiles fetch from them: \(allowed.joined(separator: ", "))]"))
                 }
+                try Task.checkCancellation()
                 let missingDevices = await SandboxDevices.ensure(in: sandbox, folders: folders)
                 if !missingDevices.isEmpty {
                     notes.append(String(localized: "[The sandbox couldn’t make \(missingDevices.joined(separator: ", ")), which the project’s compose files give their containers: those containers won’t start]"))
                 }
+                try Task.checkCancellation()
                 let emulation = await ForeignPlatforms.prepare(in: sandbox, folders: folders)
                 let platforms = emulation.platforms.joined(separator: ", ")
                 if emulation.failed {
@@ -257,13 +255,15 @@ final class ProjectRuns {
                 }
             }
             for plugin in missing {
+                try Task.checkCancellation()
                 do {
                     if let done = try await DockerPlugins.ensure(plugin) { notes.append(String(localized: "[\(done) installed into ~/.docker/cli-plugins]")) }
                 } catch {
                     notes.append(String(localized: "[\(plugin.title) couldn’t be installed: \(error.localizedDescription)]"))
                 }
             }
-            session.start(on: host, preface: notes.map { $0 + "\n" }.joined())
+            let preface = notes.map { $0 + "\n" }.joined()
+            return { session.start(on: host, preface: preface) }
         }
     }
 
@@ -345,7 +345,7 @@ final class RunSession: Identifiable {
     private var watching: Task<Void, Never>?
     private var command: RunningCommand?
     private var reading: Task<Void, Never>?
-    /// The wait for a Colima profile to come up, before the command runs.
+    /// Preparation and the subsequent Colima wait can both be interrupted by Stop.
     private var starting: Task<Void, Never>?
     /// Tells this start from an earlier one whose wait is still ending.
     private var startToken = UUID()
@@ -358,10 +358,30 @@ final class RunSession: Identifiable {
     }
 
     /// Shows what happens before it starts, such as a plugin being installed.
-    func preparing(_ note: String) {
+    func prepare(_ note: String, work: @escaping @MainActor () async throws -> @MainActor () -> Void) {
+        resetRun()
+        append(note + "\n")
+        starting = RunPreparation.start(work) { [weak self] result in
+            self?.starting = nil
+            switch result {
+            case .success(let launch): launch()
+            case .failure(let error): self?.fail(error.localizedDescription)
+            }
+        }
+    }
+
+    private func resetRun() {
+        command?.stop()
+        command = nil
+        reading?.cancel()
+        starting?.cancel()
+        starting = nil
+        startToken = UUID()
         clear()
         state = .running
-        append(note + "\n")
+        stopping = false
+        ready = false
+        watching?.cancel()
     }
 
     /// Says why it couldn't start.
@@ -375,18 +395,9 @@ final class RunSession: Identifiable {
     /// that isn't running: it is started, with its progress in the output, and the command runs once the engine answers.
     func start(on host: any ProjectHost, preface: String = "", configuration moved: RunConfiguration? = nil) {
         let configuration = moved ?? configuration
-        command?.stop()
-        command = nil
-        reading?.cancel()
-        starting?.cancel()
-        starting = nil
-        clear()
+        resetRun()
         append(preface)
         append("$ \(configuration.command)\n")
-        state = .running
-        stopping = false
-        ready = false
-        watching?.cancel()
         let engines = host is LocalHost ? DockerAutostart.targets(for: configuration.steps) : []
         guard !engines.isEmpty else { launch(on: host, configuration: configuration); return }
         let token = UUID()
@@ -478,7 +489,7 @@ final class RunSession: Identifiable {
         guard state == .running else { return }
         stopping = true
         watching?.cancel()
-        // Still waiting for Colima: the wait ends and the command never runs.
+        // Cancel preparation or the Colima wait before a command starts.
         if let starting {
             starting.cancel()
             self.starting = nil

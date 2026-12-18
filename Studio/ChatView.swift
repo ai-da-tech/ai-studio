@@ -17,7 +17,7 @@ struct ChatView<History: View>: View {
     /// Sends what was typed; asks the session's agent when not given.
     var send: ((String, [URL]) -> Void)?
     /// What the user writes while the agent works, started as a subtask with an agent of its own instead.
-    var startSubtask: ((String, [URL]) -> Void)?
+    var startSubtask: ((String, [URL]) -> Bool)?
     /// A task's subtasks, for the agents' line over the message field.
     var subtasks: [AgentMapTask] = []
     var openTask: ((UUID) -> Void)?
@@ -253,7 +253,7 @@ struct ChatComposer: View {
     let agents: [AgentProfile]
     var send: ((String, [URL]) -> Void)?
     var commands = ChatCommandContext()
-    var startSubtask: ((String, [URL]) -> Void)?
+    var startSubtask: ((String, [URL]) -> Bool)?
     /// What is typed and not sent yet, kept with the conversation: switching to another task and back left it empty
     /// (the user, 2026-12-14).
     private var draft: String {
@@ -638,7 +638,7 @@ struct ChatComposer: View {
     private func submitAsSubtask() {
         guard canSend, let startSubtask else { return }
         if voice.isListening { voice.stop() }
-        startSubtask(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments)
+        guard startSubtask(draft.trimmingCharacters(in: .whitespacesAndNewlines), attachments) else { return }
         draft = ""
         draftBeforeVoice = ""
         attachments = []

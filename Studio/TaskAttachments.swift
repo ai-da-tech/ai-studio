@@ -23,9 +23,9 @@ enum TaskAttachments {
     /// Makes the task's files `wanted`: those from elsewhere are copied in (a name taken gets a number), those of
     /// the task no longer wanted are deleted.
     @MainActor @discardableResult
-    static func set(_ wanted: [URL], of task: UUID) -> Bool {
+    static func set(_ wanted: [URL], of task: UUID, commit: () throws -> Void = {}) -> Bool {
         do {
-            let added = try AttachmentFiles.replace(in: folder(of: task), with: wanted)
+            let added = try AttachmentFiles.replace(in: folder(of: task), with: wanted, commit: commit)
             for target in added where isImage(target) {
                 let sidecar = sidecar(of: target)
                 let copies = agentCopies(of: target)

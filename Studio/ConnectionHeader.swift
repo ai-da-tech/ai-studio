@@ -43,10 +43,10 @@ struct ConnectionHeader: View {
     /// What it is, in a word, a symbol and a color, after its name — a cluster's environment, so production never
     /// looks like test (the user's review, 2026-12-16).
     var tag: ConnectionTag?
+    var separateDetails = false
     let reload: () -> Void
 
     var body: some View {
-        // One line, as a tree's connection: the name, then where it is in grey; what it is shows on hover.
         let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 5) {
@@ -77,7 +77,8 @@ struct ConnectionHeader: View {
                 Text(verbatim: name)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(problem == nil ? .primary : .secondary)
-                    .lineLimit(1)
+                    .lineLimit(separateDetails ? 2 : 1)
+                    .fixedSize(horizontal: false, vertical: true)
                     // Names that differ at the end (…-preprod, …-prod) stay told apart when cut.
                     .truncationMode(.middle)
                     .layoutPriority(1)
@@ -104,7 +105,7 @@ struct ConnectionHeader: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: tag.title))
                 }
-                if let place = shown.last {
+                if !separateDetails, let place = shown.last {
                     // Whole, cut in the middle while enough is left to read, or not at all: a lone "v" of a cluster's
                     // version told nothing (lime's long cluster names, 2026-12-17). Whole on hover.
                     ViewThatFits(in: .horizontal) {
@@ -134,6 +135,12 @@ struct ConnectionHeader: View {
                 .foregroundStyle(.secondary)
                 .help(help)
                 .accessibilityLabel(help)
+            }
+            if separateDetails, let version = shown.last {
+                Text(verbatim: version)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.leading, Self.nameOffset(folds: isExpanded != nil))
             }
             // Why it can't be reached, readable under it rather than only on hover.
             if let problem {

@@ -537,17 +537,7 @@ struct KubernetesPage: View {
                                 }
                             }
                         } else {
-                            VStack(spacing: 10) {
-                                Image(systemName: "helm").font(.largeTitle).foregroundStyle(.tertiary)
-                                Text("Choose a Cluster").font(.headline)
-                                Text("Open a cluster in the panel and pick Overview, Pods or another kind.")
-                                    .font(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .multilineTextAlignment(.center)
-                                Button("Add Clusters…") { addingClusters = true }
-                            }
-                            .frame(maxWidth: 420)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            clusterOverview
                         }
                     }
                     .frame(minWidth: 500, maxWidth: .infinity, maxHeight: .infinity)
@@ -724,6 +714,21 @@ struct KubernetesPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var clusterOverview: some View {
+        ConnectionOverview(title: "Choose a Cluster", hint: "Select a cluster to open its overview, or choose a resource in the side panel.") {
+            ForEach(NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.context.name), id: \.context.name) { cluster in
+                let name = cluster.context.name
+                let disconnected = model.disconnected.contains(name)
+                ConnectionChoice(name: cluster.title, icon: "helm", detail: cluster.title == name ? cluster.server : name,
+                                 reconnect: disconnected) {
+                    model.selection = KubeSelection(context: name, kind: KubeSelection.overview)
+                    if disconnected { Task { await model.connectAgain(name) } }
+                }
+            }
+            Button("Add Clusters…") { addingClusters = true }.padding(.top, 10)
+        }
+    }
+
     private var sidebar: some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             // In the order the user dragged them into.
@@ -771,7 +776,7 @@ struct KubernetesPage: View {
                                      isExpanded: folding.binding("kube", cluster.context.name),
                                      ownMenu: false, orderID: cluster.context.name,
                                      // The environment, only where the name says it plainly.
-                                     tag: cluster.context.environment.map(ConnectionTag.init)) {
+                                     tag: cluster.context.environment.map(ConnectionTag.init), separateDetails: true) {
                         Task { await cluster.reconnect() }
                     }
                     .onTreeAll { open in

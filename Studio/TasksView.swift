@@ -115,8 +115,8 @@ struct TaskDetail: View {
             workspace.looked(at: id)
         }
         .onDisappear { if workspace.shownTask == task.id { workspace.shownTask = nil } }
+        .task(id: task.id) { await workspace.watchEntries(of: task.id) }
         .onAppear {
-            workspace.watchEntries(of: task.id)
             #if DEBUG
             // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
@@ -198,21 +198,22 @@ struct TaskDetail: View {
         }
         .sheet(isPresented: $addingSubtask) {
             NewTaskSheet(title: "", details: "") { title, details, files in
-                addingSubtask = false
-                if let title, let subtask = workspace.create(title: title, details: details, parent: task.id) {
-                    TaskAttachments.set(files, of: subtask.id)
+                if let title {
+                    guard let subtask = workspace.create(title: title, details: details, parent: task.id, files: files) else { return }
                     open(subtask.id)
                 }
+                addingSubtask = false
             }
         }
         .renamingTask($renaming, in: workspace)
         .sheet(isPresented: $editing) {
             NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
-                editing = false
                 if let title {
-                    workspace.rename(task, to: title, details: details)
-                    TaskAttachments.set(files, of: task.id)
+                    guard let store = workspace.store, TaskAttachments.set(files, of: task.id, commit: {
+                        try store.rename(task.id, title: title.trimmingCharacters(in: .whitespacesAndNewlines), details: details)
+                    }) else { return }
                 }
+                editing = false
             }
         }
     }
@@ -657,8 +658,8 @@ private struct TaskTimeline: View, Equatable {
 
     var body: some View {
         content
-            // New files come with the task's history: a sync or a dropped file adds an entry.
-            .task(id: "\(task.id)-\(entries.count)") { files = TaskAttachments.files(of: task.id) }
+            // Editing attachments updates the task without adding a history entry.
+            .task(id: "\(task.id)-\(task.updatedAt.timeIntervalSinceReferenceDate)-\(entries.count)") { files = TaskAttachments.files(of: task.id) }
             // Another task opens with what fits of its own history.
             .onChange(of: task.id) { earlier = 0 }
     }
@@ -709,6 +710,7 @@ private struct TaskTimeline: View, Equatable {
                     .foregroundStyle(.secondary)
                 }
                 if !subtasks.isEmpty {
+                    let activity = workspace?.branchActivity ?? [:]
                     VStack(alignment: .leading, spacing: 0) {
                         HStack {
                             Text("Subtasks").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
@@ -720,8 +722,13 @@ private struct TaskTimeline: View, Equatable {
                         ForEach(subtasks) { subtask in
                             Button { open(subtask.id) } label: {
                                 HStack(spacing: 8) {
-                                    StatusDot(status: subtask.status)
+                                    let branch = activity[subtask.id] ?? .init()
+                                    TaskActivityDot(status: subtask.status, isWorking: branch.working, finished: branch.finished)
                                     Text(verbatim: subtask.title).lineLimit(1)
+                                    if branch.waiting {
+                                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+                                    }
+                                    if branch.news > 0 { TrackerNewsBadge(count: branch.news, compact: true) }
                                     Spacer()
                                     if let agent = subtask.assignee { Text(verbatim: "@\(agent)").font(.caption).foregroundStyle(.secondary) }
                                 }

@@ -2711,6 +2711,16 @@
         }
       }
     },
+    "Active Tasks": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активные задачи"
+          }
+        }
+      }
+    },
     "Open Inbox": {
       "localizations": {
         "ru": {
@@ -10419,6 +10429,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Перезапустить (⇧⌘F5)"
+          }
+        }
+      }
+    },
+    "Language server stopped unexpectedly.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковой сервер неожиданно завершил работу."
           }
         }
       }
@@ -59365,12 +59385,12 @@
         }
       }
     },
-    "Pick a table, collection or key in the panel on the side to read it here, or add another connection.": {
+    "Select a connection below or choose a table, collection or key in the side panel.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите таблицу, коллекцию или ключ в боковой панели, чтобы открыть их здесь, или добавьте ещё одно подключение."
+            "value": "Выберите подключение ниже или откройте таблицу, коллекцию или ключ на боковой панели."
           }
         }
       }
@@ -59425,12 +59445,12 @@
         }
       }
     },
-    "Open a cluster in the panel and pick Overview, Pods or another kind.": {
+    "Select a cluster to open its overview, or choose a resource in the side panel.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте кластер в панели и выберите Обзор, Поды или другой вид."
+            "value": "Откройте обзор кластера или выберите ресурс на боковой панели."
           }
         }
       }

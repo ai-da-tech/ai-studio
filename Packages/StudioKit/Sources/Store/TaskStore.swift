@@ -104,14 +104,70 @@ public struct TaskStore: Sendable {
     /// done closes the tasks under it, down every level; they are returned.
     @discardableResult
     public func setStatus(_ status: TaskStatus, of id: ProjectTask.ID) throws -> [ProjectTask] {
-        try writer.write { db in
-            guard var task = try ProjectTask.fetchOne(db, key: id), task.status != status else { return [] }
-            task.status = status
-            task.updatedAt = .now
-            try task.update(db)
-            try TaskEntry(taskID: id, kind: .status(status)).insert(db)
-            return status == .done ? try Self.closeSubtasks(of: task, db: db) : []
+        try transition(status, of: id)?.closed ?? []
+    }
+
+    public enum StatusOrigin: Sendable { case user, opened, agent, lead }
+
+    public struct StatusChange: Sendable {
+        public let closed: [ProjectTask]
+        public let paused: [ProjectTask]
+    }
+
+    public struct UnfinishedTasks: LocalizedError {
+        public let tasks: [ProjectTask]
+        public var errorDescription: String? {
+            "Not done: " + tasks.map { "“\($0.title)” (\($0.status.rawValue))" }.joined(separator: ", ")
+                + ". Say what is left. The user can close the task."
         }
+    }
+
+    /// Check blockers and write the entire branch in one transaction. Only explicit pauses stop agents.
+    public func transition(_ status: TaskStatus, of id: UUID, origin: StatusOrigin = .user,
+                           activeSessions: Set<UUID> = []) throws -> StatusChange? {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.status != status else { return nil }
+            if origin == .opened, task.status != .queued || status != .review { return nil }
+            if status == .done, origin == .agent || origin == .lead {
+                var blockers = try Self.activeDescendants(of: id, db: db)
+                if origin == .lead && task.status == .running { blockers.insert(task, at: 0) }
+                if !blockers.isEmpty { throw UnfinishedTasks(tasks: blockers) }
+            }
+            try Self.recordStatus(status, task: &task, db: db)
+            var paused: [ProjectTask] = []
+            if status.putsAside, origin != .opened {
+                for var child in try Self.activeDescendants(of: id, db: db)
+                where child.status == .running || activeSessions.contains(child.id) {
+                    try Self.recordStatus(.queued, task: &child, db: db)
+                    paused.append(child)
+                }
+            }
+            let closed = status == .done ? try Self.closeSubtasks(of: task, db: db) : []
+            return StatusChange(closed: closed, paused: paused)
+        }
+    }
+
+    private static func recordStatus(_ status: TaskStatus, task: inout ProjectTask, db: Database) throws {
+        task.status = status
+        task.updatedAt = .now
+        try task.update(db)
+        try TaskEntry(taskID: task.id, kind: .status(status)).insert(db)
+    }
+
+    /// UNION terminates even if a legacy parent chain contains a cycle.
+    private static func activeDescendants(of id: UUID, db: Database) throws -> [ProjectTask] {
+        try ProjectTask.fetchAll(db, sql: """
+            WITH RECURSIVE branch(id) AS (
+                SELECT id FROM task WHERE parentID = ?
+                UNION SELECT task.id FROM task JOIN branch ON task.parentID = branch.id
+            )
+            SELECT task.* FROM task JOIN branch USING (id)
+            WHERE task.id != ? AND task.status IN (?, ?) ORDER BY task.createdAt, task.rowid
+            """, arguments: [id, id, TaskStatus.running.rawValue, TaskStatus.waiting.rawValue])
+    }
+
+    public func activeDescendants(of id: UUID) throws -> [ProjectTask] {
+        try writer.read { try Self.activeDescendants(of: id, db: $0) }
     }
 
     /// The tasks under a done one, at every level, done with it (the user, 2026-12-16: "if the main task is done,
@@ -257,13 +313,13 @@ public struct TaskStore: Sendable {
 
     /// A task's history now and after every change to it, in order. Any write to the table wakes the observation —
     /// GRDB can't tell one task's rows from another's — so it first reads a mark of this task's rows (how many, the
-    /// last, their size, their latest time) and reads and hands on the entries only when that moved: an agent
+    /// last, their edit revisions) and reads and hands on the entries only when that moved: an agent
     /// writing one task's history no longer has every open task read and drawn again.
     public func entryChanges(of id: ProjectTask.ID) -> AsyncThrowingStream<[TaskEntry], any Error> {
         let last = EntriesMark()
         let observation = ValueObservation.tracking { db -> MarkedEntries in
             let mark = try String.fetchOne(db, sql: """
-                SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || TOTAL(LENGTH(kind)) || ':' || IFNULL(MAX(at), '')
+                SELECT COUNT(*) || ':' || IFNULL(MAX(rowid), 0) || ':' || IFNULL(SUM(revision), 0)
                 FROM taskEntry WHERE taskID = ?
                 """, arguments: [id]) ?? ""
             if let kept = last.entries(at: mark) { return MarkedEntries(mark: mark, entries: kept) }

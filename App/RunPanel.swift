@@ -15,7 +15,7 @@ struct RunControls: View {
             } label: {
                 Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
                     .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
-                    .toolbarIcon()
+                    .toolbarIcon(isChosenRunning ? "Restart" : "Run")
             }
             .disabled(runs.chosen == nil)
             .keyboardShortcut("r")
@@ -26,7 +26,7 @@ struct RunControls: View {
             } label: {
                 Image(systemName: "stop.fill")
                     .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
-                    .toolbarIcon()
+                    .toolbarIcon("Stop")
             }
             .disabled(!isChosenRunning)
             .keyboardShortcut(".")
@@ -331,6 +331,15 @@ struct ControlGroupBox<Content: View>: View {
 }
 
 extension View {
+    /// NSToolbar measures its items while the window is laying out. Keep one stable layout.
+    func toolbarIcon(_ title: LocalizedStringKey) -> some View {
+        HStack(spacing: 0) {
+            toolbarIcon()
+            Text(title).font(.callout).lineLimit(1).padding(.trailing, 7)
+        }
+        .contentShape(Rectangle())
+    }
+
     /// A toolbar button's icon: one size and a square hit area for all of them, whatever the symbol's own shape.
     func toolbarIcon() -> some View {
         self.font(.callout)

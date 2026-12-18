@@ -289,11 +289,14 @@ public actor LanguageServer {
     public nonisolated let spec: LanguageServerSpec
     public let root: String
     private let connection: LSPConnection
-    private var versions: [String: Int] = [:]
+    private var documents: [String: DiagnosticDocument] = [:]
+    private var nextVersion = 0
+    private var pendingPush: [String: Task<Void, Never>] = [:]
+    private var pulls: [String: Task<Void, Never>] = [:]
     private var capabilities: JSONValue = .null
     /// Diagnostics as the server publishes them: a file's path and its whole list.
-    public nonisolated let diagnostics: AsyncStream<(path: String, items: [LSPDiagnostic])>
-    private let diagnosticSink: AsyncStream<(path: String, items: [LSPDiagnostic])>.Continuation
+    public nonisolated let diagnostics: AsyncStream<DiagnosticReport>
+    private let diagnosticSink: AsyncStream<DiagnosticReport>.Continuation
     /// The server's standard error, the latest of it.
     public private(set) var log = ""
 
@@ -335,7 +338,7 @@ public actor LanguageServer {
         self.spec = spec
         self.root = root
         self.connection = connection
-        (diagnostics, diagnosticSink) = AsyncStream.makeStream(of: (path: String, items: [LSPDiagnostic]).self)
+        (diagnostics, diagnosticSink) = AsyncStream.makeStream(of: DiagnosticReport.self)
     }
 
     private func initialize() async throws {
@@ -377,7 +380,7 @@ public actor LanguageServer {
                     )])])]),
                     "definition": .object(["linkSupport": .bool(false)]),
                     "documentSymbol": .object(["hierarchicalDocumentSymbolSupport": .bool(true)]),
-                    "publishDiagnostics": .object(["relatedInformation": .bool(false)]),
+                    "publishDiagnostics": .object(["relatedInformation": .bool(false), "versionSupport": .bool(true)]),
                     "diagnostic": .object(["dynamicRegistration": .bool(false)]),
                 ]),
                 "workspace": .object(["workspaceFolders": .bool(true), "configuration": .bool(true), "applyEdit": .bool(true),
@@ -412,9 +415,30 @@ public actor LanguageServer {
                     continue
                 }
                 guard note.method == "textDocument/publishDiagnostics", let uri = note.params["uri"]?.stringValue else { continue }
-                let items = (note.params["diagnostics"]?.arrayValue ?? []).compactMap(Self.diagnostic)
-                sink.yield((path: Self.path(uri), items: items))
+                let path = Self.path(uri)
+                guard let raw = note.params["diagnostics"]?.arrayValue, documents[path] != nil else { continue }
+                let version = note.params["version"]?.intValue
+                if version == nil, pullsDiagnostics {
+                    // Open, change, save and refresh already request the current snapshot.
+                    continue
+                }
+                if let report = documents[path]?.report(path: path, version: version, items: raw.compactMap(Self.diagnostic)) {
+                    pendingPush.removeValue(forKey: path)?.cancel()
+                    if version != nil {
+                        pulls.removeValue(forKey: path)?.cancel()
+                        sink.yield(report)
+                    } else {
+                        // Push-only servers can send several intermediate lists for a single edit.
+                        pendingPush[path] = Task {
+                            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+                            guard !Task.isCancelled, documents[path]?.revision == report.revision else { return }
+                            pendingPush[path] = nil
+                            sink.yield(report)
+                        }
+                    }
+                }
             }
+            cancelPendingPushes()
             sink.finish()
         }
     }
@@ -441,38 +465,47 @@ public actor LanguageServer {
 
     // MARK: Documents
 
-    public func open(_ path: String, languageID: String, text: String) async {
-        versions[path] = 1
+    public func open(_ path: String, languageID: String, text: String, revision: UUID = UUID()) async {
+        // Never reuse a version after closing and reopening a path.
+        pendingPush.removeValue(forKey: path)?.cancel()
+        nextVersion += 1
+        documents[path] = DiagnosticDocument(version: nextVersion, revision: revision, text: text)
         await connection.notify("textDocument/didOpen", .object(["textDocument": .object([
-            "uri": .string(Self.uri(path)), "languageId": .string(languageID), "version": .number(1), "text": .string(text),
+            "uri": .string(Self.uri(path)), "languageId": .string(languageID), "version": .number(Double(nextVersion)), "text": .string(text),
         ])]))
         pull(path)
     }
 
     /// Whether the server gives problems when asked (`textDocument/diagnostic`) rather than sending them.
-    private var pullsDiagnostics: Bool { capabilities["diagnosticProvider"].map { $0 != .null } ?? false }
+    private var pullsDiagnostics: Bool {
+        guard let provider = capabilities["diagnosticProvider"] else { return false }
+        return provider != .null && provider != .bool(false)
+    }
 
-    /// Asks for the file's problems and passes them on as if the server had sent them.
     private func pull(_ path: String) {
-        guard pullsDiagnostics else { return }
-        let version = versions[path]
-        Task {
+        guard pullsDiagnostics, let version = documents[path]?.version else { return }
+        pulls[path]?.cancel()
+        pulls[path] = Task {
             guard let result = try? await connection.request("textDocument/diagnostic", .object(["textDocument": .object(["uri": .string(Self.uri(path))])]), timeout: .seconds(60)),
-                  versions[path] == version else { return }
-            let items = (result["items"]?.arrayValue ?? []).compactMap(Self.diagnostic)
-            if result["kind"]?.stringValue != "unchanged" { diagnosticSink.yield((path: path, items: items)) }
+                  !Task.isCancelled, result["kind"]?.stringValue != "unchanged",
+                  let raw = result["items"]?.arrayValue,
+                  let report = documents[path]?.report(path: path, version: version, items: raw.compactMap(Self.diagnostic)) else { return }
+            diagnosticSink.yield(report)
         }
     }
 
     /// Pulls every open file's problems again.
     private func pullAll() {
-        for path in versions.keys { pull(path) }
+        for path in documents.keys { pull(path) }
     }
 
     /// The whole new text: servers take full syncs, and files are small enough.
-    public func change(_ path: String, text: String) async {
-        let version = (versions[path] ?? 1) + 1
-        versions[path] = version
+    public func change(_ path: String, text: String, revision: UUID = UUID()) async {
+        guard documents[path] != nil else { return }
+        pendingPush.removeValue(forKey: path)?.cancel()
+        nextVersion += 1
+        let version = nextVersion
+        documents[path] = DiagnosticDocument(version: version, revision: revision, text: text)
         await connection.notify("textDocument/didChange", .object([
             "textDocument": .object(["uri": .string(Self.uri(path)), "version": .number(Double(version))]),
             "contentChanges": .array([.object(["text": .string(text)])]),
@@ -481,15 +514,21 @@ public actor LanguageServer {
     }
 
     public func save(_ path: String) async {
-        await connection.notify("textDocument/didSave", .object(["textDocument": .object(["uri": .string(Self.uri(path))])]))
+        guard let document = documents[path] else { return }
+        var params: [String: JSONValue] = ["textDocument": .object(["uri": .string(Self.uri(path))])]
+        if capabilities["textDocumentSync"]?["save"]?["includeText"] == .bool(true) { params["text"] = .string(document.text) }
+        await connection.notify("textDocument/didSave", .object(params))
+        pull(path)
     }
 
     public func close(_ path: String) async {
-        versions[path] = nil
+        pendingPush.removeValue(forKey: path)?.cancel()
+        guard documents.removeValue(forKey: path) != nil else { return }
+        pulls.removeValue(forKey: path)?.cancel()
         await connection.notify("textDocument/didClose", .object(["textDocument": .object(["uri": .string(Self.uri(path))])]))
     }
 
-    public var openPaths: Set<String> { Set(versions.keys) }
+    public var openPaths: Set<String> { Set(documents.keys) }
 
     // MARK: Questions
 
@@ -823,7 +862,16 @@ public actor LanguageServer {
         return LSPTextEdit(range: range, text: text)
     }
 
+    private func cancelPendingPushes() {
+        for task in pendingPush.values { task.cancel() }
+        pendingPush.removeAll()
+    }
+
     public func stop() async {
+        cancelPendingPushes()
+        documents.removeAll()
+        for pull in pulls.values { pull.cancel() }
+        pulls.removeAll()
         _ = try? await connection.request("shutdown", .null, timeout: .seconds(5))
         await connection.notify("exit", .null)
         await connection.close()

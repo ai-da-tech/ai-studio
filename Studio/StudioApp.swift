@@ -162,9 +162,27 @@ private struct StatusMenu: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.openSettings) private var openSettings
 
-    private typealias Item = (project: Project, task: ProjectTask)
+    private typealias Item = KanbanSettings.Family<Project>
 
-    private func taskButton(_ item: Item, symbol: String) -> some View {
+    @ViewBuilder private func familyButton(_ item: Item, symbol: String) -> some View {
+        let children = item.members.filter { $0.id != item.task.id }
+        if children.isEmpty {
+            taskButton((item.project, item.task), symbol: symbol)
+        } else {
+            Menu {
+                taskButton((item.project, item.task), symbol: symbol)
+                Divider()
+                ForEach(children) { child in
+                    taskButton((item.project, child), symbol: child.status == .waiting ? "hand.raised.fill" : "play.fill")
+                }
+            } label: {
+                Label { Text(verbatim: Self.menuTitle(item.task.title, width: 200) + " — " + Self.menuTitle(item.project.name, width: 110)) }
+                    icon: { Image(systemName: symbol) }
+            }
+        }
+    }
+
+    private func taskButton(_ item: (project: Project, task: ProjectTask), symbol: String) -> some View {
         let task = item.task
         let context = item.project.name + (task.assignee.map { " · @\($0)" } ?? "")
         let title = (task.source.label.map { $0 + " · " } ?? "") + task.title
@@ -183,10 +201,10 @@ private struct StatusMenu: View {
     @ViewBuilder private func taskGroup(_ items: [Item], title: LocalizedStringKey, symbol: String) -> some View {
         if !items.isEmpty {
             Section(title) {
-                ForEach(items.prefix(3), id: \.task.id) { taskButton($0, symbol: symbol) }
+                ForEach(items.prefix(3), id: \.task.id) { familyButton($0, symbol: symbol) }
                 if items.count > 3 {
                     Menu("And \(items.count - 3) more", systemImage: "ellipsis.circle") {
-                        ForEach(items.dropFirst(3), id: \.task.id) { taskButton($0, symbol: symbol) }
+                        ForEach(items.dropFirst(3), id: \.task.id) { familyButton($0, symbol: symbol) }
                     }
                 }
             }
@@ -215,9 +233,9 @@ private struct StatusMenu: View {
             SidebarItem.open(.addProject, with: openWindow)
         }
         if let app = AppDelegate.current {
-            let items = AgentActivity.items(projects: app.projects, workspaces: app.workspaces)
-            let waiting = items.filter { $0.task.status == .waiting }
-            let running = items.filter { $0.task.status == .running }
+            let items = AgentActivity.families(projects: app.projects, workspaces: app.workspaces)
+            let waiting = items.filter(\.waiting)
+            let running = items.filter(\.runningOnly)
             if items.isEmpty {
                 Divider()
                 Text("No agents running")
