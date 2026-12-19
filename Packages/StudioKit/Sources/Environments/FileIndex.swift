@@ -27,10 +27,18 @@ public enum FileIndex {
             if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
             git -c core.quotePath=false ls-files -co --exclude-standard --deduplicate 2>/dev/null; \
             else find . -type d \\( -name .git -o -name node_modules -o -name .build -o -name build -o -name .dart_tool \\) -prune \
-            -o -type f -print 2>/dev/null | sed 's|^\\./||'; fi | head -n \(limit)
+            -o -type f -print 2>/dev/null | sed 's|^\\./||'; fi | head -n \(limit) | sed 's|^|file:|'
             """
         let output = try await host.run(command, in: root, timeout: .seconds(60)).output
-        return output.split(separator: "\n", omittingEmptySubsequences: true).map { IndexedFile(root: root, path: String($0)) }
+        return decodeFiles(output, root: root)
+    }
+
+    /// The host can include shell startup diagnostics in the command output.
+    static func decodeFiles(_ output: String, root: String) -> [IndexedFile] {
+        output.split(separator: "\n").compactMap { line in
+            guard line.hasPrefix("file:"), line.count > 5 else { return nil }
+            return IndexedFile(root: root, path: String(line.dropFirst(5)))
+        }
     }
 
     /// Every folder's files, read at once, in the folders' order.

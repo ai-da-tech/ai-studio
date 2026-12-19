@@ -12,6 +12,11 @@ import Testing
         IndexedFile(root: "/p/web", path: "src/main.ts"),
     ]
 
+    @Test func shellDiagnosticsAreNotFiles() {
+        let output = "/opt/homebrew/shellenv.sh: write error\nfile:src/a.swift\nwarning\nfile:file:b c\n"
+        #expect(FileIndex.decodeFiles(output, root: "/repo").map(\.path) == ["src/a.swift", "file:b c"])
+    }
+
     @Test func theNameComesFirst() {
         let found = FileIndex.search("usercon", in: files)
         #expect(found.first == files[0])
