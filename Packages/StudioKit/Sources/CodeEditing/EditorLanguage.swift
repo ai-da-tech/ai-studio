@@ -5,6 +5,8 @@ import SwiftUI
 
 /// A completion a language server offers, as the editor shows and inserts it.
 public struct EditorCompletion: Sendable, Equatable {
+    enum Origin { case server, user, document, project }
+    var origin = Origin.server
     public let label: String
     public let detail: String?
     public let documentation: String?
@@ -37,7 +39,7 @@ public struct EditorCompletion: Sendable, Equatable {
     }
 
     public static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.label == rhs.label && lhs.detail == rhs.detail && lhs.documentation == rhs.documentation && lhs.insert == rhs.insert && lhs.kind == rhs.kind
+        lhs.origin == rhs.origin && lhs.label == rhs.label && lhs.detail == rhs.detail && lhs.documentation == rhs.documentation && lhs.insert == rhs.insert && lhs.kind == rhs.kind
             && lhs.replaces == rhs.replaces && lhs.extraEdits == rhs.extraEdits && lhs.filterText == rhs.filterText && lhs.isSnippet == rhs.isSnippet
     }
 }
@@ -148,13 +150,26 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public var triggerCharacters: Set<String> = ["."]
     /// Completions at a 0-based line and UTF-16 column, started by the character typed if the server named it; and
     /// whether the list is incomplete, to be asked again as typing goes on.
-    public var complete: (Int, Int, String?) async -> (items: [EditorCompletion], isIncomplete: Bool) = { _, _, _ in ([], false) }
+    public var complete: (Int, Int, String?) async -> (items: [EditorCompletion], isIncomplete: Bool) = { _, _, _ in ([], false) } {
+        didSet { hasServer = true }
+    }
+    fileprivate var hasServer = false
     /// The parameters of the call at a 0-based line and column, asked after one of `signatureTriggers` or as the
     /// cursor moves inside the call.
     public var signature: (Int, Int, String?) async -> EditorSignature? = { _, _, _ in nil }
     public var signatureTriggers: Set<String> = []
     /// The file's name, for the AI suggestions' question.
     public var fileName = ""
+    public var snippetVariables: [String: String] = [:]
+    public var userSnippets: () -> [UserSnippet] = { [] }
+    public var projectNames: (ProjectCompletion) async -> [String] = { _ in [] }
+    public var suggestDocumentWords = true
+
+    public var selectedText: String {
+        guard let controller, let selection = controller.cursorPositions.first?.range,
+              selection.length > 0, NSMaxRange(selection) <= (controller.text as NSString).length else { return "" }
+        return (controller.text as NSString).substring(with: selection)
+    }
     /// AI suggestions as you type: set by AI Studio, nil in the editor alone. Asked with the file around the cursor,
     /// answers what to put in there.
     nonisolated(unsafe) public static var suggestInline: (@Sendable (InlineRequest) async -> String?)?
@@ -180,20 +195,88 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     public weak var marks: DebugMarks?
 
     weak var controller: TextViewController?
-    private var offered: [EditorCompletion] = []
-    /// Where the word being completed starts, as a UTF-16 offset.
     private var anchor: Int?
-    /// The list is incomplete, and what was typed when it was asked.
-    private var incomplete = false
-    private var askedWith = ""
+    private var completionTask: Task<Void, Never>?
+    private var revision = 0
+    private var showingRevision = 0
+    private var showingCursor = 0
+    private var lastServerItems: [EditorCompletion] = []
+    private var lastPrefix = ""
+    private var insertedRevision: Int?
+    private lazy var panel: CompletionPanel = {
+        let view = CompletionPanel()
+        view.highlight = { [weak self] in self?.picked = $0 }
+        view.dismiss = { [weak self] in self?.completionWindowDidClose() }
+        view.choose = { [weak self] entry in
+            guard let self, let controller = self.controller else { return }
+            if self.choosingField, self.isInSnippet, self.showingRevision == self.revision,
+               controller.cursorPositions.first?.range == self.snippetStops[self.snippetIndex].first {
+                self.completionWindowDidClose()
+                controller.textView.insertText(entry.insert)
+                return
+            }
+            guard self.showingRevision == self.revision,
+                  controller.cursorPositions.first?.range == NSRange(location: self.showingCursor, length: 0) else {
+                self.completionWindowDidClose()
+                return
+            }
+            let position = self.anchor
+            self.completionWindowDidClose()
+            self.anchor = position
+            self.completionWindowApplyCompletion(item: Suggestion(completion: entry), textView: controller, cursorPosition: nil)
+        }
+        return view
+    }()
+
     /// The item picked in the list now: the first until the arrows move.
     private var picked: EditorCompletion?
     /// A snippet put in: its places still to visit with Tab, as offsets of the text, and the one the cursor is in.
-    private var snippetStops: [NSRange] = []
+    private var snippetStops: [[NSRange]] = []
+    private var transforms: [SnippetTransform] = []
+    private var choices: [Int: [String]] = [:]
+    private var choosingField = false
     private var snippetIndex = 0
     private var snippetLength = 0
     private var keyMonitor: Any?
+    fileprivate var shortcutMonitor: Any?
 
+    fileprivate func installShortcuts() {
+        guard shortcutMonitor == nil else { return }
+        shortcutMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            if event.characters == ">", flags.subtracting(.shift).isEmpty {
+                let number = event.windowNumber
+                if MainActor.assumeIsolated({ self?.closeTag(in: number) == true }) { return nil }
+            }
+            guard flags == [.control, .option], let key = Int(event.charactersIgnoringModifiers ?? "") else { return event }
+            let number = event.windowNumber
+            let handled = MainActor.assumeIsolated {
+                guard let self, let controller = self.controller, let window = controller.view.window,
+                      window.windowNumber == number, window.firstResponder === controller.textView,
+                      let item = self.userSnippets().first(where: { $0.hotkey == key && $0.matches(fileName: self.fileName) }) else { return false }
+                self.insertSnippet(item)
+                return true
+            }
+            return handled ? nil : event
+        }
+    }
+
+
+    private func closeTag(in number: Int) -> Bool {
+        guard let controller, let window = controller.view.window, window.windowNumber == number,
+              window.firstResponder === controller.textView, controller.textView.isEditable,
+              controller.cursorPositions.count == 1, let cursor = controller.cursorPositions.first?.range, cursor.length == 0 else { return false }
+        let text = controller.text as NSString
+        let n = cursor.location
+        guard n <= text.length else { return false }
+        let before = text.substring(with: NSRange(location: max(0, n - 1024), length: min(n, 1024)))
+        let after = text.substring(with: NSRange(location: n, length: min(256, text.length - n)))
+        guard let closing = ProjectCompletion.closingTag(before: before, after: after, extension: fileType) else { return false }
+        completionWindowDidClose()
+        controller.textView.replaceCharacters(in: cursor, with: ">" + closing)
+        controller.setCursorPositions([CursorPosition(range: NSRange(location: n + 1, length: 0))])
+        return true
+    }
 
     public init() {
         SuggestionHighlight.install()
@@ -206,17 +289,12 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         return Self.lineAndCharacter(of: offset, in: controller.text as NSString)
     }
 
-    /// Shows the fixes for the cursor's place as a menu at the cursor (⌥⏎).
-    /// Opens the completions at the cursor, as Escape does in the editor. ⌃Space does too, but macOS usually
-    /// takes it to switch the keyboard's language before the editor sees it. The editor's way to open them is
-    /// its own, so this hands it an Escape key.
+    /// Open completions directly for the toolbar and Option-Space.
     public func showCompletions() {
         guard let controller, let window = controller.view.window else { return }
         window.makeFirstResponder(controller.textView)
-        guard let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                            windowNumber: window.windowNumber, context: nil, characters: "\u{1b}",
-                                            charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53) else { return }
-        NSApp.postEvent(escape, atStart: false)
+        insertedRevision = nil
+        requestList()
     }
 
     public func showFixesAtCursor() {
@@ -271,52 +349,131 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     public func completionSuggestionsRequested(textView: TextViewController, cursorPosition: CursorPosition) async -> (windowPosition: CursorPosition, items: [CodeSuggestionEntry])? {
         controller = textView
-        let text = textView.text as NSString
-        let offset = min(cursorPosition.range.location, text.length)
-        let start = Self.wordStart(in: text, before: offset)
-        // A number being typed is no name to complete.
-        if start < offset, let first = UnicodeScalar(text.character(at: start)), CharacterSet.decimalDigits.contains(first) { return nil }
-        // A moment's pause first: a fast typist's next key asks again instead, and the server answers once.
-        guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return nil }
-        let before = offset > 0 ? text.substring(with: NSRange(location: offset - 1, length: 1)) : ""
-        let trigger = start == offset && triggerCharacters.contains(before) ? before : nil
-        let (line, character) = Self.lineAndCharacter(of: offset, in: text)
-        await sync(textView.text)
-        guard !Task.isCancelled else { return nil }
-        let answer = await complete(line, character, trigger)
-        guard !Task.isCancelled else { return nil }
-        offered = answer.items
-        incomplete = answer.isIncomplete
-        anchor = start
-        // Typing goes on while the server answers: filter by what is there now.
-        let now = textView.text as NSString
-        let cursor = min(textView.cursorPositions.first?.range.location ?? offset, now.length)
-        let typed = cursor >= start ? now.substring(with: NSRange(location: start, length: cursor - start)) : ""
-        guard typed.allSatisfy(Self.isWord) else { return nil }
-        askedWith = typed
-        let items = filtered(prefix: typed)
-        guard !items.isEmpty else { return nil }
-        return (CursorPosition(range: NSRange(location: start, length: 0)), items)
+        if insertedRevision == revision { insertedRevision = nil; return nil }
+        requestList()
+        // The built-in window can only consume a single result.
+        return nil
     }
 
     public func completionOnCursorMove(textView: TextViewController, cursorPosition: CursorPosition) -> [CodeSuggestionEntry]? {
-        let text = textView.text as NSString
-        let offset = min(cursorPosition.range.location, text.length)
-        guard let anchor, offset >= anchor else { return nil }
-        let prefix = text.substring(with: NSRange(location: anchor, length: offset - anchor))
-        guard prefix.allSatisfy(Self.isWord) else {
-            commitIfTyped(prefix, at: offset, in: textView)
-            return nil
+        nil
+    }
+
+    fileprivate func requestList() {
+        completionTask?.cancel()
+        completionTask = Task { [weak self] in
+            await Task.yield()
+            guard !Task.isCancelled, let self, let view = self.controller,
+                  let window = view.view.window, window.firstResponder === view.textView,
+                  view.cursorPositions.count == 1, let range = view.cursorPositions.first?.range, range.length == 0 else { return }
+            let text = view.text as NSString
+            let offset = min(range.location, text.length)
+            let head = text.substring(with: NSRange(location: max(0, offset - 512), length: min(offset, 512)))
+            let line = String(head.split(separator: "\n", omittingEmptySubsequences: false).last ?? "")
+            let context = ProjectCompletion.context(line, extension: self.fileType)
+            let start = context.map { offset - $0.prefix.utf16.count } ?? Self.wordStart(in: text, before: offset)
+            let typed = text.substring(with: NSRange(location: start, length: offset - start))
+            guard typed.first?.isNumber != true, let rect = view.textView.layoutManager.rectForOffset(start) else {
+                self.completionWindowDidClose()
+                return
+            }
+            let before = start > 0 ? text.substring(with: NSRange(location: start - 1, length: 1)) : ""
+            let trigger = typed.isEmpty && self.triggerCharacters.contains(before) ? before : nil
+            let version = self.revision
+            let delay = CompletionPreferences.value(CompletionPreferences.delay, default: 60, in: 0...500)
+            let updating = self.anchor == start
+            if !updating, delay > 0 {
+                guard (try? await Task.sleep(for: .milliseconds(delay))) != nil else { return }
+            }
+            guard !Task.isCancelled, self.revision == version, view.cursorPositions.first?.range == range, window.firstResponder === view.textView else { return }
+            var local: [EditorCompletion] = []
+            if context == nil, before != ".", trigger == nil {
+                local = self.userSnippets().filter { $0.matches(fileName: self.fileName) }.map { $0.completion() }
+                if typed.count >= 2, self.suggestDocumentWords, UserDefaults.standard.object(forKey: CompletionPreferences.words) as? Bool != false {
+                    local += LocalCompletions.words(in: text, start: start, end: offset, excluding: Set(local.map(\.label)))
+                }
+            }
+            @MainActor func display(_ entries: [EditorCompletion]) {
+                let limit = CompletionPreferences.value(CompletionPreferences.limit, default: 100, in: 5...200)
+                let labels = Set(entries.map(\.label))
+                let all = entries + local.filter { $0.origin != .document || !labels.contains($0.label) }
+                let items = Self.ranked(all, typed: typed, recent: Self.recentByType[self.fileType] ?? [])
+                guard !items.isEmpty else {
+                    if self.anchor != nil { self.panel.close() }
+                    self.anchor = nil
+                    self.picked = nil
+                    return
+                }
+                self.ghost.stop()
+                self.anchor = start
+                self.showingRevision = version
+                self.showingCursor = offset
+                self.panel.present(Array(items.prefix(limit)), prefix: typed, at: window.convertToScreen(view.textView.convert(rect, to: nil)), parent: window)
+            }
+            if let context {
+                let names = await self.projectNames(context.source)
+                guard !Task.isCancelled, self.revision == version, view.cursorPositions.first?.range == range, window.firstResponder === view.textView else { return }
+                local = context.source.items(names, prefix: typed)
+            }
+            display(updating && typed.hasPrefix(self.lastPrefix) ? self.lastServerItems : [])
+            guard self.hasServer else { return }
+            if updating, delay > 0 {
+                guard (try? await Task.sleep(for: .milliseconds(delay))) != nil else { return }
+            }
+            guard let row = view.textView.layoutManager.textLineForOffset(offset) else { return }
+            let character = offset - row.range.location
+            await self.sync(view.text)
+            guard !Task.isCancelled else { return }
+            let answer = await self.complete(row.index, character, trigger)
+            guard !Task.isCancelled, self.revision == version, view.cursorPositions.first?.range == range, window.firstResponder === view.textView else { return }
+            self.lastPrefix = typed
+            self.lastServerItems = answer.items
+            display(answer.items)
         }
-        // An incomplete list — clangd sends a hundred at most — is asked again for the longer word: closing it
-        // here has the editor ask anew.
-        if incomplete, prefix.count > askedWith.count, prefix.hasPrefix(askedWith) { return nil }
-        let items = filtered(prefix: prefix)
-        return items.isEmpty ? nil : items
+    }
+
+    fileprivate func didEdit() {
+        revision &+= 1
+        if choosingField { completionWindowDidClose() }
+        if let undo = controller?.textView.undoManager, undo.isUndoing || undo.isRedoing {
+            endSnippet()
+            completionWindowDidClose()
+            insertedRevision = revision
+            return
+        }
+        guard let view = controller, let offset = view.cursorPositions.first?.range.location else { return }
+        guard let anchor else {
+            let text = view.text as NSString
+            if offset > 0, offset <= text.length, [47, 45, 36].contains(text.character(at: offset - 1)) { requestList() }
+            return
+        }
+        let text = view.text as NSString
+        guard offset >= anchor, offset <= text.length else { completionWindowDidClose(); return }
+        let prefix = text.substring(with: NSRange(location: anchor, length: offset - anchor))
+        if prefix.last == "/" || prefix.last == "-" || prefix.last == "\"" || prefix.last == "'" {
+            requestList()
+        } else if !prefix.allSatisfy(Self.isWord) {
+            commitIfTyped(prefix, at: offset, in: view)
+            completionWindowDidClose()
+        } else if prefix.isEmpty {
+            completionWindowDidClose()
+        } else { requestList() }
     }
 
     public func completionWindowDidClose() {
+        completionTask?.cancel()
+        completionTask = nil
+        choosingField = false
+        lastServerItems = []
+        if anchor != nil { panel.close() }
         anchor = nil
+        picked = nil
+    }
+
+    nonisolated static func wordEnd(in text: NSString, from offset: Int) -> Int {
+        var end = offset
+        while end < text.length, let scalar = UnicodeScalar(text.character(at: end)), isWord(Character(scalar)) { end += 1 }
+        return end
     }
 
     public func completionWindowApplyCompletion(item: CodeSuggestionEntry, textView: TextViewController, cursorPosition: CursorPosition?) {
@@ -326,14 +483,45 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let offset = min(cursorPosition?.range.location ?? textView.cursorPositions.first?.range.location ?? 0, text.length)
         // Where the server says, up to the cursor however far typing went on; else the word before the cursor.
         var start = min(anchor ?? Self.wordStart(in: text, before: offset), offset)
-        var end = offset
+        var end = start < offset ? Self.wordEnd(in: text, from: offset) : offset
+        if isInSnippet { end = min(end, max(offset, snippetStops[snippetIndex][0].upperBound)) }
         if let range = completion.replaces {
             start = min(Self.offset(of: (range.startLine, range.startCharacter), in: text), offset)
             end = max(Self.offset(of: (range.endLine, range.endCharacter), in: text), offset)
         }
-        let places = completion.isSnippet ? Snippet.places(completion.insert) : (text: completion.insert, stops: [NSRange(location: (completion.insert as NSString).length, length: 0)])
+        insert(completion, in: textView, start: start, end: end)
+    }
+
+    /// The snippets menu replaces only the selection, never an adjacent identifier.
+    public func insertSnippet(_ snippet: UserSnippet) {
+        guard let controller, let window = controller.view.window,
+              let range = controller.cursorPositions.first?.range, NSMaxRange(range) <= (controller.text as NSString).length else { return }
+        window.makeFirstResponder(controller.textView)
+        insert(snippet.completion(), in: controller, start: range.location, end: NSMaxRange(range))
+    }
+
+    private func insert(_ completion: EditorCompletion, in textView: TextViewController, start: Int, end: Int) {
+        let text = textView.text as NSString
+        let places: (text: String, groups: [[NSRange]], transforms: [SnippetTransform], choices: [Int: [String]])
+        if completion.origin == .user {
+            let line = text.lineRange(for: NSRange(location: start, length: 0))
+            let leading = text.substring(with: NSRange(location: line.location, length: start - line.location))
+            let indent = String(leading.prefix { $0 == " " || $0 == "\t" })
+            var variables = snippetVariables
+            let row = textView.textView.layoutManager.textLineForOffset(start)?.index ?? 0
+            variables["TM_LINE_INDEX"] = String(row)
+            variables["TM_LINE_NUMBER"] = String(row + 1)
+            variables["TM_CURRENT_LINE"] = text.substring(with: line).trimmingCharacters(in: .newlines)
+            let left = Self.wordStart(in: text, before: start)
+            variables["TM_CURRENT_WORD"] = text.substring(with: NSRange(location: left, length: Self.wordEnd(in: text, from: start) - left))
+            places = UserSnippet(body: completion.insert).linked(indent: indent, file: fileName, selection: selectedText, context: variables)
+        } else if completion.isSnippet {
+            places = Snippet.linked(completion.insert)
+        } else {
+            places = (completion.insert, [[NSRange(location: (completion.insert as NSString).length, length: 0)]], [], [:])
+        }
+        completionWindowDidClose()
         let insert = places.text
-        let selection = places.stops[0]
         remember(completion)
         let textView = textView
         textView.textView.undoManager?.beginUndoGrouping()
@@ -341,25 +529,49 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         let shift = apply(completion.extraEdits, in: textView, before: start)
         textView.textView.replaceCharacters(in: NSRange(location: start + shift, length: end - start), with: insert)
         textView.textView.undoManager?.endUndoGrouping()
-        textView.setCursorPositions([CursorPosition(range: NSRange(location: start + shift + selection.location, length: selection.length))])
-        anchor = nil
+        let groups = places.groups.map { group in
+            group.map { NSRange(location: $0.location + start + shift, length: $0.length) }
+        }
+        let keepOuter = isInSnippet && groups.count == 1 && completion.extraEdits.isEmpty
+        if !keepOuter { endSnippet() }
+        textView.setCursorPositions(groups[0].map { CursorPosition(range: $0) })
+        completionTask?.cancel()
+        insertedRevision = revision
+        Task { [weak self] in
+            await Task.yield()
+            self?.insertedRevision = nil
+        }
         // Places to fill in after the first: Tab goes on to them.
-        if places.stops.count > 1 {
-            startSnippet(places.stops.map { NSRange(location: $0.location + start + shift, length: $0.length) }, in: textView)
+        if groups.count > 1 {
+            choices = places.choices
+            transforms = places.transforms
+            for i in transforms.indices { transforms[i].range.location += start + shift }
+            startSnippet(groups, in: textView)
+            showChoices()
         }
         // Servers that leave the import out of the list give it when the item is chosen.
         guard completion.extraEdits.isEmpty, let resolve = completion.resolve else { return }
+        let version = revision
         let placed = start + shift
         Task { [weak self, weak textView] in
-            guard let resolved = await resolve(), !resolved.extraEdits.isEmpty, let self, let textView else { return }
+            guard let resolved = await resolve(), !resolved.extraEdits.isEmpty, let self, let textView, self.revision == version, self.controller === textView else { return }
             // Only edits above the item: the text below it has changed since the list was asked.
             let above = resolved.extraEdits.filter { Self.offset(of: ($0.range.endLine, $0.range.endCharacter), in: textView.text as NSString) <= placed }
             guard !above.isEmpty else { return }
-            let cursor = textView.cursorPositions.first?.range ?? NSRange(location: placed, length: 0)
+            let cursors = textView.cursorPositions.map(\.range)
+            guard !cursors.isEmpty, cursors.allSatisfy({ $0.location >= placed }) else { return }
             textView.textView.undoManager?.beginUndoGrouping()
             let moved = self.apply(above, in: textView, before: placed)
             textView.textView.undoManager?.endUndoGrouping()
-            textView.setCursorPositions([CursorPosition(range: NSRange(location: cursor.location + moved, length: cursor.length))])
+            func shifted(_ range: NSRange) -> NSRange {
+                NSRange(location: range.location + moved, length: range.length)
+            }
+            if self.isInSnippet {
+                self.snippetStops = self.snippetStops.map { $0.map(shifted) }
+                for i in self.transforms.indices { self.transforms[i].range.location += moved }
+                self.snippetLength = (textView.text as NSString).length
+            }
+            textView.setCursorPositions(cursors.map { CursorPosition(range: shifted($0)) })
         }
     }
 
@@ -369,11 +581,12 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         guard let typed = prefix.last, let picked, picked.commitCharacters.contains(String(typed)) else { return }
         let word = prefix.dropLast()
         guard !word.isEmpty, word.allSatisfy(Self.isWord), picked.label != String(word) || picked.insert != String(word) else { return }
+        let version = revision
         let item = Suggestion(completion: picked)
         // After the editor has finished with the key.
         DispatchQueue.main.async { [weak self, weak textView] in
             MainActor.assumeIsolated {
-                guard let self, let textView else { return }
+                guard let self, let textView, self.revision == version else { return }
                 let now = textView.text as NSString
                 guard offset <= now.length, offset > 0, now.substring(with: NSRange(location: offset - 1, length: 1)) == String(typed) else { return }
                 textView.textView.replaceCharacters(in: NSRange(location: offset - 1, length: 1), with: "")
@@ -389,7 +602,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     // MARK: Snippet places
 
-    private func startSnippet(_ stops: [NSRange], in textView: TextViewController) {
+    private func startSnippet(_ stops: [[NSRange]], in textView: TextViewController) {
         ghost.stop()
         snippetStops = stops
         snippetIndex = 0
@@ -407,8 +620,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
                     self.moveInSnippet(shift ? -1 : 1)
                     return true
                 case 53:
+                    if let first = controller.cursorPositions.first { controller.setCursorPositions([first]) }
                     self.endSnippet()
-                    return false
+                    return true
                 default:
                     return false
                 }
@@ -420,21 +634,59 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     /// Text typed in the place the cursor is in moves the places after it.
     func snippetTextChanged() {
         guard !snippetStops.isEmpty, let controller else { return }
+        // A multi-cursor edit may deliver one notification for each occurrence.
+        // Measure the total change once all cursors have been updated.
+        let version = revision
+        Task { [weak self, weak controller] in
+            guard let self, let controller, self.revision == version, self.isInSnippet else { return }
+            self.updateStops(controller)
+        }
+    }
+
+    private func updateStops(_ controller: TextViewController) {
         let length = (controller.text as NSString).length
         let delta = length - snippetLength
         snippetLength = length
-        guard delta != 0 else { return }
-        let current = snippetStops[snippetIndex]
-        guard let cursor = controller.cursorPositions.first?.range.location,
-              cursor >= current.location, cursor <= current.location + max(current.length + delta, 0) else {
-            // Typing somewhere else ends it.
-            endSnippet()
-            return
+        let active = snippetStops[snippetIndex]
+        guard delta % active.count == 0, controller.cursorPositions.count == active.count else { endSnippet(); return }
+        let change = delta / active.count
+        for i in snippetStops.indices {
+            for j in snippetStops[i].indices {
+                let old = snippetStops[i][j]
+                let before = active.filter { $0.location < old.location || ($0.location == old.location && i > snippetIndex) }
+                let location = old.location + change * before.count
+                let size = old.length + (i == snippetIndex ? change : 0)
+                guard location >= 0, size >= 0, location + size <= length else { endSnippet(); return }
+                snippetStops[i][j] = NSRange(location: location, length: size)
+            }
         }
-        snippetStops[snippetIndex].length = max(current.length + delta, 0)
-        for index in snippetStops.indices where index != snippetIndex && snippetStops[index].location >= current.location + current.length {
-            snippetStops[index].location += delta
+        for i in transforms.indices {
+            let start = transforms[i].range.location
+            transforms[i].range.location += change * active.filter { $0.upperBound <= start }.count
+            guard transforms[i].range.location >= 0, transforms[i].range.upperBound <= length else { endSnippet(); return }
         }
+        let fields = snippetStops[snippetIndex]
+        guard let cursor = controller.cursorPositions.first?.range, cursor.location >= fields[0].location,
+              cursor.upperBound <= fields[0].upperBound else { endSnippet(); return }
+        // After replacing several selections CodeEdit keeps secondary cursors at their old offsets.
+        if fields.count > 1 {
+            let relative = cursor.location - fields[0].location
+            controller.setCursorPositions(fields.map {
+                CursorPosition(range: NSRange(location: $0.location + relative, length: cursor.length))
+            })
+        }
+    }
+
+    private func showChoices() {
+        guard let options = choices[snippetIndex], !options.isEmpty, let controller,
+              let window = controller.view.window, let range = snippetStops[snippetIndex].first,
+              let rect = controller.textView.layoutManager.rectForOffset(range.location) else { return }
+        choosingField = true
+        anchor = range.location
+        showingRevision = revision
+        showingCursor = range.location
+        let entries = options.map { EditorCompletion(label: $0, detail: nil, documentation: nil, insert: $0, kind: 12) }
+        panel.present(entries, prefix: "", at: window.convertToScreen(controller.textView.convert(rect, to: nil)), parent: window)
     }
 
     private func moveInSnippet(_ step: Int) {
@@ -444,16 +696,50 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             if step > 0 { endSnippet() }
             return
         }
+        applyTransforms(in: controller)
         snippetIndex = next
-        controller.setCursorPositions([CursorPosition(range: snippetStops[next])])
+        controller.setCursorPositions(snippetStops[next].map { CursorPosition(range: $0) })
         // The last place is where the cursor ends: the snippet is done.
-        if next == snippetStops.count - 1 { endSnippet() }
+        if next == snippetStops.count - 1 { endSnippet() } else { showChoices() }
+    }
+
+    /// Transformed mirrors update when leaving the field, as in VS Code.
+    private func applyTransforms(in view: TextViewController) {
+        let changes = transforms.indices.filter { transforms[$0].field == snippetIndex }
+        guard !changes.isEmpty else { return }
+        let text = view.text as NSString
+        let source = snippetStops[snippetIndex][0]
+        guard source.upperBound <= text.length else { return }
+        let value = text.substring(with: source)
+        view.textView.undoManager?.beginUndoGrouping()
+        defer { view.textView.undoManager?.endUndoGrouping() }
+        for index in changes.reversed() {
+            let old = transforms[index].range
+            guard old.upperBound <= (view.text as NSString).length else { continue }
+            let replacement = transforms[index].apply(value)
+            let delta = replacement.utf16.count - old.length
+            view.textView.replaceCharacters(in: old, with: replacement)
+            transforms[index].range.length += delta
+            for i in transforms.indices where i != index && transforms[i].range.location >= old.upperBound {
+                transforms[i].range.location += delta
+            }
+            for i in snippetStops.indices {
+                for j in snippetStops[i].indices where snippetStops[i][j].location >= old.upperBound && i != snippetIndex {
+                    snippetStops[i][j].location += delta
+                }
+            }
+        }
+        snippetLength = (view.text as NSString).length
+        insertedRevision = revision
     }
 
     var isInSnippet: Bool { !snippetStops.isEmpty }
 
     func endSnippet() {
         snippetStops = []
+        transforms = []
+        choices = [:]
+        if choosingField { completionWindowDidClose() }
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
     }
@@ -474,24 +760,19 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         return shift
     }
 
-    /// The offered completions for what was typed, best first.
-    private func filtered(prefix: String) -> [CodeSuggestionEntry] {
-        let items = Self.ranked(offered, typed: prefix, recent: Self.recent).prefix(200)
-        picked = items.first
-        return items.map { Suggestion(completion: $0) }
-    }
-
     public func completionWindowDidSelect(item: CodeSuggestionEntry) {
         if let item = item as? Suggestion { picked = item.completion }
     }
 
     /// Items chosen lately, newest last: what was picked once comes first again, as in VS Code.
-    private static var recent: [String] = []
+    private static var recentByType: [String: [String]] = [:]
+    private var fileType: String { (fileName as NSString).pathExtension.lowercased() }
 
     private func remember(_ completion: EditorCompletion) {
-        Self.recent.removeAll { $0 == completion.label }
-        Self.recent.append(completion.label)
-        if Self.recent.count > 200 { Self.recent.removeFirst(Self.recent.count - 200) }
+        var recent = Self.recentByType[fileType] ?? []
+        recent.removeAll { $0 == completion.label }
+        recent.append(completion.label)
+        Self.recentByType[fileType] = Array(recent.suffix(200))
     }
 
     /// Servers match loosely ("prl" finds Println): those that begin with what was typed, then whose word starts
@@ -502,7 +783,21 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         func rank(_ item: EditorCompletion) -> Int? {
             let name = item.filterText ?? item.label
             let label = name.lowercased()
-            if lower.isEmpty || label.hasPrefix(lower) { return 0 }
+            if item.origin == .user {
+                guard label.hasPrefix(lower) else { return nil }
+                if lower.isEmpty { return 0 }
+                return name == typed ? -4 : (label == lower ? -2 : 0)
+            }
+            if item.origin == .document {
+                guard lower.count >= 2, label.hasPrefix(lower), label != lower else { return nil }
+                return 1
+            }
+            if lower.isEmpty { return 0 }
+            if name == typed { return -3 }
+            if label == lower { return -2 }
+            if name.hasPrefix(typed) { return -1 }
+            if label.hasPrefix(lower) { return 0 }
+            if lower.count == 1 { return nil }
             if humps(name).hasPrefix(lower) { return 1 }
             if label.contains(lower) { return 2 }
             var rest = Substring(lower)
@@ -511,10 +806,25 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
             return label.first == lower.first ? 3 : 4
         }
         let recency = Dictionary(recent.enumerated().map { ($1, $0) }, uniquingKeysWith: max)
-        return items.enumerated()
-            .compactMap { index, item in rank(item).map { (rank: $0, boost: item.preselect ? -1_000_000 : -(recency[item.label] ?? -1), index: index, item: item) } }
-            .sorted { ($0.rank, $0.boost, $0.index) < ($1.rank, $1.boost, $1.index) }
-            .map(\.item)
+        var matches: [(rank: Int, penalty: Int, boost: Int, index: Int, item: EditorCompletion)] = []
+        for (index, item) in items.enumerated() {
+            guard let score = rank(item) else { continue }
+            let boost = item.preselect ? -1_000_000 : -(recency[item.label] ?? -1)
+            matches.append((score, item.deprecated ? 1 : 0, boost, index, item))
+        }
+        matches.sort {
+            ($0.rank, $0.penalty, $0.boost, $0.index) < ($1.rank, $1.penalty, $1.boost, $1.index)
+        }
+        // Keep overloads and distinct auto-imports, even if the labels coincide.
+        var seen: [String: [EditorCompletion]] = [:]
+        return matches.compactMap { match in
+            let item = match.item
+            guard !seen[item.label, default: []].contains(where: {
+                $0.labelDetail == item.labelDetail && $0 == item && $0.commitCharacters == item.commitCharacters
+            }) else { return nil }
+            seen[item.label, default: []].append(item)
+            return item
+        }
     }
 
     /// The first letters of a name's words, lowercased: getByName → gbn, URL_PATH → up.
@@ -533,12 +843,21 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
     struct Suggestion: CodeSuggestionEntry {
         let completion: EditorCompletion
         var label: String { completion.label }
-        var detail: String? { completion.labelDetail ?? completion.detail }
+        var detail: String? {
+            switch completion.origin {
+            case .document: String(localized: "Current file")
+            case .user: completion.detail ?? String(localized: "Snippet")
+            case .server, .project: completion.labelDetail ?? completion.detail
+            }
+        }
         /// The prose of its documentation; its first code block shows above it, highlighted.
         var documentation: String? { completion.documentation.flatMap { CompletionDocs.split($0).text } }
         var pathComponents: [String]? { nil }
         var targetPosition: CursorPosition? { nil }
-        var sourcePreview: String? { completion.documentation.flatMap { CompletionDocs.split($0).code } }
+        var sourcePreview: String? {
+            if completion.origin == .user { return UserSnippet(body: completion.insert).expansion().text }
+            return completion.documentation.flatMap { CompletionDocs.split($0).code }
+        }
         var deprecated: Bool { completion.deprecated }
 
         var image: Image {
@@ -597,9 +916,9 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         signatureTask?.cancel()
         signatureTask = Task { [weak self] in
             guard (try? await Task.sleep(for: .milliseconds(80))) != nil, let self, let controller = self.controller else { return }
-            let (line, character) = Self.lineAndCharacter(of: offset, in: controller.text as NSString)
+            guard let row = controller.textView.layoutManager.textLineForOffset(offset) else { return }
             await self.sync(controller.text)
-            let found = await self.signature(line, character, trigger)
+            let found = await self.signature(row.index, offset - row.range.location, trigger)
             guard !Task.isCancelled else { return }
             if let found { self.showSignature(found, at: offset) } else { self.closeSignature() }
         }
@@ -725,7 +1044,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     // MARK: Text positions
 
-    static func isWord(_ character: Character) -> Bool { character.isLetter || character.isNumber || character == "_" || character == "$" }
+    nonisolated static func isWord(_ character: Character) -> Bool { character.isLetter || character.isNumber || character == "_" || character == "$" }
 
     static func wordStart(in text: NSString, before offset: Int) -> Int {
         var start = offset
@@ -781,6 +1100,7 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 
     func controllerDidAppear(controller: TextViewController) {
         language.controller = controller
+        language.installShortcuts()
         language.showProblems()
         #if DEBUG
         // `-StudioDemoType <line>:<text>` types the text, key by key, at the end of a 1-based line, for screenshots.
@@ -825,10 +1145,11 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 
     func textViewDidChangeText(controller: TextViewController) {
         language.showProblems()
+        language.didEdit()
         language.snippetTextChanged()
         language.textChanged()
         // No AI suggestion while a snippet's places are being filled in or the list is open.
-        if language.isInSnippet || language.isListOpen { language.ghost.stop() } else { language.ghost.textChanged(controller) }
+        if !language.hasServer || language.isInSnippet || language.isListOpen { language.ghost.stop() } else { language.ghost.textChanged(controller) }
     }
 
     func textViewDidChangeSelection(controller: TextViewController, newPositions: [CursorPosition]) {
@@ -836,6 +1157,8 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
     }
 
     func destroy() {
+        if let monitor = language.shortcutMonitor { NSEvent.removeMonitor(monitor); language.shortcutMonitor = nil }
+        language.completionWindowDidClose()
         language.closeSignature()
         language.endSnippet()
         language.ghost.stop()

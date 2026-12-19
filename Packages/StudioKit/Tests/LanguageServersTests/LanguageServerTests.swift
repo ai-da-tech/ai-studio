@@ -94,7 +94,7 @@ import Testing
         return String(cString: realpath(url.path(percentEncoded: false), nil))
     }
 
-    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"] + (ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil ? ["java"] : []))
+    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"] + (ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil ? ["python", "typescript"] : []) + (ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil ? ["java"] : []))
     func diagnosticsCompletionAndDefinitions(_ language: String) async throws {
         let probe = try #require(Self.probes[language])
         let folder = try Self.folder()
@@ -107,11 +107,17 @@ import Testing
         let path = folder + "/" + probe.file
         try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         try probe.broken.write(toFile: path, atomically: true, encoding: .utf8)
-        let (spec, languageID) = try #require(LanguageServerSpec.forFile(probe.file))
+        let (baseSpec, languageID) = try #require(LanguageServerSpec.forFile(probe.file))
+        var spec = baseSpec
+        if let bin = ProcessInfo.processInfo.environment["STUDIO_WEB_LSP_BIN"], ["typescript", "python"].contains(language) {
+            let quoted = bin.replacingOccurrences(of: "'", with: "'\\''")
+            spec.launch = "export PATH='\(quoted)':$PATH; " + spec.launchScript
+        }
         let server: LanguageServer
         do {
             server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
         } catch where "\(error)".contains("unavailable for the active toolchain") || "\(error)".contains("No ") {
+            if ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil, ["go", "swift", "python", "typescript"].contains(language) { throw error }
             // Not installed here (rustup's rust-analyzer without the component): nothing to check.
             return
         }

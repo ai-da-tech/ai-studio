@@ -29,6 +29,7 @@ final class ProjectLanguages {
 
     @ObservationIgnored var host: any ProjectHost = LocalHost()
     /// The repositories' folders on the host, the last stop when looking for a file's project root.
+    @ObservationIgnored private let completionIndex = ProjectCompletionIndex()
     @ObservationIgnored var folders: [String] = []
     /// Opens a file at a 0-based line and column; set by the project's view. Jumps go through `go(to:)`, which
     /// remembers where they left from.
@@ -60,8 +61,6 @@ final class ProjectLanguages {
         }
     }
 
-    /// The editor's language support for a file, starting its server and opening the file there; nil for a
-    /// file no server knows.
     /// A server's completion as the editor takes it, able to ask the server for the rest once chosen.
     nonisolated static func editorCompletion(_ item: LSPCompletion, resolving server: LanguageServer) -> EditorCompletion {
         func range(_ range: LSPRange) -> EditorRange {
@@ -86,9 +85,22 @@ final class ProjectLanguages {
         let path = url.path(percentEncoded: false)
         if let existing = editors[path] { return existing }
         let remoteWeb = !(host is LocalHost) && WebProjectRoots.needsLookup(path)
-        guard remoteWeb || main(for: path) != nil else { return nil }
         let language = EditorLanguage()
         language.fileName = url.lastPathComponent
+        let project = snippetProject(for: url)
+        let root = repository(of: path)
+        language.snippetVariables = [
+            "TM_FILEPATH": path, "TM_DIRECTORY": (path as NSString).deletingLastPathComponent,
+            "WORKSPACE_FOLDER": root, "WORKSPACE_NAME": (root as NSString).lastPathComponent,
+            "RELATIVE_FILEPATH": String(path.dropFirst(root.count).drop(while: { $0 == "/" }))
+        ]
+        language.userSnippets = {
+            UserSnippet.read(SnippetLibrary.store.data(forKey: UserSnippet.storageKey) ?? Data()).filter { $0.project == nil || $0.project == project }
+        }
+        language.projectNames = { [weak self] source in
+            guard let self else { return [] }
+            return await self.completionIndex.names(source, file: path, root: self.repository(of: path), host: self.host)
+        }
         editors[path] = language
         current[path] = text
         revisions[path] = UUID()
@@ -143,8 +155,7 @@ final class ProjectLanguages {
                 for await answer in group { collected.append(answer) }
                 return collected.sorted { $0.0 < $1.0 }
             }
-            var seen = Set<String>()
-            let items = answers.flatMap(\.1).filter { seen.insert($0.0.label + "|" + $0.0.insert).inserted }.map { item, server in
+            let items = answers.flatMap(\.1).map { item, server in
                 Self.editorCompletion(item, resolving: server)
             }
             return (items, answers.contains { $0.2 })
@@ -626,6 +637,10 @@ final class ProjectLanguages {
     /// repository on other hosts.
     private func root(of path: String, for spec: LanguageServerSpec) -> String {
         foundRoot(of: path, for: spec) ?? repository(of: path)
+    }
+
+    func snippetProject(for url: URL) -> String {
+        host.identity + "|" + repository(of: url.path(percentEncoded: false))
     }
 
     private func repository(of path: String) -> String {

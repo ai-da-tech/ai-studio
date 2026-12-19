@@ -1,6 +1,356 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Code Completion": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автодополнение кода"
+          }
+        }
+      }
+    },
+    "Suggest words from the current file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предлагать слова из текущего файла"
+          }
+        }
+      }
+    },
+    "Delay in milliseconds: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задержка в миллисекундах: %lld"
+          }
+        }
+      }
+    },
+    "Maximum suggestions: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Максимум подсказок: %lld"
+          }
+        }
+      }
+    },
+    "Accept suggestion with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Принять подсказку"
+          }
+        }
+      }
+    },
+    "Enter or Tab": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter или Tab"
+          }
+        }
+      }
+    },
+    "Enter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter"
+          }
+        }
+      }
+    },
+    "Search snippets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск сниппетов"
+          }
+        }
+      }
+    },
+    "Examples": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Примеры"
+          }
+        }
+      }
+    },
+    "VS Code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code"
+          }
+        }
+      }
+    },
+    "Import…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировать…"
+          }
+        }
+      }
+    },
+    "Export All…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экспортировать все…"
+          }
+        }
+      }
+    },
+    "Imported: %lld. Skipped: %lld.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Импортировано: %lld. Пропущено: %lld."
+          }
+        }
+      }
+    },
+    "Hotkey": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сочетание клавиш"
+          }
+        }
+      }
+    },
+    "Only in this project": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только в этом проекте"
+          }
+        }
+      }
+    },
+    "This shortcut or hotkey is already in use for one of these file types.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Такое сокращение или сочетание клавиш уже используется для одного из типов файлов."
+          }
+        }
+      }
+    },
+    "Code Snippets": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сниппеты кода"
+          }
+        }
+      }
+    },
+    "All file types": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все типы файлов"
+          }
+        }
+      }
+    },
+    "Edit Snippet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить сниппет"
+          }
+        }
+      }
+    },
+    "Delete Snippet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить сниппет"
+          }
+        }
+      }
+    },
+    "New Snippet…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый сниппет…"
+          }
+        }
+      }
+    },
+    "New Snippet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новый сниппет"
+          }
+        }
+      }
+    },
+    "Delete this snippet?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить этот сниппет?"
+          }
+        }
+      }
+    },
+    "Type a shortcut in the editor or press ⌥Space. Use Tab and ⇧Tab to move between fields.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите сокращение в редакторе или нажмите ⌥Пробел. Перемещайтесь между полями с помощью Tab и ⇧Tab."
+          }
+        }
+      }
+    },
+    "Insert a snippet or create one from selected code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставить сниппет или создать его из выделенного кода"
+          }
+        }
+      }
+    },
+    "Use letters, numbers, _ or $. Start with a letter, _ or $.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используйте буквы, цифры, _ или $. Начните с буквы, _ или $."
+          }
+        }
+      }
+    },
+    "Enter extensions such as swift, js or ts. Leave empty for all files.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите расширения, например swift, js или ts. Оставьте поле пустым для всех файлов."
+          }
+        }
+      }
+    },
+    "This shortcut already exists for one of these file types.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это сокращение уже используется для одного из указанных типов файлов."
+          }
+        }
+      }
+    },
+    "Shortcut": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сокращение"
+          }
+        }
+      }
+    },
+    "File extensions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширения файлов"
+          }
+        }
+      }
+    },
+    "Separate extensions with commas. Leave empty for all files.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перечислите расширения через запятую. Оставьте поле пустым для всех файлов."
+          }
+        }
+      }
+    },
+    "Snippet body": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код сниппета"
+          }
+        }
+      }
+    },
+    "Use ${1:name} for a field, $2 for the next field and $0 for the final cursor position.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используйте ${1:name} для поля, $2 для следующего поля и $0 для конечного положения курсора."
+          }
+        }
+      }
+    },
+    "Current file": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текущий файл"
+          }
+        }
+      }
+    },
+    "Snippet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сниппет"
+          }
+        }
+      }
+    },
     "Hide Git panel": {
       "extractionState": "manual",
       "localizations": {
