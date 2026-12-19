@@ -107,3 +107,18 @@ extension LiveLanguageServerTests {
     let outside = try await WebProjectRoots.find(path: nested + "/app.ts", repository: root + "/cli", host: host)
     #expect(outside.isEmpty)
 }
+
+@Test func previewMatchesAppliedText() throws {
+    let source = "let a = 1\nprint(a)\n"
+    func edit(_ line: Int, _ start: Int, _ end: Int, _ text: String) -> LSPTextEdit {
+        LSPTextEdit(range: LSPRange(start: LSPPosition(line: line, character: start), end: LSPPosition(line: line, character: end)), text: text)
+    }
+    let rename = try #require(WorkspaceChange(path: "a.swift", text: source, edits: [edit(0, 4, 5, "value"), edit(1, 6, 7, "value")]))
+    #expect(rename.after == "let value = 1\nprint(value)\n")
+    #expect(rename.diff.added == 2 && rename.diff.removed == 2)
+    #expect(rename.matches(source))
+    #expect(!rename.matches(source + " "))
+    #expect(WorkspaceChange(path: "a.swift", text: source, edits: []) == nil)
+    let added = try #require(WorkspaceChange(path: "a.swift", text: source, edits: [edit(0, 0, 0, "import Foundation\n")]))
+    #expect(added.diff.added == 1 && added.diff.removed == 0)
+}

@@ -391,7 +391,7 @@ final class ProjectLanguages {
             for action in actions {
                 found.append(EditorFix(title: action.title, isPreferred: action.isPreferred) { [weak self] in
                     guard self?.revisions[path] == revision else { return }
-                    if !action.edits.isEmpty { _ = await self?.apply(action.edits) }
+                    if !action.edits.isEmpty, await self?.apply(action.edits) != true { return }
                     if let command = action.command { try? await server.run(command) }
                 })
             }

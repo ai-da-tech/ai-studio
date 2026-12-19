@@ -299,9 +299,16 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     public func showFixesAtCursor() {
         guard let controller, let cursor, let offset = controller.cursorPositions.first?.range.location else { return }
+        showFixes(line: cursor.line, character: cursor.character, offset: offset)
+    }
+
+    private func showFixes(line: Int, character: Int, offset: Int) {
+        guard let controller else { return }
+        let version = revision
         Task {
             await sync(controller.text)
-            let found = await fixes(cursor.line, cursor.character)
+            let found = await fixes(line, character)
+            guard version == revision, controller.view.window != nil else { return }
             let menu = NSMenu()
             if found.isEmpty {
                 let none = NSMenuItem(title: String(localized: "No fixes here"), action: nil, keyEquivalent: "")
@@ -406,6 +413,7 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
                 }
                 self.ghost.stop()
                 self.anchor = start
+                self.fixButton?.isHidden = true
                 self.showingRevision = version
                 self.showingCursor = offset
                 self.panel.present(Array(items.prefix(limit)), prefix: typed, at: window.convertToScreen(view.textView.convert(rect, to: nil)), parent: window)
@@ -465,9 +473,11 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
         completionTask = nil
         choosingField = false
         lastServerItems = []
-        if anchor != nil { panel.close() }
+        let wasOpen = anchor != nil
+        if wasOpen { panel.close() }
         anchor = nil
         picked = nil
+        if wasOpen { placeFixButton() }
     }
 
     nonisolated static func wordEnd(in text: NSString, from offset: Int) -> Int {
@@ -998,7 +1008,37 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
 
     // MARK: Problems
 
+    fileprivate var fixButton: NSButton?
+    func placeFixButton() {
+        fixButton?.isHidden = true
+        guard !isListOpen, !ghost.isShown, !problems.isEmpty, let controller, let view = controller.textView,
+              let cursor = controller.cursorPositions.first?.range.location,
+              let row = view.layoutManager.textLineForOffset(cursor),
+              let issue = problems.first(where: { $0.start.line == row.index && $0.severity <= .warning }) else { return }
+        let text = controller.text as NSString
+        var end = min(row.range.upperBound, text.length)
+        while end > row.range.location && [10, 13].contains(text.character(at: end - 1)) { end -= 1 }
+        guard let rect = view.layoutManager.rectForOffset(end), rect.maxX + 30 < view.visibleRect.maxX else { return }
+        let button = fixButton ?? NSButton(image: NSImage(systemSymbolName: "lightbulb.fill", accessibilityDescription: String(localized: "Quick fixes"))!,
+                                          target: self, action: #selector(fixLine))
+        button.isBordered = false
+        button.contentTintColor = .systemYellow
+        button.toolTip = issue.message
+        button.frame = NSRect(x: rect.maxX + 7, y: rect.midY - 8, width: 18, height: 16)
+        button.isHidden = false
+        if button.superview !== view { view.addSubview(button) }
+        fixButton = button
+    }
+
+    @objc private func fixLine() {
+        guard let controller, let offset = controller.cursorPositions.first?.range.location,
+              let row = controller.textView.layoutManager.textLineForOffset(offset),
+              let issue = problems.first(where: { $0.start.line == row.index && $0.severity <= .warning }) else { return }
+        showFixes(line: row.index, character: issue.start.character, offset: offset)
+    }
+
     func showProblems() {
+        defer { placeFixButton() }
         underlines?.invalidateHover()
         var lines: [Int: (EditorProblem.Severity, String)] = [:]
         for problem in problems where problem.severity <= .warning {
@@ -1154,6 +1194,7 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
 
     func textViewDidChangeSelection(controller: TextViewController, newPositions: [CursorPosition]) {
         language.ghost.selectionChanged(controller)
+        language.placeFixButton()
     }
 
     func destroy() {
@@ -1162,6 +1203,7 @@ final class EditorLanguageCoordinator: @preconcurrency TextViewCoordinator {
         language.closeSignature()
         language.endSnippet()
         language.ghost.stop()
+        language.fixButton?.removeFromSuperview()
     }
 }
 

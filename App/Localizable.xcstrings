@@ -1,6 +1,226 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Generate Tests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать тесты"
+          }
+        }
+      }
+    },
+    "Generate Tests for Selection…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать тесты для выделенного кода…"
+          }
+        }
+      }
+    },
+    "Select a function in the editor first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала выделите функцию в редакторе."
+          }
+        }
+      }
+    },
+    "Test framework": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тестовый фреймворк"
+          }
+        }
+      }
+    },
+    "On-device generation is unavailable. Check Apple Intelligence in System Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Генерация на устройстве недоступна. Проверьте Apple Intelligence в системных настройках."
+          }
+        }
+      }
+    },
+    "Generate sends the selection, file name and framework to this provider. Usage charges may apply.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При генерации этому провайдеру отправляются выделенный код, имя файла и название фреймворка. Запрос может быть платным."
+          }
+        }
+      }
+    },
+    "Generated tests": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Созданные тесты"
+          }
+        }
+      }
+    },
+    "Review imports and assertions before running these tests.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед запуском проверьте импорты и условия проверок."
+          }
+        }
+      }
+    },
+    "The provider returned no code.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Провайдер не вернул код."
+          }
+        }
+      }
+    },
+    "Set an API key for the selected provider in Settings.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Укажите ключ API выбранного провайдера в настройках."
+          }
+        }
+      }
+    },
+    "Generate with": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Способ создания"
+          }
+        }
+      }
+    },
+    "Input and expected result": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По примеру без модели"
+          }
+        }
+      }
+    },
+    "Function call": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вызов функции"
+          }
+        }
+      }
+    },
+    "Expected result": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидаемый результат"
+          }
+        }
+      }
+    },
+    "Jump to an error or warning": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к ошибке или предупреждению"
+          }
+        }
+      }
+    },
+    "Quick fixes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Быстрые исправления"
+          }
+        }
+      }
+    },
+    "File": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл"
+          }
+        }
+      }
+    },
+    "Review changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Просмотр изменений"
+          }
+        }
+      }
+    },
+    "A file changed during review. Request the edits again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл изменился во время просмотра. Запросите правки заново."
+          }
+        }
+      }
+    },
+    "Tab accepts the full suggestion. Control-Option-Right accepts one line. Escape dismisses it. Suggestions send surrounding code to the selected provider and may incur charges.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tab принимает подсказку целиком, ⌃⌥→ — одну строку, Esc скрывает подсказку. Код вокруг курсора отправляется выбранному провайдеру. Запросы могут быть платными."
+          }
+        }
+      }
+    },
+    "Save As…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить как…"
+          }
+        }
+      }
+    },
+    "Files affected: %lld. Open files follow autosave settings. Closed files are written to disk.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файлов с изменениями: %lld. Для открытых файлов действуют настройки автосохранения. Закрытые файлы будут записаны на диск."
+          }
+        }
+      }
+    },
     "Code Completion": {
       "localizations": {
         "ru": {

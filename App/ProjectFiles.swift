@@ -737,15 +737,7 @@ struct FileViewer: View {
               !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         do {
             let edits = try await languages.rename(url, at: cursor, to: name.trimmingCharacters(in: .whitespaces))
-            for (path, list) in edits {
-                let file = URL(filePath: path)
-                if let open = files.buffer(file) {
-                    open.text = LSPTextEdit.apply(list, to: open.text)
-                } else {
-                    let data = try await files.host.read(path)
-                    try await files.host.write(Data(LSPTextEdit.apply(list, to: String(decoding: data, as: UTF8.self)).utf8), to: path)
-                }
-            }
+            _ = await files.reviewEdits(edits)
             editorProblem = nil
         } catch {
             editorProblem = error.localizedDescription
@@ -1054,17 +1046,36 @@ private struct LanguageStatus: View {
             let problems = report ?? []
             let errors = problems.filter { $0.severity == .error }.count
             let warnings = problems.filter { $0.severity == .warning }.count
-            HStack(spacing: 6) {
-                if errors > 0 { Label("\(errors)", systemImage: "xmark.circle.fill").foregroundStyle(StudioColor.failure) }
-                if warnings > 0 { Label("\(warnings)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting) }
-                if report == nil {
-                    Image(systemName: "circle.dotted").foregroundStyle(.secondary)
-                } else if errors == 0 && warnings == 0 {
-                    Image(systemName: "checkmark.circle").foregroundStyle(StudioColor.success)
+            if errors + warnings > 0 {
+                Menu {
+                    let issues = problems.filter { $0.severity <= .warning }.sorted {
+                        ($0.start.line, $0.start.character) < ($1.start.line, $1.start.character)
+                    }
+                    ForEach(issues.indices, id: \.self) { i in
+                        let issue = issues[i]
+                        Button {
+                            languages.go(to: EditorLocation(path: url.path(percentEncoded: false), line: issue.start.line, character: issue.start.character))
+                        } label: {
+                            Label {
+                                Text(verbatim: "\(issue.start.line + 1) · " + String(issue.message.prefix(while: { !$0.isNewline }).prefix(120)))
+                            } icon: {
+                                Image(systemName: issue.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if errors > 0 { Label("\(errors)", systemImage: "xmark.circle.fill").foregroundStyle(StudioColor.failure) }
+                        if warnings > 0 { Label("\(warnings)", systemImage: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.waiting) }
+                    }
                 }
+                .font(.caption).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Jump to an error or warning")
+            } else {
+                Image(systemName: report == nil ? "circle.dotted" : "checkmark.circle")
+                    .foregroundStyle(report == nil ? Color.secondary : StudioColor.success)
+                    .font(.caption).help(Text(verbatim: spec.title))
             }
-            .font(.caption)
-            .help(Text(verbatim: problems.isEmpty ? spec.title : problems.prefix(12).map { "\($0.start.line + 1): \($0.message)" }.joined(separator: "\n")))
         case .starting?:
             HStack(spacing: 4) {
                 ProgressView().controlSize(.mini)

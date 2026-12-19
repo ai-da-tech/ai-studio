@@ -348,7 +348,7 @@ private struct InlineSuggestionSettings: View {
         } header: {
             Text("AI Suggestions")
         } footer: {
-            Text("After a pause at the end of a line, the model suggests what follows, in grey: Tab takes it, Esc or moving on drops it. Each suggestion is a request to the model, paid as any other; a small, fast model suits it.")
+            Text("Tab accepts the full suggestion. Control-Option-Right accepts one line. Escape dismisses it. Suggestions send surrounding code to the selected provider and may incur charges.")
         }
     }
 }

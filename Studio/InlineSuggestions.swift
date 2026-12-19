@@ -31,26 +31,37 @@ enum InlineSuggestions {
 
     static func ask(_ request: InlineRequest) async -> String? {
         let (provider, model) = await MainActor.run { (self.provider, self.model) }
-        let key = provider.needsKey ? ((try? provider.keychain.read()) ?? nil) : nil
-        if provider.needsKey, key == nil { return nil }
-        let backend = provider.backend(apiKey: key)
         let question = "File: \(request.fileName)\n\n\(request.prefix)<CURSOR>\(request.suffix)"
-        let modelRequest = ModelRequest(model: model, system: instructions, messages: [.user(question)], tools: [], maxTokens: 200)
+        return try? await generate(provider: provider, model: model, instructions: instructions, prompt: question, limit: 400)
+    }
+
+    static func generate(provider: ProviderKind, model: String, instructions: String, prompt: String, limit: Int) async throws -> String {
+        let key = provider.needsKey ? try provider.keychain.read() : nil
+        if provider.needsKey, key == nil { throw GenerationError.missingKey }
+        let backend = provider.backend(apiKey: key)
+        let modelRequest = ModelRequest(model: model, system: instructions, messages: [.user(prompt)], tools: [], maxTokens: limit)
         var answer = ""
-        do {
-            for try await event in backend.stream(modelRequest) {
-                if Task.isCancelled { return nil }
-                switch event {
-                case .text(let fragment): answer += fragment
-                case .finished(let turn):
-                    let text = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
-                    if !text.isEmpty { answer = text }
-                default: break
-                }
+        for try await event in backend.stream(modelRequest) {
+            try Task.checkCancellation()
+            switch event {
+            case .text(let fragment): answer += fragment
+            case .finished(let turn):
+                let text = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+                if !text.isEmpty { answer = text }
+            default: break
             }
-        } catch {
-            return nil
         }
-        return answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : answer
+        guard !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw GenerationError.empty }
+        return answer
+    }
+
+    enum GenerationError: LocalizedError {
+        case missingKey, empty
+        var errorDescription: String? {
+            switch self {
+            case .missingKey: String(localized: "Set an API key for the selected provider in Settings.")
+            case .empty: String(localized: "The provider returned no code.")
+            }
+        }
     }
 }

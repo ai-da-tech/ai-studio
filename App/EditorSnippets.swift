@@ -103,6 +103,7 @@ struct EditorSnippetMenu: View {
     @AppStorage(UserSnippet.storageKey, store: SnippetLibrary.store) private var data = Data()
     @State private var draft: UserSnippet?
 
+    @State private var testDraft: TestDraft?
     @State private var searching = false
     @State private var query = ""
     @FocusState private var focused: Bool
@@ -119,6 +120,10 @@ struct EditorSnippetMenu: View {
             Button("New Snippet…") {
                 draft = UserSnippet(extensions: url.pathExtension, body: UserSnippet.literal(language?.selectedText ?? ""))
             }
+            Button("Generate Tests for Selection…") {
+                testDraft = TestDraft(file: url.lastPathComponent, source: language?.selectedText.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+            }
+            Divider()
             Button("Search snippets") { query = ""; searching = true }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
             if !snippets.isEmpty {
@@ -136,6 +141,7 @@ struct EditorSnippetMenu: View {
         .help("Insert a snippet or create one from selected code")
         .accessibilityLabel("Code Snippets")
         .sheet(item: $draft) { SnippetEditor(snippet: $0, project: project) }
+        .sheet(item: $testDraft) { TestDraftSheet(draft: $0) }
         .popover(isPresented: $searching) {
             let results = snippets.filter { query.isEmpty || $0.trigger.localizedCaseInsensitiveContains(query) || $0.title.localizedCaseInsensitiveContains(query) }
             VStack(alignment: .leading) {

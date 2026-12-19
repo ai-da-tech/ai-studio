@@ -500,22 +500,7 @@ struct ProjectView: View {
                 show(url)
             }
             let debugger = workspace.debugger
-            workspace.languages.apply = { edits in
-                do {
-                    for (path, list) in edits {
-                        let url = URL(filePath: path)
-                        if let open = files.buffer(url) {
-                            open.text = LSPTextEdit.apply(list, to: open.text)
-                        } else {
-                            let data = try await files.host.read(path)
-                            try await files.host.write(Data(LSPTextEdit.apply(list, to: String(decoding: data, as: UTF8.self)).utf8), to: path)
-                        }
-                    }
-                    return true
-                } catch {
-                    return false
-                }
-            }
+            workspace.languages.apply = { [files] edits in await files.reviewEdits(edits) }
             workspace.languages.reveal = { location in
                 let url = URL(filePath: location.path)
                 show(url)
