@@ -2,6 +2,19 @@ import Kube
 import StudioArt
 import SwiftUI
 
+/// Keep connection headers at normal row spacing, even when every connection is collapsed.
+struct ConnectionSection<Content: View, Header: View>: View {
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let header: () -> Header
+
+    var body: some View {
+        header()
+            .selectionDisabled()
+            .listRowInsets(.vertical, 1)
+        content()
+    }
+}
+
 /// The head of a connection in the Databases sidebar, on one line: its name, then where it is
 /// (`user@host:port/database`) in grey, what it is (engine, version) on hover, and a button that connects again.
 /// One look for every kind of database.
@@ -283,7 +296,7 @@ struct DisconnectedConnection: View {
     let connect: () -> Void
 
     var body: some View {
-        Section {
+        ConnectionSection {
             EmptyView()
         } header: {
             HStack(spacing: 5) {

@@ -737,7 +737,7 @@ struct KubernetesPage: View {
                 if model.disconnected.contains(cluster.context.name) {
                     DisconnectedConnection(icon: "helm", name: cluster.title, orderID: cluster.context.name) { Task { await model.connectAgain(cluster.context.name) } }
                 } else {
-                Section {
+                ConnectionSection {
                     if folding.isOpen("kube", cluster.context.name) {
                         switch cluster.state {
                         case .connecting:

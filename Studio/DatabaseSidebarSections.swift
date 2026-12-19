@@ -27,7 +27,7 @@ struct MongoSidebarSection: View {
     }
 
     var body: some View {
-        Section {
+        ConnectionSection {
             if !browser.isCollapsed {
                 switch browser.state {
                 case .connecting:

@@ -279,7 +279,7 @@ struct KafkaSidebarSection: View {
     private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
-        Section {
+        ConnectionSection {
             if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:

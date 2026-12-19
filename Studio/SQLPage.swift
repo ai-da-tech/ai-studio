@@ -234,7 +234,7 @@ struct SQLSidebarSection: View {
     }
 
     var body: some View {
-        Section {
+        ConnectionSection {
             if expanded.wrappedValue {
                 switch browser.state {
                 case .connecting:
