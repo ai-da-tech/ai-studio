@@ -46,3 +46,15 @@ private func names(_ chosen: [[KubeContext]]) -> [[String]] { chosen.map { $0.ma
     // A second server with no list on the same file shows nothing more.
     #expect(names(KubeClusterChoice.choose([all, all])) == [["kubernetes-k2-managed-k8s-preprod", "kubernetes-k2-managed-k8s-prod", "lime-test-k2"], []])
 }
+
+@Test func identicalContextNamesOnDifferentEndpointsRemainAccessible() throws {
+    let name = "lime-test-k2"
+    let first = try KubeConfig.parse(Data(shared.utf8)).contexts.filter { $0.name == name }
+    let second = try KubeConfig.parse(Data(shared.replacingOccurrences(of: "10.191.50.4", with: "10.191.50.5").utf8)).contexts.filter { $0.name == name }
+    for a in [[], [name]] {
+        for b in [[], [name]] {
+            let servers = [KubeClusterChoice.Server(allowed: a, contexts: first), .init(allowed: b, contexts: second)]
+            #expect(names(KubeClusterChoice.choose(servers)) == [[name], [name]])
+        }
+    }
+}

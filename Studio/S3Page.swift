@@ -275,28 +275,33 @@ struct S3SidebarSection: View {
     private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    if browser.buckets.isEmpty {
-                        Text("No buckets").foregroundStyle(.secondary)
-                    }
-                    ForEach(browser.buckets) { bucket in
-                        Label { Text(verbatim: bucket.name) } icon: { Image(systemName: "archivebox") }
-                            .tag(DatabaseItem.s3(connection: browser.name, bucket: bucket.name))
-                    }
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .failed:
+                EmptyView()
+            case .connected:
+                if browser.buckets.isEmpty {
+                    Text("No buckets").foregroundStyle(.secondary)
+                }
+                ForEach(browser.buckets) { bucket in
+                    Label { Text(verbatim: bucket.name) } icon: { Image(systemName: "archivebox") }
+                        .tag(DatabaseItem.s3(connection: browser.name, bucket: bucket.name))
                 }
             }
-        } header: {
-            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
+        } label: {
+            ConnectionHeader(icon: "externaldrive", name: browser.name, details: ["S3", browser.entry.connection.place],
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
             .foldsWithTree(expanded)

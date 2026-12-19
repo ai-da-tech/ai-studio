@@ -443,34 +443,40 @@ struct VaultSidebarSection: View {
     private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .signedOut, .signingIn:
-                    Label(browser.state == .signingIn ? "Signing In…" : "Sign In…", systemImage: "person.badge.key")
-                        .tag(DatabaseItem.vault(connection: browser.name, mount: ""))
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    if browser.mounts.isEmpty {
-                        Text("No secrets engines").foregroundStyle(.secondary)
-                            .help("The token may not see any KV mount.")
-                    }
-                    ForEach(browser.mounts) { mount in
-                        Label { Text(verbatim: mount.name) } icon: { Image(systemName: "key.horizontal") }
-                            .help(mount.description.isEmpty ? Text(verbatim: "KV \(mount.version)") : Text(verbatim: "\(mount.description) · KV \(mount.version)"))
-                            .tag(DatabaseItem.vault(connection: browser.name, mount: mount.path))
-                    }
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .signedOut, .signingIn:
+                Label(browser.state == .signingIn ? "Signing In…" : "Sign In…", systemImage: "person.badge.key")
+                    .tag(DatabaseItem.vault(connection: browser.name, mount: ""))
+            case .failed:
+                EmptyView()
+            case .connected:
+                if browser.mounts.isEmpty {
+                    Text("No secrets engines").foregroundStyle(.secondary)
+                        .help("The token may not see any KV mount.")
+                }
+                ForEach(browser.mounts) { mount in
+                    Label { Text(verbatim: mount.name) } icon: { Image(systemName: "key.horizontal") }
+                        .help(mount.description.isEmpty ? Text(verbatim: "KV \(mount.version)") : Text(verbatim: "\(mount.description) · KV \(mount.version)"))
+                        .tag(DatabaseItem.vault(connection: browser.name, mount: mount.path))
                 }
             }
-        } header: {
+        } label: {
             ConnectionHeader(icon: "lock.shield", name: browser.name, details: ["Vault", browser.place, browser.info?.displayName],
-                             problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .signedOut: .signedOut
+                                 case .signingIn: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
             .foldsWithTree(expanded)

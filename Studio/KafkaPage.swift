@@ -279,23 +279,28 @@ struct KafkaSidebarSection: View {
     private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    row("Topics", browser.topics.count, icon: "list.bullet.rectangle", part: .topics)
-                    row("Consumer Groups", browser.groups.count, icon: "person.2", part: .groups)
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
                 }
+            case .failed:
+                EmptyView()
+            case .connected:
+                row("Topics", browser.topics.count, icon: "list.bullet.rectangle", part: .topics)
+                row("Consumer Groups", browser.groups.count, icon: "person.2", part: .groups)
             }
-        } header: {
-            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
+        } label: {
+            ConnectionHeader(icon: "wave.3.right", name: browser.name, details: ["Kafka", browser.entry.connection.place],
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded) {
                 Task { await browser.reconnect() }
             }
             .foldsWithTree(expanded)

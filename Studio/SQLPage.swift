@@ -234,58 +234,63 @@ struct SQLSidebarSection: View {
     }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
-                        .tag(DatabaseItem.server(connection: browser.name))
-                        .help("The server's numbers, its replication or cluster and what runs on it now")
-                    // The console has a row, as Overview has: found by looking, not only in a menu.
-                    Label("Console", systemImage: "terminal")
-                        .tag(DatabaseItem.sqlConsole(connection: browser.name))
-                        .help("Write and run SQL on this server")
-                    if [.postgres, .mysql, .clickhouse, .mssql].contains(browser.entry.connection.engine) {
-                        Label("Users & Roles", systemImage: "person.2")
-                            .tag(DatabaseItem.sqlUsers(connection: browser.name))
-                            .help("Who signs in, the roles and what each may do")
-                    }
-                    if [.postgres, .mysql, .mssql, .clickhouse].contains(browser.entry.connection.engine) {
-                        Label("Replication", systemImage: "arrow.triangle.2.circlepath")
-                            .tag(DatabaseItem.sqlReplication(connection: browser.name))
-                            .help("Standbys and slots, or the source followed and the binary logs")
-                    }
-                    if browser.schemas.count == 1, let only = browser.schemas.first {
-                        objects(of: only)
-                    } else {
-                        ForEach(browser.schemas) { schema in
-                            DisclosureGroup(isExpanded: Binding(get: { browser.expanded.contains(schema.schema) },
-                                                                set: { if $0 { browser.expanded.insert(schema.schema) } else { browser.expanded.remove(schema.schema) } })) {
-                                objects(of: schema)
-                            } label: {
-                                Label {
-                                    HStack {
-                                        Text(verbatim: schema.schema)
-                                        Spacer()
-                                        Text(verbatim: "\(schema.objects.count)").font(.caption).foregroundStyle(.tertiary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "folder")
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .failed:
+                EmptyView()
+            case .connected:
+                Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                    .tag(DatabaseItem.server(connection: browser.name))
+                    .help("The server's numbers, its replication or cluster and what runs on it now")
+                // The console has a row, as Overview has: found by looking, not only in a menu.
+                Label("Console", systemImage: "terminal")
+                    .tag(DatabaseItem.sqlConsole(connection: browser.name))
+                    .help("Write and run SQL on this server")
+                if [.postgres, .mysql, .clickhouse, .mssql].contains(browser.entry.connection.engine) {
+                    Label("Users & Roles", systemImage: "person.2")
+                        .tag(DatabaseItem.sqlUsers(connection: browser.name))
+                        .help("Who signs in, the roles and what each may do")
+                }
+                if [.postgres, .mysql, .mssql, .clickhouse].contains(browser.entry.connection.engine) {
+                    Label("Replication", systemImage: "arrow.triangle.2.circlepath")
+                        .tag(DatabaseItem.sqlReplication(connection: browser.name))
+                        .help("Standbys and slots, or the source followed and the binary logs")
+                }
+                if browser.schemas.count == 1, let only = browser.schemas.first {
+                    objects(of: only)
+                } else {
+                    ForEach(browser.schemas) { schema in
+                        DisclosureGroup(isExpanded: Binding(get: { browser.expanded.contains(schema.schema) },
+                                                            set: { if $0 { browser.expanded.insert(schema.schema) } else { browser.expanded.remove(schema.schema) } })) {
+                            objects(of: schema)
+                        } label: {
+                            Label {
+                                HStack {
+                                    Text(verbatim: schema.schema)
+                                    Spacer()
+                                    Text(verbatim: "\(schema.objects.count)").font(.caption).foregroundStyle(.tertiary)
                                 }
+                            } icon: {
+                                Image(systemName: "folder")
                             }
                         }
                     }
                 }
             }
-        } header: {
-            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded, ownMenu: false) {
+        } label: {
+            ConnectionHeader(icon: "cylinder.split.1x2", name: browser.name, details: [engineVersion, browser.entry.connection.place],
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded, ownMenu: false) {
                 Task { await browser.reload() }
             }
             .foldsWithTree(expanded)

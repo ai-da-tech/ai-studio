@@ -211,6 +211,7 @@ final class ProjectDatabases {
     /// Keeps a browser for each S3: new ones list their buckets, gone or changed ones are dropped.
     func sync(storage connections: [ProjectMCP.StorageConnection]) {
         let kept = storage.filter { connections.contains($0.entry) }
+        disconnected.subtract(Set(storage.map(\.name)).subtracting(kept.map(\.name)))
         storage = connections.map { entry in kept.first { $0.entry == entry } ?? S3Browser(entry) }
         for browser in storage where browser.buckets.isEmpty && !disconnected.contains(browser.name) {
             Task {
@@ -230,6 +231,7 @@ final class ProjectDatabases {
     /// Keeps a browser for each Vault: new ones sign in with the token they have and list their mounts.
     func sync(vaults connections: [ProjectMCP.VaultEntry]) {
         let kept = vaults.filter { connections.contains($0.entry) }
+        disconnected.subtract(Set(vaults.map(\.name)).subtracting(kept.map(\.name)))
         vaults = connections.map { entry in kept.first { $0.entry == entry } ?? vaultBrowser(for: entry) }
         for browser in vaults where browser.mounts.isEmpty && !disconnected.contains(browser.name) {
             Task {
@@ -291,6 +293,7 @@ final class ProjectDatabases {
     /// Keeps a browser for each RabbitMQ, as for S3.
     func sync(brokers connections: [ProjectMCP.QueueConnection]) {
         let kept = brokers.filter { connections.contains($0.entry) }
+        disconnected.subtract(Set(brokers.map(\.name)).subtracting(kept.map(\.name)))
         brokers = connections.map { entry in kept.first { $0.entry == entry } ?? RabbitBrowser(entry) }
         for browser in brokers where browser.overview == nil && !disconnected.contains(browser.name) {
             Task {
@@ -315,6 +318,7 @@ final class ProjectDatabases {
     /// Keeps a browser for each Kafka cluster, as for RabbitMQ.
     func sync(streams connections: [ProjectMCP.StreamConnection]) {
         let kept = streams.filter { connections.contains($0.entry) }
+        disconnected.subtract(Set(streams.map(\.name)).subtracting(kept.map(\.name)))
         streams = connections.map { entry in kept.first { $0.entry == entry } ?? KafkaBrowser(entry) }
         for browser in streams where browser.cluster == nil && !disconnected.contains(browser.name) {
             Task {
@@ -342,7 +346,9 @@ final class ProjectDatabases {
         for browser in redis where !keyStores.contains(browser.entry) { browser.close() }
         let keptSQL = sql.filter { databases.contains($0.entry) }
         let keptRedis = redis.filter { keyStores.contains($0.entry) }
+        disconnected.subtract(Set(sql.map(\.name)).subtracting(keptSQL.map(\.name)))
         sql = databases.map { entry in keptSQL.first { $0.entry == entry } ?? SQLBrowser(entry) }
+        disconnected.subtract(Set(redis.map(\.name)).subtracting(keptRedis.map(\.name)))
         redis = keyStores.map { entry in keptRedis.first { $0.entry == entry } ?? RedisBrowser(entry) }
         for browser in sql where browser.session == nil && !disconnected.contains(browser.name) {
             Task {
@@ -423,7 +429,7 @@ final class ProjectDatabases {
     func connectAgain(_ name: String) async {
         disconnected.remove(name)
         await reconnect(name)
-        if selection == nil { selection = firstPlace(of: name) }
+        if selection == nil, !disconnected.contains(name) { selection = firstPlace(of: name) }
     }
 
     func overview(of name: String) -> DatabaseItem? {
@@ -461,6 +467,7 @@ final class ProjectDatabases {
     func sync(_ connections: [ProjectMCP.MongoConnection]) {
         let kept = mongo.filter { connections.contains($0.connection) }
         for browser in mongo where !connections.contains(browser.connection) { browser.close() }
+        disconnected.subtract(Set(mongo.map(\.name)).subtracting(kept.map(\.name)))
         mongo = connections.map { connection in kept.first { $0.connection == connection } ?? MongoBrowser(connection) }
         for browser in mongo where browser.session == nil && !disconnected.contains(browser.name) {
             Task {

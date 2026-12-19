@@ -27,55 +27,60 @@ struct MongoSidebarSection: View {
     }
 
     var body: some View {
-        ConnectionSection {
-            if !browser.isCollapsed {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
-                        .tag(DatabaseItem.server(connection: browser.name))
-                        .help("The server's numbers, its cluster and what runs on it now")
-                    // The console has a row, as Overview has: found by looking, not only in a menu.
-                    Label { Text(verbatim: "mongosh") } icon: { Image(systemName: "terminal") }
-                        .tag(DatabaseItem.mongoShell(connection: browser.name))
-                        .help("Run a script with mongosh on this server")
-                    Label("Users & Roles", systemImage: "person.2")
-                        .tag(DatabaseItem.mongoUsers(connection: browser.name))
-                        .help("Who signs in to the server, and what each may do")
-                    if case .connected(let server) = browser.state, server.topology == "sharded" {
-                        Label("Sharding", systemImage: "square.stack.3d.up")
-                            .tag(DatabaseItem.mongoSharding(connection: browser.name))
-                            .help("The balancer, the sharded collections, the shards and each database's primary")
-                    }
-                    if case .connected(let server) = browser.state, server.topology == "replicaSet" {
-                        Label("Replica Set", systemImage: "server.rack")
-                            .tag(DatabaseItem.mongoReplicaSet(connection: browser.name))
-                            .help("The members, elections and the set's configuration")
-                        Label("Oplog", systemImage: "clock.arrow.2.circlepath")
-                            .tag(DatabaseItem.mongoOplog(connection: browser.name))
-                            .help("The replica set's journal of changes, newest first")
-                    }
-                    // A mongos keeps no profile: each shard's members do, so the row would only say so.
-                    if case .connected(let server) = browser.state, server.topology != "sharded" {
-                        Label("Profiler", systemImage: "gauge.with.needle")
-                            .tag(DatabaseItem.mongoProfiler(connection: browser.name))
-                            .help("Slow queries: the operations a database's profiler records, with how long each took and whether it read a whole collection")
-                    }
-                    ForEach(browser.shownDatabases, id: \.name) { database in
-                        databaseRow(database)
-                    }
+        let expanded = Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 })
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .failed:
+                EmptyView()
+            case .connected:
+                Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                    .tag(DatabaseItem.server(connection: browser.name))
+                    .help("The server's numbers, its cluster and what runs on it now")
+                // The console has a row, as Overview has: found by looking, not only in a menu.
+                Label { Text(verbatim: "mongosh") } icon: { Image(systemName: "terminal") }
+                    .tag(DatabaseItem.mongoShell(connection: browser.name))
+                    .help("Run a script with mongosh on this server")
+                Label("Users & Roles", systemImage: "person.2")
+                    .tag(DatabaseItem.mongoUsers(connection: browser.name))
+                    .help("Who signs in to the server, and what each may do")
+                if case .connected(let server) = browser.state, server.topology == "sharded" {
+                    Label("Sharding", systemImage: "square.stack.3d.up")
+                        .tag(DatabaseItem.mongoSharding(connection: browser.name))
+                        .help("The balancer, the sharded collections, the shards and each database's primary")
+                }
+                if case .connected(let server) = browser.state, server.topology == "replicaSet" {
+                    Label("Replica Set", systemImage: "server.rack")
+                        .tag(DatabaseItem.mongoReplicaSet(connection: browser.name))
+                        .help("The members, elections and the set's configuration")
+                    Label("Oplog", systemImage: "clock.arrow.2.circlepath")
+                        .tag(DatabaseItem.mongoOplog(connection: browser.name))
+                        .help("The replica set's journal of changes, newest first")
+                }
+                // A mongos keeps no profile: each shard's members do, so the row would only say so.
+                if case .connected(let server) = browser.state, server.topology != "sharded" {
+                    Label("Profiler", systemImage: "gauge.with.needle")
+                        .tag(DatabaseItem.mongoProfiler(connection: browser.name))
+                        .help("Slow queries: the operations a database's profiler records, with how long each took and whether it read a whole collection")
+                }
+                ForEach(browser.shownDatabases, id: \.name) { database in
+                    databaseRow(database)
                 }
             }
-        } header: {
+        } label: {
             ConnectionHeader(icon: "leaf", name: browser.name, details: [mongoVersion, (try? MongoURI(browser.connection.uri))?.place],
-                             problem: { if case .failed(let message) = browser.state { message } else { nil } }(),
-                             isExpanded: Binding(get: { !browser.isCollapsed }, set: { browser.isCollapsed = !$0 }), ownMenu: false) {
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(),
+                             isExpanded: expanded, ownMenu: false) {
                 Task { await browser.reload() }
             }
             // ⌥⌘← folds the connection and its databases; ⌥⌘→ opens the connection.

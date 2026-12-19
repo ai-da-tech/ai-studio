@@ -196,55 +196,60 @@ struct RedisSidebarSection: View {
     }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
-                        .tag(DatabaseItem.server(connection: browser.name))
-                        .help("The server's numbers, its replication or cluster and the clients busy now")
-                    if browser.isSentinel {
-                        Label {
-                            HStack {
-                                Text("Sentinel")
-                                Spacer()
-                                if let sentinel = browser.sentinel {
-                                    Text("\(sentinel.masters.count) masters").font(.caption).foregroundStyle(.tertiary)
-                                }
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
+                }
+            case .failed:
+                EmptyView()
+            case .connected:
+                Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
+                    .tag(DatabaseItem.server(connection: browser.name))
+                    .help("The server's numbers, its replication or cluster and the clients busy now")
+                if browser.isSentinel {
+                    Label {
+                        HStack {
+                            Text("Sentinel")
+                            Spacer()
+                            if let sentinel = browser.sentinel {
+                                Text("\(sentinel.masters.count) masters").font(.caption).foregroundStyle(.tertiary)
                             }
-                        } icon: {
-                            Image(systemName: "eye")
                         }
-                        .tag(DatabaseItem.redis(connection: browser.name))
-                        .help("The masters this sentinel watches, their replicas and the other sentinels")
-                    } else {
-                        Label {
-                            HStack {
-                                Text("Keys")
-                                Spacer()
-                                if let info = browser.info {
-                                    Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
-                                }
-                            }
-                        } icon: {
-                            Image(systemName: "key")
-                        }
-                        .tag(DatabaseItem.redis(connection: browser.name))
-                        Label("Users", systemImage: "person.2")
-                            .tag(DatabaseItem.redisUsers(connection: browser.name))
-                            .help("Who may sign in, with which commands, keys and channels, and what was refused (Redis 6 and later)")
+                    } icon: {
+                        Image(systemName: "eye")
                     }
+                    .tag(DatabaseItem.redis(connection: browser.name))
+                    .help("The masters this sentinel watches, their replicas and the other sentinels")
+                } else {
+                    Label {
+                        HStack {
+                            Text("Keys")
+                            Spacer()
+                            if let info = browser.info {
+                                Text(verbatim: "\(info.keys) · \(info.memory)").font(.caption).foregroundStyle(.tertiary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "key")
+                    }
+                    .tag(DatabaseItem.redis(connection: browser.name))
+                    Label("Users", systemImage: "person.2")
+                        .tag(DatabaseItem.redisUsers(connection: browser.name))
+                        .help("Who may sign in, with which commands, keys and channels, and what was refused (Redis 6 and later)")
                 }
             }
-        } header: {
-            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
+        } label: {
+            ConnectionHeader(icon: "memorychip", name: browser.name, details: [engineVersion, browser.entry.connection.place],
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded) {
                 Task { await browser.reload() }
             }
             .foldsWithTree(expanded)

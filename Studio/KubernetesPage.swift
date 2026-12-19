@@ -41,6 +41,7 @@ final class ProjectKubernetes {
         isLoading = true
         defer { isLoading = false }
         var found: [KubeCluster] = []
+        var issues: [String] = []
         error = nil
         stamps = Self.stamps(of: targets)
         // Every server's kubeconfig first: a server with no list leaves out what another shows (`KubeClusterChoice`).
@@ -50,29 +51,40 @@ final class ProjectKubernetes {
                 read.append(try await KubeConfig.load(path: target.kubeconfig).contexts)
             } catch {
                 read.append(nil)
-                self.error = error.localizedDescription
+                issues.append(target.name + " · " + error.localizedDescription)
             }
         }
         let choices = KubeClusterChoice.choose(targets.indices.map { .init(allowed: targets[$0].contexts, contexts: read[$0] ?? []) })
+        guard self.targets == targets else { return }
+        let counts = Dictionary(grouping: choices.flatMap { $0 }, by: \.name)
+        var stillDisconnected = Set<String>()
         for (index, target) in targets.enumerated() {
             guard let contexts = read[index] else { continue }
             let chosen = choices[index]
-            for context in chosen where !found.contains(where: { $0.context.name == context.name }) {
-                let kept = clusters.first { $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
+            for context in chosen {
+                let duplicate = (counts[context.name]?.count ?? 0) > 1
+                let key = duplicate ? target.name + "\u{1F}" + context.name : context.name
+                let kept = clusters.first { $0.server == target.name && $0.context == context && $0.namespaceFilter == target.namespaces && $0.allowsChanges == target.allowsChanges && $0.kubeconfig == target.kubeconfig }
                 let cluster = kept ?? KubeCluster(context, namespaces: target.namespaces, allowsChanges: target.allowsChanges, kubeconfig: target.kubeconfig)
                 // Named as the user named its server; a server of several contexts names each by its context — the
                 // server's name, the same on every row, pushed the part that tells them apart out of sight.
-                cluster.title = chosen.count == 1 ? target.name : context.name
+                if let kept, disconnected.contains(kept.navigatorID) { stillDisconnected.insert(key) }
+                cluster.navigatorID = key
+                cluster.title = chosen.count == 1 ? target.name : (duplicate ? target.name + " · " + context.name : context.name)
                 cluster.server = target.name
                 found.append(cluster)
             }
             let missing = target.contexts.filter { name in !contexts.contains { $0.name == name } }
-            if !missing.isEmpty { error = String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))") }
+            if !missing.isEmpty {
+                issues.append(target.name + " · " + String(localized: "Not in the kubeconfig: \(missing.joined(separator: ", "))"))
+            }
         }
         for cluster in clusters where !found.contains(where: { $0 === cluster }) { cluster.close() }
+        error = issues.isEmpty ? nil : issues.joined(separator: "\n")
+        disconnected = stillDisconnected
         clusters = found
-        for cluster in found where cluster.client == nil && !disconnected.contains(cluster.context.name) { Task { await cluster.connect() } }
-        if selection == nil || !found.contains(where: { $0.context.name == selection?.context }) {
+        for cluster in found where cluster.client == nil && !disconnected.contains(cluster.navigatorID) { Task { await cluster.connect() } }
+        if selection == nil || !found.contains(where: { $0.navigatorID == selection?.context }) {
             #if DEBUG
             // `-StudioKube context/kind` opens that list, for screenshots.
             if let wanted = UserDefaults.standard.string(forKey: "StudioKube")?.split(separator: "/"), wanted.count == 2 {
@@ -109,19 +121,20 @@ final class ProjectKubernetes {
         return stamps
     }
 
-    func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.context.name == name } }
+    func cluster(_ name: String) -> KubeCluster? { clusters.first { $0.navigatorID == name } }
 
     /// Clusters the user disconnected: nothing is read from them, nor connects on its own, until `connectAgain`.
     private(set) var disconnected: Set<String> = []
 
     /// Closes a cluster — its forwards, shells and watches go with it — leaving a fresh, unconnected one in its place.
     func disconnect(_ name: String) {
-        guard let index = clusters.firstIndex(where: { $0.context.name == name }) else { return }
+        guard let index = clusters.firstIndex(where: { $0.navigatorID == name }) else { return }
         disconnected.insert(name)
         if selection?.context == name { selection = nil }
         let old = clusters[index]
         old.close()
         clusters[index] = KubeCluster(old.context, namespaces: old.namespaceFilter, allowsChanges: old.allowsChanges, kubeconfig: old.kubeconfig)
+        clusters[index].navigatorID = old.navigatorID
         clusters[index].title = old.title
         clusters[index].server = old.server
     }
@@ -130,6 +143,7 @@ final class ProjectKubernetes {
         disconnected.remove(name)
         guard let cluster = cluster(name) else { return }
         await cluster.connect()
+        guard self.cluster(name) === cluster, !disconnected.contains(name) else { return }
         if selection == nil { selection = KubeSelection(context: name, kind: KubeSelection.overview) }
     }
 
@@ -156,6 +170,8 @@ final class KubeCluster {
     enum State { case connecting, connected(String), failed(String) }
 
     let context: KubeContext
+    /// A UI key only. API and Helm requests always use the original context.
+    var navigatorID: String
     /// The namespaces the project's server limits it to; any when empty.
     let namespaceFilter: [String]
     /// Whether its server allows scale, restart and pod delete (`READ_ONLY_MODE=false`); the page follows it.
@@ -208,6 +224,7 @@ final class KubeCluster {
 
     init(_ context: KubeContext, namespaces: [String], allowsChanges: Bool, kubeconfig: String?) {
         self.context = context
+        navigatorID = context.name
         title = context.name
         self.kubeconfig = kubeconfig
         namespaceFilter = namespaces
@@ -510,19 +527,19 @@ struct KubernetesPage: View {
                            let kind = [KubeSelection.overview, KubeSelection.helm, KubeSelection.doctor, KubeSelection.topology].contains(selection.kind) ? KubeKind.pods : cluster.kind(selection.kind) {
                             switch cluster.state {
                             case .connected where selection.kind == KubeSelection.topology:
-                                KubeTopologyPage(cluster: cluster, state: cluster.topology) { model.open($0, in: cluster.context.name) }
+                                KubeTopologyPage(cluster: cluster, state: cluster.topology) { model.open($0, in: cluster.navigatorID) }
                                     .id(selection)
                             case .connected where selection.kind == KubeSelection.doctor:
-                                KubeDoctorPage(cluster: cluster, state: cluster.doctor) { model.open($0, in: cluster.context.name) }
+                                KubeDoctorPage(cluster: cluster, state: cluster.doctor) { model.open($0, in: cluster.navigatorID) }
                                     .id(selection)
                             case .connected where selection.kind == KubeSelection.helm:
                                 KubeHelmPage(cluster: cluster, state: cluster.helm, editProject: editProject)
                                     .id(selection)
                             case .connected where selection.kind == KubeSelection.overview:
-                                KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.context.name) }
+                                KubeOverviewPage(cluster: cluster) { model.open($0, in: cluster.navigatorID) }
                                     .id(selection)
                             case .connected:
-                                KubeListPage(cluster: cluster, state: cluster.list(kind), editProject: editProject) { model.open($0, in: cluster.context.name) }
+                                KubeListPage(cluster: cluster, state: cluster.list(kind), editProject: editProject) { model.open($0, in: cluster.navigatorID) }
                                     .id(selection)
                             case .connecting:
                                 VStack(spacing: 8) {
@@ -618,7 +635,7 @@ struct KubernetesPage: View {
             KubeGoToResource(cluster: cluster, open: { go(to: $0, in: cluster) }, close: { goingTo = nil })
         }
         #if DEBUG
-        .task(id: connectedCluster?.context.name) {
+        .task(id: connectedCluster?.navigatorID) {
             if UserDefaults.standard.string(forKey: "StudioKubeGoTo") != nil, let cluster = connectedCluster { goingTo = cluster }
             // `-StudioKubeNewCluster local|cloud` opens that sheet, for screenshots.
             if let making = UserDefaults.standard.string(forKey: "StudioKubeNewCluster").flatMap(KubeClusterMaking.init(rawValue:)), connectedCluster != nil {
@@ -677,9 +694,9 @@ struct KubernetesPage: View {
         if object.kind == KubeSelection.helm {
             cluster.helm.search = ""
             cluster.helm.picked = "\(object.namespace ?? "")/\(object.name)"
-            model.selection = KubeSelection(context: cluster.context.name, kind: KubeSelection.helm)
+            model.selection = KubeSelection(context: cluster.navigatorID, kind: KubeSelection.helm)
         } else {
-            model.open(KubeLink(kind: object.kind, name: object.name, namespace: object.namespace), in: cluster.context.name)
+            model.open(KubeLink(kind: object.kind, name: object.name, namespace: object.namespace), in: cluster.navigatorID)
         }
     }
 
@@ -716,10 +733,10 @@ struct KubernetesPage: View {
 
     private var clusterOverview: some View {
         ConnectionOverview(title: "Choose a Cluster", hint: "Select a cluster to open its overview, or choose a resource in the side panel.") {
-            ForEach(NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.context.name), id: \.context.name) { cluster in
-                let name = cluster.context.name
+            ForEach(NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.navigatorID), id: \.navigatorID) { cluster in
+                let name = cluster.navigatorID
                 let disconnected = model.disconnected.contains(name)
-                ConnectionChoice(name: cluster.title, icon: "helm", detail: cluster.title == name ? cluster.server : name,
+                ConnectionChoice(name: cluster.title, icon: "helm", detail: cluster.title == cluster.context.name ? cluster.server : cluster.context.name,
                                  reconnect: disconnected) {
                     model.selection = KubeSelection(context: name, kind: KubeSelection.overview)
                     if disconnected { Task { await model.connectAgain(name) } }
@@ -732,13 +749,12 @@ struct KubernetesPage: View {
     private var sidebar: some View {
         List(selection: Binding(get: { model.selection }, set: { model.selection = $0 })) {
             // In the order the user dragged them into.
-            let clusters = NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.context.name)
-            ForEach(clusters, id: \.context.name) { cluster in
-                if model.disconnected.contains(cluster.context.name) {
-                    DisconnectedConnection(icon: "helm", name: cluster.title, orderID: cluster.context.name) { Task { await model.connectAgain(cluster.context.name) } }
+            let clusters = NavigatorOrder.shared.sorted(model.clusters, "kube", name: \.navigatorID)
+            ForEach(clusters, id: \.navigatorID) { cluster in
+                if model.disconnected.contains(cluster.navigatorID) {
+                    DisconnectedConnection(icon: "helm", name: cluster.title, orderID: cluster.navigatorID) { Task { await model.connectAgain(cluster.navigatorID) } }
                 } else {
-                ConnectionSection {
-                    if folding.isOpen("kube", cluster.context.name) {
+                    DisclosureGroup(isExpanded: folding.binding("kube", cluster.navigatorID)) {
                         switch cluster.state {
                         case .connecting:
                             HStack(spacing: 6) {
@@ -750,48 +766,53 @@ struct KubernetesPage: View {
                             EmptyView()
                         case .connected:
                             Label("Overview", systemImage: "gauge.with.dots.needle.33percent")
-                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.overview))
+                                .tag(KubeSelection(context: cluster.navigatorID, kind: KubeSelection.overview))
                             Label("Doctor", systemImage: "stethoscope")
-                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.doctor))
+                                .tag(KubeSelection(context: cluster.navigatorID, kind: KubeSelection.doctor))
                             Label("Topology", systemImage: "point.3.filled.connected.trianglepath.dotted")
-                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.topology))
+                                .tag(KubeSelection(context: cluster.navigatorID, kind: KubeSelection.topology))
                             ForEach(KubeKind.all) { kind in
                                 Label(LocalizedStringKey(kind.title), systemImage: kind.symbol)
-                                    .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                                    .tag(KubeSelection(context: cluster.navigatorID, kind: kind.id))
                             }
                             Label("Helm Releases", systemImage: "ferry")
-                                .tag(KubeSelection(context: cluster.context.name, kind: KubeSelection.helm))
+                                .tag(KubeSelection(context: cluster.navigatorID, kind: KubeSelection.helm))
                             if !cluster.customKinds.isEmpty {
                                 KubeCustomKindsTree(cluster: cluster)
                             }
                         }
+                    } label: {
+                        // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
+                        ConnectionHeader(icon: "helm", name: cluster.title,
+                                         details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
+                                         help: cluster.title != cluster.context.name ? "Context \(cluster.context.name). Connect again"
+                                            : cluster.server.isEmpty || cluster.server == cluster.title ? "Connect again" : "Server \(cluster.server). Connect again",
+                                         status: {
+                                             switch cluster.state {
+                                             case .connecting: .connecting
+                                             case .connected: .connected
+                                             case .failed(let message): .failed(message)
+                                             }
+                                         }(),
+                                         isExpanded: folding.binding("kube", cluster.navigatorID),
+                                         ownMenu: false, orderID: cluster.navigatorID,
+                                         // The environment, only where the name says it plainly.
+                                         tag: cluster.context.environment.map(ConnectionTag.init), separateDetails: true) {
+                            Task { await cluster.reconnect() }
+                        }
+                        .onTreeAll { open in
+                            withAnimation(.snappy) { folding.set("kube", cluster.navigatorID, open: open) }
+                        }
+                        .contextMenu {
+                            Button("Connect Again") { Task { await cluster.reconnect() } }
+                            Button("Disconnect") { model.disconnect(cluster.navigatorID) }
+                            Divider()
+                            Button("Remove from Project…") { removing = cluster }
+                        }
                     }
-                } header: {
-                    // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
-                    ConnectionHeader(icon: "helm", name: cluster.title,
-                                     details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
-                                     help: cluster.title != cluster.context.name ? "Context \(cluster.context.name). Connect again"
-                                        : cluster.server.isEmpty || cluster.server == cluster.title ? "Connect again" : "Server \(cluster.server). Connect again",
-                                     problem: { if case .failed(let message) = cluster.state { message } else { nil } }(),
-                                     isExpanded: folding.binding("kube", cluster.context.name),
-                                     ownMenu: false, orderID: cluster.context.name,
-                                     // The environment, only where the name says it plainly.
-                                     tag: cluster.context.environment.map(ConnectionTag.init), separateDetails: true) {
-                        Task { await cluster.reconnect() }
-                    }
-                    .onTreeAll { open in
-                        withAnimation(.snappy) { folding.set("kube", cluster.context.name, open: open) }
-                    }
-                    .contextMenu {
-                        Button("Connect Again") { Task { await cluster.reconnect() } }
-                        Button("Disconnect") { model.disconnect(cluster.context.name) }
-                        Divider()
-                        Button("Remove from Project…") { removing = cluster }
-                    }
-                }
                 }
             }
-            .environment(\.navigatorReorder, NavigatorReorder(kind: "kube", names: clusters.map(\.context.name)))
+            .environment(\.navigatorReorder, NavigatorReorder(kind: "kube", names: clusters.map(\.navigatorID)))
             let forwards = model.clusters.flatMap { cluster in cluster.forwards.map { (cluster, $0) } }
             if !forwards.isEmpty {
                 Section("Port Forwards") {
@@ -1382,10 +1403,10 @@ private struct KubeCustomKindsTree: View {
     @AppStorage("KubeOpenCustomGroups") private var openGroups = ""
 
     private func isOpen(_ group: String) -> Binding<Bool> {
-        Binding(get: { openGroups.split(separator: "\n").contains(Substring(cluster.context.name + "/" + group)) },
+        Binding(get: { openGroups.split(separator: "\n").contains(Substring(cluster.navigatorID + "/" + group)) },
                 set: { open in
-                    var groups = openGroups.split(separator: "\n").map(String.init).filter { $0 != cluster.context.name + "/" + group }
-                    if open { groups.append(cluster.context.name + "/" + group) }
+                    var groups = openGroups.split(separator: "\n").map(String.init).filter { $0 != cluster.navigatorID + "/" + group }
+                    if open { groups.append(cluster.navigatorID + "/" + group) }
                     openGroups = groups.joined(separator: "\n")
                 })
     }
@@ -1398,7 +1419,7 @@ private struct KubeCustomKindsTree: View {
                     ForEach(groups[group] ?? []) { kind in
                         Label { Text(verbatim: kind.title) } icon: { Image(systemName: kind.symbol) }
                             .help(kind.id)
-                            .tag(KubeSelection(context: cluster.context.name, kind: kind.id))
+                            .tag(KubeSelection(context: cluster.navigatorID, kind: kind.id))
                     }
                 } label: {
                     Label { Text(verbatim: group) } icon: { Image(systemName: "folder") }

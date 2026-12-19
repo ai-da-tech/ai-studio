@@ -161,37 +161,42 @@ struct RabbitSidebarSection: View {
     private var expanded: Binding<Bool> { NavigatorFolding.shared.binding("db", browser.name) }
 
     var body: some View {
-        ConnectionSection {
-            if expanded.wrappedValue {
-                switch browser.state {
-                case .connecting:
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.mini)
-                        Text("Connecting…").foregroundStyle(.secondary)
-                    }
-                case .failed:
-                    EmptyView()
-                case .connected:
-                    Label {
-                        HStack {
-                            Text("Queues")
-                            Spacer()
-                            Text(verbatim: "\(browser.queues.count)").foregroundStyle(.tertiary).monospacedDigit()
-                        }
-                    } icon: { Image(systemName: "tray.2") }
-                        .tag(DatabaseItem.rabbit(connection: browser.name, part: .queues))
-                    Label {
-                        HStack {
-                            Text("Exchanges")
-                            Spacer()
-                            Text(verbatim: "\(browser.exchanges.count)").foregroundStyle(.tertiary).monospacedDigit()
-                        }
-                    } icon: { Image(systemName: "arrow.triangle.branch") }
-                        .tag(DatabaseItem.rabbit(connection: browser.name, part: .exchanges))
+        DisclosureGroup(isExpanded: expanded) {
+            switch browser.state {
+            case .connecting:
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.mini)
+                    Text("Connecting…").foregroundStyle(.secondary)
                 }
+            case .failed:
+                EmptyView()
+            case .connected:
+                Label {
+                    HStack {
+                        Text("Queues")
+                        Spacer()
+                        Text(verbatim: "\(browser.queues.count)").foregroundStyle(.tertiary).monospacedDigit()
+                    }
+                } icon: { Image(systemName: "tray.2") }
+                    .tag(DatabaseItem.rabbit(connection: browser.name, part: .queues))
+                Label {
+                    HStack {
+                        Text("Exchanges")
+                        Spacer()
+                        Text(verbatim: "\(browser.exchanges.count)").foregroundStyle(.tertiary).monospacedDigit()
+                    }
+                } icon: { Image(systemName: "arrow.triangle.branch") }
+                    .tag(DatabaseItem.rabbit(connection: browser.name, part: .exchanges))
             }
-        } header: {
-            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place], problem: { if case .failed(let message) = browser.state { message } else { nil } }(), isExpanded: expanded) {
+        } label: {
+            ConnectionHeader(icon: "tray.2", name: browser.name, details: ["RabbitMQ", browser.entry.connection.place],
+                             status: {
+                                 switch browser.state {
+                                 case .connecting: .connecting
+                                 case .connected: .connected
+                                 case .failed(let message): .failed(message)
+                                 }
+                             }(), isExpanded: expanded) {
                 Task { await browser.connect() }
             }
             .foldsWithTree(expanded)
