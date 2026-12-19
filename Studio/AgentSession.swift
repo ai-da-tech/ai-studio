@@ -461,6 +461,7 @@ final class AgentSession {
     var external: (any CodingAgentSession)? {
         didSet {
             guard (external as AnyObject?) !== (oldValue as AnyObject?) else { return }
+            sentDockerGuidance = false
             stopListening()
             stopListening = {}
             if let external { listen(to: external) }
@@ -469,6 +470,7 @@ final class AgentSession {
     var externalAgentID: String?
     /// Whether the external session has had a question yet.
     var externalAsked = false
+    var sentDockerGuidance = false
     /// How the external agent's last turn ended (`end_turn`, `cancelled`, `budget`…): only one that finished starts
     /// the next in a new session when its conversation grew large.
     var lastExternalFinish: String?
@@ -488,10 +490,20 @@ final class AgentSession {
 
     /// Keep tool discovery independent of startup. A program may read its MCP catalogue only once.
     var dockerTools: [any Tool] {
-        let service = ContainerService.shared
-        return DockerTools(api: DockerAPI(socket: service.engine.socket)).managedTools {
+        let selected = UserDefaults.standard.string(forKey: "ContainersEngine")
+        let intel = selected == ContainerService.intel.engine.socket.path(percentEncoded: false)
+        let service = intel ? ContainerService.intel : ContainerService.shared
+        let socket = service.engine.socket
+        let docker = DockerTools(api: DockerAPI(socket: socket))
+        var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main") {
             try await service.startForAgent()
         }
+        if let location = place(), location.host is LocalHost, location.folder.hasPrefix("/") {
+            result += docker.projectTools(directory: URL(filePath: location.folder), socket: socket,
+                                          compose: ToolUpdates.compose.installed?.executable,
+                                          buildx: ToolUpdates.buildx.installed?.executable)
+        }
+        return result
     }
 
     /// The agent's memory here: the notes for everywhere and, in a project, the project's.

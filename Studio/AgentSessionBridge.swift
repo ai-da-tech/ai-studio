@@ -103,6 +103,18 @@ extension AgentSession {
         do {
             let start = ProcessInfo.processInfo.systemUptime
             defer { StudioDiagnostics.recordTool(since: start) }
+            if name.hasPrefix("docker_"), let index = turns.indices.last,
+               let step = turns[index].transcript.steps.last(where: { $0.state == .running && ($0.tool == name || $0.subject == name) }) {
+                let turn = turns[index].id
+                let report = ToolProgress.reporter(id: step.id) { [weak self] event in
+                    Task { @MainActor in
+                        guard let self, self.turns.indices.contains(index), self.turns[index].id == turn,
+                              self.turns[index].transcript.steps.contains(where: { $0.id == step.id && $0.state == .running }) else { return }
+                        self.record(event, in: index)
+                    }
+                }
+                return try await ToolProgress.$report.withValue(report) { try await tool.call(arguments) }
+            }
             return try await tool.call(arguments)
         } catch {
             return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)

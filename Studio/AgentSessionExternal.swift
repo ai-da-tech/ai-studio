@@ -131,7 +131,12 @@ extension AgentSession {
                 let product = bridgeToken == nil ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
                 let map = externalAsked ? nil : await projectMap()
                 try Task.checkCancellation()
-                let opening = (externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }) + [modeNote(presentsPlan: bridgeToken != nil)].compactMap { $0 }
+                var opening = externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }
+                if !sentDockerGuidance, product?.contains(AgentProductNote.containers) == true {
+                    if externalAsked { opening.append(AgentProductNote.containers) }
+                    sentDockerGuidance = true
+                }
+                if let note = modeNote(presentsPlan: bridgeToken != nil) { opening.append(note) }
                 externalAsked = true
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")

@@ -1,4 +1,6 @@
 import Foundation
+import Synchronization
+import AgentKit
 
 /// An HTTP exchange with the Docker Engine: a request's method, path and body in, the status and body out.
 public protocol DockerTransport: Sendable {
@@ -18,20 +20,36 @@ public struct UnixSocketTransport: DockerTransport {
     public func send(_ method: String, _ path: String, body: Data?) async throws -> (status: Int, body: Data) {
         let socketPath = socket.path(percentEncoded: false)
         let timeout = timeout
-        return try await Task.detached {
+        let active = Mutex<Int32?>(nil)
+        let progress = path.hasPrefix("/images/create?") ? ToolProgress.report : nil
+        let worker = Task.detached {
             var request = "\(method) \(path) HTTP/1.1\r\nHost: docker\r\nUser-Agent: AI-Studio\r\nConnection: close\r\n"
             if let body { request += "Content-Type: application/json\r\nContent-Length: \(body.count)\r\n" } else if method == "POST" { request += "Content-Length: 0\r\n" }
             var data = Data((request + "\r\n").utf8)
             if let body { data.append(body) }
-            let raw = try Self.exchange(data, at: socketPath, timeout: timeout)
+            let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+            guard descriptor >= 0 else { throw EngineError("Couldn’t open a socket.") }
+            active.withLock { $0 = descriptor }
+            defer {
+                active.withLock { $0 = nil }
+                close(descriptor)
+            }
+            try Task.checkCancellation()
+            let raw = try Self.exchange(data, at: socketPath, timeout: timeout, descriptor: descriptor, progress: progress)
             return try HTTPResponse.parse(raw)
-        }.value
+        }
+        return try await withTaskCancellationHandler {
+            let result = await worker.result
+            try Task.checkCancellation()
+            return try result.get()
+        } onCancel: {
+            worker.cancel()
+            active.withLock { if let fd = $0 { shutdown(fd, SHUT_RDWR) } }
+        }
     }
 
-    static func exchange(_ request: Data, at path: String, timeout: TimeInterval) throws -> Data {
-        let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
-        guard descriptor >= 0 else { throw EngineError("Couldn’t open a socket.") }
-        defer { close(descriptor) }
+    private static func exchange(_ request: Data, at path: String, timeout: TimeInterval, descriptor: Int32,
+                                 progress: (@Sendable (String) -> Void)?) throws -> Data {
         var seconds = timeval(tv_sec: Int(timeout), tv_usec: 0)
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &seconds, socklen_t(MemoryLayout<timeval>.size))
         setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &seconds, socklen_t(MemoryLayout<timeval>.size))
@@ -49,6 +67,7 @@ public struct UnixSocketTransport: DockerTransport {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
         guard connected == 0 else { throw EngineError("The Docker Engine isn’t running.") }
+        try Task.checkCancellation()
         try request.withUnsafeBytes { buffer in
             var sent = 0
             while sent < buffer.count {
@@ -58,10 +77,27 @@ public struct UnixSocketTransport: DockerTransport {
             }
         }
         var response = Data()
+        var pending = Data()
+        var lastUpdate = ContinuousClock.now - .seconds(1)
         var chunk = [UInt8](repeating: 0, count: 65_536)
         while true {
             let count = read(descriptor, &chunk, chunk.count)
-            if count > 0 { response.append(contentsOf: chunk[0..<count]) } else if count == 0 { break } else {
+            try Task.checkCancellation()
+            if count > 0 {
+                response.append(contentsOf: chunk[..<count])
+                if let progress {
+                    pending.append(contentsOf: chunk[..<count])
+                    while let end = pending.firstIndex(of: 10) {
+                        let line = pending[..<end]
+                        defer { pending.removeSubrange(...end) }
+                        guard ContinuousClock.now - lastUpdate >= .milliseconds(250),
+                              let event = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                              let status = event["status"] as? String else { continue }
+                        progress([event["id"] as? String, status, event["progress"] as? String].compactMap { $0 }.joined(separator: " ") + "\n")
+                        lastUpdate = .now
+                    }
+                }
+            } else if count == 0 { break } else {
                 throw errno == EAGAIN ? EngineError("The Docker Engine didn’t answer in time.", timedOut: true) : EngineError("Couldn’t read from the Docker Engine.")
             }
         }
@@ -203,6 +239,7 @@ public struct DockerRun: Sendable {
     /// A named volume or a path on this Mac, and where it goes inside.
     public var mounts: [(source: String, target: String)] = []
     public var command: [String] = []
+    public var network: String?
     public var loopbackOnly = false
     public var restartUnlessStopped = false
     /// `linux/amd64` or `linux/arm64`, as `docker run --platform`; nil runs the image as it is. An amd64 image
@@ -500,6 +537,7 @@ public struct DockerAPI: Sendable {
             if let outside = port.host { bindings[port.key, default: []].append(["HostIp": run.loopbackOnly ? "127.0.0.1" : "", "HostPort": "\(outside)"]) }
         }
         var host: [String: Any] = ["PortBindings": bindings, "Binds": run.mounts.map { "\($0.source):\($0.target)" }]
+        if let network = run.network { host["NetworkMode"] = network }
         if run.restartUnlessStopped { host["RestartPolicy"] = ["Name": "unless-stopped"] }
         var body: [String: Any] = ["Image": run.image, "Env": run.environment, "ExposedPorts": exposed, "HostConfig": host]
         if !run.command.isEmpty { body["Cmd"] = run.command }

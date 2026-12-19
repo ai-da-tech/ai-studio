@@ -12,6 +12,8 @@ enum AgentProductNote {
     Check docker_engine_status first, even if a previous turn said Docker was unavailable. If stopped, use \
     docker_engine_start when permitted. Check docker_containers before creating anything. For a new container \
     use docker_images, docker_pull only if needed, then docker_run. Verify with docker_containers and docker_logs. \
+    Use docker_diagnose for health and exit reasons. For local projects prefer docker_compose or docker_build \
+    when available. Use named volumes and user networks, and never put secrets in tool arguments. \
     Do not probe for a CLI, switch contexts, install another engine or bypass an unavailable or denied tool. \
     These tools target this Mac, never an SSH host or a project sandbox. Respect an explicitly chosen target.
     """

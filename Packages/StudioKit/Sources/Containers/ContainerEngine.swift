@@ -64,14 +64,21 @@ public protocol CommandRunning: Sendable {
 
 /// Programs as processes on this Mac.
 public struct ProcessCommandRunner: CommandRunning {
-    public init() {}
+    let directory: URL?
+    let inheritEnvironment: Bool
+
+    public init(directory: URL? = nil, inheritEnvironment: Bool = true) {
+        self.directory = directory
+        self.inheritEnvironment = inheritEnvironment
+    }
 
     public func run(_ executable: URL, _ arguments: [String], environment: [String: String],
                     line: (@Sendable (String) -> Void)?) async throws -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
+        process.currentDirectoryURL = directory
+        process.environment = inheritEnvironment ? ProcessInfo.processInfo.environment.merging(environment) { $1 } : environment
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe

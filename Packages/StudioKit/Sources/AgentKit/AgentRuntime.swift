@@ -396,8 +396,8 @@ public struct AgentRuntime: Sendable {
         var result: ToolResult
         do {
             // A tool that prints as it goes, as the shell does, shows it in the step a few times a second.
-            let printed = ToolProgress.Printed(id: call.id, emit: emit)
-            result = try await ToolProgress.$report.withValue({ printed.add($0) }) {
+            let report = ToolProgress.reporter(id: call.id, emit: emit)
+            result = try await ToolProgress.$report.withValue(report) {
                 try await tool.call(call.arguments)
             }
         } catch {
@@ -412,6 +412,11 @@ public struct AgentRuntime: Sendable {
 /// How a tool reports what it prints while it runs: the runtime sets `report` around each call.
 public enum ToolProgress {
     @TaskLocal public static var report: (@Sendable (String) -> Void)?
+
+    public static func reporter(id: String, emit: @escaping @Sendable (AgentEvent) -> Void) -> @Sendable (String) -> Void {
+        let printed = Printed(id: id, emit: emit)
+        return { printed.add($0) }
+    }
 
     /// A call's output so far, sent on at most four times a second.
     final class Printed: Sendable {

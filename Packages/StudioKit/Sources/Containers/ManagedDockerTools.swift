@@ -3,22 +3,23 @@ import Foundation
 
 extension DockerTools {
     /// Registration never probes or starts the VM. Only the explicit start tool may change its state.
-    public func managedTools(start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
-        [Status(api: api), Start(api: api, start: start), Images(api: api), Pull(api: api), Run(api: api)] + tools
+    public func managedTools(engineName: String = "default", start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
+        [Status(api: api, engineName: engineName), Start(api: api, start: start), Images(api: api), Pull(api: api), Run(api: api)] + tools + resourceTools
     }
 
     private struct Status: Tool {
         let api: DockerAPI
-        let spec = ToolSpec(name: "docker_engine_status",
-                            description: "First check for local container work. Tests AI Studio’s built-in Docker API on this Mac without starting it or using a CLI.",
-                            risk: .read)
+        let engineName: String
+        var spec: ToolSpec { ToolSpec(name: "docker_engine_status",
+                            description: "First check for local container work. Tests AI Studio’s built-in Docker API on this Mac without starting it or using a CLI. Target: \(engineName).",
+                            risk: .read) }
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
             do {
-                return ToolResult("AI Studio’s local Docker Engine is ready, version \(try await api.version()).")
+                return ToolResult("AI Studio’s local Docker Engine (\(engineName)) is ready, version \(try await api.probe()).")
             } catch {
                 try Task.checkCancellation()
-                return ToolResult("AI Studio’s Docker API is unavailable. Use docker_engine_start if permitted or open Containers in AI Studio. \(error.localizedDescription)", isError: true)
+                return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Use docker_engine_start if permitted or open Containers in AI Studio. \(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -31,17 +32,18 @@ extension DockerTools {
                             risk: .write, alwaysAsks: true)
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
-            if let version = try? await api.version() {
+            if let version = try? await api.probe() {
                 return ToolResult("AI Studio’s Docker Engine is already running, version \(version).")
             }
             try Task.checkCancellation()
             try await start()
-            for attempt in 0...30 {
+            let deadline = ContinuousClock.now + .seconds(30)
+            while ContinuousClock.now < deadline {
                 try Task.checkCancellation()
-                if let version = try? await api.version() {
+                if let version = try? await api.probe(until: deadline) {
                     return ToolResult("AI Studio’s Docker Engine is ready, version \(version). Continue with docker_containers.")
                 }
-                if attempt < 30 { try await Task.sleep(for: .seconds(1)) }
+                try await Task.sleep(until: min(deadline, .now + .seconds(1)), clock: .continuous)
             }
             return ToolResult("AI Studio’s Docker API is still unavailable. Check Containers → Engine in AI Studio.", isError: true)
         }
@@ -86,6 +88,11 @@ extension DockerTools {
                             inputSchema: DockerTools.schema([
                                 "image": DockerTools.string("image", "Local image from docker_images."),
                                 "name": DockerTools.string("name", "Optional container name."),
+                                "environment": .object(["type": .string("array"), "items": .object(["type": .string("string")]),
+                                                        "description": .string("Non-secret KEY=value entries only. Arguments appear in chat.")]),
+                                "network": DockerTools.string("network", "Optional existing user-defined network."),
+                                "volumes": .object(["type": .string("array"), "items": .object(["type": .string("string")]),
+                                                    "description": .string("Existing named volumes as name:/destination. No host paths.")]),
                                 "command": .object(["type": .string("array"), "items": .object(["type": .string("string")]),
                                                     "description": .string("Optional argument vector replacing the image CMD.")]),
                                 "ports": .object(["type": .string("array"), "items": .object(["type": .string("string")]),
@@ -93,8 +100,8 @@ extension DockerTools {
                             ], required: ["image"]), risk: .external, alwaysAsks: true)
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
-            guard let object = arguments.objectValue, Set(object.keys).isSubset(of: ["image", "name", "command", "ports"]) else {
-                return ToolResult("Use image, name, command and ports only.", isError: true)
+            guard let object = arguments.objectValue, Set(object.keys).isSubset(of: ["image", "name", "command", "ports", "environment", "network", "volumes"]) else {
+                return ToolResult("Unsupported docker_run option.", isError: true)
             }
             var run = DockerRun(image: try DockerTools.image(arguments))
             if let value = arguments["name"] {
@@ -102,6 +109,26 @@ extension DockerTools {
                     return ToolResult("Omit name or give at least two characters. Start with a letter or digit and use ASCII letters, digits, _, . or -.", isError: true)
                 }
                 run.name = name
+            }
+            var keys = Set<String>()
+            for entry in try strings(arguments["environment"]) {
+                guard let separator = entry.firstIndex(of: "="), !entry.utf8.contains(0),
+                      entry[..<separator].wholeMatch(of: /[A-Za-z_][A-Za-z0-9_]*/) != nil,
+                      keys.insert(String(entry[..<separator])).inserted else {
+                    throw EngineError("Expected distinct KEY=value entries.")
+                }
+                run.environment.append(entry)
+            }
+            if let network = arguments["network"] {
+                let name = try DockerTools.resourceName(network)
+                guard !["host", "none", "bridge"].contains(name) else { throw EngineError("Choose a user-defined network.") }
+                run.network = name
+            }
+            for binding in try strings(arguments["volumes"]) {
+                let parts = binding.split(separator: ":", omittingEmptySubsequences: false)
+                guard parts.count == 2, parts[1].hasPrefix("/"), parts[1].count > 1 else { throw EngineError("Expected volume:/path.") }
+                let volume = try DockerTools.resourceName(.string(String(parts[0])))
+                run.mounts.append((volume, String(parts[1])))
             }
             run.loopbackOnly = true
             run.command = try strings(arguments["command"])
@@ -117,6 +144,10 @@ extension DockerTools {
                 }
                 run.ports.append(DockerPort(host: Int(host), container: Int(container)))
             }
+            if !run.mounts.isEmpty {
+                let names = Set(try await api.volumes().map(\.name))
+                guard run.mounts.allSatisfy({ names.contains($0.source) }) else { throw EngineError("Create the named volume first.") }
+            }
             let id = try await api.run(run)
             return ToolResult("Started \(id) in AI Studio. Verify its state with docker_containers and inspect docker_logs.")
         }
@@ -127,6 +158,21 @@ extension DockerTools {
                 throw EngineError("Expected an array of strings.")
             }
             return items.compactMap(\.stringValue)
+        }
+    }
+}
+
+extension DockerAPI {
+    func probe(until deadline: ContinuousClock.Instant = .now + .seconds(2)) async throws -> String {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask { try await self.version() }
+            group.addTask {
+                try await Task.sleep(until: min(deadline, .now + .seconds(2)), clock: .continuous)
+                throw EngineError("Docker did not respond.", timedOut: true)
+            }
+            defer { group.cancelAll() }
+            guard let version = try await group.next() else { throw CancellationError() }
+            return version
         }
     }
 }
