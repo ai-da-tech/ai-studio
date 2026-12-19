@@ -157,9 +157,22 @@ import Testing
             throw SubscriptionError("The program never started.")
         }
 
+        // Foundation's blocking wait can stall a cooperative test worker even after SIGTERM.
+        // Leave the worker available for process notifications and honor the test deadline.
+        func waitForExit(_ process: Process) async throws {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while process.isRunning {
+                guard ContinuousClock.now < deadline else {
+                    ProcessTree.end(process)
+                    throw SubscriptionError("Test process did not exit within ten seconds.")
+                }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+
         let (answering, input, output) = try start("app-server")
         try input.fileHandleForWriting.write(contentsOf: Data(#"it's "quoted""#.utf8 + [0x0A]))
-        answering.waitUntilExit()
+        try await waitForExit(answering)
         let line = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         #expect(answering.terminationStatus == 0)
         #expect(line == #"it's "quoted" in 0 with app-server"# + "\n", "\(line)")
@@ -169,7 +182,7 @@ import Testing
         let kept = try await folder()
         #expect(FileManager.default.fileExists(atPath: kept))
         ProcessTree.end(waiting)
-        waiting.waitUntilExit()
+        try await waitForExit(waiting)
         #expect(!FileManager.default.fileExists(atPath: kept))
     }
 

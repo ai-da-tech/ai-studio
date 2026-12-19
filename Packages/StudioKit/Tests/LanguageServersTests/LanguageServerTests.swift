@@ -123,7 +123,9 @@ import Testing
         }
         await server.open(path, languageID: languageID, text: probe.broken)
         let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await errors.value }
+            group.addTask {
+                await withTaskCancellationHandler { await errors.value } onCancel: { errors.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(90)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -157,8 +159,26 @@ import Testing
 
 /// The same, inside a sandbox made with AI Studio's kits, when `STUDIO_LSP_SANDBOX` names it.
 @Suite(.serialized) struct LiveSandboxLanguageServerTests {
+    /// Keep the broken file on disk. Only a report for the corrected in-memory revision counts.
+    private func clearsAfterEdit(_ server: LanguageServer, path: String, text: String) async -> Bool {
+        let revision = UUID()
+        await server.change(path, text: text, revision: revision)
+        return await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await report in server.diagnostics where report.path == path && report.revision == revision {
+                    if !report.items.contains(where: { $0.severity == .error }) { return true }
+                }
+                return false
+            }
+            group.addTask { try? await Task.sleep(for: .seconds(30)); return false }
+            let cleared = await group.next() ?? false
+            group.cancelAll()
+            return cleared
+        }
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(20)),
-          arguments: ["go", "python", "typescript", "rust", "c", "csharp", "java", "kotlin"])
+          arguments: ProcessInfo.processInfo.environment["STUDIO_LSP_WEB_ONLY"] == "1" ? ["typescript"] : ["go", "python", "typescript", "rust", "c", "csharp", "java", "kotlin"])
     func serversInTheSandbox(_ language: String) async throws {
         let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
         let probe = try #require(LiveLanguageServerTests.probes[language])
@@ -181,7 +201,9 @@ import Testing
         }
         await server.open(path, languageID: languageID, text: probe.broken)
         let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await errors.value }
+            group.addTask {
+                await withTaskCancellationHandler { await errors.value } onCancel: { errors.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(180)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -197,6 +219,9 @@ import Testing
         #expect(labels.contains { $0.hasPrefix(probe.complete.1) }, "\(language): \(labels.prefix(20))")
         let targets = try await server.definition(path, at: probe.definition.0)
         #expect(targets.first?.range.start.line == probe.definition.1, "\(language): \(targets)")
+        if language == "typescript" {
+            #expect(await clearsAfterEdit(server, path: path, text: "const count: number = 1;\n"))
+        }
         await server.stop()
     }
 }
@@ -256,7 +281,9 @@ extension LiveSandboxLanguageServerTests {
         }
         await server.open(folder + "/app.py", languageID: "python", text: text)
         let items = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await found.value }
+            group.addTask {
+                await withTaskCancellationHandler { await found.value } onCancel: { found.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(60)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -315,8 +342,8 @@ extension LiveSandboxLanguageServerTests {
         _ = try await host.run("rm -rf \(folder) && mkdir -p \(folder)", in: "/tmp", timeout: .seconds(30))
         try await host.write(Data("{\"name\": \"probe\", \"type\": \"module\", \"devDependencies\": {\"eslint\": \"^9\"}}\n".utf8), to: folder + "/package.json")
         try await host.write(Data("export default [{ rules: { 'no-unused-vars': 'error' } }];\n".utf8), to: folder + "/eslint.config.mjs")
-        let installed = try await host.run("npm install --silent --no-audit --no-fund 2>&1 | tail -3", in: folder, timeout: .seconds(600))
-        #expect(installed.status == 0, "\(installed.output)")
+        let installed = try await host.run("npm install --no-audit --no-fund", in: folder, timeout: .seconds(600))
+        try #require(installed.status == 0, "\(installed.output.suffix(600))")
         let text = "const unused = 1;\nconsole.log('hi');\n"
         try await host.write(Data(text.utf8), to: folder + "/app.js")
         let spec = try #require(LanguageServerSpec.linters(for: "app.js").first { $0.id == "eslint" })
@@ -327,7 +354,9 @@ extension LiveSandboxLanguageServerTests {
         }
         await server.open(folder + "/app.js", languageID: "javascript", text: text)
         let items = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await found.value }
+            group.addTask {
+                await withTaskCancellationHandler { await found.value } onCancel: { found.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(120)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -335,6 +364,7 @@ extension LiveSandboxLanguageServerTests {
         }
         let log = await server.log.suffix(800)
         #expect(items.contains { $0.message.contains("unused") && $0.source?.lowercased().contains("eslint") == true }, "\(items) \(log)")
+        #expect(await clearsAfterEdit(server, path: folder + "/app.js", text: "console.log('hi');\n"))
         await server.stop()
     }
 
@@ -348,8 +378,8 @@ extension LiveSandboxLanguageServerTests {
         try await host.write(Data("{\"name\": \"probe\", \"private\": true, \"type\": \"module\", \"dependencies\": {\"vue\": \"^3\"}}\n".utf8), to: folder + "/package.json")
         try await host.write(Data("{\"compilerOptions\": {\"strict\": true, \"module\": \"esnext\", \"moduleResolution\": \"bundler\", \"jsx\": \"preserve\"}, \"include\": [\"*.vue\", \"*.ts\"]}\n".utf8), to: folder + "/tsconfig.json")
         let vue = try #require(LanguageServerSpec.forFile("App.vue")).spec
-        let installed = try await host.run((vue.install ?? "") + " >/dev/null 2>&1; npm install --silent --no-audit --no-fund 2>&1 | tail -3; command -v vue-language-server", in: folder, timeout: .seconds(900))
-        #expect(installed.output.contains("vue-language-server"), "\(installed.output)")
+        let installed = try await host.run("command -v vue-language-server && npm install --no-audit --no-fund", in: folder, timeout: .seconds(900))
+        try #require(installed.status == 0, "\(installed.output.suffix(600))")
         let text = "<script setup lang=\"ts\">\nconst text = 'a'\nconst count: number = 'x'\n</script>\n\n<template>\n  <div>{{ text. }}</div>\n</template>\n"
         let path = folder + "/App.vue"
         try await host.write(Data(text.utf8), to: path)
@@ -369,7 +399,9 @@ extension LiveSandboxLanguageServerTests {
         await tsserver.open(path, languageID: "vue", text: text)
         await server.open(path, languageID: "vue", text: text)
         let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await errors.value }
+            group.addTask {
+                await withTaskCancellationHandler { await errors.value } onCancel: { errors.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(180)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -387,6 +419,10 @@ extension LiveSandboxLanguageServerTests {
         let vueLog = await server.log.suffix(600)
         #expect(labels.contains("length"), "\(labels.prefix(20)) \(vueLog)")
         #expect(await relayed.value > 0, "the Vue server asked tsserver nothing")
+        let fixed = text.replacingOccurrences(of: "number = 'x'", with: "number = 1")
+            .replacingOccurrences(of: "text. }}", with: "text.length }}")
+        await server.change(path, text: fixed)
+        #expect(await clearsAfterEdit(tsserver, path: path, text: fixed))
         await server.stop()
         await tsserver.stop()
     }
@@ -401,11 +437,14 @@ extension LiveSandboxLanguageServerTests {
         try await host.write(Data("{\"version\": 1, \"projects\": {}}\n".utf8), to: folder + "/angular.json")
         try await host.write(Data("{\"compilerOptions\": {\"strict\": true, \"experimentalDecorators\": true, \"module\": \"es2022\", \"target\": \"es2022\", \"moduleResolution\": \"bundler\"}, \"angularCompilerOptions\": {\"strictTemplates\": true}, \"files\": [\"app.component.ts\"]}\n".utf8), to: folder + "/tsconfig.json")
         let angular = try #require(LanguageServerSpec.companions(for: "app.component.ts").first)
-        let installed = try await host.run((angular.install ?? "") + " >/dev/null 2>&1; npm install --silent --no-audit --no-fund @angular/core @angular/common rxjs typescript 2>&1 | tail -3; command -v ngserver", in: folder, timeout: .seconds(900))
-        #expect(installed.output.contains("ngserver"), "\(installed.output)")
+        let installed = try await host.run("command -v ngserver && npm install --no-audit --no-fund @angular/core @angular/common rxjs typescript@6", in: folder, timeout: .seconds(900))
+        try #require(installed.status == 0, "\(installed.output.suffix(600))")
         let text = "import { Component } from '@angular/core';\n\n@Component({\n  selector: 'app-root',\n  template: `<p>{{ title }} {{ missing }}</p>`,\n})\nexport class AppComponent {\n  title = 'probe';\n}\n"
         let path = folder + "/app.component.ts"
         try await host.write(Data(text.utf8), to: path)
+        let roots = try await WebProjectRoots.find(path: path, repository: "/tmp/ais-lsp", host: host)
+        #expect(roots["angular"] == folder)
+        #expect(roots["typescript"] == folder)
         let server = try await LanguageServer.start(angular, root: folder, on: host)
         let errors = Task {
             for await published in server.diagnostics where published.path == path && !published.items.isEmpty { return published.items }
@@ -413,7 +452,9 @@ extension LiveSandboxLanguageServerTests {
         }
         await server.open(path, languageID: "typescript", text: text)
         let found = try await withThrowingTaskGroup(of: [LSPDiagnostic].self) { group in
-            group.addTask { await errors.value }
+            group.addTask {
+                await withTaskCancellationHandler { await errors.value } onCancel: { errors.cancel() }
+            }
             group.addTask { try await Task.sleep(for: .seconds(240)); return [] }
             let first = try await group.next() ?? []
             group.cancelAll()
@@ -428,6 +469,8 @@ extension LiveSandboxLanguageServerTests {
             try await Task.sleep(for: .seconds(3))
         }
         #expect(labels.contains("title"), "\(labels.prefix(20))")
+        let fixed = text.replacingOccurrences(of: "{{ missing }}", with: "{{ title }}")
+        #expect(await clearsAfterEdit(server, path: path, text: fixed))
         await server.stop()
     }
 }

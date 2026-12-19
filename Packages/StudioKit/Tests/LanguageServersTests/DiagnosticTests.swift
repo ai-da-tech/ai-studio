@@ -89,3 +89,21 @@ extension LiveLanguageServerTests {
         #expect(found && fixed)
     }
 }
+
+@Test func nestedWebProjectsRespectTheRepositoryBoundary() async throws {
+    let base = try LiveLanguageServerTests.folder()
+    defer { try? FileManager.default.removeItem(atPath: base) }
+    let root = base + "/team's app"
+    let nested = root + "/client"
+    try FileManager.default.createDirectory(atPath: nested, withIntermediateDirectories: true)
+    for path in [root + "/angular.json", nested + "/tsconfig.json", root + "/eslint.config.js"] {
+        try "{}".write(toFile: path, atomically: true, encoding: .utf8)
+    }
+    let host = LocalHost()
+    let roots = try await WebProjectRoots.find(path: nested + "/app.component.ts", repository: root, host: host)
+    #expect(roots == ["typescript": nested, "angular": root, "eslint": root])
+    let isolated = try await WebProjectRoots.find(path: nested + "/app.html", repository: nested, host: host)
+    #expect(isolated.isEmpty)
+    let outside = try await WebProjectRoots.find(path: nested + "/app.ts", repository: root + "/cli", host: host)
+    #expect(outside.isEmpty)
+}

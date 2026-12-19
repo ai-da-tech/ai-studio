@@ -43,6 +43,7 @@ final class ProjectLanguages {
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retried = Set<String>()
     @ObservationIgnored private var editors: [String: EditorLanguage] = [:]
+    private var webRoots: [String: [String: String]] = [:]
     @ObservationIgnored private var current: [String: String] = [:]
     @ObservationIgnored private var revisions: [String: UUID] = [:]
     @ObservationIgnored private var scheduled: [String: Task<Void, Never>] = [:]
@@ -84,22 +85,41 @@ final class ProjectLanguages {
     func editor(for url: URL, text: String) -> EditorLanguage? {
         let path = url.path(percentEncoded: false)
         if let existing = editors[path] { return existing }
-        guard let (spec, languageID) = main(for: path) else { return nil }
+        let remoteWeb = !(host is LocalHost) && WebProjectRoots.needsLookup(path)
+        guard remoteWeb || main(for: path) != nil else { return nil }
         let language = EditorLanguage()
         language.fileName = url.lastPathComponent
         editors[path] = language
-        language.problems = problems[path] ?? []
+        current[path] = text
+        revisions[path] = UUID()
+        if remoteWeb {
+            // Keep the editor usable during the remote probe. A reopened tab has a different editor.
+            Task { [weak self, weak language] in
+                guard let self, let language else { return }
+                let identity = self.host.identity
+                let root = self.repository(of: path)
+                let found = try? await WebProjectRoots.find(path: path, repository: root, host: self.host)
+                guard self.editors[path] === language, self.host.identity == identity else { return }
+                self.webRoots[path] = found ?? [:]
+                self.connect(language, url: url)
+            }
+        } else {
+            connect(language, url: url)
+        }
+        return language
+    }
+
+    private func connect(_ language: EditorLanguage, url: URL) {
+        let path = url.path(percentEncoded: false)
+        guard let (spec, languageID) = main(for: path), let revision = revisions[path],
+              let text = current[path] else { return }
         configure(language, url: url, spec: spec)
         let ext = url.pathExtension.lowercased()
-        let revision = UUID()
-        revisions[path] = revision
-        current[path] = text
         for each in [spec] + others(for: path) {
             endpoints[path, default: [:]][each.id] = self.server(each, for: path)
             let id = each.languages[ext] ?? languageID
             enqueue(path, each.id) { await $0.open(path, languageID: id, text: text, revision: revision) }
         }
-        return language
     }
 
     // Replace closures that captured the previous server, including completion and navigation.
@@ -326,6 +346,7 @@ final class ProjectLanguages {
         current[path] = text
         revisions[path] = UUID()
         invalidate(path)
+        guard endpoints[path] != nil else { return }
         scheduled[path]?.cancel()
         scheduled[path] = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
@@ -408,6 +429,7 @@ final class ProjectLanguages {
 
     func closed(_ url: URL) {
         let path = url.path(percentEncoded: false)
+        webRoots[path] = nil
         scheduled.removeValue(forKey: path)?.cancel()
         revisions[path] = nil
         current[path] = nil
@@ -482,6 +504,7 @@ final class ProjectLanguages {
 
     func stopAll() {
         generation = UUID()
+        webRoots.removeAll()
         for path in editors.keys { closed(URL(filePath: path)) }
         let closing = tails.values.flatMap { $0.values }
         tails.removeAll()
@@ -578,6 +601,7 @@ final class ProjectLanguages {
 
     /// The file's main server and its language id; none for a server that needs a project root it isn't in.
     func main(for path: String) -> (spec: LanguageServerSpec, languageID: String)? {
+        if !(host is LocalHost), WebProjectRoots.needsLookup(path), webRoots[path] == nil { return nil }
         guard let found = LanguageServerSpec.forFile((path as NSString).lastPathComponent), applies(found.spec, to: path) else { return nil }
         return found
     }
@@ -609,11 +633,10 @@ final class ProjectLanguages {
             ?? (path as NSString).deletingLastPathComponent
     }
 
-    /// The folder with one of the spec's root files, nil where there is none; on other hosts, the repository
-    /// unless the spec needs a root of its own.
+    /// Resolve required roots only from markers actually present on the project host.
     private func foundRoot(of path: String, for spec: LanguageServerSpec) -> String? {
         let repository = repository(of: path)
-        guard host is LocalHost else { return spec.needsRoot ? nil : repository }
+        guard host is LocalHost else { return webRoots[path]?[spec.id] }
         var folder = (path as NSString).deletingLastPathComponent
         let manager = FileManager.default
         while folder.count >= repository.count {
