@@ -256,6 +256,7 @@ struct GitPanel: View {
             .frame(height: 40)
         }
         .frame(height: 40)
+        .studioGlassBar()
     }
 
     private var partPicker: some View {
@@ -386,7 +387,7 @@ struct GitPanel: View {
                     Label("Commit…", systemImage: "checkmark.seal").labelStyle(.titleAndIcon)
                 }
             }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .help("Commit: choose the files and hunks and write the message (⌥⌘K)")
                 .disabled(git.state.operation != nil && git.state.operation != .merge)
@@ -454,6 +455,7 @@ private struct OperationBanner: View {
                 if let operation {
                     Button("Continue") { git.perform(String(localized: "Continuing…")) { try await $0.continueOperation(operation) } }
                         .disabled(!git.state.conflicts.isEmpty)
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                     if operation.canSkip {
                         Button("Skip Commit") { git.perform(String(localized: "Skipping…")) { try await $0.skip(operation) } }
@@ -475,7 +477,7 @@ private struct OperationBanner: View {
                     .help("Settled by hand in the editor: mark it resolved")
                     Button("Accept Yours") { accept(.yours, path) }
                     Button("Accept Theirs") { accept(.theirs, path) }
-                    Button("Merge…") { open(path) }.buttonStyle(.borderedProminent)
+                    Button("Merge…") { open(path) }.buttonStyle(.glassProminent)
                 }
                 .padding(.leading, 22)
             }
@@ -560,13 +562,14 @@ private struct ConflictSheet: View {
                 Button("Accept Yours for the File") { settleWhole(.yours) }
                 Button("Accept Theirs for the File") { settleWhole(.theirs) }
                 Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save and Mark Resolved") {
                     guard let text else { return }
                     let merged = text.resolved(choices)
                     git.perform(String(localized: "Saving \(path)…")) { [path] in try await $0.resolve(path, with: merged) }
                     done()
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(text == nil || choices.count < (text?.blocks.count ?? 0))
             }
@@ -705,7 +708,7 @@ private struct CleanUpSheet: View {
                 Button("Choose All") { chosen = Set(git.removable.map(\.name)) }
                 Button("Choose None") { chosen = []; chosenRemote = [] }
                 Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(deleteTitle, role: .destructive) {
                     let local = Array(chosen), remote = Array(chosenRemote)
                     git.perform(String(localized: "Deleting branches…")) { repository in
@@ -794,12 +797,13 @@ private struct InteractiveRebaseSheet: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Start Rebasing") {
                     let plan = steps, onto = base
                     git.perform(String(localized: "Rebasing…")) { try await $0.rebaseInteractively(onto: onto, plan: plan) }
                     done()
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(steps.isEmpty || steps.first.map { $0.action == .squash || $0.action == .fixup } == true)
             }
@@ -839,7 +843,7 @@ private struct NameSheet: View {
             TextField("Name", text: $name).textFieldStyle(.roundedBorder).onSubmit(submit)
             HStack {
                 Spacer()
-                Button("Cancel") { finish(nil) }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { finish(nil) }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("OK", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
             }
         }

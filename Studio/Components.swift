@@ -112,6 +112,7 @@ struct ComponentsView: View {
                     UserDefaults.standard.set(true, forKey: ComponentSetup.doneKey)
                     dismissWindow(id: "components")
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
             }
             .font(.callout)

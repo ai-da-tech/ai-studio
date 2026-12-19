@@ -202,7 +202,7 @@ struct KubeK3sSheet: View {
             if working { ProgressView().controlSize(.small) }
             if let step {
                 if done != nil {
-                    Button("Done", action: close).keyboardShortcut(.defaultAction)
+                    Button("Done", action: close).buttonStyle(.glass).keyboardShortcut(.defaultAction)
                 } else if step.session.isRunning {
                     Button("Stop") { step.session.close() }
                 } else if problem != nil {
@@ -215,12 +215,13 @@ struct KubeK3sSheet: View {
                         }
                     }
                     if !working {
-                        Button("Try Again") { self.problem = nil; step.session.restart() }.keyboardShortcut(.defaultAction)
+                        Button("Try Again") { self.problem = nil; step.session.restart() }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
                     }
                 }
             } else {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Install") { install() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(blocker != nil)
             }

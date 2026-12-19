@@ -30,6 +30,7 @@ extension ProjectView {
                 .buttonStyle(.borderless)
                 .font(.callout.weight(.medium))
                 .padding(.horizontal, 12).frame(height: 32)
+                .studioGlassBar()
                 Divider()
                 gitWorkspace.changeList
             }
@@ -116,6 +117,7 @@ extension ProjectView {
         }
         .buttonStyle(.borderless).controlSize(.small)
         .padding(.horizontal, 10).frame(height: 32)
+        .studioGlassBar()
     }
 
     private func tool(_ title: LocalizedStringKey, _ symbol: String, selected: Bool = false,

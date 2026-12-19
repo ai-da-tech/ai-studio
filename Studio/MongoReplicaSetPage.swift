@@ -189,9 +189,9 @@ struct MongoReplicaSetPage: View {
         .confirmationDialog(confirmTitle, isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), presenting: confirm) { what in
             switch what {
             case .stepDown(_, let seconds):
-                Button("Step Down") { stepDown(seconds) }.keyboardShortcut(.defaultAction)
+                Button("Step Down") { stepDown(seconds) }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             case .makePrimary(let member):
-                Button("Make Primary") { makePrimary(member) }.keyboardShortcut(.defaultAction)
+                Button("Make Primary") { makePrimary(member) }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             }
         } message: { what in
             switch what {
@@ -706,8 +706,9 @@ struct MongoReplicaSetSheet: View {
             }
             .padding(16)
             MongoSheetFooter(problem: problem, working: working || checking, waiting: waiting) {
-                Button("Cancel", role: .cancel) { done() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { done() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(actionTitle) { apply() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(waiting != nil || working)
             }

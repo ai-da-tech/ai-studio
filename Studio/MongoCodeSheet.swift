@@ -74,6 +74,7 @@ struct MongoCodeSheet: View {
                 Button("Save…") { save() }
                     .disabled((try? result.get()) == nil)
                 Button("Done", action: close)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(12)

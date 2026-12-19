@@ -127,14 +127,14 @@ struct KubeHelmUpgradeSheet: View {
                     .disabled(working != nil)
                 Button("Upgrade") { Task { await run(dryRun: false) } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working != nil)
             } else {
                 Button("Cancel", action: close)
                     .keyboardShortcut(.cancelAction)
                 Button("Review Changes") { Task { await run(dryRun: true) } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working != nil || source == .repository && reference.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }

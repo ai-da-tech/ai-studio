@@ -221,6 +221,7 @@ struct SoftwareUpdateView: View {
                     EmptyView()
                 case .available(let release):
                     Button("Install and Reopen") { Task { await update.install(release) } }
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                 default:
                     Button("Check Again") { Task { await update.check() } }

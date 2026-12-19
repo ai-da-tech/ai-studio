@@ -180,10 +180,11 @@ struct ContainerRunSheet: View {
                 }
                 if saving { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save") { save(thenRun: false) }
                     .disabled(!valid || saving)
                 Button("Save and Run") { save(thenRun: true) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!valid || saving)
             }

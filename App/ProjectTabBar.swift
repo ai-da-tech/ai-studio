@@ -92,6 +92,7 @@ struct TabBar: View {
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
+        .studioGlassBar(active: isActive)
         .overlay(alignment: .bottom) {
             if isActive { Rectangle().fill(StudioColor.accent).frame(height: 2) }
         }
@@ -140,6 +141,7 @@ struct TabBar: View {
         }
         .padding(.horizontal, 12)
         .frame(maxHeight: .infinity)
+        .studioGlassBar(active: isActive)
         .overlay(alignment: .bottom) {
             if isActive {
                 Rectangle().fill(StudioColor.accent).frame(height: 2)

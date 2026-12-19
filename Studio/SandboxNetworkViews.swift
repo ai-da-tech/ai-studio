@@ -74,7 +74,7 @@ struct SandboxApprovalBar: View {
                     .controlSize(.small)
                 Button("Allow") { Task { await watch.answer(approval, with: "allow") } }
                     .controlSize(.small)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
             }
             .font(.callout)
             .padding(.horizontal, 14)
@@ -105,6 +105,7 @@ struct SandboxNetworkSheet: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Done", action: finish)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)
@@ -181,7 +182,7 @@ struct SandboxNetworkPanel: View {
                             Task { await watch.answer(approval, with: option.id); await load() }
                         }
                         .controlSize(.small)
-                        .buttonStyle(option.id == "allow" ? AnyButtonStyle(.borderedProminent) : AnyButtonStyle(.bordered))
+                        .buttonStyle(option.id == "allow" ? AnyButtonStyle(.glassProminent) : AnyButtonStyle(.glass))
                     }
                 }
             }

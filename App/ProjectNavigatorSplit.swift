@@ -67,6 +67,7 @@ struct NavigatorPanel<List: View, Accessory: View>: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 28)
+            .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             list()
                 .listStyle(.sidebar)

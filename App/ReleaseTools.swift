@@ -137,7 +137,7 @@ struct ReleaseToolRow: View {
                     Button(updates.installed == nil ? "Install \(release.tag) (\(Self.size(release)))" : "Update to \(release.tag)") {
                         Task { await updates.install(release) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 case .upToDate where updates.installed != nil:
                     Label("Up to date", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(StudioColor.success)
                 default:

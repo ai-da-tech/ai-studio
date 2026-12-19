@@ -587,6 +587,7 @@ struct DatabaseCrumb: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .frame(height: 28)
+        .studioGlassBar()
         .accessibilityElement(children: .combine)
     }
 }
@@ -873,7 +874,7 @@ struct DatabasesPage: View {
                     .padding(12)
                 }
             }
-            Button("Add a Database…") { adding = true }.buttonStyle(.borderedProminent).padding(.top, 10)
+            Button("Add a Database…") { adding = true }.buttonStyle(.glassProminent).padding(.top, 10)
         }
     }
 

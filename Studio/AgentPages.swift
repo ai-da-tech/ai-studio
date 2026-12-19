@@ -1005,6 +1005,7 @@ private struct CustomAgentSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(draft.original == nil ? "Create" : "Save") {
                     var made = agent
@@ -1013,6 +1014,7 @@ private struct CustomAgentSheet: View {
                     save(made)
                     dismiss()
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(problem != nil)
             }

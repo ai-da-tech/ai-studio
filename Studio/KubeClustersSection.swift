@@ -113,6 +113,7 @@ struct KubeAddClustersSheet: View {
             HStack {
                 Spacer()
                 Button("Done", action: close)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.defaultAction)
             }
             .padding(16)

@@ -38,6 +38,7 @@ struct ProvidersPage: View {
                 .controlSize(.small)
                 .padding(.horizontal, 12)
                 .frame(height: 40)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 // The part as a value read here, and a view of its own per part: switched inside the page's closure, the
                 // picker moved and the page kept showing the keys (the user, 2026-12-14).

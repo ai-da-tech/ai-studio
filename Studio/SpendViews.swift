@@ -101,9 +101,10 @@ private struct TokenReport: View {
                 HStack(alignment: .top) {
                     header(counts)
                     Spacer()
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button("Done") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.defaultAction)
                 }
                 .padding(18)
+                .studioGlassBar()
                 Divider()
                 ScrollView { details(counts).padding(18) }
                     .scrollIndicators(.visible)
@@ -163,7 +164,7 @@ private struct TokenReport: View {
         .padding(.vertical, 4)
     }
 
-    private func row<Label: View>(_ counts: TokenBreakdown, maxValue: Int, @ViewBuilder label: () -> Label) -> some View {
+    private func row<Label: View>(_ counts: TokenBreakdown, maxValue: Int, goal: Bool, @ViewBuilder label: () -> Label) -> some View {
         DisclosureGroup {
             metrics(counts).frame(maxWidth: .infinity, alignment: .leading)
         } label: {
@@ -176,15 +177,162 @@ private struct TokenReport: View {
                 GeometryReader { geo in
                     Capsule().fill(StudioColor.track)
                         .overlay(alignment: .leading) {
-                            Capsule().fill(StudioColor.accent)
+                            Capsule().fill(goal ? StudioColor.accent : StudioColor.accent.opacity(0.6))
                                 .frame(width: geo.size.width * CGFloat(total(counts)) / CGFloat(max(maxValue, 1)))
                         }
                 }
                 .frame(height: 4)
+                .padding(.leading, goal ? 0 : 14)
             }
             .font(.callout)
             .contentShape(Rectangle())
         }
+    }
+
+    /// A model's tokens of one kind, for the bars.
+    private struct Part: Identifiable {
+        let model: String
+        let kind: String
+        let tokens: Int
+        var id: String { model + kind }
+    }
+
+    /// Round marks from 0 past `most`: three or four of them, a step of 1, 2, 2.5 or 5 times a power of ten.
+    static func marks(upTo most: Int) -> [Int] {
+        if most <= 4 { return Array(0...max(1, most)) }
+        let most = Double(most)
+        let magnitude = pow(10, floor(log10(most / 3)))
+        let step = [1, 2, 2.5, 5, 10].map { $0 * magnitude }.first { most / $0 <= 4 } ?? magnitude * 10
+        let top = ceil(most / step) * step
+        return stride(from: 0, through: top + step / 2, by: step).map { Int($0) }
+    }
+
+    /// Where an axis label sits on its mark: the first starts there, the last ends there, the rest are centred —
+    /// so none runs out of the chart.
+    static func labelAnchor(_ index: Int, of count: Int) -> UnitPoint {
+        if count > 1, index == count - 1 { return .topTrailing }
+        if count > 1, index == 0 { return .topLeading }
+        return .top
+    }
+
+
+    private func legend(_ names: [String], colors: [Color]) -> some View {
+        ViewThatFits(in: .horizontal) {
+            FlowLayout(spacing: 8) { keys(names, colors: colors) }
+            VStack(alignment: .leading, spacing: 4) { keys(names, colors: colors) }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private func keys(_ names: [String], colors: [Color]) -> some View {
+        ForEach(names.indices, id: \.self) { index in
+            HStack(spacing: 4) {
+                Circle().fill(colors[index % colors.count]).frame(width: 8, height: 8)
+                Text(verbatim: names[index]).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func modelBars(_ models: [Series]) -> some View {
+        let colors: [Color] = [.blue, .green, .orange, .purple]
+        let kinds = [String(localized: "Read"), String(localized: "Into the cache"), String(localized: "From the cache"), String(localized: "Written")]
+        let most = max(models.map { total($0.counts) }.max() ?? 0, 1)
+        let marks = Self.marks(upTo: most)
+        return VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
+                let last = index == models.count - 1
+                let counts = model.counts
+                DisclosureGroup {
+                    metrics(counts).frame(maxWidth: .infinity, alignment: .leading)
+                } label: {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: model.id).font(.code(-2)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        amount(counts).font(.caption)
+                    }
+                }
+                Chart([Part(model: model.id, kind: kinds[0], tokens: counts.fresh),
+                       Part(model: model.id, kind: kinds[1], tokens: counts.written),
+                       Part(model: model.id, kind: kinds[2], tokens: includeCache ? counts.cached : 0),
+                       Part(model: model.id, kind: kinds[3], tokens: counts.generated)]) { part in
+                    BarMark(x: .value("Tokens", part.tokens), y: .value("Model", part.model), height: .fixed(12))
+                        .foregroundStyle(by: .value("Kind", part.kind))
+                }
+                .chartForegroundStyleScale(domain: kinds, range: colors)
+                .chartXScale(domain: 0...(marks.last ?? most))
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    if last {
+                        AxisMarks(values: marks) { value in
+                            AxisGridLine()
+                            AxisValueLabel(anchor: Self.labelAnchor(value.index, of: value.count)) {
+                                if let count = value.as(Int.self) { Text(verbatim: shortTokens(count)) }
+                            }
+                        }
+                    } else {
+                        AxisMarks(values: marks) { _ in AxisGridLine() }
+                    }
+                }
+                .chartLegend(.hidden)
+                .frame(height: last ? 34 : 14)
+            }
+            legend(kinds.indices.compactMap { !includeCache && $0 == 2 ? nil : kinds[$0] },
+                   colors: includeCache ? colors : [.blue, .green, .purple])
+        }
+    }
+
+    private func summary(_ counts: TokenBreakdown) -> some View {
+        let cached = includeCache ? counts.cached : 0
+        return Group {
+            if counts.written > 0 && !includeCache {
+                Text("\(shortTokens(counts.fresh)) read + \(shortTokens(counts.written)) into the cache · \(shortTokens(counts.generated)) written")
+            } else if counts.written > 0 {
+                Text("\(shortTokens(counts.fresh)) read + \(shortTokens(counts.written)) into the cache + \(shortTokens(cached)) from it · \(shortTokens(counts.generated)) written")
+            } else if cached > 0 {
+                Text("\(shortTokens(counts.fresh)) read + \(shortTokens(cached)) cached · \(shortTokens(counts.generated)) written")
+            } else {
+                Text("\(shortTokens(counts.fresh)) read · \(shortTokens(counts.generated)) written")
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func agentRow(_ agent: String, model: Series) -> some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 2) {
+                amount(model.counts)
+                metrics(model.counts)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            HStack(spacing: 8) {
+                AgentAvatar(agentID: agent, size: 18)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        identity(agent, model: model.id)
+                        Spacer()
+                        GuessedMark(guessed: model.counts.guessed(includingCache: includeCache))
+                        summary(model.counts)
+                    }.fixedSize()
+                    VStack(alignment: .leading, spacing: 4) {
+                        identity(agent, model: model.id)
+                        HStack(spacing: 3) {
+                            GuessedMark(guessed: model.counts.guessed(includingCache: includeCache))
+                            summary(model.counts)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func identity(_ agent: String, model: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: "@" + agent).font(.callout.weight(.medium))
+            Text(verbatim: model).font(.code(-2)).foregroundStyle(.secondary)
+        }.fixedSize(horizontal: false, vertical: true)
     }
 
     private func details(_ counts: TokenBreakdown) -> some View {
@@ -194,13 +342,12 @@ private struct TokenReport: View {
         return VStack(alignment: .leading, spacing: 12) {
             metrics(counts, summary: true)
             if tasks.count > 1 {
-                Divider()
-                Text("By task").font(.headline)
+                Text("By task").font(.subheadline.weight(.semibold))
                 let largest = tasksByID.values.map(total).max() ?? 0
                 ForEach(tasks) { item in
                     let usage = tasksByID[item.id]
                     if let usage {
-                        row(usage, maxValue: largest) { taskLabel(item) }
+                        row(usage, maxValue: largest, goal: item.id == tasks.first?.id) { taskLabel(item) }
                     } else {
                         HStack(alignment: .firstTextBaseline) {
                             taskLabel(item)
@@ -211,37 +358,16 @@ private struct TokenReport: View {
                     }
                 }
             }
-            Divider()
-            Text("By model").font(.headline)
-            ForEach(models) { model in
-                row(model.counts, maxValue: models.first.map { total($0.counts) } ?? 0) {
-                    Text(verbatim: model.id).font(.code(-1))
-                }
-            }
-            Divider()
-            Text("By agent").font(.headline)
-            let agentRows = groups(records, by: \.agentID)
-            ForEach(agentRows) { agent in
-                DisclosureGroup {
-                    ForEach(groups(agents[agent.id] ?? [], by: \.model)) { model in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: model.id).font(.code(-1)).fixedSize(horizontal: false, vertical: true)
-                            amount(model.counts)
-                            metrics(model.counts)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } label: {
-                    HStack {
-                        AgentAvatar(agentID: agent.id, size: 18)
-                        Text(verbatim: "@" + agent.id).fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                        amount(agent.counts)
-                    }
-                }
-            }
-            Divider()
+            Text("By model").font(.subheadline.weight(.semibold))
+            modelBars(models)
             timeline(models)
+            Divider()
+            ForEach(groups(records, by: \.agentID)) { agent in
+                ForEach(groups(agents[agent.id] ?? [], by: \.model)) { model in
+                    agentRow(agent.id, model: model)
+                }
+            }
+            Divider()
             DisclosureGroup("Model call history", isExpanded: $showCalls) {
                 if showCalls {
                     let titles = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.title) })
@@ -275,20 +401,25 @@ private struct TokenReport: View {
                 Text("This task").fontWeight(.medium)
             } else {
                 StatusDot(status: task.status)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: task.title)
-                    if let agent = task.assignee {
-                        Text(verbatim: "@" + agent).font(.caption).foregroundStyle(AgentLook.color(agent))
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { taskName(task) }.fixedSize()
+                    VStack(alignment: .leading, spacing: 2) { taskName(task) }
                 }
             }
         }
         .font(.callout).fixedSize(horizontal: false, vertical: true)
     }
 
+    @ViewBuilder private func taskName(_ task: ProjectTask) -> some View {
+        Text(verbatim: task.title)
+        if let agent = task.assignee {
+            Text(verbatim: "@" + agent).font(.caption).foregroundStyle(AgentLook.color(agent))
+        }
+    }
+
     @ViewBuilder private func timeline(_ models: [Series]) -> some View {
         if let start = records.first?.at, let end = records.last?.at, end > start {
-            Text("Over time").font(.headline)
+            Text("Over time").font(.subheadline.weight(.semibold))
             let palette: [Color] = [.blue, .green, .orange, .purple, .red, .teal, .pink, .indigo]
             let times = [start, start.addingTimeInterval(end.timeIntervalSince(start) / 2), end]
             let format: Date.FormatStyle = Calendar.current.isDate(start, inSameDayAs: end)
@@ -309,15 +440,8 @@ private struct TokenReport: View {
                 AxisGridLine()
                 AxisValueLabel(format: format, anchor: value.index == 0 ? .topLeading : value.index == 2 ? .topTrailing : .top)
             } }
-            .frame(height: 170)
-            ForEach(Array(models.enumerated()), id: \.element.id) { index, model in
-                HStack(alignment: .firstTextBaseline) {
-                    Circle().fill(palette[index % palette.count]).frame(width: 8, height: 8)
-                    Text(verbatim: model.id).fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    amount(model.counts)
-                }.font(.caption)
-            }
+            .frame(height: 120)
+            legend(models.map(\.id), colors: palette)
         }
     }
 

@@ -168,7 +168,7 @@ struct SandboxWorkbench: View {
                 Text("Start it to watch its processes and network.")
             } actions: {
                 Button("Start", action: start)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

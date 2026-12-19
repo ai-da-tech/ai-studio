@@ -58,6 +58,7 @@ struct FindInFiles: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+            .studioGlassBar()
             HStack(spacing: 10) {
                 Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
                 TextField("File Mask", text: $options.files, prompt: Text("File mask, such as *.go, *.dart"))

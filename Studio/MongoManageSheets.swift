@@ -163,8 +163,9 @@ private struct MongoCreateCollectionForm: View {
             .formStyle(.grouped)
             .disabled(working)
             MongoSheetFooter(problem: problem, working: working, waiting: name.isEmpty && databaseName.isEmpty ? nil : blocker) {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Create") { create() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || blocker != nil)
             }
@@ -249,8 +250,9 @@ private struct MongoCreateViewForm: View {
             .formStyle(.grouped)
             .disabled(working)
             MongoSheetFooter(problem: problem, working: working) {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Create") { create() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || MongoSession.problem(withCollectionName: name.trimmingCharacters(in: .whitespaces)) != nil || source.isEmpty)
             }
@@ -311,8 +313,9 @@ private struct MongoNameForm: View {
             .formStyle(.grouped)
             .disabled(working)
             MongoSheetFooter(problem: problem, working: working) {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(copying ? "Duplicate" : "Rename") { run() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || blocker != nil)
             }
@@ -384,7 +387,7 @@ private struct MongoDropForm: View {
             .formStyle(.grouped)
             .disabled(working)
             MongoSheetFooter(problem: problem, working: working) {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Drop", role: .destructive) { drop() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(working || typed != name)
@@ -464,7 +467,7 @@ private struct MongoDatabaseStatsView: View {
             }
             .formStyle(.grouped)
             MongoSheetFooter(problem: problem, working: false) {
-                Button("Done", action: close).keyboardShortcut(.defaultAction)
+                Button("Done", action: close).buttonStyle(.glass).keyboardShortcut(.defaultAction)
             }
         }
         .frame(width: 440, height: 420)

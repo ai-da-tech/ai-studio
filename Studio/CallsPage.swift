@@ -94,7 +94,7 @@ private struct RecordBar: View {
                 }
                 Button("Stop", systemImage: "stop.fill", action: calls.stop)
                     .labelStyle(.titleAndIcon)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(StudioColor.failure)
                     .disabled(calls.state != .recording)
                     .keyboardShortcut(".", modifiers: [.command, .shift])
@@ -130,7 +130,7 @@ private struct RecordBar: View {
                 .task { await calls.findApps() }
                 Button("Record Call", systemImage: "record.circle", action: calls.start)
                     .labelStyle(.titleAndIcon)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .tint(StudioColor.failure)
                     .disabled(calls.state != .idle)
                     .keyboardShortcut("r", modifiers: [.command, .shift])
@@ -326,6 +326,7 @@ struct MeetingDetail: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .studioGlassBar()
     }
 
     private func askAboutSelection() {

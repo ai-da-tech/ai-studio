@@ -37,6 +37,7 @@ struct SettingsView: View {
                 .font(.callout)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
+                .studioGlassBar()
                 Divider()
                 pageBody
             }
@@ -586,9 +587,10 @@ private struct UpdateRow: View {
                 ProgressView().controlSize(.small)
             case .available(let release):
                 Button("Install \(release.version.description) and Reopen") { Task { await update.install(release) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
             default:
                 Button("Check Now") { Task { await update.check() } }
+                    .buttonStyle(.glass)
             }
         } label: {
             Text(verbatim: "\(SoftwareUpdate.shownName) \(SoftwareUpdate.current?.description ?? "—")")

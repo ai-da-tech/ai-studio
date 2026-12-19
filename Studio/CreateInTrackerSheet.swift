@@ -101,8 +101,10 @@ struct CreateInTrackerSheet: View {
                 Spacer()
                 if creating || loading { ProgressView().controlSize(.small) }
                 Button("Cancel", role: .cancel) { finish() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Create") { Task { await create() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(source == nil || creating || (isJira && project == nil))
             }

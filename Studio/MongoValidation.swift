@@ -60,7 +60,7 @@ struct MongoValidationView: View {
                 .frame(maxWidth: 460)
             HStack {
                 Button("Generate from Schema") { writes = true; state.generateValidation(session) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
                 Button("Write Rules") { writes = true; state.validation.validator = "{\n  $jsonSchema: {\n    bsonType: 'object',\n    required: [],\n    properties: {}\n  }\n}" }
                     .disabled(readOnly)
@@ -101,7 +101,7 @@ struct MongoValidationView: View {
                 .disabled(state.savedValidation == state.validation)
             if !readOnly {
                 Button("Save") { asksToSave = true }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(state.savedValidation == state.validation)
                     .help("Set these rules on the collection")
             }

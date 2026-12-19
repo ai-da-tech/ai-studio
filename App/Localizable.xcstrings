@@ -53303,6 +53303,16 @@
         }
       }
     },
+    "%@ read + %@ into the cache · %@ written": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ прочитано + %@ в кеш · %@ написано"
+          }
+        }
+      }
+    },
     "%@ read + %@ into the cache + %@ from it · %@ written": {
       "localizations": {
         "ru": {

@@ -76,7 +76,8 @@ struct EditorStart: View {
             .font(.body)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.roundedRectangle(radius: 10))
     }
 
     private func recentRow(_ url: URL) -> some View {
@@ -241,6 +242,7 @@ struct CloneSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Clone") { Task { await clone() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(cloning || name.isEmpty)
             }

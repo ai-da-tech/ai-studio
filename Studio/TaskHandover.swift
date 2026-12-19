@@ -134,6 +134,7 @@ struct PassToProjectSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel, action: finish)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Pass On") {
                     guard let target, let hub = workspace.hub else { return }
@@ -144,6 +145,7 @@ struct PassToProjectSheet: View {
                         self.error = error.localizedDescription
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(target == nil || agentID.isEmpty || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

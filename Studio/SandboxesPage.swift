@@ -44,7 +44,7 @@ struct SandboxesPage: View {
                     }
                 } actions: {
                     Button("Start the Daemon") { Task { await model.startDaemon() } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .disabled(model.busy.contains(""))
                     if let started = model.started { WorkProgressView(log: started) }
                 }
@@ -146,7 +146,7 @@ struct SandboxesPage: View {
                     Button("Sign In in Terminal…") {
                         if let script = try? DockerSandboxes.loginScript() { NSWorkspace.shared.open(script) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.sandboxes.isEmpty {
@@ -332,7 +332,7 @@ struct SandboxesPage: View {
                 .frame(width: 16, height: 14)
                 .foregroundStyle(tint ?? Color.primary)
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .controlSize(.small)
         .help(Text(title))
         .accessibilityLabel(Text(title))
@@ -384,6 +384,7 @@ struct SandboxesPage: View {
             }
             .buttonStyle(.borderless)
             .frame(height: 30)
+            .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             TerminalArea(list: model.terminals)
         }
@@ -524,7 +525,7 @@ struct SandboxesPage: View {
                 .disabled(!model.sandboxes.contains(where: \.isBuilder))
             }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .controlSize(.small)
         .padding(14)
     }
@@ -601,7 +602,7 @@ private struct SandboxImagesSheet: View {
                 Spacer()
                 Button("Remove…", role: .destructive) { confirming = true }
                     .disabled(selected.isEmpty)
-                Button("Done", action: finish).keyboardShortcut(.defaultAction)
+                Button("Done", action: finish).buttonStyle(.glass).keyboardShortcut(.defaultAction)
             }
             .padding(12)
         }

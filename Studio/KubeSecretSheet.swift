@@ -194,8 +194,9 @@ struct KubeSecretSheet: View {
             }
             Spacer()
             if working { ProgressView().controlSize(.small) }
-            Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+            Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
             Button(exists ? "Replace" : "Create") { Task { await create() } }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(working || manifest == nil)
         }

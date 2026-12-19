@@ -453,6 +453,7 @@ extension ProjectView {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 36)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
                     .id(task.id)

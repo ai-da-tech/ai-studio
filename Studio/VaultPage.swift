@@ -511,7 +511,7 @@ struct VaultSignInPage: View {
                 }
                 Text(explanation).multilineTextAlignment(.center).foregroundStyle(.secondary)
                 Button("Sign In…") { browser.signIn() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(missingRole)
                 if browser.tokenFromSettings {
                     Text("The server's settings give a token (VAULT_TOKEN), and it comes back next time: change it there.")
@@ -1032,8 +1032,10 @@ struct VaultSecretEditor: View {
             .padding(16)
             MongoSheetFooter(problem: problem, working: working, waiting: waiting) {
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(draft.isNew ? "Create" : "Save Version") { save() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(waiting != nil || working)
             }

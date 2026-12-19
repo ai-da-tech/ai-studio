@@ -60,6 +60,7 @@ struct LocalModelsSettings: View {
                 strip
                     .padding(.horizontal, 12)
                     .frame(height: 40)
+                    .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 // All three stay alive: switching only shows another, so the search's rows aren't laid out again.
                 ZStack {
@@ -543,7 +544,7 @@ struct LocalModelsSettings: View {
                             Button("Download \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))") {
                                 downloads.download(model.id, files: [selected])
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                             .disabled(model.isGated)
                             .help(model.isGated ? "Its owner shares it only with those it let in; this download is anonymous" : "Downloads into AI Studio's models folder")
                         }
@@ -716,7 +717,7 @@ private struct SamplingSheet: View {
             .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.defaultAction)
             }
             .padding([.horizontal, .bottom], 20)
         }

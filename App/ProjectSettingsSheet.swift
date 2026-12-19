@@ -191,8 +191,10 @@ struct ProjectSettingsSheet: View {
                     Text(verbatim: progress).foregroundStyle(.secondary)
                 }
                 Button("Cancel", role: .cancel, action: finish)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { Task { await save() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }

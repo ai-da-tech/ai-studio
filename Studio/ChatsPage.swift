@@ -75,7 +75,7 @@ struct ChatsPage: View {
                 .foregroundStyle(.secondary)
             Text("No chats yet").font(.title3.weight(.semibold))
             Button("New Chat", action: newChat)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
         }
     }
 

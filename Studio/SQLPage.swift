@@ -366,6 +366,7 @@ struct SQLTablePage: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .studioGlassBar()
     }
 }
 
@@ -692,6 +693,7 @@ private struct SQLStructureView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .studioGlassBar()
     }
 
     private func fact(_ title: LocalizedStringKey, _ value: String) -> some View {
@@ -872,6 +874,7 @@ struct SQLConsolePage: View {
             .controlSize(.small)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
+            .studioGlassBar()
             MongoPipelineEditor(text: $state.text, kind: nil, sql: true)
                 .padding(.horizontal, 8)
                 .accessibilityLabel("Query")

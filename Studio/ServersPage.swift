@@ -930,11 +930,13 @@ struct ServerSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(original == nil ? "Add" : "Save") {
                     save(shown, passwordChange)
                     dismiss()
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(problem != nil)
             }

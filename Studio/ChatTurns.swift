@@ -201,7 +201,7 @@ struct ApprovalCard: View {
             .frame(maxHeight: 280)
             HStack(spacing: 8) {
                 Button("Approve") { resolve(.once) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .help("The agent carries the plan out, editing files without asking; commands still ask")
                 Button("Approve and Switch to Auto") { resolve(.everything) }
                     .help("The agent carries the plan out and asks only before harmful commands")
@@ -232,7 +232,7 @@ struct ApprovalCard: View {
             }
             HStack(spacing: 8) {
                 Button("Allow once") { resolve(.once) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                 if approval.spec.canBeGranted {
                     Button("Allow for @\(agent.id)") { resolve(.forAgent) }
                 }

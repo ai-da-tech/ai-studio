@@ -115,6 +115,7 @@ struct ContainersPage: View {
                 .controlSize(.small)
                 .padding(.horizontal, 12)
                 .frame(height: 40)
+                .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if showsEngine {
                 DockerSettings()
@@ -349,7 +350,7 @@ struct ContainersPage: View {
                 HStack(spacing: 10) {
                     if let engine, let colima = Self.colima, let profile = Self.colimaProfile(of: engine) {
                         Button(hung ? "Restart \(engine.name)" : "Start \(engine.name)") { startColima(colima, profile: profile, restart: hung) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                     }
                     if let studio = endpoints.first(where: \.isStudio), studio.id != engine?.id {
                         Button("Use AI Studio’s Engine") {

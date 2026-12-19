@@ -111,8 +111,9 @@ struct ContainerPortsSheet: View {
             HStack {
                 if saving { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save and Restart") { save() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!loaded || saving || rows.contains { $0.port == nil })
             }
@@ -234,8 +235,9 @@ struct RunContainerSheet: View {
             HStack {
                 if starting { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Run") { run() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(starting || rows.contains { $0.port == nil })
             }

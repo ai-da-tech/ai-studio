@@ -158,6 +158,7 @@ struct FileTree: View {
         .controlSize(.small)
         .padding(.horizontal, 10)
         .frame(height: 28)
+        .studioGlassBar()
     }
 
     @ViewBuilder private func checked(_ title: String, _ isChecked: Bool) -> some View {
@@ -881,6 +882,7 @@ struct FileViewer: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 28)
+            .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if showsHistory {
                 FileHistoryView(file: url.path(percentEncoded: false), host: files.host) { showsHistory = false }
@@ -942,7 +944,7 @@ private struct EntryBar<Trailing: View>: View {
                 Button(action: action.perform) {
                     Label(label(action), systemImage: action.symbol)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.glass)
                 .controlSize(.small)
                 .tint(action.kind == .run ? StudioColor.success : nil)
                 .help(action.title)
@@ -1015,7 +1017,7 @@ private struct PubspecBar: View {
 
     private func command(_ title: LocalizedStringKey, _ line: String, symbol: String, tint: Color? = nil) -> some View {
         Button { start(line) } label: { Label(title, systemImage: symbol) }
-            .buttonStyle(.bordered)
+            .buttonStyle(.glass)
             .controlSize(.small)
             .tint(tint)
             .help(Text(verbatim: line))

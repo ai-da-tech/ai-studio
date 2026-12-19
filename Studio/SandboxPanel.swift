@@ -86,7 +86,7 @@ struct SandboxPanel: View {
             Button("Create Sandbox") {
                 perform(String(localized: "Creating…")) { try await sandbox.create() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
         case (.running?, .stopped?):
             Button("Start") { perform(String(localized: "Starting…")) { try await sandbox.start() } }
             Button("Remove…", role: .destructive) { confirmsRemoval = true }

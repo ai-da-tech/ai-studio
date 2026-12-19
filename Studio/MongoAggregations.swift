@@ -49,7 +49,7 @@ struct MongoAggregationView: View {
                         if writes { asksToRun = true } else { state.aggregate(session) }
                     }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(writes && browser.connection.readOnly)
                     .help(writes && browser.connection.readOnly ? Text("$out and $merge write, and this connection is read-only") : Text("Run the pipeline (⌘↩)"))
                 }

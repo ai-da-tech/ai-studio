@@ -318,14 +318,14 @@ struct KubeHelmInstallSheet: View {
                         .disabled(working != nil)
                     Button("Install") { Task { await run(package, dryRun: false) } }
                         .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .disabled(working != nil)
                 } else {
                     Button("Cancel", action: close)
                         .keyboardShortcut(.cancelAction)
                     Button("Review Changes") { Task { await run(package, dryRun: true) } }
                         .keyboardShortcut(.return, modifiers: .command)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .disabled(working != nil || nameProblem != nil || loadedValues.isEmpty)
                 }
             }

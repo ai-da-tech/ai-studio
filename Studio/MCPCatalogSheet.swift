@@ -123,8 +123,10 @@ struct MCPCatalogSheet: View {
                         .help("The command line and its variables as text, for settings the form doesn't have.")
                 }
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(editing == nil ? "Add Server" : "Save") { finish(chosen.server(named: serverName, values: values)) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(problem != nil)
             }

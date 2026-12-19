@@ -59,7 +59,7 @@ struct TaskKnowledgeSheet: View {
                         reload()
                     } catch { self.error = error.localizedDescription }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .disabled(MemoryBook.store == nil || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

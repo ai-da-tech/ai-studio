@@ -381,6 +381,7 @@ private struct RedisUserView: View {
                                 state.change(session, RedisACLCommands.rules(user.name, commands: commands, keys: keys, channels: channels))
                             }
                             .disabled(!edited)
+                            .buttonStyle(.glassProminent)
                             .keyboardShortcut(.defaultAction)
                         }
                     }
@@ -501,6 +502,7 @@ struct RedisUsersSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { done() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 switch kind {
                 case .newUser:
@@ -509,6 +511,7 @@ struct RedisUsersSheet: View {
                         state.picked = name.trimmingCharacters(in: .whitespaces)
                         done()
                     }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!validName || state.acl?.user(name.trimmingCharacters(in: .whitespaces)) != nil)
                 case .password(let user):
@@ -516,6 +519,7 @@ struct RedisUsersSheet: View {
                         state.change(session, noPassword ? RedisACLCommands.noPassword(user) : RedisACLCommands.password(user, password))
                         done()
                     }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!noPassword && password.isEmpty)
                 case .delete(let user):

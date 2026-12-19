@@ -52,5 +52,6 @@ struct SandboxKindPicker: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .studioGlassBar()
     }
 }

@@ -270,6 +270,7 @@ struct PreviewPanel: View {
         .controlSize(.small)
         .padding(.horizontal, 10)
         .frame(height: 40)
+        .studioGlassBar()
     }
 
     @ViewBuilder private var content: some View {

@@ -182,11 +182,13 @@ private struct OwnSkillSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     skill.name = skill.name.trimmingCharacters(in: .whitespaces)
                     finish(skill)
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(skill.name.trimmingCharacters(in: .whitespaces).isEmpty || skill.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

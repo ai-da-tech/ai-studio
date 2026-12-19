@@ -124,6 +124,7 @@ struct AnnotateSheet: View {
                 .font(.caption)
                 .padding(.horizontal, 12)
                 .frame(height: 32)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 // Lines wrap, so each row's colour reaches across the strip, not only as far as its text.
                 ScrollView(.vertical) {

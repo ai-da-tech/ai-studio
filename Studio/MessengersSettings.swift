@@ -165,7 +165,7 @@ private struct MessengerEditor: View {
             HStack {
                 Button("Remove…", role: .destructive) { confirmsRemoval = true }
                 Spacer()
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save", action: save).keyboardShortcut(.defaultAction)
             }
             .padding(14)

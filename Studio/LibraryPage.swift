@@ -40,6 +40,7 @@ struct LibraryPage: View {
                 .controlSize(.small)
                 .padding(.horizontal, 12)
                 .frame(height: 40)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 switch part {
                 case .packs: PacksLibrary(projects: projects, workspaces: workspaces)

@@ -131,7 +131,7 @@ struct DiffView: View {
                         }
                         Button("Merge…", action: settle)
                             .controlSize(.small)
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.glassProminent)
                             .help("Settle each conflict: Yours, Theirs or both")
                             .fixedSize()
                     } else {
@@ -180,6 +180,7 @@ struct DiffView: View {
                                         note = ""
                                         writesNote = false
                                     }
+                                    .buttonStyle(.glassProminent)
                                     .keyboardShortcut(.defaultAction)
                                     .disabled(note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 }
@@ -203,7 +204,7 @@ struct DiffView: View {
                         Label(shown.file.isStaged ? "Unaccept" : "Accept", systemImage: shown.file.isStaged ? "checkmark.circle.fill" : "checkmark")
                     }
                         .controlSize(.small)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                         .tint(shown.file.isStaged ? .secondary : StudioColor.success)
                         .help(shown.file.isStaged ? "Unaccept: untick this file, so the next commit leaves it out" : "Accept: tick this file for the next commit (it goes into the index). Nothing is committed until you press Commit")
                 }

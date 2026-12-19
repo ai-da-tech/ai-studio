@@ -831,6 +831,7 @@ struct MongoShardingSheet: View {
                 Button(isDoneOnly ? "Done" : "Cancel", action: close).keyboardShortcut(.cancelAction)
                 if !isDoneOnly {
                     Button(action: run) { Text(actionTitle) }
+                        .buttonStyle(.glassProminent)
                         .keyboardShortcut(.defaultAction)
                         .disabled(waiting != nil || working)
                 }

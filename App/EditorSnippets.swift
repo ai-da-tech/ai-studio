@@ -257,13 +257,14 @@ struct SnippetEditor: View {
             HStack {
                 if let issue { Text(issue).font(.callout).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save") {
                     var items = UserSnippet.read(data)
                     if let i = items.firstIndex(where: { $0.id == draft.id }) { items[i] = draft }
                     else { items.append(draft) }
                     if let encoded = try? JSONEncoder().encode(items) { data = encoded; dismiss() }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(issue != nil || !draft.validTrigger || draft.body.isEmpty)
             }

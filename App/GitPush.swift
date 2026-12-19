@@ -80,13 +80,14 @@ struct PushSheet: View {
             Divider()
             HStack {
                 Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(force ? "Force Push" : "Push") {
                     guard let target else { return }
                     let force = force, tags = tags
                     done()
                     git.perform(String(localized: "Pushing…"), in: root) { try await $0.push(to: target, force: force, tags: tags) }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(target == nil || target?.remoteBranch.trimmingCharacters(in: .whitespaces).isEmpty == true || (commits.isEmpty && !force && target?.tracks == true))
             }

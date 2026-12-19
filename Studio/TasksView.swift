@@ -103,6 +103,7 @@ struct TaskDetail: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+                .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
@@ -682,7 +683,7 @@ private struct TaskTimeline: View, Equatable {
                             Button { NSWorkspace.shared.open(file) } label: {
                                 Label(file.lastPathComponent, systemImage: "paperclip").lineLimit(1)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                             .controlSize(.small)
                             .help(Text(verbatim: file.path(percentEncoded: false)))
                         }
@@ -1007,6 +1008,7 @@ private struct CheckpointRow: View {
                     HStack {
                         Spacer()
                         Button("Cancel") { showsChanges = false }
+                            .buttonStyle(.glass)
                             .keyboardShortcut(.cancelAction)
                         Button("Restore Files", role: .destructive) {
                             showsChanges = false
@@ -1112,7 +1114,7 @@ struct NoTaskChosen: View {
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 380)
             Button("New Task", action: create)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
             if let workspace { TaskSourcesSyncLine(workspace: workspace, add: addSource).padding(.top, 6) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1199,8 +1201,10 @@ struct NewTaskSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil, "", []) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(isEditing ? "Save" : "Create Task") { finish(title, details, attachments) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -1248,8 +1252,10 @@ private struct HandOffSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Give to \(Text(verbatim: "@" + agent.id))") { finish(note) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
             }
         }
@@ -1405,8 +1411,10 @@ struct RenameTaskSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Rename") { finish(title) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isEmpty)
             }

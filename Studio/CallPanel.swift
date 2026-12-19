@@ -294,7 +294,7 @@ struct CallPanelView: View {
             Spacer()
             Button("Not Now", action: watcher.decline)
             Button("Record", action: watcher.record)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.glassProminent)
                 .tint(StudioColor.failure)
         }
         .controlSize(.small)

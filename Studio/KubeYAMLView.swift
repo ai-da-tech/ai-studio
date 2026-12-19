@@ -71,7 +71,7 @@ struct KubeYAMLView: View {
                 Button("Back to Editing") { review = nil }
                 Button("Apply") { Task { await apply() } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working)
             } else if editing {
                 Button("Cancel") {
@@ -81,7 +81,7 @@ struct KubeYAMLView: View {
                 .keyboardShortcut(.cancelAction)
                 Button("Review Changes") { Task { await check() } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working || draft == text)
             } else {
                 Button {

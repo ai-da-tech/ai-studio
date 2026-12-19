@@ -64,6 +64,7 @@ struct SharedMCPSheet: View {
                     .disabled(!FileManager.default.fileExists(atPath: SharedMCPServers.file.path(percentEncoded: false)))
                 Spacer()
                 Button("Cancel", role: .cancel) { done() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     do {
@@ -73,6 +74,7 @@ struct SharedMCPSheet: View {
                         problem = error.localizedDescription
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(servers == SharedMCP.shared.servers)
             }

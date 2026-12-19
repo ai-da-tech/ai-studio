@@ -586,7 +586,7 @@ private struct KafkaTopicPage: View {
                 .fixedSize()
                 Button("Read") { Task { await state.read() } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .disabled(state.isReading)
                 if state.isReading { ProgressView().controlSize(.mini) }
                 Spacer()
@@ -971,7 +971,7 @@ private struct KafkaProduceSheet: View {
                 Text("Written to the cluster: every consumer of the topic will read it.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if sending { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel) { done(false) }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { done(false) }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Produce") {
                     sending = true
                     Task {
@@ -980,6 +980,7 @@ private struct KafkaProduceSheet: View {
                         if sent { done(true) }
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(sending)
             }

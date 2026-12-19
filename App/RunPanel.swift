@@ -198,6 +198,7 @@ struct RunPanel: View {
             }
             .buttonStyle(.borderless)
             .frame(height: 30)
+            .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if runs.panelTab == .debug {
                 DebugPanel(debugger: debugger)

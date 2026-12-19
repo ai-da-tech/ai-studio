@@ -237,6 +237,7 @@ private struct DebugToolbar: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 10)
         .frame(height: 30)
+        .studioGlassBar()
     }
 
     private var stateText: String {

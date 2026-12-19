@@ -130,6 +130,7 @@ struct TeamFlowView: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .studioGlassBar()
     }
 
     private func content(_ reading: TeamFlowReading) -> some View {

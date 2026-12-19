@@ -343,6 +343,7 @@ private struct RepositoryPublishSheet: View {
                     Text(verbatim: progress).foregroundStyle(.secondary)
                 }
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 if marksDone && jobs.isEmpty {
                     Button("Done Without Publishing") {
@@ -360,6 +361,7 @@ private struct RepositoryPublishSheet: View {
                         enqueue()
                         if !jobs.isEmpty { Task { await run(jobs) } }
                     }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canPublish)
                 } else if jobs.allSatisfy({ $0.completed }) {

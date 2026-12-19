@@ -94,7 +94,7 @@ private struct CLIAgentCard: View {
                 }
             } actions: {
                 if agent.service != nil, loggedIn == false, !usesKey {
-                    signInButton.buttonStyle(.borderedProminent)
+                    signInButton.buttonStyle(.glassProminent)
                     if agent.service == "openai" || agent.service == "anthropic" {
                         Button("Use an API Key") { usesKey = true }
                     }
@@ -589,7 +589,7 @@ private struct ExternalAgentCatalog: View {
                     Text("The registry can’t be reached; showing the built-in list. \(error)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer()
-                Button("Done", action: done).keyboardShortcut(.defaultAction)
+                Button("Done", action: done).buttonStyle(.glass).keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }

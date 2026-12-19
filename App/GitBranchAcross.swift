@@ -62,6 +62,7 @@ struct BranchAcrossSheet: View {
                 }
                 Button(results.isEmpty ? "Cancel" : "Close", action: done).keyboardShortcut(.cancelAction)
                 Button("Switch \(chosen.count) Repositories", action: run)
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty || chosen.isEmpty || running != nil || trimmed.contains(" "))
             }

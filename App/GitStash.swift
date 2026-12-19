@@ -71,6 +71,7 @@ struct GitStashView: View {
                         .controlSize(.small)
                         .padding(.horizontal, 12)
                         .frame(height: 34)
+                        .studioGlassBar()
                         if !untracked.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Image(systemName: "plus.square.dashed").foregroundStyle(StudioColor.success)
@@ -140,12 +141,13 @@ struct StashChangesSheet: View {
             Toggle("New files too", isOn: $includeUntracked).toggleStyle(.checkbox)
             HStack {
                 Spacer()
-                Button("Cancel", action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Stash") {
                     let message = message, includeUntracked = includeUntracked
                     done()
                     git.perform(String(localized: "Stashing…")) { try await $0.stash(message: message, includeUntracked: includeUntracked) }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
             }
         }

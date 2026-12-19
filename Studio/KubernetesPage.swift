@@ -1031,6 +1031,7 @@ private struct KubeListPage: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .studioGlassBar()
     }
 
     @ViewBuilder private var table: some View {
@@ -1301,6 +1302,7 @@ private struct KubeObjectView: View {
             .font(.callout)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
+            .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             switch (state.tab == .logs || state.tab == .shell) && state.kind != .pods || state.tab == .metrics && !KubeListState.hasMetrics(state.kind) ? .details : state.tab {
             case .details:

@@ -139,6 +139,7 @@ struct ChangesPanel: View {
                             HStack {
                                 Spacer()
                                 Button("Dismiss") { showsActionError = false; changes.dismissActionError() }
+                                    .buttonStyle(.glass)
                                     .keyboardShortcut(.defaultAction)
                             }
                         }
@@ -342,7 +343,7 @@ struct ChangesPanel: View {
                 Button(amend ? LocalizedStringKey("Amend") : LocalizedStringKey("Commit")) { Task { await commitTicked(thenPush: false) } }
                     .fixedSize()
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(!canCommit)
                     .help(tickedRoots.count > 1 ? Text("\(tickedRoots.count) commits, one per repository (⌘↩)") : Text("Commit the ticked files, the ones Accepted in the diff (⌘↩)"))
             }
@@ -447,7 +448,7 @@ struct ChangesPanel: View {
                 .foregroundStyle(StudioColor.waiting)
             if let commit {
                 Button("Commit…") { commit(repository.root) }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .controlSize(.small)
                     .help("Commit in \(repository.name): choose the files and hunks and write the message")
             }

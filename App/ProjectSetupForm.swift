@@ -260,6 +260,7 @@ struct RepositoriesSection: View {
                         HStack {
                             Spacer()
                             Button("Add", action: addGit)
+                                .buttonStyle(.glassProminent)
                                 .keyboardShortcut(.defaultAction)
                                 .disabled(RepositoryAddress(gitAddress) == nil)
                         }

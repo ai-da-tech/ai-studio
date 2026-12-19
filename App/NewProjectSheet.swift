@@ -123,6 +123,7 @@ struct NewProjectSheet: View {
                 Text(verbatim: progress).foregroundStyle(.secondary)
             }
             Button("Cancel", role: .cancel) { finish(nil) }
+                .buttonStyle(.glass)
                 .keyboardShortcut(.cancelAction)
             switch step {
             case .repositories:
@@ -130,6 +131,7 @@ struct NewProjectSheet: View {
                     errorMessage = nil
                     step = .setup
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(draft.repositories.isEmpty || projectName.isEmpty)
             case .setup:
@@ -137,16 +139,19 @@ struct NewProjectSheet: View {
                 #if EDITOR_ONLY
                 // The editor's projects have no agents or integrations: they're made here.
                 Button("Create Project") { Task { await create() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.projectEnvironment == nil)
                 #else
                 Button("Next") { step = .integrations }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.agentIDs.isEmpty || draft.projectEnvironment == nil)
                 #endif
             case .integrations:
                 Button("Back") { step = .setup }
                 Button("Create Project") { Task { await create() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(draft.agentIDs.isEmpty || draft.projectEnvironment == nil)
             }

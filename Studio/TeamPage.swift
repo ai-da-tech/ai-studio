@@ -339,6 +339,7 @@ struct TeamPage: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 12)
         .frame(height: 40)
+        .studioGlassBar()
     }
 
     @ViewBuilder private func signalChip(_ symbol: String, _ count: Int, _ label: LocalizedStringKey, _ color: Color) -> some View {
@@ -602,12 +603,13 @@ struct TeamPage: View {
             Text("Markdown: **bold**, `code`, lists and links go to the tracker as such.").font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { commenting = nil }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { commenting = nil }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Send") {
                     let keys = commenting ?? [], text = comment
                     commenting = nil
                     ask(String(localized: "Comment on \(keys.count) issues in \(trackerName(of: team))?"), keys) { try await $0.comment($1, text) }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
@@ -800,7 +802,7 @@ struct TeamEditor: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Save") {
                     var saved = team
                     saved.name = saved.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -812,6 +814,7 @@ struct TeamEditor: View {
                     save(saved)
                     dismiss()
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(team.name.trimmingCharacters(in: .whitespaces).isEmpty)
             }

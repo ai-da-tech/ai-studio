@@ -111,19 +111,21 @@ struct KubeApplySheet: View {
             if working { ProgressView().controlSize(.small) }
             if applied != nil {
                 Button("Done", action: close)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.defaultAction)
             } else if review != nil {
                 Button("Back to Editing") { review = nil }
                 Button("Apply") { Task { await apply() } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working)
             } else {
                 Button("Cancel", action: close)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Review Changes") { Task { await check() } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

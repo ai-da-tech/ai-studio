@@ -108,6 +108,7 @@ struct MongoDocumentsView: View {
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        .studioGlassBar()
     }
 
     @ViewBuilder private var status: some View {
@@ -187,7 +188,7 @@ struct MongoQueryBar: View {
                     .help("How the server runs this query: the plan, the indexes it uses, what it reads, shard by shard on a cluster")
                 Button("Find", action: find)
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .help("Find the documents (⌘↩)")
             }
             if state.showsOptions {
@@ -491,6 +492,7 @@ struct MongoDocumentEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     isSaving = true
@@ -505,6 +507,7 @@ struct MongoDocumentEditor: View {
                         isSaving = false
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isSaving)
             }

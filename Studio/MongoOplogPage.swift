@@ -511,7 +511,7 @@ struct MongoProfilerPage: View {
             .help("slowms: an operation slower than this is slow — recorded at Slow, and written to the server's log")
             if changed {
                 Button("Apply") { Task { await state.apply(session) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .fixedSize()
                 Button("Revert") { if let saved = state.saved { state.edited = saved } }
                     .fixedSize()

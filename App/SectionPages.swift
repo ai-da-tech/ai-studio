@@ -126,7 +126,7 @@ struct EmptyPage<Actions: View>: View {
         } description: {
             message
         } actions: {
-            actions.buttonStyle(.borderedProminent)
+            actions.buttonStyle(.glassProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

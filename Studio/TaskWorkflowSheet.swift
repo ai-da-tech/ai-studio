@@ -116,7 +116,7 @@ struct TaskWorkflowSheet: View {
                         workspace.handOff(task, to: worker, note: stage.instructions)
                         dismiss()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(!agents.contains(stage.agent) || stage.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || task.status == .done)
                 }
                 Button { flow.stages.swapAt(index, index - 1) } label: { Image(systemName: "arrow.up") }

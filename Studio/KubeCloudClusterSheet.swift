@@ -131,10 +131,11 @@ struct KubeCloudClusterSheet: View {
             }
             Spacer()
             if working { ProgressView().controlSize(.small) }
-            Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+            Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
             Button("List Clusters") { list() }
                 .disabled(working || provider.program() == nil || (provider == .amazon && scope.trimmingCharacters(in: .whitespaces).isEmpty))
             Button("Connect") { connect() }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(working || chosen == nil)
         }

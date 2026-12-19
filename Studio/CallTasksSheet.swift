@@ -63,8 +63,10 @@ struct CallTasksSheet: View {
                 .help("The agent reads the call again for this project")
                 Spacer()
                 Button("Cancel", role: .cancel) { dismiss() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button(picked.isEmpty ? String(localized: "Create Tasks") : String(localized: "Create \(picked.count) Tasks")) { create() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(picked.isEmpty || project == nil || calls.proposing.contains(meeting.id))
             }

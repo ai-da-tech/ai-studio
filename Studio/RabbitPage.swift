@@ -708,7 +708,7 @@ private struct RabbitPublishSheet: View {
                 Text("Sent as a persistent message.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if sending { ProgressView().controlSize(.small) }
-                Button("Cancel", role: .cancel, action: done).keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel, action: done).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Publish") {
                     sending = true
                     Task {
@@ -717,6 +717,7 @@ private struct RabbitPublishSheet: View {
                         if sent { done() }
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(sending)
             }

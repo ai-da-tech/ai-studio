@@ -35,6 +35,7 @@ struct TaskBoard: View {
                 TaskSourcesSyncLine(workspace: workspace, add: addSource)
                 TrackerFilterMenu(workspace: workspace, cards: cards)
                 Button("New Task", systemImage: "plus", action: newTask)
+                    .buttonStyle(.glassProminent)
                     .controlSize(.small)
             }
             .padding(.horizontal, 16)
@@ -267,7 +268,7 @@ struct TaskSourcesSyncLine: View {
                 Button("Read Task Sources", systemImage: "arrow.clockwise") { workspace.syncSources(now: true) }
                     .help("Refresh sources and restore deleted cards for open items that still match their filters.")
                     .controlSize(.small)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.glass)
                     .disabled(workspace.isSyncing)
             }
         }

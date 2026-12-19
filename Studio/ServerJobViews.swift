@@ -146,7 +146,7 @@ struct ServerJobLogSheet: View {
                     .disabled(!job.canCheck || jobs.busy.contains(job.id))
                 if jobs.busy.contains(job.id) { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Done", action: close).keyboardShortcut(.defaultAction)
+                Button("Done", action: close).buttonStyle(.glass).keyboardShortcut(.defaultAction)
             }
             .padding(16)
         }
@@ -239,6 +239,7 @@ struct ServerJobSheet: View {
                 }
                 Spacer()
                 Button("Cancel", role: .cancel, action: finish)
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Schedule on the Server") {
                     working = true
@@ -249,6 +250,7 @@ struct ServerJobSheet: View {
                         if problem == nil { finish() }
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!ready || working)
             }

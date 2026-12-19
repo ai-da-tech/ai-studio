@@ -607,8 +607,9 @@ struct MongoUsersSheet: View {
             }
             .padding(18)
             MongoSheetFooter(problem: problem, working: working, waiting: waiting) {
-                Button("Cancel", action: close).keyboardShortcut(.cancelAction)
+                Button("Cancel", action: close).buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button(action: run) { Text(actionTitle) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(waiting != nil || working)
             }

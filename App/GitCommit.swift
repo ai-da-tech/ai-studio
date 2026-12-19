@@ -167,6 +167,7 @@ struct CommitSheet: View {
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
+            .studioGlassBar()
             List(selection: $shown) {
                 if isMulti {
                     ForEach(roots, id: \.self) { root in
@@ -332,6 +333,7 @@ struct CommitSheet: View {
                 }
                 .padding(.horizontal, 12)
                 .frame(height: 30)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 if patch.isBinary || patch.hunks.isEmpty {
                     Text(patch.isBinary ? "A binary file: it goes in whole." : "No changes in the text: it goes in whole.")
@@ -474,7 +476,7 @@ struct CommitSheet: View {
                                                    : LocalizedStringKey("Commit, then choose where to push"))
                 Button(amend ? LocalizedStringKey("Amend Commit") : chosenRoots.count > 1 ? LocalizedStringKey("Commit \(chosenRoots.count) Repositories") : LocalizedStringKey("Commit")) { Task { await commit(thenPush: false) } }
                     .keyboardShortcut(.return, modifiers: .command)
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(!canCommit)
             }
         }

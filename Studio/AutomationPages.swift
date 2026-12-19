@@ -177,7 +177,7 @@ struct AutomationsPage: View {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.") {
                         Button("New Automation…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
                         Button("A Job for a Server…") { editingJob = .draft(for: nil) }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.glass)
                     }
                 } else {
                     ScrollView {
@@ -210,7 +210,7 @@ struct AutomationsPage: View {
                 Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
             }
             .menuStyle(.button)
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .fixedSize()
         }
         #if DEBUG
@@ -387,7 +387,7 @@ struct AutomationSheet: View {
                                     if isOn { days.remove(day) } else { days.insert(day) }
                                     automation.trigger = .daily(hour: hour, minute: minute, weekdays: days)
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.glassProminent)
                                 .tint(isOn ? StudioColor.accent : .secondary.opacity(0.3))
                                 .controlSize(.small)
                             }
@@ -469,8 +469,10 @@ struct AutomationSheet: View {
             HStack {
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { finish(automation) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(automation.name.trimmingCharacters(in: .whitespaces).isEmpty || automation.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
             }

@@ -484,8 +484,10 @@ struct MCPServerEditor: View {
                 }
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 Button("Save") { finish(config) }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(problem != nil)
             }

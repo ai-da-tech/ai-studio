@@ -28,7 +28,7 @@ struct MongoSchemaView: View {
                 Spacer()
                 if let schema = state.schema, !state.isRunning { summary(schema) }
                 Button("Analyze") { state.analyze(session) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(state.isRunning)
             }
             .controlSize(.small)
@@ -327,7 +327,7 @@ struct MongoIndexEditor: View {
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel", role: .cancel) { dismiss() }.buttonStyle(.glass).keyboardShortcut(.cancelAction)
                 Button("Create Index") {
                     isSaving = true
                     Task {
@@ -340,6 +340,7 @@ struct MongoIndexEditor: View {
                         isSaving = false
                     }
                 }
+                .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(isSaving)
             }

@@ -89,6 +89,7 @@ struct GitCommitReview: View {
                 .font(.callout.monospacedDigit())
                 .padding(.horizontal, 12)
                 .frame(height: 30)
+                .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
             if let error {

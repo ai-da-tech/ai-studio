@@ -191,6 +191,7 @@ struct KubeLocalClusterSheet: View {
             } else {
                 Button("Close", action: close).keyboardShortcut(.cancelAction)
                 Button("Create") { create() }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(blocker != nil)
             }

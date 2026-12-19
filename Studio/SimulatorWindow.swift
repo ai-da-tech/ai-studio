@@ -33,7 +33,7 @@ struct SimulatorWindow: View {
                     Text("AI Studio shows and drives simulators through AXe, installed from its releases.")
                 } actions: {
                     Button("Components…") { openWindow(id: "components") }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
             } else {
                 VStack(spacing: 0) {
@@ -74,13 +74,13 @@ struct SimulatorWindow: View {
                     Button("Shut Down") { Task { await power(on: false) } }
                 } else {
                     Button("Start") { Task { await power(on: true) } }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
             }
             iconButton("Refresh", "arrow.clockwise") { Task { await loadDevices() } }
         }
         .controlSize(.small)
-        .buttonStyle(.bordered)
+        .buttonStyle(.glass)
         .disabled(busy)
         .padding(.horizontal, 12)
         .frame(height: 40)

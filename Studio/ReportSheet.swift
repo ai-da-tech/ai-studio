@@ -188,6 +188,7 @@ struct ReportSheet: View {
                 Spacer()
                 if sending { ProgressView().controlSize(.small) }
                 Button("Cancel", role: .cancel) { close() }
+                    .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
                 if marksDone {
                     Button("Done Without Reporting") {
@@ -196,6 +197,7 @@ struct ReportSheet: View {
                     }
                 }
                 Button(sendTitle) { Task { await send() } }
+                    .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(writer == nil || loading || (!hasComment && outcomeID == nil && assignee == .unchanged))
             }
