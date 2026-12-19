@@ -55,6 +55,10 @@ struct ProjectView: View {
     /// Tabs waiting for the user to say what to do with their unsaved changes.
     @State var closing: [URL] = []
     @State var activeTab = Tab.tasks
+    @AppStorage(CodeGitLayout.key) var codeLayout = CodeGitLayout.studio
+    @State var gitDockOpen = false
+    @State var changesNavigator = false
+    @AppStorage("StudioCodeChat") var studioChat = false
     /// The code's other half, when it is split right or down.
     @State var split = EditorSplit()
     /// Agents (the task board and the chat with agents) or Editor (files, runs and the debugger); per project.
@@ -110,12 +114,10 @@ struct ProjectView: View {
     }
     /// The task's chat beside the code in IDE, shown unless turned off.
     @AppStorage("ShowsProjectChat") var showsIDEChat = true
-    /// Only in IDE. Code of Tasks | Code is the code alone: tasks have a side of their own there, and their chat
-    /// beside the code squeezed both (the user, 2026-12-14: "why are the tasks in the code again — I didn't want
-    /// that"). The button that showed it there is gone with it.
+    /// Studio can opt into the selected task chat without changing the task layout.
     var showsChat: Bool {
-        get { layout == .ide && showsIDEChat }
-        nonmutating set { if layout == .ide { showsIDEChat = newValue } }
+        get { layout == .ide ? showsIDEChat : codeLayout == .studio && studioChat && mode == .editor }
+        nonmutating set { if layout == .ide { showsIDEChat = newValue } else { studioChat = newValue } }
     }
 
     /// The project's summary — where it runs, its repositories, agents, servers, spend — under its title.
@@ -139,6 +141,10 @@ struct ProjectView: View {
     /// The page itself, with its sheets.
     private var page: some View {
         VStack(spacing: 0) {
+            if codeVisible && codeLayout == .studio {
+                studioBar
+                Divider()
+            }
             // Split, the tab bar is the main half's own, over it.
             if showsTabBar, !showsSplit {
                 tabBar
@@ -194,12 +200,11 @@ struct ProjectView: View {
                 } message: {
                     Text("Your changes are lost if you don’t save them.")
                 }
-            followingGit(layoutBody)
+            followingGit(codeWorkspace)
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
             if dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                // Git has no button here (the user, 2026-12-14): it is a tab of the code's, opened from the branch
-                // beside the project's name, the line under the files, or ⌘9.
+                // The code workspace owns Git in each of the three layouts.
                 ProjectDock(items: dockItems, chosen: mode, openInWindow: openInWindow) { page in
                     // Tasks and Code are switched between, never toggled: Code picked while shown stays Code.
                     // Databases or Kubernetes picked again goes back home.
@@ -438,6 +443,8 @@ struct ProjectView: View {
         .onChange(of: project.id) {
             // Each project keeps its open files, so another of its windows keeps them too.
             activeTab = .tasks
+            gitDockOpen = false
+            changesNavigator = false
             treeSelection = nil
             split.unsplit()
         }

@@ -177,7 +177,8 @@ extension ProjectView {
 
     /// The tab bar shows in every layout but the Tasks side of Tasks | Code.
     var showsTabBar: Bool {
-        !mode.isResource && (layout != .modes || mode == .editor) && (showsTasksTab || !files.urls.isEmpty || (hasGit && workspace.git.showsPage))
+        codeVisible && !(codeLayout == .studio && shownTab == .git)
+            && (showsTasksTab || !files.urls.isEmpty || (codeLayout == .compact && hasGit && workspace.git.showsPage))
     }
 
     /// The first tab: the task or the board in One Bar, the board in IDE; Tasks | Code keeps tasks to its Tasks side.
@@ -236,7 +237,7 @@ extension ProjectView {
                             panel: .trailing, hidesTrailing: !showsSidePanel) {
                 centerWithRuns
             } trailing: {
-                if showsSidePanel { sidePanel }
+                if showsSidePanel { navigatorContent }
             }
         case .modes where mode == .agents:
             centerWithRuns
@@ -247,12 +248,12 @@ extension ProjectView {
                                 panel: .trailing, hidesTrailing: !showsSidePanel) {
                     codeWithChat
                 } trailing: {
-                    if showsSidePanel { sidePanel }
+                    if showsSidePanel { navigatorContent }
                 }
             } else {
                 RememberedSplit(storageKey: "ProjectTreeFraction", minLeading: 200, minTrailing: 560,
                                 panel: .leading, hidesLeading: !showsSidePanel) {
-                    if showsSidePanel { sidePanel }
+                    if showsSidePanel { navigatorContent }
                 } trailing: {
                     codeWithChat
                 }
@@ -510,13 +511,14 @@ extension ProjectView {
 
     /// Git, Databases and Kubernetes have their own panel where the side panel stands; it comes back with the code.
     var showsSidePanel: Bool {
-        !mode.isResource && (shownTab == .git ? showsGitFilesPanel : showsPanel)
+        !mode.isResource && (shownTab == .git && !usesChangesNavigator ? showsGitFilesPanel : showsPanel)
     }
 
     /// Running and debugging belong to the code; Git, a database or a cluster has its own panel, which ⌥⌘0 shows.
     var showsRunning: Bool { layout != .modes || mode == .editor }
     private var navigatorTitle: LocalizedStringKey {
-        switch mode {
+        if !mode.isResource && usesChangesNavigator { return "Changes" }
+        return switch mode {
         case .databases: "Connections"
         case .kubernetes: "Clusters"
         case .team: "Team"
@@ -676,7 +678,7 @@ extension ProjectView {
                     .keyboardShortcut("j")
                     .help("Show or hide the bottom panel: runs, debugger and terminal (⌘J)")
                     .accessibilityLabel("Bottom panel")
-                    if chosenTask != nil, layout == .ide {
+                    if chosenTask != nil, layout == .ide || (codeLayout == .studio && mode == .editor) {
                         Button {
                             withAnimation(.snappy) { showsChat.toggle() }
                         } label: {
@@ -692,7 +694,7 @@ extension ProjectView {
                     if showsPanelToggle {
                         Button {
                             withAnimation(.snappy) {
-                                if !mode.isResource && shownTab == .git { showsGitFilesPanel.toggle() }
+                                if !mode.isResource && shownTab == .git && !usesChangesNavigator { showsGitFilesPanel.toggle() }
                                 else { showsPanel.toggle() }
                             }
                         } label: {
@@ -763,34 +765,6 @@ extension ProjectView {
 
     /// The project's uncommitted files, across its repositories.
     var changedFiles: Int { changeCounts.values.reduce(0, +) }
-
-    /// The side panel: the files, and under them one line of Git — how many files are changed — that opens Git on
-    /// them. The list itself, the commit, the diffs, the history are Git's one page (the user, 2026-12-14).
-    var sidePanel: some View {
-        VStack(spacing: 0) {
-            filesPanel
-            if hasGit {
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                Button { showGit(.changes) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
-                        Text(changedFiles == 0 ? "No changes" : "Changed files: \(changedFiles)")
-                            .foregroundStyle(changedFiles == 0 ? .secondary : .primary)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
-                    }
-                    .font(.callout)
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help("Git: the changes with their diffs and the commit, the history and the branches (⌘9)")
-            }
-        }
-        .frame(maxHeight: .infinity)
-        .background(.quaternary.opacity(0.15))
-    }
 
     @ViewBuilder var filesPanel: some View {
         if !fileRoots.isEmpty {

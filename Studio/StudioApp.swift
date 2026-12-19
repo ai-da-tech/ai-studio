@@ -54,6 +54,7 @@ struct StudioApp: App {
             }
             FileCommands()
             NavigateCommands()
+            CodeGitCommands()
             ProjectLayoutCommands()
             PreviewCommands()
             TreeCommands()

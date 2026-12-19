@@ -13,6 +13,8 @@ struct GitPanel: View {
     let git: ProjectGit
     /// The working copy's changes, read again after what Git does here.
     let changes: ProjectChanges
+    let draft: GitDraft
+    let externalChanges: Bool
     /// Starts a task for the agents with a title and what it is about; nil in AI Studio Code, which has no agents.
     let askAgents: ((String, String) -> Void)?
     let openFile: (URL) -> Void
@@ -94,11 +96,9 @@ struct GitPanel: View {
 
     /// What is changed now: the files with the commit on the left, the picked one's diff across the rest.
     private var changesSide: some View {
-        RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 420, panel: .resizableLeading) {
-            VStack(spacing: 0) {
-                ChangesPanel(changes: changes, openFile: openFile, commit: { git.showCommit(in: $0) }, summaries: git.summaries, git: git, root: scope)
-                    .padding(.top, 8)
-                otherRepositories
+        RememberedSplit(storageKey: "GitChangesList", minLeading: 240, minTrailing: 380, panel: .resizableLeading, hidesLeading: externalChanges) {
+            if !externalChanges {
+                changeList
             }
         } trailing: {
             Group {
@@ -128,6 +128,15 @@ struct GitPanel: View {
         }
         .onChange(of: scope) { changes.scope = scope }
         .onChange(of: changes.count) { changes.showFirst() }
+    }
+
+    var changeList: some View {
+        VStack(spacing: 0) {
+            ChangesPanel(changes: changes, openFile: openFile, commit: { git.showCommit(in: $0) },
+                         summaries: git.summaries, git: git, root: scope, draft: draft)
+                .padding(.top, 8)
+            otherRepositories
+        }
     }
 
     /// How many files are changed in the repository shown, or in all.
@@ -215,38 +224,46 @@ struct GitPanel: View {
     /// Whose Git this is, then the search through the log, and the actions. The repository leads the bar in the
     /// accent (the user, 2026-12-14: opening Git it wasn't clear whose it was); with several it is a menu of them.
     private var bar: some View {
-        HStack(spacing: 10) {
-            repositoryTitle
-            Picker("Git", selection: Binding(get: { git.part }, set: { git.part = $0 })) {
-                Text(changedHere > 0 ? "Changes · \(changedHere)" : "Changes").tag(ProjectGit.Part.changes)
-                Text("History").tag(ProjectGit.Part.history)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
-            if git.part == .history {
-            HStack(spacing: 4) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField(git.showsStashes ? "Stash message" : "Message, author, hash", text: $search)
-                    .textFieldStyle(.plain)
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Clear")
+        GeometryReader { proxy in
+            let narrow = proxy.size.width < 630
+            HStack(spacing: narrow ? 6 : 10) {
+                repositoryTitle
+                if narrow {
+                    partPicker.pickerStyle(.menu).controlSize(.small).frame(maxWidth: 130)
+                } else {
+                    partPicker.pickerStyle(.segmented).fixedSize()
                 }
+                if git.part == .history {
+                    HStack(spacing: 4) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                        TextField(git.showsStashes ? "Stash message" : "Message, author, hash", text: $search)
+                            .textFieldStyle(.plain)
+                        if !search.isEmpty {
+                            Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Clear")
+                        }
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 65, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+                }
+                Spacer(minLength: 0)
+                actions(width: proxy.size.width)
             }
-            .font(.callout)
-            .padding(.horizontal, 7)
-            .frame(minWidth: 110, idealWidth: 220, maxWidth: 220, minHeight: 24, maxHeight: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
-            }
-            Spacer(minLength: 8)
-            actions
+            .padding(.horizontal, narrow ? 8 : 12)
+            .frame(height: 40)
         }
-        .padding(.horizontal, 12)
         .frame(height: 40)
     }
 
+    private var partPicker: some View {
+        Picker("Git", selection: Binding(get: { git.part }, set: { git.part = $0 })) {
+            Text(changedHere > 0 ? "Changes · \(changedHere)" : "Changes").tag(ProjectGit.Part.changes)
+            Text("History").tag(ProjectGit.Part.history)
+        }.labelsHidden()
+    }
 
     private var repositoryTitle: some View {
         let name = git.root.map { ($0 as NSString).lastPathComponent } ?? ""
@@ -282,7 +299,6 @@ struct GitPanel: View {
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
-                .fixedSize()
                 .help("The repository Git shows: \(git.roots.count) in the project")
             } else {
                 label
@@ -290,46 +306,53 @@ struct GitPanel: View {
         }
     }
 
-    private var remoteActions: some View {
-        HStack(spacing: 2) {
-            Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
-                Label("Fetch", systemImage: "arrow.down.circle")
-            }
-            .help("Fetch every remote and forget the branches they deleted")
-            Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
-                Label("Update", systemImage: "arrow.triangle.2.circlepath")
-            }
-            .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
-            .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
-            if let base = rebaseBase {
-                Button { git.perform(String(localized: "Rebasing on \(base)…")) { try await $0.rebaseOnDefault() } } label: {
-                    Label("Rebase on \(base)", systemImage: "arrow.triangle.pull")
-                }
-                .help(git.state.conflicts.isEmpty ? "Fetch, then rebase this branch on the remote’s \(base), local changes put aside and back" : "Settle the files in conflict first: Git can't rebase over them")
-                .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
-            }
-            Button { git.showsPush = true } label: {
-                Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
-                      systemImage: "arrow.up.circle")
-            }
-            .help("Push: see the commits that go and send them")
-            .disabled(git.state.operation != nil)
+    @ViewBuilder private var remoteActions: some View {
+        Button { git.perform(String(localized: "Fetching…")) { try await $0.fetch() } } label: {
+            Label("Fetch", systemImage: "arrow.down.circle")
         }
+        .help("Fetch every remote and forget the branches they deleted")
+        Button { git.perform(String(localized: "Updating…")) { try await $0.update() } } label: {
+            Label("Update", systemImage: "arrow.triangle.2.circlepath")
+        }
+        .help(git.state.conflicts.isEmpty ? "Update Project: rebase the branch on its upstream, local changes put aside and back" : "Settle the files in conflict first: Git can't update over them")
+        .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+        if let base = rebaseBase {
+            Button { git.perform(String(localized: "Rebasing on \(base)…")) { try await $0.rebaseOnDefault() } } label: {
+                Label("Rebase on \(base)", systemImage: "arrow.triangle.pull")
+            }
+            .help(git.state.conflicts.isEmpty ? "Fetch, then rebase this branch on the remote’s \(base), local changes put aside and back" : "Settle the files in conflict first: Git can't rebase over them")
+            .disabled(!git.state.conflicts.isEmpty || git.state.operation != nil)
+        }
+        Button { git.showsPush = true } label: {
+            Label(currentBranch.map { $0.ahead > 0 ? String(localized: "Push \($0.ahead)") : String(localized: "Push") } ?? String(localized: "Push"),
+                  systemImage: "arrow.up.circle")
+        }
+        .help("Push: see the commits that go and send them")
+        .disabled(git.state.operation != nil)
     }
 
     /// What is going on, then Fetch, Update, Push, the rest in a menu, and Commit.
-    private var actions: some View {
+    private func actions(width: CGFloat) -> some View {
         HStack(spacing: 8) {
             if let busy = git.busy {
                 ProgressView().controlSize(.small)
-                Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if width >= 980 { Text(verbatim: busy).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }
-            ViewThatFits(in: .horizontal) {
-                remoteActions.labelStyle(.titleAndIcon).fixedSize()
-                remoteActions.labelStyle(.iconOnly)
+            if width >= 630 {
+                HStack(spacing: 2) {
+                    if width >= (git.part == .history ? 1040 : 870) {
+                        remoteActions.labelStyle(.titleAndIcon)
+                    } else {
+                        remoteActions.labelStyle(.iconOnly)
+                    }
+                }
+                .buttonStyle(.accessoryBar)
             }
-            .buttonStyle(.accessoryBar)
             Menu {
+                if width < 630 {
+                    remoteActions
+                    Divider()
+                }
                 if git.roots.count > 1 {
                     Button("Fetch All Repositories", systemImage: "arrow.down.circle") {
                         git.performAll({ String(localized: "Fetching \($0) of \($1)…") }) { try await $0.fetch() }
@@ -356,8 +379,13 @@ struct GitPanel: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("More: Stash, Interactive Rebase, Clean Up, Refresh")
-            Button { git.showsCommit = true } label: { Label("Commit…", systemImage: "checkmark.seal") }
-                .labelStyle(.titleAndIcon)
+            Button { git.showsCommit = true } label: {
+                if width < 630 {
+                    Image(systemName: "checkmark.seal").accessibilityLabel("Commit…")
+                } else {
+                    Label("Commit…", systemImage: "checkmark.seal").labelStyle(.titleAndIcon)
+                }
+            }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut("k", modifiers: [.command, .option])
                 .help("Commit: choose the files and hunks and write the message (⌥⌘K)")

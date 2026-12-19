@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Hide Git panel": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрыть панель Git"
+          }
+        }
+      }
+    },
+    "No reported errors or warnings": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет сообщений об ошибках и предупреждениях"
+          }
+        }
+      }
+    },
+    "Problems in open files": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проблемы в открытых файлах"
+          }
+        }
+      }
+    },
+    "Switch between code and a full Git workspace. Keep problems and terminal controls in the status bar.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код и Git открываются отдельно. Список проблем и терминал доступны из строки состояния."
+          }
+        }
+      }
+    },
+    "Switch between files and changes in the sidebar. Open diffs beside the file tabs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В боковой панели можно переключаться между файлами и изменениями. Сравнение открывается во вкладке рядом с кодом."
+          }
+        }
+      }
+    },
+    "Keep code above a resizable Git panel with changes, branches and history.": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код сверху, изменения, ветки и история Git снизу. Высоту панели можно менять."
+          }
+        }
+      }
+    },
+    "Code and Git": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Код и Git"
+          }
+        }
+      }
+    },
+    "Compact": {
+      "extractionState": "manual",
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Компактная"
+          }
+        }
+      }
+    },
     "Downloading: %@ of %@": {
       "localizations": {
         "ru": {

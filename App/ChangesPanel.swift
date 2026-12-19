@@ -26,6 +26,15 @@ extension ChangedFile.Kind {
     }
 }
 
+/// Kept by the workspace when Git moves between a tab, a dock and the navigator.
+@MainActor @Observable
+final class GitDraft {
+    var messages: [String: String] = [:]
+    var amending: [String: String] = [:]
+    var committing = false
+    var errors: [String: String] = [:]
+}
+
 /// The side panel's list of changed files, by repository.
 struct ChangesPanel: View {
     let changes: ProjectChanges
@@ -45,10 +54,23 @@ struct ChangesPanel: View {
     }
 
     private var count: Int { repositories.reduce(0) { $0 + $1.files.count } }
-    @State private var message = ""
-    @State private var amend = false
-    @State private var committing = false
-    @State private var commitError: String?
+    let draft: GitDraft
+    private var draftKey: String { root ?? (repositories.count == 1 ? repositories[0].root : "") }
+    private var message: String {
+        get { draft.messages[draftKey] ?? "" }
+        nonmutating set { draft.messages[draftKey] = newValue }
+    }
+    private var amend: Bool {
+        get { draft.amending[draftKey].map { $0 == amendRoot } ?? false }
+        nonmutating set {
+            draft.amending[draftKey] = newValue ? amendRoot : nil
+        }
+    }
+    private var committing: Bool { draft.committing }
+    private var commitError: String? {
+        get { draft.errors[draftKey] }
+        nonmutating set { draft.errors[draftKey] = newValue }
+    }
 
     private var isMultiRepository: Bool { repositories.count > 1 }
     /// Files listed per repository; a folder of untracked files can hold thousands.
@@ -67,7 +89,6 @@ struct ChangesPanel: View {
         nonmutating set { limits.removeAll(); changes.fileFilter = newValue }
     }
     @State private var limits: [String: Int] = [:]
-    @State private var drafts: [String: String] = [:]
     @State private var showsActionError = false
     /// Repositories whose files are folded away, by root.
     @State private var folded = Set<String>()
@@ -208,18 +229,17 @@ struct ChangesPanel: View {
                 if file.kind == .deleted { changes.show(file, in: key.root) }
                 else { openFile(URL(filePath: key.root).appending(path: file.path)) }
             }
+            .onChange(of: amendRoot) {
+                if !amend { draft.amending[draftKey] = nil }
+            }
             // A bulk action must never act on an old selection hidden by a new filter or repository.
             .onChange(of: filter) { selected.removeAll() }
             .onChange(of: changes.shown.map { $0.root + "\u{0}" + $0.file.path }) {
                 revealCurrentPage()
             }
-            .onChange(of: root) { old, new in
+            .onChange(of: root) {
                 selected.removeAll()
                 limits.removeAll()
-                if let old, !amend { drafts[old] = message }
-                message = new.flatMap { drafts[$0] } ?? ""
-                amend = false
-                commitError = nil
             }
             // One file picked shows its diff, as a click did; several are picked for their menu.
             .onChange(of: selected) { _, keys in
@@ -275,7 +295,7 @@ struct ChangesPanel: View {
                 }
             }
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $message)
+                TextEditor(text: Binding(get: { message }, set: { message = $0 }))
                     .font(.callout)
                     .scrollContentBackground(.hidden)
                     .padding(.horizontal, 4)
@@ -296,9 +316,10 @@ struct ChangesPanel: View {
                 Text(verbatim: commitError).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(5).textSelection(.enabled)
             }
             HStack(spacing: 8) {
-                Toggle("Amend", isOn: $amend)
+                Toggle("Amend", isOn: Binding(get: { amend }, set: { amend = $0 }))
                     .toggleStyle(.checkbox)
-                    .disabled(amendRoot == nil)
+                    .fixedSize()
+                    .disabled(committing || amendRoot == nil)
                     .help(amendRoot == nil ? LocalizedStringKey("Amend works in one repository at a time") : LocalizedStringKey("Change the last commit instead of making a new one"))
                     .onChange(of: amend) {
                         guard amend, message.isEmpty, let root = amendRoot, let repository = git?.repository(at: root) else { return }
@@ -308,12 +329,18 @@ struct ChangesPanel: View {
                             message = last ?? ""
                         }
                     }
-                Spacer()
+                Spacer(minLength: 0)
                 if committing { ProgressView().controlSize(.small) }
-                Button("Commit and Push") { Task { await commitTicked(thenPush: true) } }
-                    .disabled(!canCommit)
-                    .help("Commit, then push to the branch it tracks — a new branch to one of its own name, tracked from then on")
+                Button { Task { await commitTicked(thenPush: true) } } label: {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Commit and Push").fixedSize()
+                        Image(systemName: "arrow.up.circle").accessibilityLabel("Commit and Push")
+                    }
+                }
+                .disabled(!canCommit)
+                .help("Commit, then push to the branch it tracks — a new branch to one of its own name, tracked from then on")
                 Button(amend ? LocalizedStringKey("Amend") : LocalizedStringKey("Commit")) { Task { await commitTicked(thenPush: false) } }
+                    .fixedSize()
                     .keyboardShortcut(.return, modifiers: .command)
                     .buttonStyle(.borderedProminent)
                     .disabled(!canCommit)
@@ -328,11 +355,13 @@ struct ChangesPanel: View {
     /// Commits the ticked files of each repository that has some, with the message; then pushes, if asked, to
     /// the branch each tracks.
     private func commitTicked(thenPush: Bool) async {
-        guard let git else { return }
-        let originalRoot = root
+        guard let git, canCommit else { return }
+        let key = draftKey
+        let snapshot = repositories
         let originalMessage = message
+        let amendTarget = amend ? amendRoot : nil
         let targets = tickedRoots.isEmpty ? [amendRoot].compactMap { $0 } : tickedRoots
-        committing = true
+        draft.committing = true
         commitError = nil
         var failures: [String] = []
         var committed = 0
@@ -343,9 +372,9 @@ struct ChangesPanel: View {
                 failures.append(String(localized: "\(name): not committed — the repository can’t be reached"))
                 continue
             }
-            let ticked = repositories.first { $0.root == root }?.files.filter(\.isStaged) ?? []
+            let ticked = snapshot.first { $0.root == root }?.files.filter(\.isStaged) ?? []
             do {
-                try await repository.commit(ticked.map { CommitPart(file: $0) }, message: message, amend: amend && root == amendRoot)
+                try await repository.commit(ticked.map { CommitPart(file: $0) }, message: originalMessage, amend: root == amendTarget)
                 committed += 1
             } catch let error as GitRepository.IndexNotSynced {
                 // Committed: the commit stands and the push goes on; it isn't made again.
@@ -368,20 +397,13 @@ struct ChangesPanel: View {
                 failures.append(String(localized: "\(name): committed, the push failed — \(error.localizedDescription)"))
             }
         }
-        committing = false
-        if let originalRoot, committed > 0 { drafts[originalRoot] = nil }
-        guard originalRoot == root, originalMessage == message else {
-            if !failures.isEmpty { commitError = failures.joined(separator: "\n") }
-            return
-        }
+        draft.committing = false
+        if committed > 0 { draft.amending[key] = nil }
         if failures.isEmpty {
-            message = ""
-            amend = false
+            if draft.messages[key] == originalMessage { draft.messages[key] = nil }
             changes.dismissActionError()
         } else {
-            // What went in stays in: a second go must not amend what the first one made.
-            if committed > 0 { amend = false }
-            commitError = failures.joined(separator: "\n")
+            draft.errors[key] = failures.joined(separator: "\n")
         }
         await git.reload()
         changes.refresh()

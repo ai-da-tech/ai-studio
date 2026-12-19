@@ -192,7 +192,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
                         "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"] + Self.agentWords
         case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
-        case .editor: ["editor", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
+        case .editor: ["editor", "layout", "git", "ide", "compact", "компактная", "раскладка", "код", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
                        "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
                           "языки", "отладчик", "отладка"]
@@ -452,6 +452,7 @@ private struct ProjectsSettings: View {
                 }
             }
             #if !EDITOR_ONLY
+            CodeGitSettings()
             KanbanSection()
             #endif
             Section {
@@ -622,6 +623,7 @@ private struct EditorSettingsView: View {
 
     var body: some View {
         Form {
+            CodeGitSettings()
             Section("Font") {
                 Picker("Font", selection: $fontName) {
                     Text("SF Mono (system)").tag("")

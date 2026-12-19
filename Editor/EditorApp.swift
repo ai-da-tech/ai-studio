@@ -24,6 +24,7 @@ struct EditorApp: App {
             }
             FileCommands()
             NavigateCommands()
+            CodeGitCommands()
             TreeCommands()
         }
 

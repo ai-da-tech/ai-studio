@@ -94,7 +94,7 @@ extension ProjectView {
     func show(_ url: URL) {
         let isNew = !files.urls.contains(url)
         files.open(url)
-        if split.isOn, split.isFocused {
+        if showsSplit, split.isFocused {
             split.open(url, isNew: isNew)
         } else {
             split.showInMain(url)
@@ -110,7 +110,7 @@ extension ProjectView {
     /// The main half's tab bar: the task, its files and the diff.
     var tabBar: some View {
         VStack(spacing: 0) {
-            TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, git: hasGit && workspace.git.showsPage ? changedFiles : nil, active: $activeTab,
+            TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, git: hasGit && workspace.git.showsPage && codeLayout == .compact ? changedFiles : nil, active: $activeTab,
                    hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, diffAction: diffAction, close: close) {
                 workspace.git.showsPage = false
                 if activeTab == .git { activeTab = showsTasksTab ? .tasks : fallbackTab }
@@ -143,7 +143,7 @@ extension ProjectView {
 
     /// The split shows where the code does: not on the Tasks side of Tasks | Code, nor on a resource's page.
     var showsSplit: Bool {
-        split.isOn && !mode.isResource && (layout != .modes || mode == .editor)
+        split.isOn && codeVisible && !(codeLayout == .studio && shownTab == .git)
     }
 
     /// Closes a tab of the other half; the file closes too when the main half doesn't show it.
@@ -199,8 +199,10 @@ extension ProjectView {
 
     /// ⌘9: Git's tab among the code's; again, back to the file it was opened over.
     func toggleGit() {
-        if workspace.git.showsPage, shownTab == .git {
-            activeTab = fileToShow.map(Tab.file) ?? .tasks
+        if codeLayout == .ide, gitDockOpen, !mode.isResource {
+            gitDockOpen = false
+        } else if workspace.git.showsPage, shownTab == .git {
+            returnToCode()
         } else {
             showGit()
         }
@@ -220,8 +222,18 @@ extension ProjectView {
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
         if let part { workspace.git.part = part }
-        workspace.git.showsPage = true
-        activeTab = .git
+        if codeLayout == .ide {
+            if activeTab == .git || activeTab == .tasks { activeTab = fileToShow.map(Tab.file) ?? .tasks }
+            workspace.runs.showsPanel = false
+            gitDockOpen = true
+        } else {
+            if codeLayout == .compact && workspace.git.part == .changes {
+                changesNavigator = true
+                showsPanel = true
+            }
+            workspace.git.showsPage = true
+            activeTab = .git
+        }
     }
 
     /// A changed file's way to its diff: shown in Git's changes, as a click on the file there does. nil for a file with
@@ -260,7 +272,7 @@ extension ProjectView {
     /// The tab shown when the one in front goes and Tasks isn't one: a file, else the diff.
     var fallbackTab: Tab {
         if let fileToShow { return .file(fileToShow) }
-        if hasGit, workspace.git.showsPage { return .git }
+        if hasGit, workspace.git.showsPage, codeLayout != .ide { return .git }
         return .tasks
     }
 
@@ -373,8 +385,8 @@ extension ProjectView {
                 .allowsHitTesting(shownTab == activeTab)
                 .disabled(shownTab != activeTab)
             }
-            if hasGit, workspace.git.showsPage {
-                GitPanel(git: workspace.git, changes: workspace.changes, askAgents: newTaskFromGit, openFile: show) { AnyView(diffPage($0)) }
+            if hasGit, workspace.git.showsPage, codeLayout != .ide {
+                gitWorkspace
                     // Another project's Git is another page: read anew, nothing kept from the last one.
                     .id(ObjectIdentifier(workspace.git))
                     .background(.background)

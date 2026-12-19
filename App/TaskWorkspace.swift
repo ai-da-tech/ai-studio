@@ -76,6 +76,7 @@ final class TaskWorkspace {
     let changes = ProjectChanges()
     /// Its repositories' branches and the merge or rebase waiting, for the Git tab.
     let git = ProjectGit()
+    let gitDraft = GitDraft()
     let vault: any SecretVault
     /// Where tasks and spend are kept; none in the editor.
     let store: TaskStore?
