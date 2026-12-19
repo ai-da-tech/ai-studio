@@ -84,3 +84,29 @@ import Testing
     #expect(byTask[elsewhere.id] == nil)
     #expect(try database.usage.records(ofTasks: ids).count == 3)
 }
+
+@Test func taskReportAgreesAcrossTasksModelsAndAgents() throws {
+    let database = try StudioDatabase()
+    let parent = UUID(), child = UUID()
+    let rows = [
+        UsageRecord(taskID: parent, agentID: "lead", provider: "test", model: "a", inputTokens: 100, outputTokens: 8, cachedTokens: 70, cacheWriteTokens: 20),
+        UsageRecord(taskID: child, agentID: "dev", provider: "test", model: "a", inputTokens: 12, outputTokens: 0, cachedTokens: 12),
+        UsageRecord(taskID: child, agentID: "dev", provider: "test", model: "b", inputTokens: 30, outputTokens: 2, cachedTokens: 5, estimated: true)
+    ]
+    for row in rows { try database.usage.record(row) }
+    let records = try database.usage.records(ofTasks: [parent, child])
+    let report = TokenBreakdown(records)
+    #expect(report.fresh == 35 && report.written == 20 && report.cached == 87 && report.generated == 10)
+    let chip = try database.usage.spend(ofTasks: [parent, child]).reduce(0) { $0 + $1.tokens - $1.cachedTokens }
+    #expect(report.total(includingCache: false) == chip)
+    for include in [false, true] {
+        let total = report.total(includingCache: include)
+        #expect(total == (include ? 152 : 65))
+        #expect(report.guessed(includingCache: include) == (include ? 32 : 27))
+        for groups in [Dictionary(grouping: records, by: \.taskID).values.map(TokenBreakdown.init),
+                       Dictionary(grouping: records, by: \.model).values.map(TokenBreakdown.init),
+                       Dictionary(grouping: records, by: \.agentID).values.map(TokenBreakdown.init)] {
+            #expect(groups.reduce(0) { $0 + $1.total(includingCache: include) } == total)
+        }
+    }
+}

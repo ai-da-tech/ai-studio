@@ -126,11 +126,10 @@ extension TaskWorkspace {
         return (try? usage?.spend(ofTask: taskID)) ?? []
     }
 
-    /// A task's model turns one by one, the earliest first; with its subtasks', a goal's.
-    func usage(of taskID: ProjectTask.ID, withSubtasks: Bool = false) -> [UsageRecord] {
+    /// One chronological snapshot of the same tasks shown in the report.
+    func usageRecords(for tasks: [ProjectTask]) -> [UsageRecord] {
         _ = spendVersion
-        guard withSubtasks else { return (try? usage?.records(ofTask: taskID)) ?? [] }
-        return (try? usage?.records(ofTasks: [taskID] + subtaskTree(of: taskID).map(\.id))) ?? []
+        return (try? usage?.records(ofTasks: tasks.map(\.id))) ?? []
     }
 
     /// The tasks under a goal, at every level, each after its parent; read straight, not through `perform`, which
@@ -145,17 +144,6 @@ extension TaskWorkspace {
         let subtasks = subtaskTree(of: taskID)
         guard !subtasks.isEmpty else { return spend(of: taskID) }
         return (try? usage?.spend(ofTasks: [taskID] + subtasks.map(\.id))) ?? []
-    }
-
-    /// The goal's own spend and each subtask's, the goal first, then the subtasks in their order; nil for a task
-    /// without subtasks.
-    func spendBreakdown(of taskID: ProjectTask.ID) -> [(task: ProjectTask, spend: TaskSpend?)]? {
-        _ = spendVersion
-        let subtasks = subtaskTree(of: taskID)
-        guard !subtasks.isEmpty, let goal = task(taskID) else { return nil }
-        let all = [goal] + subtasks
-        let byTask = Dictionary(((try? usage?.spendByTask(all.map(\.id))) ?? []).compactMap { item in item.taskID.map { ($0, item) } }) { first, _ in first }
-        return all.map { ($0, byTask[$0.id]) }
     }
 
     /// The project's spend this month, by agent and model.

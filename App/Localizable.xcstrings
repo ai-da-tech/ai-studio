@@ -58043,6 +58043,56 @@
         }
       }
     },
+    "Include tokens read from cache" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Учитывать чтение из кеша"
+          }
+        }
+      }
+    },
+    "Cache reads (excluded)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из кеша (не учтено)"
+          }
+        }
+      }
+    },
+    "No usage recorded" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет данных о расходе"
+          }
+        }
+      }
+    },
+    "Total tokens" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всего токенов"
+          }
+        }
+      }
+    },
+    "Model call history" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История обращений к моделям"
+          }
+        }
+      }
+    },
     "By task" : {
       "localizations" : {
         "ru" : {

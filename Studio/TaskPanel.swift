@@ -69,7 +69,7 @@ struct TaskPanel: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                if !spend.isEmpty {
+                if !workspace.totalSpend(of: task.id).isEmpty {
                     Divider()
                     TaskSpendDetail(workspace: workspace, task: task, width: nil)
                         .padding(-4)

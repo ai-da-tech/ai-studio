@@ -124,8 +124,8 @@ struct TaskDetail: View {
             if UserDefaults.standard.bool(forKey: "StudioReport") { reporting = .asked }
             // `-StudioCreateInTracker YES` opens the Create in Tracker window.
             if UserDefaults.standard.string(forKey: "StudioCreateInTracker") != nil { creatingInTracker = true }
-            // `-StudioRenderSpend <file>` draws the task's spend, as its popover shows it, into a PNG: all of it, not
-            // only what a window's height shows.
+            // `-StudioRenderSpend <file>` draws the full task report into a PNG, including the rows beyond
+            // the visible part of the window.
             if let file = UserDefaults.standard.string(forKey: "StudioRenderSpend") {
                 let renderer = ImageRenderer(content: TaskSpendDetail(workspace: workspace, task: task)
                     .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .dark))
