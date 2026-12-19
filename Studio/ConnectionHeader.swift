@@ -12,7 +12,6 @@ struct ConnectionHeader: View {
     static let iconWidth: CGFloat = NavigatorLabelStyle.iconBox
     /// Taken off the header's spacing after the icon, which is 5 where the rows' is 4.
     static let iconGap: CGFloat = NavigatorLabelStyle.spacing - 5
-    static let nameOffset = iconWidth + NavigatorLabelStyle.spacing
 
     let icon: String
     let name: String
@@ -44,7 +43,6 @@ struct ConnectionHeader: View {
     /// What it is, in a word, a symbol and a color, after its name — a cluster's environment, so production never
     /// looks like test (the user's review, 2026-12-16).
     var tag: ConnectionTag?
-    var separateDetails = false
     let reload: () -> Void
 
     /// Drop a redundant environment suffix only when the full name cannot fit beside its badge.
@@ -58,91 +56,76 @@ struct ConnectionHeader: View {
     var body: some View {
         let shown = details.compactMap { $0 }.filter { !$0.isEmpty }
         let environment = tag ?? ConnectionTag(name: name, place: shown.last)
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 3) {
+            // Dragged by its icon and name, into another place among the connections.
             HStack(spacing: 3) {
-                // Dragged by its icon and name, into another place among the connections.
-                HStack(spacing: 3) {
-                    // No smaller than the icons of the rows under it: the connection holds them.
-                    Image(systemName: icon)
-                        .font(.system(size: Self.iconSize))
-                        .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
-                        .frame(width: Self.iconWidth)
-                        .padding(.trailing, Self.iconGap)
-                    ViewThatFits(in: .horizontal) {
-                        Text(verbatim: name).fixedSize()
-                        Text(verbatim: compactName(environment)).minimumScaleFactor(0.85)
-                    }
-                        .accessibilityLabel(Text(verbatim: name))
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(problem == nil ? .primary : .secondary)
-                        .lineLimit(1)
-                        // Names that differ at the end (…-preprod, …-prod) stay told apart when cut.
-                        .truncationMode(.middle)
-                        .layoutPriority(1)
-                    Group {
-                        switch status {
-                        case .connected: Circle().fill(StudioColor.success).frame(width: 6, height: 6)
-                        case .connecting: Image(systemName: "clock").foregroundStyle(.secondary)
-                        case .signedOut: Image(systemName: "lock").foregroundStyle(.secondary)
-                        case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
-                        }
-                    }
-                    .font(.caption)
-                    .frame(width: 11)
-                    .help(status.label)
-                    .accessibilityLabel(status.label)
-                    Spacer(minLength: 0)
-                    if !separateDetails, case .connected = status, let place = shown.last {
-                        ViewThatFits(in: .horizontal) {
-                            Text(verbatim: place).font(.caption).foregroundStyle(.secondary).fixedSize()
-                            Color.clear.frame(width: 0, height: 0)
-                        }
-                    }
-                    if let tag = environment {
-                        // Short, so the name keeps its room; the whole word on hover and for VoiceOver.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 3) {
-                                Image(systemName: tag.symbol).symbolRenderingMode(.monochrome).imageScale(.small)
-                                Text(verbatim: tag.short)
-                            }.fixedSize()
-                            Text(verbatim: tag.short).fixedSize()
-                        }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(tag.color)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(tag.color.opacity(0.16), in: Capsule())
-                        .help(Text(verbatim: tag.title))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text(verbatim: tag.title))
-                    }
+                // No smaller than the icons of the rows under it: the connection holds them.
+                Image(systemName: icon)
+                    .font(.system(size: Self.iconSize))
+                    .foregroundStyle(problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                    .frame(width: Self.iconWidth)
+                    .padding(.trailing, Self.iconGap)
+                ViewThatFits(in: .horizontal) {
+                    Text(verbatim: name).fixedSize()
+                    Text(verbatim: compactName(environment)).minimumScaleFactor(0.85)
                 }
-                // A click on the icon or name opens it, as the chevron does.
-                .reorderHandle(orderID ?? name) { isExpanded.wrappedValue.toggle() }
-                Button(action: reload) {
-                    // As tall as the name: a taller button spread the headers apart (the user, 2026-12-17).
-                    Image(systemName: "arrow.clockwise").font(.callout)
-                        .frame(width: 20, height: 18)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help(help)
-                .accessibilityLabel(help)
-            }
-            if separateDetails {
+                    .accessibilityLabel(Text(verbatim: name))
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(problem == nil ? .primary : .secondary)
+                    .lineLimit(1)
+                    // Names that differ at the end (…-preprod, …-prod) stay told apart when cut.
+                    .truncationMode(.middle)
+                    .layoutPriority(1)
                 Group {
-                    if let problem {
-                        Text(verbatim: ConnectionProblem.short(problem)).foregroundStyle(StudioColor.failure)
-                    } else {
-                        Text(verbatim: shown.last ?? " ").foregroundStyle(.secondary)
+                    switch status {
+                    case .connected: Circle().fill(StudioColor.success).frame(width: 6, height: 6)
+                    case .connecting: Image(systemName: "clock").foregroundStyle(.secondary)
+                    case .signedOut: Image(systemName: "lock").foregroundStyle(.secondary)
+                    case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
                     }
                 }
-                .lineLimit(1)
-                .truncationMode(.middle)
                 .font(.caption)
-                .padding(.leading, Self.nameOffset)
+                .frame(width: 11)
+                .help(status.label)
+                .accessibilityLabel(status.label)
+                Spacer(minLength: 0)
+                if case .connected = status, let place = shown.last {
+                    ViewThatFits(in: .horizontal) {
+                        Text(verbatim: place).font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                }
+                if let tag = environment {
+                    // Short, so the name keeps its room; the whole word on hover and for VoiceOver.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 3) {
+                            Image(systemName: tag.symbol).symbolRenderingMode(.monochrome).imageScale(.small)
+                            Text(verbatim: tag.short)
+                        }.fixedSize()
+                        Text(verbatim: tag.short).fixedSize()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(tag.color)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1)
+                    .background(tag.color.opacity(0.16), in: Capsule())
+                    .help(Text(verbatim: tag.title))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: tag.title))
+                }
             }
+            // A click on the icon or name opens it, as the chevron does.
+            .reorderHandle(orderID ?? name) { isExpanded.wrappedValue.toggle() }
+            Button(action: reload) {
+                // As tall as the name: a taller button spread the headers apart (the user, 2026-12-17).
+                Image(systemName: "arrow.clockwise").font(.callout)
+                    .frame(width: 20, height: 18)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .help(help)
+            .accessibilityLabel(help)
         }
         .help(Text(verbatim: ([name] + shown + [problem].compactMap { $0 }).joined(separator: "\n")))
         .selectionDisabled()
@@ -276,35 +259,29 @@ struct DisconnectedConnection: View {
     let connect: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 5) {
             HStack(spacing: 5) {
-                HStack(spacing: 5) {
-                    Image(systemName: icon)
-                        .font(.system(size: ConnectionHeader.iconSize))
-                        .foregroundStyle(.tertiary)
-                        .frame(width: ConnectionHeader.iconWidth)
-                        .padding(.trailing, ConnectionHeader.iconGap)
-                    Text(verbatim: name)
-                        .font(.callout.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                .reorderHandle(orderID ?? name)
-                Spacer(minLength: 2)
-                // As light as the others' reload button, so the row is no taller than theirs.
-                Button("Connect", action: connect)
-                    .buttonStyle(.borderless)
-                    .font(.callout)
-                    .foregroundStyle(.tint)
-                    .fixedSize()
+                Image(systemName: icon)
+                    .font(.system(size: ConnectionHeader.iconSize))
+                    .foregroundStyle(.tertiary)
+                    .frame(width: ConnectionHeader.iconWidth)
+                    .padding(.trailing, ConnectionHeader.iconGap)
+                Text(verbatim: name)
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
-            .frame(height: 18)
-            if orderID != nil {
-                Text("Disconnected").font(.caption).foregroundStyle(.secondary)
-                    .padding(.leading, ConnectionHeader.nameOffset)
-            }
+            .reorderHandle(orderID ?? name)
+            Spacer(minLength: 2)
+            // As light as the others' reload button, so the row is no taller than theirs.
+            Button("Connect", action: connect)
+                .buttonStyle(.borderless)
+                .font(.callout)
+                .foregroundStyle(.tint)
+                .fixedSize()
         }
+        .frame(height: 18)
         .selectionDisabled()
         .textCase(nil)
         .listRowInsets(.vertical, 1)

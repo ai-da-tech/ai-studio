@@ -782,9 +782,7 @@ struct KubernetesPage: View {
                             }
                         }
                     } label: {
-                        // As a database connection's: a chevron that folds it, the name, its version in grey, Connect Again.
                         ConnectionHeader(icon: "helm", name: cluster.title,
-                                         details: [{ if case .connected(let version) = cluster.state { version } else { nil } }()],
                                          help: cluster.title != cluster.context.name ? "Context \(cluster.context.name). Connect again"
                                             : cluster.server.isEmpty || cluster.server == cluster.title ? "Connect again" : "Server \(cluster.server). Connect again",
                                          status: {
@@ -797,7 +795,7 @@ struct KubernetesPage: View {
                                          isExpanded: folding.binding("kube", cluster.navigatorID),
                                          ownMenu: false, orderID: cluster.navigatorID,
                                          // The environment, only where the name says it plainly.
-                                         tag: cluster.context.environment.map(ConnectionTag.init), separateDetails: true) {
+                                         tag: cluster.context.environment.map(ConnectionTag.init)) {
                             Task { await cluster.reconnect() }
                         }
                         .onTreeAll { open in
