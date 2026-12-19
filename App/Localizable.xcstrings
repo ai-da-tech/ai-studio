@@ -5387,6 +5387,26 @@
         }
       }
     },
+    "Restart “%@” (⌘R)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить «%@» (⌘R)"
+          }
+        }
+      }
+    },
+    "%@ (⌥⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (⌥⌘0)"
+          }
+        }
+      }
+    },
     "Run “%@” (⌘R)": {
       "localizations": {
         "ru": {

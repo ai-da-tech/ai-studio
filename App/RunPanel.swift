@@ -13,20 +13,20 @@ struct RunControls: View {
             Button {
                 if let chosen = runs.chosen { runs.run(chosen) }
             } label: {
-                Image(systemName: runs.chosen.flatMap(runs.session(for:))?.state == .running ? "arrow.clockwise" : "play.fill")
+                Image(systemName: isChosenRunning ? "arrow.clockwise" : "play.fill")
                     .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
-                    .toolbarIcon(isChosenRunning ? "Restart" : "Run")
+                    .toolbarIcon()
             }
             .disabled(runs.chosen == nil)
             .keyboardShortcut("r")
-            .help(runs.chosen.map { Text("Run “\($0.title)” (⌘R)") } ?? Text("Run (⌘R)"))
-            .accessibilityLabel("Run")
+            .help(runs.chosen.map { isChosenRunning ? Text("Restart “\($0.title)” (⌘R)") : Text("Run “\($0.title)” (⌘R)") } ?? Text("Run (⌘R)"))
+            .accessibilityLabel(isChosenRunning ? Text("Restart") : Text("Run"))
             Button {
                 if let chosen = runs.chosen { runs.session(for: chosen)?.stop() }
             } label: {
                 Image(systemName: "stop.fill")
                     .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
-                    .toolbarIcon("Stop")
+                    .toolbarIcon()
             }
             .disabled(!isChosenRunning)
             .keyboardShortcut(".")
@@ -331,15 +331,6 @@ struct ControlGroupBox<Content: View>: View {
 }
 
 extension View {
-    /// NSToolbar measures its items while the window is laying out. Keep one stable layout.
-    func toolbarIcon(_ title: LocalizedStringKey) -> some View {
-        HStack(spacing: 0) {
-            toolbarIcon()
-            Text(title).font(.callout).lineLimit(1).padding(.trailing, 7)
-        }
-        .contentShape(Rectangle())
-    }
-
     /// A toolbar button's icon: one size and a square hit area for all of them, whatever the symbol's own shape.
     func toolbarIcon() -> some View {
         self.font(.callout)
