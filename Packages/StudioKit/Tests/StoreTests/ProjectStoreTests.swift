@@ -172,3 +172,13 @@ import Testing
     let old = try JSONDecoder().decode(MCPServerConfig.self, from: Data(#"{"name":"gitlab","transport":{"http":{"url":"https://gitlab.test/mcp","headers":{}}}}"#.utf8))
     #expect(old.agents == nil && old.serves("dev"))
 }
+
+@Test func legacyLocalAgentEngineStaysLocal() {
+    let old = AgentEngine(provider: "localEngine", model: "owner/weights")
+    let common = AgentEngine(provider: "openAI", model: "remote")
+    for level in [EngineSource.project, .chat, .agent] {
+        let choice = AgentEngine.resolve([(level, old)], common: common)
+        #expect(choice.provider == "llamaCpp")
+        #expect(choice.model.isEmpty)
+    }
+}

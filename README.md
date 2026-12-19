@@ -49,7 +49,7 @@ Select a screenshot to see it at full resolution.
 
 | Area | Examples |
 | --- | --- |
-| Local inference | Ollama, LM Studio, llama.cpp, mistral.rs |
+| Local inference | Ollama, LM Studio, llama.cpp |
 | Debugging | Swift, Go, Python, JavaScript, TypeScript, Rust, C/C++, C#, Java, Kotlin, Dart and Flutter |
 | Data | PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Redis, MongoDB |
 | Operations | Docker, Kubernetes, Kafka, RabbitMQ, S3, Vault, Prometheus, Grafana, Sentry |

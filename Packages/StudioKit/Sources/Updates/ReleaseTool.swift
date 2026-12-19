@@ -3,7 +3,7 @@ import Foundation
 
 /// A program AI Studio uses but doesn't carry: the build for this Mac from its project's GitHub releases, checked
 /// against the SHA-256 GitHub records for the file, kept in AI Studio's folder a version at a time, and offered
-/// again when a newer release is out. mistral.rs and PlantUML come this way.
+/// again when a newer release is out. llama.cpp and PlantUML come this way.
 public struct ReleaseTool: Sendable {
     public let repository: String
     /// The program's name in the archive and in its folder.

@@ -18,9 +18,6 @@ final class ToolUpdates {
     /// PlantUML's native build, which draws diagrams.
     static let plantUML = ToolUpdates(tool: PlantUML.tool(), name: "PlantUML", lastCheckKey: "plantuml.lastCheck")
     #if !EDITOR_ONLY
-    /// mistral.rs, which runs models on this Mac.
-    static let engine = ToolUpdates(tool: EngineInstaller.tool(), name: "mistral.rs", lastCheckKey: "localEngine.lastCheck",
-                                    beforeChange: { LocalEngine.shared.stop() })
     /// llama.cpp, which runs GGUF models on this Mac.
     static let llama = ToolUpdates(tool: LlamaInstaller.tool(), name: "llama.cpp", lastCheckKey: "llamaCpp.lastCheck",
                                    beforeChange: { LocalEngine.llama.stop() })

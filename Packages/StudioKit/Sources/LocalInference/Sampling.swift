@@ -29,13 +29,13 @@ public struct Sampling: Codable, Sendable, Equatable {
     public var isEmpty: Bool { self == Sampling() }
 
     /// The request's fields, as the engine reads them: llama.cpp names the repetition penalty `repeat_penalty`.
-    public func body(for engine: EngineKind) -> [String: JSONValue] {
+    public func body() -> [String: JSONValue] {
         var body: [String: JSONValue] = [:]
         if let temperature { body["temperature"] = .number(temperature) }
         if let topP { body["top_p"] = .number(topP) }
         if let topK { body["top_k"] = .number(Double(topK)) }
         if let minP { body["min_p"] = .number(minP) }
-        if let repetitionPenalty { body[engine == .llamacpp ? "repeat_penalty" : "repetition_penalty"] = .number(repetitionPenalty) }
+        if let repetitionPenalty { body["repeat_penalty"] = .number(repetitionPenalty) }
         if let presencePenalty { body["presence_penalty"] = .number(presencePenalty) }
         if let thinking { body["chat_template_kwargs"] = .object(["enable_thinking": .bool(thinking)]) }
         return body
@@ -43,17 +43,17 @@ public struct Sampling: Codable, Sendable, Equatable {
 
     // MARK: Kept for each model
 
-    static func key(_ engine: EngineKind, _ model: String) -> String { "sampling.\(engine.rawValue).\(model)" }
+    static func key(_ model: String) -> String { "sampling.llamacpp.\(model)" }
 
-    public static func stored(_ engine: EngineKind, model: String, in defaults: UserDefaults = .standard) -> Sampling {
-        guard let data = defaults.data(forKey: key(engine, model)), let sampling = try? JSONDecoder().decode(Sampling.self, from: data) else {
+    public static func stored(model: String, in defaults: UserDefaults = .standard) -> Sampling {
+        guard let data = defaults.data(forKey: key(model)), let sampling = try? JSONDecoder().decode(Sampling.self, from: data) else {
             return recommended(for: model) ?? Sampling()
         }
         return sampling
     }
 
-    public static func store(_ sampling: Sampling, _ engine: EngineKind, model: String, in defaults: UserDefaults = .standard) {
-        if let data = try? JSONEncoder().encode(sampling) { defaults.set(data, forKey: key(engine, model)) }
+    public static func store(_ sampling: Sampling, model: String, in defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(sampling) { defaults.set(data, forKey: key(model)) }
     }
 
     /// What a model's card recommends, for models AI Studio suggests: used until the model's own are set.

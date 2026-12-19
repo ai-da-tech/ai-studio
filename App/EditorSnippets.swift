@@ -8,16 +8,18 @@ struct EditorSnippetsSection: View {
     @State private var search = ""
     @State private var message: String?
     @State private var removing: UserSnippet?
+    @State private var snippets: [UserSnippet] = []
+    @State private var visibleCount = 40
 
     var body: some View {
         Section {
-            let all = UserSnippet.read(data)
-            if !all.isEmpty {
+            if !snippets.isEmpty {
                 TextField("Search snippets", text: $search)
             }
-            ForEach(all.filter { item in
+            let matches = snippets.filter { item in
                 search.isEmpty || [item.trigger, item.title, item.extensions, item.project ?? "", item.body].contains { $0.localizedCaseInsensitiveContains(search) }
-            }) { snippet in
+            }
+            ForEach(matches.prefix(visibleCount)) { snippet in
                 HStack {
                     Text(verbatim: snippet.trigger).font(.body.monospaced().bold())
                     if !snippet.title.isEmpty { Text(verbatim: snippet.title).lineLimit(1) }
@@ -37,6 +39,9 @@ struct EditorSnippetsSection: View {
                 }
                 .buttonStyle(.borderless)
             }
+            if matches.count > visibleCount {
+                Button("Show More") { visibleCount += 40 }
+            }
             HStack {
                 Button("New Snippet…", systemImage: "plus") { draft = UserSnippet() }
                 Menu("Examples") {
@@ -47,7 +52,7 @@ struct EditorSnippetsSection: View {
                 Spacer()
                 Menu("VS Code") {
                     Button("Import…") { importFile() }
-                    Button("Export All…") { exportFile() }.disabled(all.isEmpty)
+                    Button("Export All…") { exportFile() }.disabled(snippets.isEmpty)
                 }.fixedSize()
             }
             if let message { Text(verbatim: message).font(.caption).foregroundStyle(.secondary) }
@@ -56,6 +61,13 @@ struct EditorSnippetsSection: View {
         } footer: {
             Text("Type a shortcut in the editor or press ⌥Space. Use Tab and ⇧Tab to move between fields.")
         }
+        .task(id: data) {
+            let snapshot = data
+            let decoded = await Task.detached { UserSnippet.read(snapshot) }.value
+            guard !Task.isCancelled else { return }
+            snippets = decoded
+        }
+        .onChange(of: search) { visibleCount = 40 }
         .sheet(item: $draft) { SnippetEditor(snippet: $0) }
         .confirmationDialog("Delete this snippet?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { snippet in
             Button("Delete", role: .destructive) {

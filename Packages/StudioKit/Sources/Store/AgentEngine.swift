@@ -72,6 +72,11 @@ extension AgentEngine {
             resolved.effort = engine.effort
             resolved.effortSource = source
         }
+        // Old project and chat overrides must stay local and drop incompatible model IDs.
+        if resolved.provider == "localEngine" {
+            resolved.provider = "llamaCpp"
+            resolved.model = ""
+        }
         return resolved
     }
 }

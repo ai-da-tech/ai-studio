@@ -4,12 +4,6 @@ import StudioArt
 import SwiftUI
 import Updates
 
-/// Local Models (Setup in the sidebar), as LM Studio has it, in three tabs: My Models — which model each engine runs,
-/// whether agents use it by default, the models downloaded here by engine, the downloads going on; Engines — each
-/// engine, how it loads its model, its sampling, its folder; Discover — Hugging Face searched, with what each model
-/// needs of this Mac's memory. The tabs stay alive under one another, so switching doesn't lay the results out again
-/// (an earlier two-tab version did, half a second each time); one long form was too much to find one's way in
-/// (the user, 2026-12-11).
 struct LocalModelsSettings: View {
     @Environment(\.openWindow) private var openWindow
     /// The last search, kept while AI Studio runs, so coming back to the page doesn't search and lay it out again.
@@ -18,9 +12,7 @@ struct LocalModelsSettings: View {
     /// How many results are shown; more on asking.
     @State private var resultLimit = Self.firstShown
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
-    @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
-    @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
     @State private var models: [LocalModel] = []
     @State private var removing: LocalModel?
     @State private var query = ""
@@ -37,48 +29,29 @@ struct LocalModelsSettings: View {
     @State private var searchProblem: String?
     @State private var chosen: HubModel?
     @State private var files: [HubFile]?
+    @State private var selectedFile = ""
     @State private var filesProblem: String?
     /// The chosen result's config, read from Hugging Face.
     @State private var hubSpec: ModelSpec?
-    /// What each model here is, from its config and its weights' headers.
-    @State private var specs: [String: LocalSpec] = [:]
-    /// The model here whose details are open.
-    @State private var expanded: String?
     @AppStorage("localModels.onlyFitting") private var onlyFitting = true
     private var downloads: ModelDownloads { ModelDownloads.shared }
-    private var engine: LocalEngine { LocalEngine.shared }
-
-    private var inUse: String { engineModel.isEmpty ? ProviderSettings.model(for: .localEngine) : engineModel }
     private var llamaInUse: String { llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel }
-    private var isDefault: Bool { providerID == ProviderKind.localEngine.rawValue }
-    /// The engine agents use by default, when it is one on this Mac.
-    private var defaultEngine: EngineKind? {
-        switch providerID {
-        case ProviderKind.localEngine.rawValue: .mistralrs
-        case ProviderKind.llamaCpp.rawValue: .llamacpp
-        default: nil
-        }
-    }
+    private var isDefault: Bool { providerID == ProviderKind.llamaCpp.rawValue }
 
     private func isUsed(_ model: LocalModel) -> Bool {
-        model.engine == .llamacpp ? model.engineModel == llamaInUse || model.id == llamaInUse : model.engineModel == inUse
+        model.engineModel == llamaInUse || (model.isCached && model.id == llamaInUse)
     }
-    private var quantizationValue: String? { quantization.isEmpty ? nil : quantization }
 
     enum Tab: String, CaseIterable { case mine, engines, discover }
     @AppStorage("localModels.tab") private var tab = Tab.mine
-    /// The engine Engines shows: one at a time, picked in the strip (the user, 2026-12-13: both one under the other
-    /// made a long page where neither could be told apart).
-    @AppStorage("localModels.engine") private var shownEngine = EngineKind.mistralrs
     /// The model whose sampling is being changed, in its sheet.
     @State private var sampling: SamplingTarget?
     /// A GGUF repository or file typed in, added to the list on Return.
     @State private var otherModel = ""
 
     struct SamplingTarget: Identifiable {
-        let engine: EngineKind
         let model: String
-        var id: String { engine.rawValue + model }
+        var id: String { model }
     }
 
     var body: some View {
@@ -99,11 +72,8 @@ struct LocalModelsSettings: View {
                             }
                         }
                     }
-                    // The engine picked in the strip: its version, whether it runs, and what it loads models with.
                     page(.engines) {
-                        LocalEngineSection(kind: shownEngine, model: shownEngine == .llamacpp ? "" : inUse,
-                                           isDefault: providerID == (shownEngine == .llamacpp ? ProviderKind.llamaCpp : ProviderKind.localEngine).rawValue)
-                            .id(shownEngine)
+                        LocalEngineSection()
                     }
                     page(.discover) {
                         searchSection
@@ -150,29 +120,16 @@ struct LocalModelsSettings: View {
 
     private var jobs: [ModelDownloads.Job] { downloads.jobs.values.sorted { $0.id < $1.id } }
 
-    /// The tabs, and on Engines which engine: the strip under the window's line, as on Containers.
     private var strip: some View {
         HStack(spacing: 10) {
             Picker("Section", selection: $tab) {
                 Text("My Models").tag(Tab.mine)
-                Text("Engines").tag(Tab.engines)
+                Text(verbatim: "llama.cpp").tag(Tab.engines)
                 Text("Hugging Face").tag(Tab.discover)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            if tab == .engines {
-                Rectangle().fill(StudioColor.hairline).frame(width: 1, height: 16)
-                Picker("Engine", selection: $shownEngine) {
-                    ForEach(EngineKind.allCases, id: \.self) { kind in
-                        Text(verbatim: kind.name).tag(kind)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("The engine whose version, state and defaults are shown")
-            }
             Spacer()
             if tab == .mine, !jobs.isEmpty {
                 Text("Downloading \(jobs.count)").foregroundStyle(.secondary)
@@ -196,35 +153,25 @@ struct LocalModelsSettings: View {
 
     // MARK: My Models
 
-    /// Every model on this Mac in one list: what it is, the engine that runs it, Run or Stop, and which one agents
-    /// use. Grouped by engine with each engine's state, it read as two lists to choose from (the user, 2026-12-13);
-    /// engines are on their own tab now.
     @ViewBuilder private var modelsSection: some View {
         Section {
-            if models.isEmpty && pending.isEmpty {
+            if models.isEmpty {
                 Text("No model on this Mac yet: find one on Hugging Face, or type a GGUF below.").foregroundStyle(.secondary)
             }
             ForEach(models) { model in
                 modelRow(model)
-                if expanded == model.id {
-                    if let local = specs[model.id] {
-                        ModelSpecView(spec: local.spec, formats: local.formats, disk: model.size)
-                    } else {
-                        Text("Its config.json can't be read.").foregroundStyle(.secondary)
-                    }
-                }
             }
             // An engine's model that isn't downloaded yet: it comes down with the first run.
-            ForEach(pending, id: \.self) { kind in
-                let current = kind == .llamacpp ? llamaInUse : inUse
+            if pending {
+                let current = llamaInUse
                 HStack(spacing: 10) {
-                    agentsMark(kind, model: current, isEngines: true)
+                    agentsMark(model: current, selected: true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: current).lineLimit(1).truncationMode(.middle)
-                        Text("\(kind.name) · not downloaded yet: it downloads with the first run").font(.caption).foregroundStyle(.secondary)
+                        Text("llama.cpp · not downloaded yet: it downloads with the first run").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    runOrInstall(kind, model: current, selected: true)
+                    runOrInstall(model: current, selected: true)
                 }
             }
             HStack {
@@ -239,23 +186,19 @@ struct LocalModelsSettings: View {
         } header: {
             Text("Models on This Mac")
         } footer: {
-            Text("The circle marks the model agents use on this Mac; Run loads it now. Only one model is in memory at a time: running one stops the other engine.")
+            Text("Run loads the selected GGUF. The circle marks the default model for agents.")
         }
     }
 
-    /// Engines whose model isn't among the downloaded ones.
-    private var pending: [EngineKind] {
-        EngineKind.allCases.filter { kind in
-            (kind == .llamacpp ? ToolUpdates.llama : ToolUpdates.engine).installed != nil
-                && !models.contains { $0.engine == kind && isUsed($0) }
-        }
+    private var pending: Bool {
+        !models.contains { isUsed($0) }
     }
 
     /// Whether agents use this model: their default is this engine, and this is the engine's model. A click makes it so.
-    private func agentsMark(_ kind: EngineKind, model: String, isEngines: Bool) -> some View {
-        let forAgents = defaultEngine == kind && isEngines
+    private func agentsMark(model: String, selected: Bool) -> some View {
+        let forAgents = isDefault && selected
         return Button {
-            useForAgents(kind, model: model)
+            useForAgents(model: model)
         } label: {
             Image(systemName: forAgents ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(forAgents ? StudioColor.accent : .secondary)
@@ -264,21 +207,21 @@ struct LocalModelsSettings: View {
         }
         .buttonStyle(.borderless)
         .disabled(forAgents)
-        .help(forAgents ? Text("Agents use this model") : Text("Agents use this model: on \(kind.name), unless an agent has its own"))
+        .help(forAgents ? Text("Agents use this model") : Text("Agents use this model: on llama.cpp, unless an agent has its own"))
     }
 
     /// Makes the model its engine's and the engine the agents' default; a running engine restarts with it.
-    private func useForAgents(_ kind: EngineKind, model: String) {
-        choose(kind, model: model)
-        providerID = (kind == .llamacpp ? ProviderKind.llamaCpp : ProviderKind.localEngine).rawValue
+    private func useForAgents(model: String) {
+        choose(model: model)
+        providerID = ProviderKind.llamaCpp.rawValue
     }
 
     /// Run where the engine is installed, else the way to install it.
-    @ViewBuilder private func runOrInstall(_ kind: EngineKind, model: String, selected: Bool) -> some View {
-        if (kind == .llamacpp ? ToolUpdates.llama : ToolUpdates.engine).installed == nil {
-            Button("Install \(kind.name)…") { tab = .engines }
+    @ViewBuilder private func runOrInstall(model: String, selected: Bool) -> some View {
+        if ToolUpdates.llama.installed == nil {
+            Button("Install llama.cpp…") { tab = .engines }
         } else {
-            runButton(kind, model: model, selected: selected)
+            runButton(model: model, selected: selected)
         }
     }
 
@@ -289,11 +232,10 @@ struct LocalModelsSettings: View {
         Section {
             LabeledContent("Agents use by default") {
                 HStack(spacing: 10) {
-                    switch defaultEngine {
-                    case .mistralrs: Text(verbatim: "\(EngineKind.mistralrs.name) · \(inUse)")
-                    case .llamacpp: Text(verbatim: "\(EngineKind.llamacpp.name) · \(llamaInUse)")
-                    case nil: Text("A cloud model")
-                    }
+                    if isDefault {
+                        Text(verbatim: "llama.cpp · \(llamaInUse)")
+                    } else { Text(verbatim: ProviderSettings.provider.title) }
+
                     Button("Change in Providers…") {
                         UserDefaults.standard.set(ProvidersPage.Part.defaults.rawValue, forKey: "providers.part")
                         SidebarItem.show(.providers, with: openWindow)
@@ -306,58 +248,50 @@ struct LocalModelsSettings: View {
     }
 
     /// Makes `model` the engine's model and starts the engine with it; Stop when it is the one running.
-    @ViewBuilder private func runButton(_ kind: EngineKind, model: String, selected: Bool) -> some View {
-        let engine = LocalEngine.engine(kind)
+    @ViewBuilder private func runButton(model: String, selected: Bool) -> some View {
+        let engine = LocalEngine.llama
         if selected, engine.state == .running {
             Text("Running").font(.caption).foregroundStyle(StudioColor.success)
             Button("Stop") { engine.stop() }
         } else if selected, engine.state == .starting {
             ProgressView().controlSize(.small)
         } else {
-            Button("Run") { run(kind, model: model) }
+            Button("Run") { run(model: model) }
         }
     }
 
     /// Makes `model` the engine's model; a running engine restarts with it, a stopped one takes it at its next start.
-    private func choose(_ kind: EngineKind, model: String) {
-        let state = LocalEngine.engine(kind).state
+    private func choose(model: String) {
+        let state = LocalEngine.llama.state
         if state == .running || state == .starting {
-            run(kind, model: model)
-        } else if kind == .llamacpp {
-            llamaModel = model
+            run(model: model)
         } else {
-            engineModel = model
+            llamaModel = model
         }
     }
 
-    private func run(_ kind: EngineKind, model: String) {
-        if kind == .llamacpp { llamaModel = model } else { engineModel = model }
-        let settings = kind == .llamacpp
-            ? EngineSettings(model: model, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
-            : EngineSettings(model: model, quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
-        Task { _ = try? await LocalEngine.engine(kind).endpoint(for: settings) }
+    private func run(model: String) {
+        llamaModel = model
+        let settings = EngineSettings(model: model, contextLength: LocalEngineOptions.llamaContext)
+        Task { _ = try? await LocalEngine.llama.endpoint(for: settings) }
     }
 
     private func modelRow(_ model: LocalModel) -> some View {
         let used = isUsed(model)
-        let gguf = model.engine == .llamacpp
         // A GGUF is quantized already: its file is what loads.
-        let fit = MemoryEstimate.fit(MemoryEstimate.bytes(weights: model.size, quantization: gguf ? nil : quantizationValue))
+        let fit = MemoryEstimate.fit(MemoryEstimate.bytes(weights: model.size))
         return HStack(spacing: 10) {
             // The circle was a picture only, and choosing took a Run (the user, 2026-12-13).
-            agentsMark(model.engine, model: model.engineModel, isEngines: used)
+            agentsMark(model: model.engineModel, selected: used)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(verbatim: model.name).fontWeight(used ? .semibold : .regular).lineLimit(1)
                 }
                 HStack(spacing: 6) {
-                    Text(verbatim: model.engine.name)
-                    Text(verbatim: "·")
                     Text(verbatim: model.id)
                     Text(verbatim: "·")
                     Text(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))
-                    if let summary = specs[model.id]?.summary { Text(verbatim: "· " + summary) }
-                    if gguf, let quantization = model.quantization {
+                    if let quantization = model.quantization {
                         Text(verbatim: "· " + quantization)
                     } else if model.isCached {
                         Text("· downloaded by the engine")
@@ -368,18 +302,9 @@ struct LocalModelsSettings: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            if !gguf {
-                Button {
-                    withAnimation { expanded = expanded == model.id ? nil : model.id }
-                } label: {
-                    Image(systemName: expanded == model.id ? "info.circle.fill" : "info.circle")
-                }
-                .buttonStyle(.borderless)
-                .help("What the model is and what it needs")
-            }
-            runOrInstall(model.engine, model: model.engineModel, selected: used)
+            runOrInstall(model: model.engineModel, selected: used)
             Menu {
-                Button("Sampling…") { sampling = SamplingTarget(engine: model.engine, model: model.engineModel) }
+                Button("Sampling…") { sampling = SamplingTarget(model: model.engineModel) }
                 Divider()
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([model.folder]) }
                 Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
@@ -483,9 +408,9 @@ struct LocalModelsSettings: View {
                 Text(onlyFitting && !results.isEmpty ? "None of these fit this Mac." : "Nothing found.").foregroundStyle(.secondary)
             }
         } header: {
-            Text("Models for mistral.rs on Hugging Face")
+            Text("GGUF models on Hugging Face")
         } footer: {
-            Text("Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp’s GGUF models are added on My Models → Add a GGUF.")
+            Text("Choose one GGUF file to download. For split models, use Add a GGUF with the repository ID.")
         }
     }
 
@@ -500,7 +425,7 @@ struct LocalModelsSettings: View {
     }
 
     private func fit(of model: HubModel) -> MemoryEstimate.Fit? {
-        model.parameters.map { MemoryEstimate.fit(MemoryEstimate.bytes(parameters: $0, quantization: quantizationValue)) }
+        model.parameters.map { MemoryEstimate.fit(MemoryEstimate.bytes(weights: Int64(Double($0) * 0.57))) }
     }
 
     private func resultRow(_ model: HubModel) -> some View {
@@ -514,9 +439,7 @@ struct LocalModelsSettings: View {
                         Text(verbatim: size).font(.caption.monospacedDigit().weight(.semibold))
                             .padding(.horizontal, 5).background(Capsule().fill(Color.primary.opacity(0.08)))
                     }
-                    Text(verbatim: EngineKind.mistralrs.name).font(.caption)
-                        .padding(.horizontal, 5).background(Capsule().fill(StudioColor.accent.opacity(0.15)))
-                        .help("Runs on mistral.rs")
+                    Text(verbatim: "GGUF").font(.caption)
                     if model.isGated {
                         Label("Access asked", systemImage: "lock").font(.caption).foregroundStyle(StudioColor.waiting)
                     }
@@ -528,7 +451,7 @@ struct LocalModelsSettings: View {
                     Label(model.downloads.formatted(.number.notation(.compactName)), systemImage: "arrow.down.circle")
                     Label(model.likes.formatted(.number.notation(.compactName)), systemImage: "heart")
                     if let license = model.license { Text(verbatim: license) }
-                    if let fit = fit(of: model) { fitLabel(fit) }
+                    if let fit = fit(of: model) { Text(verbatim: "≈ Q4"); fitLabel(fit) }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -546,20 +469,26 @@ struct LocalModelsSettings: View {
 
     @ViewBuilder private func details(_ model: HubModel) -> some View {
         if let files {
-            let needed = ModelHub.needed(files)
-            let total = needed.reduce(Int64(0)) { $0 + $1.size }
-            let memory = MemoryEstimate.bytes(weights: ModelHub.weightsSize(needed), quantization: quantizationValue)
+            let variants = ModelHub.variants(files)
+            let preferred = downloads.jobs[model.id]?.files.first?.path ?? selectedFile
+            let selected = variants.first { $0.path == preferred } ?? variants.first { $0.path.uppercased().contains("Q4_K_M") } ?? variants.first
+            let total = selected?.size ?? 0
+            let memory = MemoryEstimate.bytes(weights: total)
             let fit = MemoryEstimate.fit(memory)
             VStack(alignment: .leading, spacing: 6) {
-                if needed.isEmpty {
-                    Text("This model has no weights in safetensors, which the engine loads.").foregroundStyle(.secondary)
-                } else {
+                if selected == nil {
+                    Text("No standalone GGUF file found.").foregroundStyle(.secondary)
+                } else if let selected {
+                    Picker("GGUF", selection: Binding(get: { selected.path }, set: { selectedFile = $0 })) {
+                        ForEach(variants, id: \.path) { file in
+                            Text(verbatim: file.path).tag(file.path)
+                        }
+                    }
+                    .disabled(downloads.jobs[model.id] != nil)
                     LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
                     LabeledContent("Memory to run") {
                         HStack(spacing: 6) {
                             Text(verbatim: "≈ " + ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
-                            Text(quantizationValue.map { String(localized: "at \($0) bits") } ?? String(localized: "as it is"))
-                                .foregroundStyle(.secondary)
                             Text(verbatim: "· " + String(localized: "this Mac has \(ByteCountFormatter.string(fromByteCount: Int64(ProcessInfo.processInfo.physicalMemory), countStyle: .memory))"))
                                 .foregroundStyle(.secondary)
                         }
@@ -568,9 +497,6 @@ struct LocalModelsSettings: View {
                     case .fits: EmptyView()
                     case .tight: Text("It will be tight: other apps may slow down while it runs.").font(.caption).foregroundStyle(StudioColor.waiting)
                     case .tooLarge: Text("Too large for this Mac's memory even quantized; a smaller one will do better.").font(.caption).foregroundStyle(StudioColor.failure)
-                    }
-                    LabeledContent("Files") {
-                        Text("\(needed.count) of \(files.count) downloaded").foregroundStyle(.secondary)
                     }
                     if let hubSpec {
                         ModelSpecView(spec: hubSpec, formats: ModelSpec.formats(files.map(\.path)), license: model.license)
@@ -611,11 +537,11 @@ struct LocalModelsSettings: View {
                         if let job = downloads.jobs[model.id] {
                             ProgressView(value: job.fraction).frame(width: 160)
                             Button("Cancel") { downloads.cancel(model.id) }
-                        } else if models.contains(where: { $0.id == model.id && !$0.isCached }) {
+                        } else if models.contains(where: { $0.id == model.id }) {
                             Text("Downloaded").foregroundStyle(.secondary)
                         } else {
                             Button("Download \(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))") {
-                                downloads.download(model.id, files: files)
+                                downloads.download(model.id, files: [selected])
                             }
                             .buttonStyle(.borderedProminent)
                             .disabled(model.isGated)
@@ -635,12 +561,6 @@ struct LocalModelsSettings: View {
 
     private func reload() async {
         models = await Task.detached { ModelLibrary.models() }.value
-        let read = models
-        specs = await Task.detached {
-            var specs: [String: LocalSpec] = [:]
-            for model in read { specs[model.id] = LocalSpec(model.folder) }
-            return specs
-        }.value
     }
 
     private func search() async {
@@ -699,6 +619,7 @@ struct LocalModelsSettings: View {
         }
         withAnimation(.snappy) {
             chosen = model
+            selectedFile = ""
             files = nil
             filesProblem = nil
         }
@@ -713,8 +634,8 @@ struct LocalModelsSettings: View {
             guard chosen?.id == model.id else { return }
             withAnimation(.snappy) {
                 if var config = config ?? nil {
-                    // Hugging Face counts the safetensors' parameters; the config's sizes only come close.
-                    config.parameters = model.parameters
+                    // Prefer the parameter count in GGUF metadata.
+                    if let count = model.parameters { config.parameters = count }
                     hubSpec = config
                 }
                 card = about ?? nil
@@ -727,45 +648,22 @@ struct LocalModelsSettings: View {
     }
 
     private func retry(_ id: String) {
+        guard let job = downloads.jobs[id] else { return }
         downloads.dismiss(id)
-        Task {
-            do { downloads.download(id, files: try await ModelHub.files(of: id)) } catch { searchProblem = error.localizedDescription }
-        }
+        downloads.download(id, files: job.files)
     }
 
     private func remove(_ model: LocalModel) {
-        if isUsed(model) { LocalEngine.engine(model.engine).stop() }
+        if isUsed(model) {
+            LocalEngine.llama.stop()
+            if model.localFile != nil { llamaModel = "" }
+        }
         do {
             try ModelLibrary.remove(model)
         } catch {
             searchProblem = error.localizedDescription
         }
         Task { await reload() }
-    }
-}
-
-/// A model here: its spec, and the formats of the files in its folder.
-private struct LocalSpec: Sendable {
-    let spec: ModelSpec
-    let formats: [String]
-
-    init?(_ folder: URL) {
-        guard let spec = ModelSpec.local(folder) else { return nil }
-        self.spec = spec
-        let paths = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.compactMap { ($0 as? URL)?.lastPathComponent } ?? []
-        formats = ModelSpec.formats(paths)
-    }
-
-    /// "4.02B · BF16", for the row.
-    var summary: String? {
-        let parts = [spec.parameterCount.map { Self.count($0) }, spec.precision].compactMap(\.self)
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    static func count(_ value: Int64) -> String {
-        let number = Double(value)
-        return number >= 1e9 ? (number / 1e9).formatted(.number.precision(.significantDigits(3))) + "B"
-            : (number / 1e6).formatted(.number.precision(.significantDigits(3))) + "M"
     }
 }
 
@@ -810,7 +708,7 @@ private struct SamplingSheet: View {
                 .padding([.horizontal, .top], 20)
             Form {
                 Section {
-                    SamplingEditor(engine: target.engine, model: target.model, inline: true)
+                    SamplingEditor(model: target.model, inline: true)
                 } footer: {
                     Text("Sent with every request to this model; an empty value leaves the engine's own.")
                 }

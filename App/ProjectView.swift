@@ -89,7 +89,7 @@ struct ProjectView: View {
     @AppStorage("ShowsGitFilesPanel") var showsGitFilesPanel = false
     /// The task's panel in Tasks | Code: who took part, what it spent.
     @AppStorage("ShowsTaskPanel") var showsTaskPanel = true
-    /// The files panel on the code's right (the default) or its left; Settings → Editor → Layout.
+    /// The files panel on the code's right (the default) or its left; Settings → Projects → Layout.
     @AppStorage(EditorSettings.Key.filesOnRight) var filesOnRight = true
     /// The bottom panel's share of the page's height; the Git diff's by default, so both open alike.
     @AppStorage("RunPanelShare") var runPanelShare = RememberedVSplit<EmptyView, EmptyView>.bottomShare

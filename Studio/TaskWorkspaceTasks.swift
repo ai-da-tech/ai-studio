@@ -592,7 +592,7 @@ extension TaskWorkspace {
             let request = sessions[task.id].flatMap { $0.approval }.flatMap { $0.call.arguments["plan"]?.stringValue == nil ? $0 : nil }
             if request != nil, let session = sessions[task.id] { ApprovalDesk.keep(session, for: current.id, title: current.title) }
             let body = request.map { String(localized: "Run \($0.spec.name)?") } ?? String(localized: "An agent asks to go on.")
-            // Chosen in Settings → General: the request in its floating window at once, without a notification.
+            // Chosen in Settings → Agents at Work: the request in its floating window at once, without a notification.
             if request != nil, ApprovalStyle.chosen == .window, let session = sessions[task.id] {
                 if !Notifier.isInView(current.id, shown: shownTask) { ApprovalPanel.show(session, task: current.id, title: current.title) }
             } else if case .automation = current.source {

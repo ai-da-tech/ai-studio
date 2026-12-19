@@ -296,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let pulse = MenuBarPulse()
 
     override init() {
+        ProviderSettings.migrateLocalPreferences()
         do {
             #if DEBUG
             // `-StudioDemo YES` works on a database in memory with a sample project and task, for screenshots
@@ -366,7 +367,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         signal(SIGPIPE, SIG_IGN)
         softwareUpdate.checkInBackground()
         PackLibrary.shared.startAutoUpdates()
-        ToolUpdates.engine.checkInBackground()
         ToolUpdates.llama.checkInBackground()
         ToolUpdates.plantUML.checkInBackground()
         ToolUpdates.lima.checkInBackground()
@@ -440,7 +440,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         // The model's memory goes with AI Studio.
-        LocalEngine.shared.stop()
         LocalEngine.llama.stop()
         // The sessions that kept the sandboxes running end: those quitting doesn't stop, stop by themselves.
         SandboxKeepAlive.shared.releaseAll()

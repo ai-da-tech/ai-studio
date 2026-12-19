@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How a project's page is laid out, chosen in Settings → Editor and in the View menu.
+/// How a project's page is laid out, chosen in Settings → Projects and in the View menu.
 enum ProjectLayout: String, CaseIterable, Identifiable {
     /// Tasks and open files as tabs, the files panel on the right; one bar on top.
     case unified

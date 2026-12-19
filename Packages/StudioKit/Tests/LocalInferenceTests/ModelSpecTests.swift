@@ -17,7 +17,7 @@ import Testing
         #expect(spec.layers == 36 && spec.hiddenSize == 2560 && spec.heads == 32 && spec.keyValueHeads == 8 && spec.headDimension == 128)
         #expect(spec.context == 40960 && spec.vocabulary == 151936 && spec.tiedEmbeddings)
         #expect(spec.ropeScaling == nil && spec.slidingWindow == nil && spec.quantization == nil)
-        #expect(spec.precision == "BF16" && spec.engineLoads)
+        #expect(spec.precision == "BF16")
         // 2 (keys and values) × 36 layers × 8 heads × 128 × 2 bytes = 144 KiB a token.
         #expect(spec.cacheBytes(tokens: 1) == 147_456)
         let cache: Int64 = 147_456 * 32768
@@ -34,7 +34,7 @@ import Testing
              "quantization":{"group_size":64,"bits":4},"quantization_config":{"group_size":64,"bits":4}}
             """.utf8)))
         #expect(mlx.quantization == .init(method: "mlx", bits: 4, groupSize: 64))
-        #expect(mlx.precision == "4-bit MLX, group 64" && !mlx.engineLoads)
+        #expect(mlx.precision == "4-bit MLX, group 64")
         #expect(mlx.keyValueHeads == 32 && mlx.headDimension == 80)
 
         let fp8 = try #require(ModelSpec.parse(config: Data(#"{"quantization_config":{"quant_method":"fp8"}}"#.utf8)))
@@ -92,6 +92,5 @@ import Testing
     @Test func tellsTheFormats() {
         #expect(ModelSpec.formats(["config.json", "model.safetensors", "q4.GGUF", "pytorch_model.bin"]) == ["safetensors", "GGUF", "PyTorch .bin"])
         #expect(ModelSpec.formats(["README.md"]).isEmpty)
-        #expect(MemoryEstimate.weightBytes(parameters: 1_000_000_000, quantization: nil) == 2_000_000_000)
     }
 }

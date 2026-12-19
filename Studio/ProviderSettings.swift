@@ -8,7 +8,7 @@ import Store
 
 /// The model servers AI Studio can talk to, and how each is set up.
 enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, deepSeek, openRouter, localEngine, llamaCpp, ollama, lmStudio
+    case openAI, anthropic, deepSeek, openRouter, llamaCpp, ollama, lmStudio
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
 
@@ -29,7 +29,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .anthropic: "Anthropic"
         case .deepSeek: "DeepSeek"
         case .openRouter: "OpenRouter"
-        case .localEngine: "On this Mac · mistral.rs"
         case .llamaCpp: "On this Mac · llama.cpp"
         case .ollama: "Ollama"
         case .lmStudio: "LM Studio"
@@ -45,7 +44,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .anthropic: AnthropicBackend.defaultModel
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
-        case .localEngine: EngineSettings.suggestedModels[0]
         case .llamaCpp: EngineSettings.suggestedGGUF[0]
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
@@ -77,7 +75,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
         // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
         case .llamaCpp: ["low", "medium", "high"]
-        case .localEngine: []
         }
     }
 
@@ -85,7 +82,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     var offersContext: Bool { !isOnThisMac }
 
     /// The engines on this Mac: no key, no source to cite, the context set where they are.
-    var isOnThisMac: Bool { [.localEngine, .llamaCpp].contains(self) }
+    var isOnThisMac: Bool { self == .llamaCpp }
 
     /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
     func contexts(for model: ModelChoice?) -> [Int] {
@@ -115,14 +112,13 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .lmStudio: try await ModelCatalog.models(on: .lmStudio, apiKey: nil)
         case .claudeSubscription: await SubscriptionBackend.models(.claude)
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
-        case .localEngine: EngineSettings.suggestedModels.map { ModelChoice(id: $0) }
         case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
         }
     }
 
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        ![.localEngine, .llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription].contains(self)
+        ![.llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription].contains(self)
     }
 
     /// The command line a subscription goes through.
@@ -150,8 +146,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openAI: OpenAIResponsesBackend(apiKey: apiKey)
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
-        case .localEngine: LocalEngineBackend(quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
-        case .llamaCpp: LocalEngineBackend(engine: .llamacpp, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
+        case .llamaCpp: LocalEngineBackend(contextLength: LocalEngineOptions.llamaContext)
         case .ollama: OpenAICompatibleBackend(server: .ollama)
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .claudeSubscription: SubscriptionBackend(.claude)
@@ -163,6 +158,13 @@ enum ProviderKind: String, CaseIterable, Identifiable {
 /// Which provider and model the default agent uses. The choice lives in user defaults, keys in the keychain.
 enum ProviderSettings {
     static let providerKey = "provider"
+
+    static func migrateLocalPreferences(_ defaults: UserDefaults = .standard) {
+        EngineSettings.migratePreferences(in: defaults, providerKey: providerKey,
+                                          inlineProviderKey: InlineSuggestions.providerKey,
+                                          inlineModelKey: InlineSuggestions.modelKey,
+                                          provider: ProviderKind.llamaCpp.rawValue)
+    }
 
     static var provider: ProviderKind {
         get { UserDefaults.standard.string(forKey: providerKey).flatMap(ProviderKind.init) ?? .openAI }
@@ -286,7 +288,6 @@ enum ProviderSettings {
     @MainActor
     static func window(for provider: ProviderKind, model: String) async -> Int? {
         switch provider {
-        case .localEngine: return LocalEngineOptions.contextLength
         case .llamaCpp: return LocalEngineOptions.llamaContext ?? EngineSettings.llamaDefaultContext
         default: break
         }

@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 
 /// The editor's look and behaviour, as Settings → Editor sets them; kept in user defaults under these keys,
 /// which the editor watches, so a change shows at once.
@@ -43,12 +44,16 @@ public enum EditorSettings {
     }
 
     /// Monospaced font families on this Mac, for the picker; the system's own (SF Mono) is the empty name.
-    @MainActor public static var monospacedFamilies: [String] {
-        NSFontManager.shared.availableFontFamilies.filter { family in
-            guard let font = NSFont(name: family, size: 12) ?? NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: 12) else { return false }
-            return font.isFixedPitch || font.fontDescriptor.symbolicTraits.contains(.monoSpace)
-        }
-        .sorted()
+    public static var monospacedFamilies: [String] {
+        let collection = CTFontCollectionCreateFromAvailableFonts(nil)
+        let descriptors = CTFontCollectionCreateMatchingFontDescriptors(collection) as? [CTFontDescriptor] ?? []
+        let families = Set(descriptors.compactMap { descriptor -> String? in
+            guard let traits = CTFontDescriptorCopyAttribute(descriptor, kCTFontTraitsAttribute) as? [String: Any],
+                  let value = traits[kCTFontSymbolicTrait as String] as? NSNumber,
+                  CTFontSymbolicTraits(rawValue: value.uint32Value).contains(.monoSpaceTrait) else { return nil }
+            return CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String
+        })
+        return families.sorted()
     }
 
     /// The font: the family picked, at the size picked; the system's monospaced font when none is, or it is gone.

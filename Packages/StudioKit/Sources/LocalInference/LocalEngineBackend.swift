@@ -2,31 +2,24 @@ import AgentKit
 import Foundation
 import Providers
 
-/// A model on this Mac through mistral.rs or llama.cpp: the engine is started with the request's model (a Hugging Face id or a
-/// folder) at the first request, downloading it the first time, then spoken to as an OpenAI-compatible server.
-/// Another model restarts it with that one.
+/// A GGUF model served on demand by llama.cpp over loopback.
 public struct LocalEngineBackend: ModelBackend {
-    public let engine: EngineKind
-    public let quantization: String?
     public let contextLength: Int?
 
-    public init(engine: EngineKind = .mistralrs, quantization: String?, contextLength: Int?) {
-        self.engine = engine
-        self.quantization = quantization
+    public init(contextLength: Int?) {
         self.contextLength = contextLength
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
         // llama.cpp's models come quantized.
-        let settings = EngineSettings(model: request.model, quantization: engine == .llamacpp ? nil : quantization, contextLength: contextLength)
-        let engine = engine
+        let settings = EngineSettings(model: request.model, contextLength: contextLength)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let endpoint = try await LocalEngine.engine(engine).endpoint(for: settings)
+                    let endpoint = try await LocalEngine.llama.endpoint(for: settings)
                     // The model's sampling, as set in Local Models or as its card recommends.
-                    let sampling = Sampling.stored(engine, model: request.model)
-                    let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL), extra: sampling.body(for: engine))
+                    let sampling = Sampling.stored(model: request.model)
+                    let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL), extra: sampling.body())
                     // The server names its one model its own way.
                     // The effort too: gpt-oss and other thinking models read `reasoning_effort`.
                     let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,

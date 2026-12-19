@@ -2,72 +2,52 @@ import Darwin
 import Foundation
 import Observation
 import Synchronization
-import Updates
 
-/// Which program runs models on this Mac.
-public enum EngineKind: String, Sendable, Codable, CaseIterable {
-    /// mistral.rs: safetensors models from Hugging Face, quantized as they load.
-    case mistralrs
-    /// llama.cpp's `llama-server`: GGUF models, quantized ahead — the mixture-of-experts ones that fit a laptop.
-    case llamacpp
-
-    public var name: String {
-        switch self {
-        case .mistralrs: "mistral.rs"
-        case .llamacpp: "llama.cpp"
-        }
-    }
-
-    public var installed: ReleaseTool.Installed? {
-        switch self {
-        case .mistralrs: EngineInstaller.installed()
-        case .llamacpp: LlamaInstaller.installed()
-        }
-    }
+public struct EngineError: LocalizedError, Equatable {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var errorDescription: String? { message }
 }
 
-/// What the engine runs: a model from Hugging Face (`Qwen/Qwen3-4B`) or a folder on this Mac, how it is quantized,
-/// and how much context one request may use.
+/// A GGUF repository or file and the context available to llama.cpp.
 public struct EngineSettings: Sendable, Equatable, Codable {
-    /// A Hugging Face model id or a local model folder; for llama.cpp a GGUF repository (`ggml-org/gpt-oss-20b-GGUF`,
-    /// `:Q4_K_M` after it for one quantization) or a `.gguf` file.
     public var model: String
-    /// `--quant`: a bit width (2…8), a named type such as `q4k`, or nil for the model's own weights.
-    public var quantization: String?
-    /// Prompt and answer together; nil leaves it to the model. AI Studio keeps conversations within it itself: mistral.rs
-    /// 0.9's loader of safetensors models refuses `--max-model-len` ("not supported by this model loader").
     public var contextLength: Int?
 
-    public init(model: String, quantization: String? = "4", contextLength: Int? = nil) {
+    public init(model: String, contextLength: Int? = nil) {
         self.model = model
-        self.quantization = quantization
         self.contextLength = contextLength
     }
-
-    /// Small models that call tools, for the model field's suggestions; the user can type any other.
-    public static let suggestedModels = ["Qwen/Qwen3-4B", "Qwen/Qwen3-8B", "Qwen/Qwen3-1.7B", "Qwen/Qwen3-14B"]
 
     /// GGUF models for llama.cpp: mixtures of experts with about 3B parameters at work per token, fast on a laptop.
     public static let suggestedGGUF = ["ggml-org/gpt-oss-20b-GGUF", "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:Q4_K_M"]
 
     /// llama.cpp's context when none is chosen: the model's own can be far more than a laptop's memory holds.
     public static let llamaDefaultContext = 32_768
+
+    /// Keep upgrades local. The old model IDs are incompatible with GGUF.
+    public static func migratePreferences(in defaults: UserDefaults, providerKey: String,
+                                          inlineProviderKey: String, inlineModelKey: String, provider: String) {
+        if defaults.string(forKey: providerKey) == "localEngine" {
+            defaults.set(provider, forKey: providerKey)
+        }
+        if defaults.string(forKey: inlineProviderKey) == "localEngine" {
+            defaults.removeObject(forKey: inlineModelKey)
+            defaults.set(provider, forKey: inlineProviderKey)
+        }
+        for (key, value) in defaults.dictionaryRepresentation()
+        where key.hasPrefix("agent.") && key.hasSuffix(".provider") && value as? String == "localEngine" {
+            defaults.removeObject(forKey: String(key.dropLast("provider".count)) + "model")
+            defaults.set(provider, forKey: key)
+        }
+    }
 }
 
-/// An engine serving one model on this Mac — mistral.rs or llama.cpp: started when a model is first asked for, on a free port of the
-/// loopback address only (it has no authentication of its own), and stopped with AI Studio. Models it downloads
-/// stay in AI Studio's folder.
+/// llama.cpp starts on demand on a free loopback port and stops with AI Studio.
 @MainActor
 @Observable
 public final class LocalEngine {
-    /// mistral.rs.
-    public static let shared = LocalEngine(kind: .mistralrs)
-    /// llama.cpp.
-    public static let llama = LocalEngine(kind: .llamacpp)
-
-    public static func engine(_ kind: EngineKind) -> LocalEngine { kind == .llamacpp ? llama : shared }
-
-    public let kind: EngineKind
+    public static let llama = LocalEngine()
 
     public enum State: Equatable, Sendable {
         case stopped
@@ -98,9 +78,7 @@ public final class LocalEngine {
     /// `~/Library/Application Support/AI Studio/models`: the Hugging Face cache the engine downloads models into.
     public nonisolated static var modelsFolder: URL { URL.applicationSupportDirectory.appending(path: "AI Studio/models") }
 
-    public init(kind: EngineKind = .mistralrs) {
-        self.kind = kind
-    }
+    public init() {}
 
     /// The server for `settings`: the running one, or one started (again) with them.
     public func endpoint(for settings: EngineSettings) async throws -> Endpoint {
@@ -111,11 +89,9 @@ public final class LocalEngine {
             return try await starting.value
         }
         stop()
-        guard let engine = kind.installed else {
-            throw EngineError("\(kind.name) isn’t installed: install it in Local Models → Engine.")
+        guard let engine = LlamaInstaller.installed() else {
+            throw EngineError("llama.cpp isn’t installed: install it in Local Models → Engine.")
         }
-        // One model in memory at a time: the other engine's goes.
-        Self.engine(kind == .llamacpp ? .mistralrs : .llamacpp).stop()
         let task = Task { try await start(engine.executable, settings) }
         starting = task
         do {
@@ -178,35 +154,17 @@ public final class LocalEngine {
     /// Where llama.cpp keeps the GGUF files it downloads.
     public nonisolated static var llamaModelsFolder: URL { modelsFolder.appending(path: "gguf") }
 
-    /// The command line: loopback only, no web UI, models in AI Studio's folder; the context isn't on it (see `contextLength`).
-    nonisolated static func arguments(for settings: EngineSettings, port: Int, cache: URL) -> [String] {
-        var arguments = ["serve", "--host", "127.0.0.1", "-p", String(port), "--no-ui",
-                         "--hf-cache", cache.path(percentEncoded: false), "-m", settings.model]
-        if let quantization = settings.quantization, !quantization.isEmpty { arguments += ["--quant", quantization] }
-        return arguments
-    }
-
     private func start(_ executable: URL, _ settings: EngineSettings) async throws -> Endpoint {
         self.settings = settings
         state = .starting
         log = []
         let port = try Self.freePort()
-        try FileManager.default.createDirectory(at: Self.modelsFolder, withIntermediateDirectories: true)
         let process = Process()
         process.executableURL = executable
-        // A model downloaded into the library runs from there; another the engine downloads into its cache.
         var environment = ProcessInfo.processInfo.environment
-        switch kind {
-        case .mistralrs:
-            var loaded = settings
-            loaded.model = ModelLibrary.resolve(settings.model)
-            process.arguments = Self.arguments(for: loaded, port: port, cache: Self.modelsFolder)
-            environment["HF_HOME"] = Self.modelsFolder.deletingLastPathComponent().appending(path: "huggingface").path(percentEncoded: false)
-        case .llamacpp:
-            try FileManager.default.createDirectory(at: Self.llamaModelsFolder, withIntermediateDirectories: true)
-            process.arguments = Self.llamaArguments(for: settings, port: port)
-            environment["LLAMA_CACHE"] = Self.llamaModelsFolder.path(percentEncoded: false)
-        }
+        try FileManager.default.createDirectory(at: Self.llamaModelsFolder, withIntermediateDirectories: true)
+        process.arguments = Self.llamaArguments(for: settings, port: port)
+        environment["LLAMA_CACHE"] = Self.llamaModelsFolder.path(percentEncoded: false)
         environment["NO_COLOR"] = "1"
         process.environment = environment
         let output = Pipe()
@@ -239,7 +197,7 @@ public final class LocalEngine {
         while true {
             try Task.checkCancellation()
             guard process.isRunning else {
-                throw EngineError("\(kind.name) stopped while starting: " + (log.suffix(3).joined(separator: " ") .nonEmpty ?? "no output"))
+                throw EngineError("llama.cpp stopped while starting: " + (log.suffix(3).joined(separator: " ") .nonEmpty ?? "no output"))
             }
             if let model = await Self.listedModel(at: base) {
                 baseURL = base
@@ -264,7 +222,7 @@ public final class LocalEngine {
         servedModel = nil
         if state == .running || state == .starting {
             let tail = log.suffix(3).joined(separator: " ")
-            state = .failed("\(kind.name) stopped (\(status))" + (tail.isEmpty ? "." : ": " + tail))
+            state = .failed("llama.cpp stopped (\(status))" + (tail.isEmpty ? "." : ": " + tail))
         }
     }
 

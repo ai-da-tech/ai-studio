@@ -184,7 +184,7 @@ final class Automations {
 }
 
 /// Notifications for what matters: an agent that finished or needs the user, an automation's work, news from a
-/// tracker. A click opens the task. Settings → General turns each kind off; a Focus filter can quiet them.
+/// tracker. A click opens the task. Settings → Agents at Work turns each kind off; a Focus filter can quiet them.
 enum Notifier {
     static let agentsKey = "NotifyAgents"
     static let trackerKey = "NotifyTracker"
@@ -252,7 +252,7 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, Send
                 break
             default:
                 // A click on the banner itself leaves the main window as it is — an agent may be looking at it — and
-                // shows the question in a small window of its own, unless Settings → General says to open the task.
+                // shows the question in a small window of its own, unless Settings → Agents at Work says to open the task.
                 if ApprovalStyle.chosen != .task, await MainActor.run(body: { ApprovalDesk.show(request, of: id) }) { return }
             }
         }

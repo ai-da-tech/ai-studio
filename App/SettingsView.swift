@@ -18,57 +18,14 @@ import SourceControl
 /// on the Agents row's tabs in the main window; a project's own settings are in Edit Project.
 struct SettingsView: View {
     @AppStorage(SettingsPage.key) private var page = SettingsPage.general
-    @State private var search = ""
-    @Environment(\.openWindow) private var openWindow
-
-    private var found: [SettingsPage] { SettingsPage.shown.filter { $0.matches(search) } }
 
     var body: some View {
         // A column of its own rather than a split view's sidebar: in the Settings window SwiftUI kept the sidebar at
         // 144 points whatever width it was given, and "Messengers" was cut off (2026-12-13).
         HStack(spacing: 0) {
-            VStack(spacing: 0) {
-                TextField("Search", text: $search, prompt: Text("Search"))
-                    .textFieldStyle(.roundedBorder)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 10)
-                    .padding(.bottom, 4)
-            List(selection: $page) {
-                ForEach(SettingsPage.Group.allCases, id: \.self) { group in
-                    let pages = found.filter { $0.group == group }
-                    if !pages.isEmpty {
-                        Section(group.title) {
-                            ForEach(pages) { page in
-                                Label(page.title, systemImage: page.symbol).tag(page)
-                            }
-                        }
-                    }
-                }
-            }
-            .overlay {
-                if found.isEmpty {
-                    VStack(spacing: 10) {
-                        Text("No settings match").foregroundStyle(.secondary)
-                        #if !EDITOR_ONLY
-                        // What left Settings for the main window is still found by its words, and opened there.
-                        ForEach(MovedSetting.allCases.filter { $0.matches(search) }, id: \.self) { moved in
-                            Button(moved.title) { moved.open(with: openWindow) }
-                                .buttonStyle(.link)
-                        }
-                        #endif
-                    }
-                    .padding()
-                }
-            }
-            .listStyle(.sidebar)
-            .scrollContentBackground(.hidden)
-            .onChange(of: search) {
-                // The first page that has it, unless the one shown does.
-                if !page.matches(search), let first = found.first { page = first }
-            }
-            }
-            .frame(width: 230)
-            .background(.background.secondary)
+            SettingsSidebar(page: $page)
+                .frame(width: 230)
+                .background(.background.secondary)
             Divider()
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
@@ -87,41 +44,115 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")
         .frame(minWidth: 920, idealWidth: 1180, minHeight: 640, idealHeight: 800)
+    }
+
+    @ViewBuilder private var pageBody: some View {
+        Group {
+            switch page {
+            case .general: GeneralSettings()
+            case .editor: EditorSettingsView()
+            case .completion:
+                Form {
+                    EditorCompletionSettings()
+                    #if !EDITOR_ONLY
+                    InlineSuggestionSettings()
+                    #endif
+                }.formStyle(.grouped)
+            case .snippets: Form { EditorSnippetsSection() }.formStyle(.grouped)
+            case .terminal: TerminalPreferences()
+            case .git: GitPreferences()
+            case .languages: LanguageSettings()
+            #if EDITOR_ONLY
+            case .projects, .dictation, .agentWork: GeneralSettings()
+            #else
+            case .projects: ProjectsSettings()
+            case .dictation: Form { DictationSettings() }.formStyle(.grouped)
+            case .agentWork:
+                Form {
+                    AgentWorkSettings()
+                    NotificationSettings()
+                }.formStyle(.grouped)
+            #endif
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct SettingsSidebar: View {
+    @Binding var page: SettingsPage
+    @State private var search = ""
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let found = SettingsPage.shown.filter { $0.matches(query) }
+        #if !EDITOR_ONLY
+        let links = MovedSetting.allCases.filter { $0.matches(query) }
+        #endif
+        VStack(spacing: 0) {
+            TextField("Search", text: $search, prompt: Text("Search"))
+                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+            List(selection: $page) {
+                ForEach(SettingsPage.Group.allCases, id: \.self) { group in
+                    let pages = found.filter { $0.group == group }
+                    if !pages.isEmpty {
+                        Section(group.title) {
+                            ForEach(pages) { page in
+                                Label(page.title, systemImage: page.symbol).tag(page)
+                            }
+                        }
+                    }
+                }
+                #if !EDITOR_ONLY
+                if !links.isEmpty {
+                    Section {
+                        ForEach(links, id: \.self) { moved in
+                            Button(moved.title) { moved.open(with: openWindow) }
+                                .buttonStyle(.link)
+                        }
+                    }
+                }
+                #endif
+            }
+            .overlay {
+                #if EDITOR_ONLY
+                if found.isEmpty { Text("No settings match").foregroundStyle(.secondary) }
+                #else
+                if found.isEmpty && links.isEmpty { Text("No settings match").foregroundStyle(.secondary) }
+                #endif
+            }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+        }
+        // Filter immediately, but avoid constructing a succession of forms mid-word.
+        .task(id: query) {
+            guard !query.isEmpty, let first = found.first, !found.contains(page) else { return }
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            if !found.contains(page) { page = first }
+        }
         #if DEBUG
         // `-StudioSettingsSearch <text>` types it into the search, for screenshots.
         .onAppear { if let text = UserDefaults.standard.string(forKey: "StudioSettingsSearch") { search = text } }
         #endif
-    }
-
-    @ViewBuilder private var pageBody: some View {
-            Group {
-                switch page {
-                case .general: GeneralSettings()
-                case .editor: EditorSettingsView()
-                case .languages: LanguageSettings()
-                #if EDITOR_ONLY
-                default: EmptyView()
-                #else
-                case .projects: ProjectsSettings()
-                #endif
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 /// A page of Settings; the one shown last opens next time, and a button that sends the user to one sets it first.
 enum SettingsPage: String, CaseIterable, Identifiable {
     // Messengers went to Agents → Messengers: Settings keeps only the app's own preferences (the check of 2026-12-14).
-    case general, projects, editor, languages
+    case general, projects, agentWork, dictation, editor, completion, snippets, terminal, git, languages
 
     static let key = "SettingsPage"
     var id: String { rawValue }
 
-    /// The pages this app has: AI Studio Code keeps its appearance, the editor and the languages.
+    /// Only show pages available in this app.
     static var shown: [SettingsPage] {
         #if EDITOR_ONLY
-        [.general, .editor, .languages]
+        [.general, .editor, .completion, .snippets, .terminal, .git, .languages]
         #else
         allCases
         #endif
@@ -145,8 +176,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .general, .projects: .app
-        case .editor, .languages: .code
+        case .general, .projects, .agentWork, .dictation: .app
+        case .editor, .completion, .snippets, .terminal, .git, .languages: .code
         }
     }
 
@@ -155,6 +186,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "General"
         case .projects: "Projects"
         case .editor: "Editor"
+        case .git: "Git"
+        case .terminal: "Terminal"
+        case .snippets: "Code Snippets"
+        case .completion: "Code Completion"
+        case .dictation: "Dictation"
+        case .agentWork: "Agents at Work"
         case .languages: "Languages"
         }
     }
@@ -165,6 +202,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "General"
         case .projects: "Projects"
         case .editor: "Editor"
+        case .git: "Git"
+        case .terminal: "Terminal"
+        case .snippets: "Code Snippets"
+        case .completion: "Code Completion"
+        case .dictation: "Dictation"
+        case .agentWork: "Agents at Work"
         case .languages: "Languages"
         }
     }
@@ -174,37 +217,41 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: "gearshape"
         case .projects: "folder"
         case .editor: "character.cursor.ibeam"
+        case .git: "arrow.triangle.branch"
+        case .terminal: "terminal"
+        case .snippets: "curlybraces"
+        case .completion: "text.cursor"
+        case .dictation: "mic"
+        case .agentWork: "bell"
         case .languages: "chevron.left.forwardslash.chevron.right"
         }
     }
 
-    /// What General has for agents at work, in AI Studio only.
-    #if EDITOR_ONLY
-    private static let agentWords: [String] = []
-    #else
-    private static let agentWords = ["send", "queue", "subtask", "approval", "permission", "floating window",
-                                     "отправка", "очередь", "подзадача", "разрешение", "плавающее окно"]
-    #endif
-
-    /// What is on the page, for the search: in English and Russian, as the user may type either.
-    var keywords: [String] {
+    private var keywords: [String] {
         switch self {
-        case .general: ["appearance", "theme", "dark", "light", "language", "launch", "login", "notifications", "updates", "menu bar", "layout", "dictation", "microphone", "glossary", "speech",
-                        "тема", "оформление", "язык", "запуск", "уведомления", "обновления", "раскладка", "диктовка", "микрофон", "глоссарий", "речь"] + Self.agentWords
+        case .general: ["general", "menu bar", "строка меню", "appearance", "theme", "dark", "light", "launch", "login", "updates", "dock", "diagnostics",
+                        "основные", "общие", "тема", "оформление", "запуск", "обновления", "диагностика"]
+        case .agentWork: ["agents", "notifications", "send", "queue", "subtask", "approval", "permission", "floating window",
+                          "агенты", "уведомления", "отправка", "очередь", "подзадача", "разрешение", "плавающее окно"]
+        case .dictation: ["language", "dictation", "microphone", "glossary", "speech", "язык", "диктовка", "микрофон", "глоссарий", "речь"]
         case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
-        case .editor: ["editor", "snippets", "autocomplete", "сниппеты", "автодополнение", "layout", "git", "ide", "compact", "компактная", "раскладка", "код", "font", "tab", "indent", "format on save", "minimap", "line numbers", "wrap",
-                       "редактор", "шрифт", "отступ", "форматирование", "номера строк", "перенос"]
+        case .editor: ["editor", "font", "tab", "indent", "minimap", "wrap", "folding", "autosave", "save files", "external editor",
+                       "редактор", "шрифт", "отступ", "перенос", "сворачивание", "автосохранение", "внешний редактор"]
+        case .completion: ["autocomplete", "autocompletion", "автокомплит", "code completion", "suggestions", "inline", "delay", "подсказки", "автодополнение", "задержка"]
+        case .snippets: ["code snippets", "templates", "vs code", "сниппеты", "шаблоны"]
+        case .terminal: ["terminal", "shell", "zsh", "bash", "font", "терминал", "оболочка", "шрифт"]
+        case .git: ["git", "fetch", "remotes", "layout", "ide", "compact", "компактная", "раскладка", "гит", "ветки"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
-                          "языки", "отладчик", "отладка"]
+                          "format on save", "plantuml", "diagrams", "форматирование", "диаграммы", "языки", "отладчик", "отладка"]
         }
     }
 
-    /// Whether the search finds it: by its title, its group's or what is on it.
-    func matches(_ search: String) -> Bool {
-        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return true }
-        let titles = [String(localized: titleResource), rawValue]
-        return (titles + keywords).contains { $0.lowercased().contains(query) }
+    private static let index = Dictionary(uniqueKeysWithValues: shown.map { page in
+        (page, [String(localized: page.titleResource).lowercased(), page.rawValue.lowercased()] + page.keywords)
+    })
+
+    func matches(_ query: String) -> Bool {
+        query.isEmpty || Self.index[self]?.contains { $0.contains(query) } == true
     }
 
     /// Opens Settings on this page.
@@ -218,10 +265,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
 /// What Settings had and the main window has now, as Setup's pages manage it (the user, 2026-12-13: Settings keeps only
 /// the app's own preferences). The search still knows their words and sends the user there.
 enum MovedSetting: CaseIterable {
-    case providers, skills, memory, docker, sandboxes, messengers
+    case models, providers, skills, memory, docker, sandboxes, messengers
 
     var title: LocalizedStringKey {
         switch self {
+        case .models: "Local Models"
         case .providers: "Agents → Providers"
         case .skills: "Agents → Library → Skills"
         case .memory: "Agents → Library → Memory"
@@ -233,6 +281,7 @@ enum MovedSetting: CaseIterable {
 
     private var keywords: [String] {
         switch self {
+        case .models: ["local models", "gguf", "llama.cpp", "hugging face", "локальные модели", "локальная модель"]
         case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek",
                           "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "retries", "retry", "compact", "summed up", "steps", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка",
                           "повторы", "сжатие", "субагенты", "шаги"]
@@ -254,6 +303,7 @@ enum MovedSetting: CaseIterable {
         let defaults = UserDefaults.standard
         let section: SidebarItem
         switch self {
+        case .models: section = .models
         case .providers: section = .providers
         case .skills: section = .library; defaults.set(LibraryPage.Part.skills.rawValue, forKey: LibraryPage.partKey)
         case .memory: section = .library; defaults.set(LibraryPage.Part.memory.rawValue, forKey: LibraryPage.partKey)
@@ -291,9 +341,6 @@ private struct GeneralSettings: View {
             }
             #if !EDITOR_ONLY
             DiagnosticsSection()
-            AgentWorkSettings()
-            NotificationSettings()
-            DictationSettings()
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
@@ -330,6 +377,7 @@ private struct GeneralSettings: View {
 #if !EDITOR_ONLY
 /// AI suggestions in grey as you type: on or off, and the provider and model that make them — chosen here, by hand.
 private struct InlineSuggestionSettings: View {
+    @Environment(\.openWindow) private var openWindow
     @AppStorage(EditorLanguage.inlineKey) private var isOn = false
     @AppStorage(InlineSuggestions.providerKey) private var provider = ProviderSettings.provider.rawValue
     @AppStorage(InlineSuggestions.modelKey) private var model = ""
@@ -342,6 +390,9 @@ private struct InlineSuggestionSettings: View {
                     ForEach(ProviderKind.allCases) { kind in
                         Text(verbatim: kind.title).tag(kind.rawValue)
                     }
+                }
+                if provider == ProviderKind.llamaCpp.rawValue {
+                    Button("Local Models…") { MovedSetting.models.open(with: openWindow) }
                 }
                 TextField("Model", text: $model, prompt: Text(verbatim: ProviderKind(rawValue: provider).map(ProviderSettings.model(for:)) ?? ""))
             }
@@ -452,7 +503,6 @@ private struct ProjectsSettings: View {
                 }
             }
             #if !EDITOR_ONLY
-            CodeGitSettings()
             KanbanSection()
             #endif
             Section {
@@ -498,20 +548,24 @@ private struct KanbanSection: View {
 
 /// Open at login, through macOS's own list (System Settings → General → Login Items), which it reads back from.
 private struct LaunchAtLoginToggle: View {
-    @State private var isOn = SMAppService.mainApp.status == .enabled
+    @State private var status: SMAppService.Status?
     @State private var problem: String?
 
     var body: some View {
-        Toggle("Open at login", isOn: Binding(get: { isOn }, set: { want in
+        Toggle("Open at login", isOn: Binding(get: { status == .enabled }, set: { want in
             do {
                 if want { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
                 problem = nil
             } catch {
                 problem = error.localizedDescription
             }
-            isOn = SMAppService.mainApp.status == .enabled
+            status = SMAppService.mainApp.status
         }))
-        if SMAppService.mainApp.status == .requiresApproval {
+        .disabled(status == nil)
+        .task {
+            status = await Task.detached { SMAppService.mainApp.status }.value
+        }
+        if status == .requiresApproval {
             Button("Allow in System Settings") { SMAppService.openSystemSettingsLoginItems() }
                 .buttonStyle(.link)
         }
@@ -610,22 +664,14 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.showInvisibles) private var showInvisibles = false
     @AppStorage(EditorSettings.Key.columnGuide) private var columnGuide = EditorSettings.Defaults.columnGuide
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
-    @AppStorage(ExternalEditor.key) private var externalEditor = ""
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     @AppStorage(EditorSettings.Key.autoSave) private var autoSave = "off"
-    @AppStorage(TerminalSettings.fontNameKey) private var terminalFont = ""
-    @AppStorage(TerminalSettings.fontSizeKey) private var terminalSize = 0.0
-    @AppStorage(HostTerminal.shellKey) private var terminalShell = ""
-    @AppStorage(ProjectGit.fetchMinutesKey) private var fetchMinutes = 0
-    @State private var shells: [String] = []
+
     @State private var families: [String] = []
-    @State private var editors: [ExternalEditor.App] = []
 
     var body: some View {
         Form {
-            CodeGitSettings()
-            EditorCompletionSettings()
-            EditorSnippetsSection()
+
             Section("Font") {
                 Picker("Font", selection: $fontName) {
                     Text("SF Mono (system)").tag("")
@@ -671,9 +717,7 @@ private struct EditorSettingsView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            #if !EDITOR_ONLY
-            InlineSuggestionSettings()
-            #endif
+
             Section("Text") {
                 Toggle("Wrap long lines", isOn: $wrapLines)
                 Toggle("Show spaces and tabs", isOn: $showInvisibles)
@@ -702,25 +746,7 @@ private struct EditorSettingsView: View {
                 Toggle("Minimap", isOn: $showMinimap)
                 Toggle("Code folding", isOn: $showFolding)
             }
-            Section {
-                Picker("Open files in", selection: $externalEditor) {
-                    Text("Only AI Studio").tag("")
-                    if !editors.isEmpty { Divider() }
-                    ForEach(editors) { app in
-                        Label {
-                            Text(verbatim: app.name)
-                        } icon: {
-                            Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path(percentEncoded: false)))
-                        }
-                        .tag(app.id)
-                    }
-                }
-                .task { editors = ExternalEditor.installed }
-            } header: {
-                Text("Another editor")
-            } footer: {
-                Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
-            }
+            ExternalEditorPreferences()
             Section {
                 Picker("Save files", selection: $autoSave) {
                     Text("With ⌘S").tag("off")
@@ -732,6 +758,69 @@ private struct EditorSettingsView: View {
             } footer: {
                 Text("Saved by themselves, files aren't formatted — Format on save works with ⌘S.")
             }
+
+            Section {
+                Button("Restore Defaults") {
+                    for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
+                                EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
+                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
+                        UserDefaults.standard.removeObject(forKey: key)
+                    }
+                }
+            } footer: {
+                Text("Open files change at once.")
+            }
+        }
+        .formStyle(.grouped)
+        .task { families = await FontChoices.shared.value }
+    }
+}
+
+private struct ExternalEditorPreferences: View {
+    @AppStorage(ExternalEditor.key) private var externalEditor = ""
+    @State private var editors: [ExternalEditor.App] = []
+
+    var body: some View {
+        Section {
+            Picker("Open files in", selection: $externalEditor) {
+                Text("Only AI Studio").tag("")
+                if !editors.isEmpty { Divider() }
+                ForEach(editors) { app in
+                    Label {
+                        Text(verbatim: app.name)
+                    } icon: {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path(percentEncoded: false)))
+                    }
+                    .tag(app.id)
+                }
+            }
+            .task {
+                let apps = await Task.detached(priority: .userInitiated) { ExternalEditor.installed }.value
+                if !Task.isCancelled { editors = apps }
+            }
+        } header: {
+            Text("Another editor")
+        } footer: {
+            Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
+        }
+    }
+}
+
+private enum FontChoices {
+    static let shared = Task.detached(priority: .userInitiated) { EditorSettings.monospacedFamilies }
+}
+
+private struct TerminalPreferences: View {
+    @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.Defaults.fontSize
+    @AppStorage(TerminalSettings.fontNameKey) private var terminalFont = ""
+    @AppStorage(TerminalSettings.fontSizeKey) private var terminalSize = 0.0
+    @AppStorage(HostTerminal.shellKey) private var terminalShell = ""
+    @State private var shells: [String] = []
+    @State private var loginShell = ""
+    @State private var families: [String] = []
+
+    var body: some View {
+        Form {
             Section("Terminal") {
                 Picker("Font", selection: $terminalFont) {
                     Text("As in the editor").tag("")
@@ -747,12 +836,37 @@ private struct EditorSettingsView: View {
                     }
                 }
                 Picker("Shell", selection: $terminalShell) {
-                    Text("The account's (\((HostTerminal.loginShell as NSString).lastPathComponent))").tag("")
+                    if loginShell.isEmpty { Text("Default").tag("") }
+                    else { Text("The account's (\((loginShell as NSString).lastPathComponent))").tag("") }
                     Divider()
                     ForEach(shells, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
-                .task { shells = HostTerminal.localShells.filter { $0 != HostTerminal.loginShell } }
             }
+            Button("Restore Defaults") {
+                terminalFont = ""
+                terminalSize = 0
+                terminalShell = ""
+            }
+        }
+        .formStyle(.grouped)
+        .task { families = await FontChoices.shared.value }
+        .task {
+            let (login, choices) = await Task.detached {
+                let login = HostTerminal.loginShell
+                return (login, HostTerminal.localShells.filter { $0 != login })
+            }.value
+            loginShell = login
+            shells = choices
+        }
+    }
+}
+
+private struct GitPreferences: View {
+    @AppStorage(ProjectGit.fetchMinutesKey) private var fetchMinutes = 0
+
+    var body: some View {
+        Form {
+            CodeGitSettings()
             Section {
                 Picker("Fetch remotes", selection: $fetchMinutes) {
                     Text("By hand").tag(0)
@@ -765,21 +879,8 @@ private struct EditorSettingsView: View {
             } footer: {
                 Text("While a project is open, its repositories fetch every remote now and then, so the branches show what is new there.")
             }
-            Section {
-                Button("Restore Defaults") {
-                    for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
-                                EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
-                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis,
-                                TerminalSettings.fontNameKey, TerminalSettings.fontSizeKey] {
-                        UserDefaults.standard.removeObject(forKey: key)
-                    }
-                }
-            } footer: {
-                Text("Open files change at once.")
-            }
         }
         .formStyle(.grouped)
-        .task { families = EditorSettings.monospacedFamilies }
     }
 }
 

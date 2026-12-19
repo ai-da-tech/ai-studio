@@ -267,7 +267,7 @@ struct ChatComposer: View {
     }
     @State private var choosesFiles = false
     @State private var isDropTarget = false
-    /// What Send does while the agent works, set in Settings → General.
+    /// What Send does while the agent works, set in Settings → Agents at Work.
     @AppStorage(WhileWorking.key) private var whileWorking = WhileWorking.add
     /// Takes ⌘V in the composer when the clipboard holds files or a picture, which a text field won't paste.
     @State private var pasteMonitor: Any?

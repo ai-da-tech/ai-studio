@@ -7,8 +7,6 @@ import Updates
 
 /// How the engine on this Mac loads models, kept in user defaults; the model itself is the provider's model.
 enum LocalEngineOptions {
-    static let quantizationKey = "localEngine.quantization"
-    static let contextKey = "localEngine.contextLength"
     static let llamaContextKey = "llamaCpp.contextLength"
 
     /// llama.cpp's context: 0 or none is its default, 32K.
@@ -16,38 +14,16 @@ enum LocalEngineOptions {
         let stored = UserDefaults.standard.integer(forKey: llamaContextKey)
         return stored > 0 ? stored : nil
     }
-
-    /// `4` unless chosen otherwise; empty is the model's own weights.
-    static var quantization: String? {
-        let stored = UserDefaults.standard.string(forKey: quantizationKey) ?? "4"
-        return stored.isEmpty ? nil : stored
-    }
-
-    /// 0 or none: as much as the model and memory allow.
-    static var contextLength: Int? {
-        let stored = UserDefaults.standard.integer(forKey: contextKey)
-        return stored > 0 ? stored : nil
-    }
-
-    static var settings: EngineSettings {
-        EngineSettings(model: ProviderSettings.model(for: .localEngine), quantization: quantization, contextLength: contextLength)
-    }
 }
 
 /// Settings → Providers: the engine that runs models on this Mac — installed and updated from its releases — the
 /// way it loads them, whether it runs, and how a model does there.
 struct LocalEngineSection: View {
-    var kind = EngineKind.mistralrs
-    let model: String
-    let isDefault: Bool
-    private var updates: ToolUpdates { kind == .llamacpp ? ToolUpdates.llama : ToolUpdates.engine }
-    private var engine: LocalEngine { LocalEngine.engine(kind) }
-    @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
-    @AppStorage(LocalEngineOptions.contextKey) private var mistralContext = 0
+    private var updates: ToolUpdates { ToolUpdates.llama }
+    private var engine: LocalEngine { LocalEngine.llama }
     @AppStorage(LocalEngineOptions.llamaContextKey) private var llamaContext = 0
     /// llama.cpp's model, typed or picked: a GGUF repository on Hugging Face or a `.gguf` file.
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
-    @AppStorage(ProviderSettings.modelKey(for: .localEngine)) private var engineModel = ""
     @State private var checking = false
     @State private var check: ModelCheck?
     @State private var checkError: String?
@@ -78,24 +54,13 @@ struct LocalEngineSection: View {
                     }
                 }
             } footer: {
-                if kind == .llamacpp {
-                    Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
-                } else {
-                    Text("mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context below, and stops when AI Studio quits.")
-                }
+                Text("llama.cpp runs GGUF models — quantized ahead, as the mixture-of-experts models that are fast on a laptop are published. Its provider is “On this Mac · llama.cpp”: pick it for an agent on the Agents page. The model downloads with the first request; one engine holds a model at a time.")
             }
             if updates.installed != nil {
                 // What it loads models with by default. The model itself is chosen in My Models, its sampling on it.
                 Section {
-                    if kind == .mistralrs {
-                        Picker("Quantization", selection: $quantization) {
-                            Text("4-bit").tag("4")
-                            Text("8-bit").tag("8")
-                            Text("The model's own weights").tag("")
-                        }
-                    }
-                    Picker("Context", selection: kind == .llamacpp ? $llamaContext : $mistralContext) {
-                        Text(kind == .llamacpp ? "32K" : "As the model and memory allow").tag(0)
+                    Picker("Context", selection: $llamaContext) {
+                        Text("32K").tag(0)
                         ForEach([8192, 16384, 32768, 65536, 131072], id: \.self) { length in
                             Text(verbatim: "\(length / 1024)K").tag(length)
                         }
@@ -127,11 +92,8 @@ struct LocalEngineSection: View {
             if updates.state == .idle { await updates.check(quietly: true) }
             await refreshModelsSize()
         }
-        .onChange(of: engineModel) { if kind == .mistralrs { engine.stop() } }
-        .onChange(of: llamaModel) { if kind == .llamacpp { engine.stop() } }
-        .onChange(of: quantization) { if kind == .mistralrs { engine.stop() } }
-        .onChange(of: mistralContext) { if kind == .mistralrs { engine.stop() } }
-        .onChange(of: llamaContext) { if kind == .llamacpp { engine.stop() } }
+        .onChange(of: llamaModel) { if engine.settings?.model != runModel { engine.stop() } }
+        .onChange(of: llamaContext) { engine.stop() }
     }
 
     // MARK: The engine
@@ -195,17 +157,14 @@ struct LocalEngineSection: View {
         .help(Text(verbatim: check.sample))
     }
 
-    private var modelsFolder: URL { kind == .llamacpp ? LocalEngine.llamaModelsFolder : LocalEngine.modelsFolder }
+    private var modelsFolder: URL { LocalEngine.llamaModelsFolder }
 
-    /// The model this engine runs: the one in use for mistral.rs, the one typed here for llama.cpp.
     private var runModel: String {
-        kind == .llamacpp ? (llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel) : (engineModel.isEmpty ? model : engineModel)
+        llamaModel.isEmpty ? EngineSettings.suggestedGGUF[0] : llamaModel
     }
 
     private var settings: EngineSettings {
-        kind == .llamacpp
-            ? EngineSettings(model: runModel, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
-            : EngineSettings(model: runModel, quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
+        EngineSettings(model: runModel, contextLength: LocalEngineOptions.llamaContext)
     }
 
     private func runCheck() async {
@@ -213,9 +172,7 @@ struct LocalEngineSection: View {
         checkError = nil
         defer { checking = false }
         do {
-            let backend = kind == .llamacpp
-                ? LocalEngineBackend(engine: .llamacpp, quantization: nil, contextLength: LocalEngineOptions.llamaContext)
-                : LocalEngineBackend(quantization: LocalEngineOptions.quantization, contextLength: LocalEngineOptions.contextLength)
+            let backend = LocalEngineBackend(contextLength: LocalEngineOptions.llamaContext)
             check = try await ModelCheck.run(backend, model: runModel)
         } catch {
             check = nil
@@ -226,10 +183,8 @@ struct LocalEngineSection: View {
 
     private func refreshModelsSize() async {
         let folder = modelsFolder
-        let mistral = kind == .mistralrs
-        // mistral.rs's folder holds llama.cpp's: each counts its own.
         modelsSize = await Task.detached {
-            Self.size(of: folder) - (mistral ? Self.size(of: LocalEngine.llamaModelsFolder) : 0)
+            Self.size(of: folder)
         }.value
     }
 
@@ -245,7 +200,6 @@ struct LocalEngineSection: View {
 
 /// A model's sampling in its engine's section: each value as its card recommends, or empty for the engine's own.
 struct SamplingEditor: View {
-    let engine: EngineKind
     let model: String
     /// Shown open in a section of its own, without the disclosure.
     var inline = false
@@ -268,8 +222,8 @@ struct SamplingEditor: View {
                 }
             }
         }
-        .task(id: model) { sampling = Sampling.stored(engine, model: model) }
-        .onChange(of: sampling) { _, new in Sampling.store(new, engine, model: model) }
+        .task(id: model) { sampling = Sampling.stored(model: model) }
+        .onChange(of: sampling) { _, new in Sampling.store(new, model: model) }
     }
 
     @ViewBuilder private var fields: some View {

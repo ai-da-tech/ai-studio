@@ -114,12 +114,8 @@ private struct OnThisMacForm: View {
     var body: some View {
         Form {
             Section {
-                // The engines' own settings — installing, loading, sampling — are on Local Models; here only the model
-                // each runs.
-                ForEach([ProviderKind.localEngine, .llamaCpp], id: \.self) { kind in
-                    LabeledContent(kind.title) {
-                        Text(verbatim: ProviderSettings.model(for: kind)).font(.code()).lineLimit(1).truncationMode(.middle)
-                    }
+                LabeledContent(ProviderKind.llamaCpp.title) {
+                    Text(verbatim: ProviderSettings.model(for: .llamaCpp)).font(.code()).lineLimit(1).truncationMode(.middle)
                 }
                 LabeledContent("Models, engines and downloads") {
                     Button("Local Models…") {

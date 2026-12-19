@@ -886,7 +886,7 @@ RabbitMQ (флаги снимка не попали), S3, настройки д�
 - [x] Rules: левая колонка тесная — описание «Yours» сжато в столбик рядом с кнопкой, названия правил обрезаны. → колонка 380, описание во всю ширину, кнопки под ним.
 - [x] Local Models → My Models: «Agents use by default» — та же настройка, что Providers → Default Model → Provider
   (один ключ), показана в двух местах. → здесь значение только показано, «Change in Providers…» ведёт к настройке.
-- [x] Local Models → Hugging Face: ищет «for mistral.rs» — движок выбран на другой вкладке (Engines), здесь его не сменить. → поиск для mistral.rs — так задумано (GGUF для llama.cpp добавляются в My Models); заголовок и подпись это теперь говорят.
+- [x] Local Models → Hugging Face — поиск GGUF с выбором файла для llama.cpp.
 - [x] Settings: раскладка проекта в двух местах — Projects → Layout и Editor → Layout (код слева или справа). → «Code слева/справа» переехала в Projects; Editor → Layout остался только в AI Studio Code.
 - [x] Settings → Messengers: подключение лежит в Settings, хотя решено, что там только настройки приложения. → шестая вкладка Agents → Messengers; поиск Settings туда ведёт.
 - [x] Settings: «AIStudio» (группа, путь, строка Updates) против «AI Studio» везде; «Hide from the Dock» без заголовка
@@ -1038,8 +1038,7 @@ RabbitMQ (флаги снимка не попали), S3, настройки д�
     другой; импорт заполняет список нового сервера; страница замечает изменение kubeconfig; у сервера без списка
     один API-сервер под двумя контекстами показывается один раз (первым контекстом файла; перечисленные по имени
     остаются оба). Тесты `KubeClusterChoiceTests` на копии файла с lime. Вышло в v0.5.25.
-- [x] **Local Models → Engines** (2026-12-14: переключатель mistral.rs | llama.cpp в полосе рядом с вкладками, показан один движок, имя движка не повторяется в заголовках): mistral.rs и llama.cpp идут одним длинным списком друг под другом; пользователь хочет
-  переключатель между движками («тут так же нельзя что ли переключатель сделать между движками?»).
+- [x] **Local Models → llama.cpp** — единственный встроенный движок, без переключателя.
 - [x] **Sandboxes → Defaults** (2026-12-14: раздел Status убран — состояние на своих вкладках; вкладка названа «For New Sandboxes» / «Для новых песочниц»; убрана последняя строка, повторявшая подзаголовок): раздел «Status» (sandboxd не запущен, сервисы Apple container не запущены — Start)
   дублирует состояние, которое уже показано рядом, на вкладках Docker Sandboxes и Apple Containers; и сам раздел назван
   нелогично. Пользователь: «зачем тут статус, если оно есть рядом — и так нелогично названо».
@@ -1085,7 +1084,7 @@ RabbitMQ (флаги снимка не попали), S3, настройки д�
 **Агенты — одна строка вкладок, Settings — только приложение (пользователь, 2026-12-13: «отвратительно организовано»,
 «не дублируй Settings и Setup»):** Setup → Agents: Agents (роли и команды проектов, без внешних агентов и Preset) ·
 Providers (API-провайдеры с ключами и моделью по умолчанию; подписки и агенты для кода — Claude Code, Codex, ACP; на
-этом Маке — Apple, mistral.rs, llama.cpp, Ollama, LM Studio, кнопка Local Models…) · Rules, Skills & Templates (шаблоны
+этом Маке — Apple, llama.cpp, Ollama, LM Studio, кнопка Local Models…) · Rules, Skills & Templates (шаблоны
 правил — создать, править, «где используется», Apply to Project…; навыки — переключатель на каждую роль каждого
 проекта, сохраняется через `RoleSkills` как из Edit Project; шаблоны команд и наборы Quality/Balanced/Economy; Memory) ·
 Automations · Tools. Из Settings ушли Providers, Skills, Memory (→ Rules, Skills & Templates), Docker (→ Containers →

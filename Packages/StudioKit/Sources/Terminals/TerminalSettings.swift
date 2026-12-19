@@ -1,6 +1,6 @@
 import AppKit
 
-/// The terminal's own preferences, set in Settings → Editor → Terminal: its font and size.
+/// The terminal's own preferences, set in Settings → Terminal: its font and size.
 public enum TerminalSettings {
     /// A font family; empty is the editor's font.
     public static let fontNameKey = "TerminalFontName"

@@ -127,7 +127,7 @@ public final class ProjectGit {
         startFetching()
     }
 
-    /// Minutes between fetches of every remote, set in Settings → Editor → Git; 0 is never.
+    /// Minutes between fetches of every remote, set in Settings → Git; 0 is never.
     public static let fetchMinutesKey = "GitFetchMinutes"
     @ObservationIgnored private var fetching: Task<Void, Never>?
 

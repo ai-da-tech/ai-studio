@@ -1,6 +1,6 @@
 import Foundation
 
-/// What Send does with a message written while the agent works, chosen in Settings → General; the composer's second
+/// What Send does with a message written while the agent works, chosen in Settings → Agents at Work; the composer's second
 /// button (⌥⌘↩) does the other of adding it and starting a subtask.
 enum WhileWorking: String, CaseIterable, Identifiable {
     /// Into the work under way: the agent reads it at its next step.
@@ -40,7 +40,7 @@ enum WhileWorking: String, CaseIterable, Identifiable {
     }
 }
 
-/// How an agent's request for a tool reaches the user when they aren't looking at its task, chosen in Settings → General.
+/// How an agent's request for a tool reaches the user when they aren't looking at its task, chosen in Settings → Agents at Work.
 enum ApprovalStyle: String, CaseIterable, Identifiable {
     /// At once in a small floating window, which takes no focus; no notification.
     case window

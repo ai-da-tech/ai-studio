@@ -5,101 +5,27 @@ import Foundation
 import Testing
 import Updates
 
-@Suite struct EngineInstallerTests {
-    static func releaseJSON(tag: String = "v0.9.5", digest: String = "sha256:" + String(repeating: "ab", count: 32),
-                            prerelease: Bool = false, name: String = "mistralrs-metal-aarch64-apple-darwin.tar.gz") -> Any {
-        [
-            "tag_name": tag, "draft": false, "prerelease": prerelease,
-            "html_url": "https://github.com/EricLBuehler/mistral.rs/releases/tag/\(tag)",
-            "assets": [
-                ["name": "mistralrs-cuda130-sm90-x86_64-unknown-linux-gnu.tar.gz", "browser_download_url": "https://example.com/cuda.tar.gz",
-                 "digest": "sha256:" + String(repeating: "cd", count: 32), "size": 900],
-                ["name": name, "browser_download_url": "https://example.com/\(tag)/metal.tar.gz", "digest": digest, "size": 50_526_033]
-            ]
-        ] as [String: Any]
-    }
-
-    @Test func picksTheMetalBuildWithGitHubsDigest() throws {
-        let release = try #require(EngineInstaller.release(in: Self.releaseJSON()))
-        #expect(release.tag == "v0.9.5")
-        #expect(release.archive.absoluteString == "https://example.com/v0.9.5/metal.tar.gz")
-        #expect(release.sha256 == String(repeating: "ab", count: 32))
-        #expect(release.size == 50_526_033)
-    }
-
-    @Test func noReleaseWithoutTheBuildOrItsDigest() {
-        #expect(EngineInstaller.release(in: Self.releaseJSON(prerelease: true)) == nil)
-        #expect(EngineInstaller.release(in: Self.releaseJSON(digest: "")) == nil)
-        #expect(EngineInstaller.release(in: Self.releaseJSON(digest: "sha256:123")) == nil)
-        #expect(EngineInstaller.release(in: Self.releaseJSON(name: "mistralrs-cpu-x86_64-apple-darwin.tar.gz")) == nil)
-    }
-
-    @Test func offersOnlyANewerRelease() throws {
-        let release = try #require(EngineInstaller.release(in: Self.releaseJSON(tag: "v0.10.0")))
-        let program = URL(filePath: "/tmp/mistralrs")
-        #expect(EngineInstaller.isNewer(release, than: nil))
-        let older = EngineInstaller.isNewer(release, than: EngineInstaller.Installed(tag: "v0.9.5", executable: program))
-        #expect(older)
-        let same = EngineInstaller.isNewer(release, than: .init(tag: "v0.10.0", executable: program))
-        let later = EngineInstaller.isNewer(release, than: .init(tag: "v0.11.1", executable: program))
-        #expect(same == false)
-        #expect(later == false)
-    }
-
-    /// A release archive like mistral.rs's: the program alone at the top.
-    static func archive(saying text: String) throws -> Data {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "engine-src-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Data("#!/bin/sh\necho \(text)\n".utf8).write(to: folder.appending(path: "mistralrs"))
-        let file = folder.appending(path: "a.tar.gz")
-        let tar = Process()
-        tar.executableURL = URL(filePath: "/usr/bin/tar")
-        tar.arguments = ["-czf", file.path(percentEncoded: false), "-C", folder.path(percentEncoded: false), "mistralrs"]
-        try tar.run()
-        tar.waitUntilExit()
-        return try Data(contentsOf: file)
-    }
-
-    static func serving(_ data: Data) -> EngineTransport {
-        { request in (data, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!) }
-    }
-
-    @Test func installsCheckedAndKeepsOnlyTheCurrentVersion() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "engines-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        for (tag, text) in [("v0.9.4", "old"), ("v0.9.5", "new")] {
-            let data = try Self.archive(saying: text)
-            let sha = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            let release = EngineRelease(tag: tag, archive: URL(string: "https://example.com/\(tag).tar.gz")!, sha256: sha, size: data.count, page: nil)
-            try await EngineInstaller.install(release, in: folder, transport: Self.serving(data))
-        }
-        let installed = try #require(EngineInstaller.installed(in: folder))
-        #expect(installed.tag == "v0.9.5")
-        #expect(try String(contentsOf: installed.executable, encoding: .utf8).contains("echo new"))
-        let entries = try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).sorted()
-        #expect(entries == ["current", "v0.9.5"])
-    }
-
-    @Test func aDownloadThatDoesntMatchIsntInstalled() async throws {
-        let folder = FileManager.default.temporaryDirectory.appending(path: "engines-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let data = try Self.archive(saying: "tampered")
-        let release = EngineRelease(tag: "v0.9.5", archive: URL(string: "https://example.com/a.tar.gz")!,
-                                    sha256: String(repeating: "0", count: 64), size: data.count, page: nil)
-        await #expect(throws: UpdateError.self) { try await EngineInstaller.install(release, in: folder, transport: Self.serving(data)) }
-        #expect(EngineInstaller.installed(in: folder) == nil)
-    }
-}
-
 @Suite struct LocalEngineTests {
-    @Test func servesOnTheLoopbackOnlyWithModelsInAIStudiosFolder() {
-        let cache = URL(filePath: "/Users/me/Library/Application Support/AI Studio/models")
-        let arguments = LocalEngine.arguments(for: EngineSettings(model: "Qwen/Qwen3-4B", quantization: "4", contextLength: 32768), port: 51234, cache: cache)
-        #expect(arguments == ["serve", "--host", "127.0.0.1", "-p", "51234", "--no-ui", "--hf-cache", cache.path(percentEncoded: false),
-                              "-m", "Qwen/Qwen3-4B", "--quant", "4"])
-        let plain = LocalEngine.arguments(for: EngineSettings(model: "/models/mine", quantization: nil), port: 1, cache: cache)
-        #expect(!plain.contains("--quant") && !plain.contains("--max-model-len"))
+    @Test func migratesLocalChoicesWithoutChangingOtherProviders() throws {
+        let suite = "migration-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let keys = ["provider", "agent.dev.provider", "inline"]
+        for key in keys { defaults.set("localEngine", forKey: key) }
+        defaults.set("base", forKey: "agent.dev.model")
+        defaults.set("base", forKey: "inlineModel")
+        defaults.set("other", forKey: "agent.review.provider")
+        defaults.set("kept", forKey: "agent.review.model")
+        defaults.set("chosen.gguf", forKey: "model.llamaCpp")
+        for _ in 0..<2 {
+            EngineSettings.migratePreferences(in: defaults, providerKey: "provider", inlineProviderKey: "inline",
+                                              inlineModelKey: "inlineModel", provider: "llamaCpp")
+        }
+        for key in keys { #expect(defaults.string(forKey: key) == "llamaCpp") }
+        #expect(defaults.string(forKey: "agent.dev.model") == nil)
+        #expect(defaults.string(forKey: "inlineModel") == nil)
+        #expect(defaults.string(forKey: "agent.review.model") == "kept")
+        #expect(defaults.string(forKey: "model.llamaCpp") == "chosen.gguf")
     }
 
     @Test func readsTheServedModelAndPlainLogLines() {
@@ -182,10 +108,10 @@ import Updates
     }
 
     @Test func servesAGGUFOnTheLoopbackWithOneSlot() {
-        let fromHub = LocalEngine.llamaArguments(for: EngineSettings(model: "ggml-org/gpt-oss-20b-GGUF", quantization: nil), port: 5000)
+        let fromHub = LocalEngine.llamaArguments(for: EngineSettings(model: "ggml-org/gpt-oss-20b-GGUF"), port: 5000)
         #expect(fromHub.starts(with: ["--host", "127.0.0.1", "--port", "5000", "--no-ui", "-np", "1", "-c", "32768"]))
         #expect(fromHub.suffix(2) == ["-hf", "ggml-org/gpt-oss-20b-GGUF"])
-        let file = LocalEngine.llamaArguments(for: EngineSettings(model: "/models/a.gguf", quantization: nil, contextLength: 16384), port: 5000)
+        let file = LocalEngine.llamaArguments(for: EngineSettings(model: "/models/a.gguf", contextLength: 16384), port: 5000)
         #expect(file.contains("16384") && file.suffix(2) == ["-m", "/models/a.gguf"])
     }
 }
@@ -202,10 +128,10 @@ struct LiveLlamaTests {
             try await LlamaInstaller.tool().install(try await LlamaInstaller.tool().latest())
         }
         let model = environment["STUDIO_LLAMA_MODEL"] ?? EngineSettings.suggestedGGUF[0]
-        let backend = LocalEngineBackend(engine: .llamacpp, quantization: nil, contextLength: nil)
+        let backend = LocalEngineBackend(contextLength: nil)
         defer { LocalEngine.llama.stop() }
         let started = ContinuousClock.now
-        _ = try await LocalEngine.llama.endpoint(for: EngineSettings(model: model, quantization: nil))
+        _ = try await LocalEngine.llama.endpoint(for: EngineSettings(model: model))
         print("LLAMA ready after \(ContinuousClock.now - started), memory \(LocalEngine.llama.memoryFootprint.map { $0 / 1_048_576 } ?? 0) MB")
         for round in 1...2 {
             let check = try await ModelCheck.run(backend, model: model)

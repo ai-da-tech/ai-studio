@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "GGUF": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GGUF"
+          }
+        }
+      }
+    },
+    "GGUF models on Hugging Face": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели GGUF на Hugging Face"
+          }
+        }
+      }
+    },
+    "Choose one GGUF file to download. For split models, use Add a GGUF with the repository ID.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите один файл GGUF для загрузки. Для моделей из нескольких частей укажите ID репозитория в поле «Добавить GGUF»."
+          }
+        }
+      }
+    },
+    "No standalone GGUF file found.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отдельных файлов GGUF не найдено."
+          }
+        }
+      }
+    },
+    "Run loads the selected GGUF. The circle marks the default model for agents.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кнопка «Запустить» загружает выбранный GGUF. Кружком отмечена модель по умолчанию для агентов."
+          }
+        }
+      }
+    },
+    "Install llama.cpp…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить llama.cpp…"
+          }
+        }
+      }
+    },
+    "Agents use this model: on llama.cpp, unless an agent has its own": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Агенты используют эту модель через llama.cpp, если у них нет своей"
+          }
+        }
+      }
+    },
+    "llama.cpp · not downloaded yet: it downloads with the first run": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "llama.cpp · модель скачается при первом запуске"
+          }
+        }
+      }
+    },
     "Generate Tests": {
       "localizations": {
         "ru": {
@@ -13187,16 +13267,6 @@
         }
       }
     },
-    "Agents use it once “On this Mac · mistral.rs” is the provider above, or an agent’s own.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агенты работают на ней, когда «On this Mac · mistral.rs» выбран провайдером выше или собственным провайдером агента."
-          }
-        }
-      }
-    },
     "As the model and memory allow": {
       "localizations": {
         "ru": {
@@ -13433,16 +13503,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что нового"
-          }
-        }
-      }
-    },
-    "mistral.rs runs open models on Apple silicon's GPU, privately and offline once a model is downloaded. Choose “On this Mac · mistral.rs” as the provider and a Hugging Face model, such as %@; it starts with the first request and stops when AI Studio quits.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mistral.rs запускает открытые модели на GPU Apple silicon — приватно и без сети, когда модель скачана. Выберите провайдер «On this Mac · mistral.rs» и модель с Hugging Face, например %@; движок запускается с первым запросом и останавливается при выходе из AI Studio."
           }
         }
       }
@@ -17868,16 +17928,6 @@
         }
       }
     },
-    "“Use” makes it the model agents run here when “On this Mac · mistral.rs” is their provider — and that the default provider. An agent can have it as its own on the Agents page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Использовать» делает её моделью, на которой здесь работают агенты с провайдером «On this Mac · mistral.rs», а этот провайдер — провайдером по умолчанию. Агенту её можно задать отдельно на странице «Агенты»."
-          }
-        }
-      }
-    },
     "Its files are deleted from this Mac; it can be downloaded again.": {
       "localizations": {
         "ru": {
@@ -17998,16 +18048,6 @@
         }
       }
     },
-    "Models that generate text, with weights in safetensors, most downloaded first. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модели, генерирующие текст, с весами в safetensors, самые скачиваемые сверху. Движок квантует их при загрузке, так что 16-битной модели на 8B параметров при 4 битах нужно около 6 ГБ."
-          }
-        }
-      }
-    },
     "Access asked": {
       "localizations": {
         "ru": {
@@ -18024,16 +18064,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скрыть"
-          }
-        }
-      }
-    },
-    "This model has no weights in safetensors, which the engine loads.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "У этой модели нет весов в safetensors, которые загружает движок."
           }
         }
       }
@@ -18164,16 +18194,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открытые модели работают на GPU этого Мака, ничего не отправляя наружу: найдите модель на Hugging Face, скачайте и используйте здесь или для одного агента."
-          }
-        }
-      }
-    },
-    "mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context above, and stops when AI Studio quits.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mistral.rs запускает модели на GPU Apple silicon, локально и без сети. Он стартует с первым запросом — с выбранной моделью, квантизацией и контекстом выше — и останавливается, когда AI Studio закрывается."
           }
         }
       }
@@ -25502,42 +25522,12 @@
         }
       }
     },
-    "Doesn't load it: it loads safetensors only": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не загрузит: загружает только safetensors"
-          }
-        }
-      }
-    },
-    "Doesn't load it: already quantized (%@), it loads 16-bit weights and quantizes them itself": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не загрузит: модель уже квантована (%@), а движок берёт 16-битные веса и квантует их сам"
-          }
-        }
-      }
-    },
     "Loads its weights as they are": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Загружает веса как есть"
-          }
-        }
-      }
-    },
-    "Quantizes it to %@ bits as it loads it": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Квантует до %@ бит при загрузке"
           }
         }
       }
@@ -26698,16 +26688,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ничего не найдено."
-          }
-        }
-      }
-    },
-    "Models that generate text, with weights in safetensors; models already quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out. The engine quantizes them as it loads them, so a 16-bit model of 8B parameters needs about 6 GB at 4 bits.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модели, генерирующие текст, с весами в safetensors; уже квантованные где-то ещё (MLX, GGUF, AWQ, FP8…) не показываются. Движок квантует модель при загрузке, так что 16-битной модели на 8B параметров при 4 битах нужно около 6 ГБ."
           }
         }
       }
@@ -46644,16 +46624,6 @@
         }
       }
     },
-    "mistral.rs runs the models on Apple silicon's GPU, privately and offline. It starts with the first request, with the model in use and the quantization and context below, and stops when AI Studio quits.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "mistral.rs запускает модели на GPU Apple silicon — приватно и офлайн. Он стартует с первым запросом, с выбранной моделью, квантованием и контекстом ниже, и останавливается при выходе из AI Studio."
-          }
-        }
-      }
-    },
     "“Use” on a model runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.": {
       "localizations": {
         "ru": {
@@ -46714,16 +46684,6 @@
         }
       }
     },
-    "An agent with a model of its own keeps it: that is set on the Agents page. Only one model is in memory at a time; running one stops the other engine.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агент со своей моделью остаётся на ней — это задаётся на странице «Агенты». В памяти одновременно только одна модель: запуск одной останавливает другой движок."
-          }
-        }
-      }
-    },
     "Choose a Model…": {
       "localizations": {
         "ru": {
@@ -46744,16 +46704,6 @@
         }
       }
     },
-    "Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp's GGUF models are chosen on Engines → llama.cpp.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Все найденные здесь модели — для mistral.rs: они генерируют текст и хранят веса в safetensors, которые mistral.rs квантует при загрузке — 16-битной модели на 8B параметров в 4 битах нужно около 6 ГБ. Уже квантованные модели (MLX, GGUF, AWQ, FP8…) не показываются; GGUF-модели для llama.cpp выбираются на вкладке «Движки» → llama.cpp."
-          }
-        }
-      }
-    },
     "Find More…": {
       "localizations": {
         "ru": {
@@ -46764,32 +46714,12 @@
         }
       }
     },
-    "Find on Hugging Face · for mistral.rs": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Поиск на Hugging Face · для mistral.rs"
-          }
-        }
-      }
-    },
     "Models in GGUF": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Модели в GGUF"
-          }
-        }
-      }
-    },
-    "Models in safetensors": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модели в safetensors"
           }
         }
       }
@@ -46830,26 +46760,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запускает GGUF-модели, квантованные заранее"
-          }
-        }
-      }
-    },
-    "Runs on mistral.rs": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запускается в mistral.rs"
-          }
-        }
-      }
-    },
-    "Runs safetensors models on the GPU, quantizing them as it loads": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Запускает модели safetensors на GPU, квантуя их при загрузке"
           }
         }
       }
@@ -50499,12 +50409,12 @@
         }
       }
     },
-    "Dictate: transcribed on this Mac. The language and the glossary are in Settings → General.": {
+    "Dictate: transcribed on this Mac. The language and the glossary are in Settings → Dictation.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Диктовать: расшифровывается на этом Mac. Язык и глоссарий — в Настройках → Общее."
+            "value": "Диктовать: расшифровывается на этом Mac. Язык и глоссарий — в Настройках → Диктовка."
           }
         }
       }
@@ -50575,16 +50485,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Найти на Hugging Face…"
-          }
-        }
-      }
-    },
-    "The circle marks the model agents use on this Mac; Run loads it now. Only one model is in memory at a time: running one stops the other engine.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Кружок отмечает модель, которую агенты используют на этом Маке; «Запустить» загружает её сейчас. В памяти одна модель: запуск одной останавливает другой движок."
           }
         }
       }
@@ -52369,26 +52269,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбирается в Провайдеры → Модель по умолчанию; агент со своей моделью остаётся с ней: она задаётся на странице «Агенты»."
-          }
-        }
-      }
-    },
-    "Every model found here is for mistral.rs: it generates text and has its weights in safetensors, which mistral.rs quantizes as it loads them — a 16-bit model of 8B parameters needs about 6 GB at 4 bits. Models quantized elsewhere (MLX, GGUF, AWQ, FP8…) are left out; llama.cpp’s GGUF models are added on My Models → Add a GGUF.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Все найденные здесь модели — для mistral.rs: они генерируют текст и хранят веса в safetensors, которые mistral.rs квантует при загрузке — 16-битной модели на 8B параметров в 4 битах нужно около 6 ГБ. Уже квантованные модели (MLX, GGUF, AWQ, FP8…) не показываются; GGUF-модели для llama.cpp добавляются в «Мои модели» → «Добавить GGUF»."
-          }
-        }
-      }
-    },
-    "Models for mistral.rs on Hugging Face": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модели для mistral.rs на Hugging Face"
           }
         }
       }

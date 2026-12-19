@@ -9,7 +9,7 @@ public struct HubModel: Sendable, Hashable, Identifiable {
     /// Its files are shared only with those its owner let in.
     public let isGated: Bool
     public let tags: [String]
-    /// How many parameters its safetensors hold, when Hugging Face says.
+    /// How many parameters its GGUF metadata reports, when Hugging Face says.
     public let parameters: Int64?
 
     public init(id: String, downloads: Int = 0, likes: Int = 0, isGated: Bool = false, tags: [String] = [], parameters: Int64? = nil) {
@@ -32,12 +32,6 @@ public struct HubModel: Sendable, Hashable, Identifiable {
 
     public var owner: String { id.split(separator: "/").first.map(String.init) ?? "" }
     public var name: String { id.split(separator: "/").last.map(String.init) ?? id }
-    /// Weights quantized elsewhere — for MLX, AWQ, GPTQ, FP8 and the like — which the engine on a Mac doesn't load;
-    /// it quantizes the model's own weights as it loads them instead.
-    public var isPrequantized: Bool {
-        !Set(tags.map { $0.lowercased() }).isDisjoint(with: ["mlx", "awq", "gptq", "fp8", "4-bit", "8-bit", "bitsandbytes", "compressed-tensors", "exl2", "gguf"])
-    }
-
     /// Its licence, from its tags, such as `apache-2.0`.
     public var license: String? { tags.first { $0.hasPrefix("license:") }.map { String($0.dropFirst("license:".count)) } }
 }
@@ -96,8 +90,7 @@ public struct HubError: LocalizedError, Sendable {
     public var errorDescription: String? { message }
 }
 
-/// Hugging Face's public API: models that generate text with weights in safetensors, which the engine loads,
-/// and the files of one.
+/// Hugging Face text generation models published in GGUF format.
 public enum ModelHub {
     public static let site = URL(string: "https://huggingface.co")!
 
@@ -126,7 +119,7 @@ public enum ModelHub {
     private static func page(_ url: URL) async throws -> HubPage {
         let (data, response) = try await get(url)
         let link = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Link")
-        return HubPage(models: try parseSearch(data).filter { !$0.isPrequantized }, next: link.flatMap(nextLink))
+        return HubPage(models: try parseSearch(data), next: link.flatMap(nextLink))
     }
 
     /// The `rel="next"` URL of a `Link` header, when it is Hugging Face's.
@@ -143,10 +136,10 @@ public enum ModelHub {
         var components = URLComponents(url: site.appending(path: "api/models"), resolvingAgainstBaseURL: false)!
         // The task, not a tag: embedding and reranking models carry the `text-generation` tag too, though they
         // don't write text (Qwen3-Embedding showed up in the list, 2026-12-15).
-        var items = [URLQueryItem(name: "pipeline_tag", value: "text-generation"), URLQueryItem(name: "filter", value: "safetensors"),
+        var items = [URLQueryItem(name: "pipeline_tag", value: "text-generation"), URLQueryItem(name: "filter", value: "gguf"),
                      URLQueryItem(name: "sort", value: sort.rawValue), URLQueryItem(name: "limit", value: String(limit))]
         // Asking for one field asks for all wanted: the parameters come only this way.
-        items += ["downloads", "likes", "gated", "tags", "safetensors"].map { URLQueryItem(name: "expand[]", value: $0) }
+        items += ["downloads", "likes", "gated", "tags", "gguf"].map { URLQueryItem(name: "expand[]", value: $0) }
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty { items.append(URLQueryItem(name: "search", value: trimmed)) }
         components.queryItems = items
@@ -168,20 +161,14 @@ public enum ModelHub {
         site.appending(path: "\(id)/resolve/main/\(path)")
     }
 
-    /// What the engine needs of a model's files: its configuration, tokenizer and safetensors weights; not its
-    /// readme, licence or other formats. Empty when it has no safetensors.
-    public static func needed(_ files: [HubFile]) -> [HubFile] {
-        guard files.contains(where: { $0.path.hasSuffix(".safetensors") }) else { return [] }
-        let kept: Set<String> = ["json", "safetensors", "txt", "model", "jinja", "tiktoken"]
-        return files.filter { file in
+    /// One standalone file per variant. Exclude projectors, adapters and multipart weights.
+    public static func variants(_ files: [HubFile]) -> [HubFile] {
+        files.filter { file in
             let name = file.path.lowercased()
-            return !name.contains("/") && kept.contains((name as NSString).pathExtension) && !name.hasPrefix("readme")
-        }
-    }
-
-    /// Bytes the weights take on disk.
-    public static func weightsSize(_ files: [HubFile]) -> Int64 {
-        files.filter { $0.path.hasSuffix(".safetensors") }.reduce(0) { $0 + $1.size }
+            return file.size > 0 && name.hasSuffix(".gguf") && !name.contains("/") && !name.hasPrefix(".")
+                && !name.contains("mmproj") && !name.contains("adapter")
+                && !name.contains(/-\d{5}-of-\d{5}\.gguf$/)
+        }.sorted { $0.size < $1.size }
     }
 
     static func parseSearch(_ data: Data) throws -> [HubModel] {
@@ -192,7 +179,7 @@ public enum ModelHub {
             let gated = (item["gated"] as? String).map { !$0.isEmpty } ?? (item["gated"] as? Bool ?? false)
             return HubModel(id: id, downloads: item["downloads"] as? Int ?? 0, likes: item["likes"] as? Int ?? 0, isGated: gated,
                             tags: item["tags"] as? [String] ?? [],
-                            parameters: ((item["safetensors"] as? [String: Any])?["total"] as? NSNumber)?.int64Value)
+                            parameters: ((item["gguf"] as? [String: Any])?["total"] as? NSNumber)?.int64Value)
         }
     }
 

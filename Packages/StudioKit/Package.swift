@@ -60,7 +60,7 @@ let package = Package(
         .library(name: "LanguageServers", targets: ["LanguageServers"]),
         // Terminals inside AI Studio: a shell on this Mac, an SSH host or in a sandbox, in SwiftTerm's view.
         .library(name: "Terminals", targets: ["Terminals"]),
-        // Models on this Mac: mistral.rs, downloaded from its releases and checked, serving one model on the loopback.
+        // Models on this Mac: llama.cpp, downloaded from its releases and checked, serving one model on the loopback.
         .library(name: "LocalInference", targets: ["LocalInference"]),
         // A Docker Engine on this Mac without Docker Desktop: Lima's machine, and Docker's API over its socket.
         .library(name: "Containers", targets: ["Containers"]),

@@ -15,7 +15,7 @@ public enum HostTerminal {
         }
     }
 
-    /// The shell chosen in Settings → Editor → Terminal for new terminals on this Mac; empty is the account's own.
+    /// The shell chosen in Settings → Terminal for new terminals on this Mac; empty is the account's own.
     public static let shellKey = "TerminalShell"
 
     /// The shell new terminals on this Mac start: the one chosen in Settings, if it is still there, else the account's.

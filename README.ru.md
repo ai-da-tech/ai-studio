@@ -49,7 +49,7 @@
 
 | Область | Примеры |
 | --- | --- |
-| Локальные модели | Ollama, LM Studio, llama.cpp, mistral.rs |
+| Локальные модели | Ollama, LM Studio, llama.cpp |
 | Отладка | Swift, Go, Python, JavaScript, TypeScript, Rust, C/C++, C#, Java, Kotlin, Dart и Flutter |
 | Данные | PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse, Redis, MongoDB |
 | Инфраструктура | Docker, Kubernetes, Kafka, RabbitMQ, S3, Vault, Prometheus, Grafana, Sentry |

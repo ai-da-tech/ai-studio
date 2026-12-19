@@ -13,7 +13,7 @@ struct EditorTarget {
 /// The editor beside AI Studio's own that files open in, chosen in Settings → Editor from those installed;
 /// none by default. Editors with a link scheme open at the line; the others open the file.
 enum ExternalEditor {
-    struct App: Identifiable, Hashable {
+    struct App: Identifiable, Hashable, Sendable {
         /// The bundle identifier, or `gram` for ai-editor, found by the app that takes its links.
         let id: String
         let name: String
@@ -50,7 +50,7 @@ enum ExternalEditor {
     ]
 
     /// The editors on this Mac: ai-editor when an app takes `gram://` links, then the known ones installed.
-    @MainActor static var installed: [App] {
+    static var installed: [App] {
         var apps: [App] = []
         if let probe = URL(string: "\(EditorLink.scheme)://file/"), let url = NSWorkspace.shared.urlForApplication(toOpen: probe) {
             apps.append(App(id: gram, name: "ai-editor", url: url))

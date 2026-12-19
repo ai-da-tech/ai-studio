@@ -2,10 +2,7 @@ import LocalInference
 import StudioArt
 import SwiftUI
 
-/// All that is known of a model, as rows of a form: what it is (architecture, parameters, experts), how its weights
-/// are stored (format, precision, quantized for MLX and the like) and whether the engine here loads them, the context
-/// it was trained for, its sizes, and what it needs of memory — its weights at each quantization, and the cache a
-/// context fills.
+/// Architecture, context and memory estimates from the model configuration.
 struct ModelSpecView: View {
     let spec: ModelSpec
     /// The weights' formats, from the repository's or the folder's file names.
@@ -13,8 +10,7 @@ struct ModelSpecView: View {
     /// Bytes on disk, for a model on this Mac.
     var disk: Int64?
     var license: String?
-    @AppStorage(LocalEngineOptions.quantizationKey) private var quantization = "4"
-    @AppStorage(LocalEngineOptions.contextKey) private var contextLength = 0
+    @AppStorage(LocalEngineOptions.llamaContextKey) private var contextLength = 0
 
     var body: some View {
         if spec.architecture != nil || spec.modelType != nil {
@@ -35,19 +31,6 @@ struct ModelSpecView: View {
                     Text("\(ByteCountFormatter.string(fromByteCount: disk, countStyle: .file)) on disk")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            }
-        }
-        LabeledContent("Engine") {
-            if !formats.isEmpty && !formats.contains("safetensors") {
-                Text("Doesn't load it: it loads safetensors only").foregroundStyle(StudioColor.failure)
-            } else if let quantized = spec.quantization {
-                Text("Doesn't load it: already quantized (\(quantized.method.uppercased())), it loads 16-bit weights and quantizes them itself")
-                    .foregroundStyle(StudioColor.waiting)
-                    .multilineTextAlignment(.trailing)
-            } else if quantization.isEmpty {
-                Text("Loads its weights as they are")
-            } else {
-                Text("Quantizes it to \(quantization) bits as it loads it")
             }
         }
         if let context = spec.context {
@@ -77,19 +60,6 @@ struct ModelSpecView: View {
         if let vocabulary = spec.vocabulary {
             LabeledContent("Vocabulary") {
                 Text("\(vocabulary.formatted()) tokens")
-            }
-        }
-        if let parameters = spec.parameterCount {
-            LabeledContent("Memory for the weights") {
-                HStack(spacing: 10) {
-                    ForEach(["4", "6", "8", ""], id: \.self) { bits in
-                        let bytes = MemoryEstimate.weightBytes(parameters: parameters, quantization: bits.isEmpty ? nil : bits)
-                        Text(verbatim: "\(bits.isEmpty ? "16" : bits)-bit \(memory(bytes))")
-                            .fontWeight(bits == quantization ? .semibold : .regular)
-                            .foregroundStyle(bits == quantization ? .primary : .secondary)
-                    }
-                }
-                .monospacedDigit()
             }
         }
         if let max = spec.context, spec.cacheBytes(tokens: 1) != nil {

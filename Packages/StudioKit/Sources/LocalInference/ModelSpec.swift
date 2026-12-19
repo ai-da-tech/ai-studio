@@ -127,9 +127,6 @@ public struct ModelSpec: Sendable, Equatable {
         return Int64(Double(total) - expertWeights * Double(experts - perToken))
     }
 
-    /// Whether the engine on this Mac (mistral.rs, which quantizes 16-bit safetensors as it loads them) can load it.
-    public var engineLoads: Bool { quantization == nil }
-
     /// "4-bit MLX, group 64", "BF16", "8-bit FP8".
     public var precision: String? {
         if let quantization {
@@ -198,12 +195,5 @@ public struct ModelSpec: Sendable, Equatable {
         if paths.contains(where: { $0.hasSuffix(".bin") && $0.contains("pytorch_model") }) { formats.append("PyTorch .bin") }
         if paths.contains(where: { $0.hasSuffix(".onnx") }) { formats.append("ONNX") }
         return formats
-    }
-}
-
-extension MemoryEstimate {
-    /// The weights alone of `parameters` at the engine's `--quant` (nil: 16-bit), without the cache and buffers.
-    public static func weightBytes(parameters count: Int64, quantization: String?) -> Int64 {
-        bytes(parameters: count, quantization: quantization) - 1_500_000_000
     }
 }

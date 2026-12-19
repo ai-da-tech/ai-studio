@@ -121,7 +121,7 @@ private struct RecordBar: View {
                     Toggle("Keep the Audio", isOn: $calls.keepsAudio)
                     Toggle("Offer to Record Calls", isOn: $offers)
                     Divider()
-                    Button("Language and Glossary…") { SettingsPage.general.open(with: openSettings) }
+                    Button("Language and Glossary…") { SettingsPage.dictation.open(with: openSettings) }
                 } label: {
                     Label("Options", systemImage: "slider.horizontal.3")
                 }

@@ -4,7 +4,7 @@ import StudioArt
 import SwiftUI
 
 /// Speaking instead of typing: the microphone transcribed on this Mac by Speech's analyzer, in the language and
-/// with the glossary set in Settings → General; what is said is added to the text as it is finalized. Nothing leaves the Mac.
+/// with the glossary set in Settings → Dictation; what is said is added to the text as it is finalized. Nothing leaves the Mac.
 @MainActor
 @Observable
 final class Dictation {
@@ -114,7 +114,7 @@ struct DictationButton: View {
             }
             .buttonStyle(.borderless)
             .disabled(dictation.state == .starting || dictation.state == .stopping)
-            .help(dictation.isOn ? Text("Stop Dictating") : Text("Dictate: transcribed on this Mac. The language and the glossary are in Settings → General."))
+            .help(dictation.isOn ? Text("Stop Dictating") : Text("Dictate: transcribed on this Mac. The language and the glossary are in Settings → Dictation."))
             .accessibilityLabel(dictation.isOn ? Text("Stop Dictating") : Text("Dictate"))
         }
         .onDisappear { dictation.stop() }

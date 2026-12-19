@@ -3,7 +3,7 @@ import CodeEditing
 import Providers
 import Foundation
 
-/// AI suggestions in the code editor: the provider and model chosen in Settings → Editor asked to fill in the code
+/// AI suggestions in the code editor: the provider and model chosen in Settings → Code Completion asked to fill in the code
 /// at the cursor. Off until turned on there; the model is the user's choice, as every model in AI Studio is.
 enum InlineSuggestions {
     static let providerKey = "InlineAIProvider"

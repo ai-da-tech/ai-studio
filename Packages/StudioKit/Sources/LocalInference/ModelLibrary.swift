@@ -11,22 +11,20 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     public let size: Int64
     /// Downloaded by the engine on a first request, not from the library.
     public let isCached: Bool
-    /// The engine that runs it: mistral.rs for safetensors, llama.cpp for GGUF.
-    public var engine: EngineKind = .mistralrs
     /// A GGUF's quantization, read from its file's name (`Q4_K_M`), when there is one to name.
     public var quantization: String?
 
-    /// What the provider's model is set to: its id, which the engine runs from the library's folder when it is there
-    /// (`ModelLibrary.resolve`) and from its cache otherwise.
-    /// A GGUF model is its repository, with its quantization after it when one was downloaded.
-    public var engineModel: String { quantization.map { "\(id):\($0)" } ?? id }
+    public var localFile: URL? = nil
+    public var engineModel: String {
+        localFile?.path(percentEncoded: false) ?? quantization.map { "\(id):\($0)" } ?? id
+    }
     public var name: String { id.split(separator: "/").last.map(String.init) ?? id }
 }
 
-/// The models on this Mac, in `AI Studio/models`: those downloaded here under `library/<owner>/<name>`, and those
+/// The models on this Mac, in `AI Studio/models/gguf`: those downloaded here under `library/<owner>/<name>`, and those
 /// the engine downloaded into its cache (`models--owner--name`).
 public enum ModelLibrary {
-    public static var folder: URL { LocalEngine.modelsFolder.appending(path: "library") }
+    public static var folder: URL { LocalEngine.llamaModelsFolder.appending(path: "library") }
 
     public static func folder(for id: String, in library: URL = folder) -> URL { library.appending(path: id) }
     /// Where a download collects its files until all of them are there.
@@ -36,19 +34,17 @@ public enum ModelLibrary {
     public static func models(in root: URL = LocalEngine.modelsFolder) -> [LocalModel] {
         let files = FileManager.default
         var found: [LocalModel] = []
-        let library = root.appending(path: "library")
-        for owner in (try? files.contentsOfDirectory(at: library, includingPropertiesForKeys: nil)) ?? [] where !owner.lastPathComponent.hasPrefix(".") {
-            for model in (try? files.contentsOfDirectory(at: owner, includingPropertiesForKeys: nil)) ?? []
-            where model.pathExtension != "partial" && files.fileExists(atPath: model.appending(path: "config.json").path(percentEncoded: false)) {
-                found.append(LocalModel(id: owner.lastPathComponent + "/" + model.lastPathComponent, folder: model, size: size(of: model), isCached: false))
+        let library = root.appending(path: "gguf/library")
+        for owner in (try? files.contentsOfDirectory(at: library, includingPropertiesForKeys: nil)) ?? [] {
+            for model in (try? files.contentsOfDirectory(at: owner, includingPropertiesForKeys: nil)) ?? [] where model.pathExtension != "partial" {
+                let contents = (try? files.contentsOfDirectory(at: model, includingPropertiesForKeys: nil)) ?? []
+                guard let file = contents.first(where: { $0.pathExtension.lowercased() == "gguf" }) else { continue }
+                found.append(LocalModel(id: owner.lastPathComponent + "/" + model.lastPathComponent, folder: model,
+                                        size: size(of: model), isCached: false,
+                                        quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent), localFile: file))
             }
         }
-        // The cache keeps `models--Qwen--Qwen3-4B`; a model with a `/` in its name doesn't exist on Hugging Face.
-        for entry in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [] where entry.lastPathComponent.hasPrefix("models--") {
-            let parts = entry.lastPathComponent.dropFirst("models--".count).components(separatedBy: "--")
-            guard parts.count >= 2 else { continue }
-            found.append(LocalModel(id: parts[0] + "/" + parts.dropFirst().joined(separator: "--"), folder: entry, size: size(of: entry), isCached: true))
-        }
+        let downloaded = Set(found.map(\.id))
         // llama.cpp's cache, `gguf/models--owner--repo`: a model once a .gguf file is there, not while it downloads.
         for entry in (try? files.contentsOfDirectory(at: root.appending(path: "gguf"), includingPropertiesForKeys: nil)) ?? []
         where entry.lastPathComponent.hasPrefix("models--") {
@@ -56,9 +52,9 @@ public enum ModelLibrary {
             guard parts.count >= 2 else { continue }
             let ggufs = (files.enumerator(at: entry.appending(path: "snapshots"), includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
                 .filter { $0.pathExtension == "gguf" }
-            guard let file = ggufs.first else { continue }
+            guard !downloaded.contains(parts[0] + "/" + parts.dropFirst().joined(separator: "--")), let file = ggufs.first else { continue }
             found.append(LocalModel(id: parts[0] + "/" + parts.dropFirst().joined(separator: "--"), folder: entry, size: size(of: entry), isCached: true,
-                                    engine: .llamacpp, quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent)))
+                                    quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent)))
         }
         return found.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
@@ -71,15 +67,6 @@ public enum ModelLibrary {
         return (upper.hasPrefix("Q") || upper.hasPrefix("IQ")) && upper.dropFirst(upper.hasPrefix("IQ") ? 2 : 1).first?.isNumber == true ? last : nil
     }
 
-    /// What the engine loads for a model: its folder in the library when it was downloaded there, else as given — a
-    /// Hugging Face id it downloads into its cache, or a folder.
-    public static func resolve(_ model: String, in library: URL = folder) -> String {
-        guard !model.hasPrefix("/"), model.split(separator: "/").count == 2 else { return model }
-        let local = library.appending(path: model)
-        guard FileManager.default.fileExists(atPath: local.appending(path: "config.json").path(percentEncoded: false)) else { return model }
-        let path = local.path(percentEncoded: false)
-        return path.hasSuffix("/") ? String(path.dropLast()) : path
-    }
 
     public static func remove(_ model: LocalModel) throws {
         try FileManager.default.removeItem(at: model.folder)
@@ -105,30 +92,12 @@ public enum ModelLibrary {
     }
 }
 
-/// How much memory a model needs to run, roughly: its weights as the engine quantizes them, and room for the rest.
+/// How much memory a model needs to run, roughly: its weights on disk, and room for the rest.
 public enum MemoryEstimate {
     public enum Fit: Sendable, Equatable { case fits, tight, tooLarge }
 
-    /// `weights` are bytes of safetensors, taken as 16-bit; `quantization` as the engine's `--quant` (nil: as they are).
-    public static func bytes(weights: Int64, quantization: String?) -> Int64 {
-        bytes(parameters: weights / 2, quantization: quantization)
-    }
-
-    /// For a model of `parameters`, quantized as the engine's `--quant` says (nil: 16-bit as they come).
-    public static func bytes(parameters count: Int64, quantization: String?) -> Int64 {
-        let parameters = Double(count)
-        let perParameter: Double = switch quantization {
-        case "2": 0.33
-        case "3": 0.45
-        case "4": 0.57
-        case "5": 0.69
-        case "6": 0.82
-        case "8": 1.07
-        default: 2
-        }
-        // The cache for the context, the engine and the buffers around them.
-        return Int64(parameters * perParameter) + 1_500_000_000
-    }
+    /// GGUF weights are already quantized. Allow additional room for context and buffers.
+    public static func bytes(weights: Int64) -> Int64 { weights + 1_500_000_000 }
 
     /// Whether `needed` fits next to everything else in `memory`: GPU memory on Apple silicon is the same memory.
     public static func fit(_ needed: Int64, memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Fit {
@@ -158,6 +127,7 @@ public final class ModelDownloads {
         public let total: Int64
         public var done: Int64
         public var state: State
+        public let files: [HubFile]
         public var fraction: Double { total > 0 ? min(1, Double(done) / Double(total)) : 0 }
     }
 
@@ -170,17 +140,15 @@ public final class ModelDownloads {
 
     public func download(_ id: String, files: [HubFile]) {
         guard tasks[id] == nil else { return }
-        let needed = ModelHub.needed(files)
-        jobs[id] = Job(id: id, total: needed.reduce(0) { $0 + $1.size }, done: 0, state: .downloading)
-        guard !needed.isEmpty else {
-            jobs[id]?.state = .failed(String(localized: "This model has no weights in safetensors, which the engine loads."))
-            return
-        }
+        let parts = id.components(separatedBy: "/")
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }),
+              files.count == 1, ModelHub.variants(files) == files else { return }
+        jobs[id] = Job(id: id, total: files[0].size, done: 0, state: .downloading, files: files)
         // The session hears hundreds of chunks a second; each one shown redrew the whole Models page.
         let gate = ProgressGate(every: .milliseconds(250))
         tasks[id] = Task { [weak self] in
             do {
-                try await Self.fetch(id, files: needed) { done in
+                try await Self.fetch(id, file: files[0]) { done in
                     guard gate.allows() else { return }
                     Task { @MainActor in self?.jobs[id]?.done = done }
                 } checking: {
@@ -210,40 +178,30 @@ public final class ModelDownloads {
         if tasks[id] == nil { jobs[id] = nil }
     }
 
-    /// Downloads a model's files into `library` (the library's own folder unless given), returning its folder.
-    @discardableResult
-    nonisolated static func fetch(_ id: String, files: [HubFile], into library: URL = ModelLibrary.folder,
-                                  progress: @escaping @Sendable (Int64) -> Void = { _ in },
-                                  checking: @escaping @Sendable () -> Void = {}) async throws -> URL {
+    /// Publish only the selected GGUF after verifying the file.
+    nonisolated static func fetch(_ id: String, file: HubFile, into library: URL = ModelLibrary.folder,
+                                  progress: @escaping @Sendable (Int64) -> Void,
+                                  checking: @escaping @Sendable () -> Void) async throws {
         let manager = FileManager.default
+        let downloaded = try await FileDownload.fetch(ModelHub.url(of: file.path, in: id), progress: progress)
+        defer { try? manager.removeItem(at: downloaded) }
+        try Task.checkCancellation()
+        if let expected = file.sha256 {
+            checking()
+            let actual = try await Task.detached { try ModelLibrary.sha256(of: downloaded) }.value
+            guard actual == expected else {
+                throw HubError(String(localized: "\(file.path) didn't download whole: its SHA-256 isn't the one Hugging Face keeps."))
+            }
+        }
+        let handle = try FileHandle(forReadingFrom: downloaded)
+        defer { try? handle.close() }
+        guard try handle.read(upToCount: 4) == Data("GGUF".utf8),
+              try handle.seekToEnd() == UInt64(file.size) else { throw CocoaError(.fileReadCorruptFile) }
+        try Task.checkCancellation()
         let partial = ModelLibrary.partialFolder(for: id, in: library)
         try manager.createDirectory(at: partial, withIntermediateDirectories: true)
-        var done: Int64 = 0
-        for file in files {
-            try Task.checkCancellation()
-            let target = partial.appending(path: file.path)
-            let existing = (try? manager.attributesOfItem(atPath: target.path(percentEncoded: false))[.size] as? NSNumber)?.int64Value
-            if existing != file.size {
-                let base = done
-                let downloaded = try await FileDownload.fetch(ModelHub.url(of: file.path, in: id)) { written in progress(base + written) }
-                if file.sha256 != nil { checking() }
-                if let expected = file.sha256 {
-                    let actual = try await Task.detached { try ModelLibrary.sha256(of: downloaded) }.value
-                    guard actual == expected else {
-                        try? manager.removeItem(at: downloaded)
-                        throw HubError(String(localized: "\(file.path) didn't download whole: its SHA-256 isn't the one Hugging Face keeps."))
-                    }
-                }
-                try? manager.removeItem(at: target)
-                try manager.moveItem(at: downloaded, to: target)
-            }
-            done += file.size
-            progress(done)
-        }
-        let folder = ModelLibrary.folder(for: id, in: library)
-        try? manager.removeItem(at: folder)
-        try manager.moveItem(at: partial, to: folder)
-        return folder
+        try manager.moveItem(at: downloaded, to: partial.appending(path: file.path))
+        try manager.moveItem(at: partial, to: ModelLibrary.folder(for: id, in: library))
     }
 }
 
