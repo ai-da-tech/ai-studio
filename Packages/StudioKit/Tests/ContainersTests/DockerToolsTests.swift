@@ -70,6 +70,18 @@ import Testing
         #expect(try await !start.call(.object([:])).isError)
     }
 
+    @Test func invalidRunOptionsNeverReachTheEngine() async throws {
+        let docker = FakeDocker([:])
+        let tools = DockerTools(api: DockerAPI(transport: docker)).managedTools { Issue.record("Unexpected startup") }
+        let run = try #require(tools.first { $0.spec.name == "docker_run" })
+        for name in [JSONValue.number(42), .string(""), .string("bad name"), .string("-test")] {
+            #expect(try await run.call(.object(["image": .string("demo"), "name": name])).isError)
+        }
+        let ports = JSONValue.array([.string("8080:80"), .string("8080:81")])
+        #expect(try await run.call(.object(["image": .string("demo"), "ports": ports])).isError)
+        #expect(docker.asked.withLock { $0.isEmpty })
+    }
+
     @Test func localRunValidatesPortsAndPreservesArguments() async throws {
         let docker = FakeDocker([
             "POST /containers/create?name=demo": (201, #"{"Id":"id"}"#),

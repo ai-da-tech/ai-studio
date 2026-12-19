@@ -97,14 +97,23 @@ extension DockerTools {
                 return ToolResult("Use image, name, command and ports only.", isError: true)
             }
             var run = DockerRun(image: try DockerTools.image(arguments))
-            run.name = arguments["name"]?.stringValue ?? ""
+            if let value = arguments["name"] {
+                guard let name = value.stringValue, name.wholeMatch(of: /[a-zA-Z0-9][a-zA-Z0-9_.-]+/) != nil else {
+                    return ToolResult("Omit name or give at least two characters. Start with a letter or digit and use ASCII letters, digits, _, . or -.", isError: true)
+                }
+                run.name = name
+            }
             run.loopbackOnly = true
             run.command = try strings(arguments["command"])
+            var hosts = Set<UInt16>()
             for pair in try strings(arguments["ports"]) {
                 let parts = pair.split(separator: ":", omittingEmptySubsequences: false)
                 guard parts.count == 2, let host = UInt16(parts[0]), host > 0,
                       let container = UInt16(parts[1]), container > 0 else {
                     return ToolResult("Expected TCP ports as host:container, each in 1...65535.", isError: true)
+                }
+                guard hosts.insert(host).inserted else {
+                    return ToolResult("Host port \(host) is mapped more than once.", isError: true)
                 }
                 run.ports.append(DockerPort(host: Int(host), container: Int(container)))
             }
