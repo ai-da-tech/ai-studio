@@ -6,12 +6,14 @@ import Testing
 /// An engine in memory: answers by method and path, keeps what was asked.
 final class FakeDocker: DockerTransport {
     let asked = Mutex<[String]>([])
+    let creation = Mutex<Data?>(nil)
     let answers: [String: (Int, String)]
 
     init(_ answers: [String: (Int, String)]) { self.answers = answers }
 
     func send(_ method: String, _ path: String, body: Data?) async throws -> (status: Int, body: Data) {
         asked.withLock { $0.append("\(method) \(path)") }
+        if path.hasPrefix("/containers/create") { creation.withLock { $0 = body } }
         let (status, text) = answers["\(method) \(path)"] ?? (404, #"{"message":"No such thing"}"#)
         return (status, Data(text.utf8))
     }

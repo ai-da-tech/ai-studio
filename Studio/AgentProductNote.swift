@@ -7,6 +7,15 @@ import MCPKit
 /// kubectl or psql on the machine and installed them, when AI Studio had the project's containers, clusters and
 /// databases at hand already (the user, 2026-12-14).
 enum AgentProductNote {
+    static let containers = """
+    For local containers use AI Studio’s built-in Docker engine on this Mac via the available docker_* tools. \
+    Check docker_engine_status first, even if a previous turn said Docker was unavailable. If stopped, use \
+    docker_engine_start when permitted. Check docker_containers before creating anything. For a new container \
+    use docker_images, docker_pull only if needed, then docker_run. Verify with docker_containers and docker_logs. \
+    Do not probe for a CLI, switch contexts, install another engine or bypass an unavailable or denied tool. \
+    These tools target this Mac, never an SSH host or a project sandbox. Respect an explicitly chosen target.
+    """
+
     /// The note for `tools`, the AI Studio tools the agent has; `external` when they come to the agent's own program
     /// as an MCP server.
     static func note(tools: [any AgentKit.Tool], external: Bool) -> String {
@@ -31,6 +40,9 @@ enum AgentProductNote {
         or the like on the machine, and don't go after credentials or kubeconfigs to do what a tool here does. When AI \
         Studio has no tool for something the task needs, say so and ask, instead of setting one up.
         """
+        if external, tools.contains(where: { $0.spec.name == "docker_engine_status" }) {
+            text += "\n" + containers
+        }
         // Measured on a task of 155 steps: files read through the shell and rewritten by Python scripts were 60% of what
         // its steps read again (the user, 2026-12-14).
         text += external

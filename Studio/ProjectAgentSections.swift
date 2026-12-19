@@ -26,6 +26,14 @@ struct AgentsSection: View {
                         HStack(spacing: 8) {
                             Text(verbatim: "@\(agent.id)").font(.body.weight(.semibold))
                             if !external { AgentResponsibilities(agent).badge }
+                            Spacer(minLength: 4)
+                            Toggle(isOn: Binding(
+                                get: { draft.agentIDs.contains(agent.id) },
+                                set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
+                            )) { Text(verbatim: "@\(agent.id)") }
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
                         }
                         Group {
                             if agent.model.hasPrefix("cli:") {
@@ -44,14 +52,6 @@ struct AgentsSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                         if enabled { ProjectAgentInstructions(handle: agent.id, rules: $draft.rules) }
                     }
-                    Spacer(minLength: 4)
-                    Toggle(isOn: Binding(
-                        get: { draft.agentIDs.contains(agent.id) },
-                        set: { isOn in if isOn { draft.agentIDs.insert(agent.id) } else { draft.agentIDs.remove(agent.id) } }
-                    )) { Text(verbatim: "@\(agent.id)") }
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
                 }
             }
         } header: {

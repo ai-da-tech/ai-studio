@@ -56,3 +56,79 @@ import Testing
         #expect(docker.asked.withLock { $0 } == ["POST /containers/db/exec", "POST /exec/e1/start", "GET /exec/e1/json"])
     }
 }
+
+@Suite struct ManagedDockerTests {
+    @Test func registrationIsLazyAndChangesRequireApproval() async throws {
+        let docker = FakeDocker(["GET /version": (200, #"{"Version":"28"}"#)])
+        let tools = DockerTools(api: DockerAPI(transport: docker)).managedTools { Issue.record("Already running") }
+        #expect(docker.asked.withLock { $0.isEmpty })
+        for name in ["docker_engine_start", "docker_run", "docker_pull"] {
+            let spec = try #require(tools.first { $0.spec.name == name }).spec
+            #expect(spec.alwaysAsks && spec.risk != .read)
+        }
+        let start = try #require(tools.first { $0.spec.name == "docker_engine_start" })
+        #expect(try await !start.call(.object([:])).isError)
+    }
+
+    @Test func localRunValidatesPortsAndPreservesArguments() async throws {
+        let docker = FakeDocker([
+            "POST /containers/create?name=demo": (201, #"{"Id":"id"}"#),
+            "POST /containers/id/start": (204, ""),
+            "POST /images/create?fromImage=localhost%3A5000%2Fteam%2Fdemo&tag=1": (200, "{}")
+        ])
+        let tools = DockerTools(api: DockerAPI(transport: docker)).managedTools { Issue.record("Unexpected startup") }
+        let run = try #require(tools.first { $0.spec.name == "docker_run" })
+        for port in ["0:80", "8080:65536", "80", "0.0.0.0:80:80"] {
+            #expect(try await run.call(.object(["image": .string("demo"), "ports": .array([.string(port)])])).isError)
+        }
+        #expect(docker.asked.withLock { $0.isEmpty })
+        let pull = try #require(tools.first { $0.spec.name == "docker_pull" })
+        let image = JSONValue.string("localhost:5000/team/demo:1")
+        _ = try await pull.call(.object(["image": image]))
+        _ = try await run.call(.object(["image": image, "name": .string("demo"),
+                                        "command": .array([.string("echo"), .string("two words")]),
+                                        "ports": .array([.string("8080:80")])]))
+        let data = try #require(docker.creation.withLock { $0 })
+        let body = try JSONDecoder().decode(JSONValue.self, from: data)
+        #expect(body["Cmd"] == .array([.string("echo"), .string("two words")]))
+        #expect(body["HostConfig"]?["PortBindings"]?["80/tcp"]?.arrayValue?.first?["HostIp"] == .string("127.0.0.1"))
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LIVE_AGENT_DOCKER"] == "1"))
+    func liveEngineLifecycle() async throws {
+        let engine = LimaDockerEngine()
+        let before = await engine.state()
+        try #require(before == .stopped || before == .running)
+        let api = DockerAPI(socket: engine.socket)
+        let tools = DockerTools(api: api).managedTools { try await engine.start(.standard) { _ in } }
+        func invoke(_ name: String, _ args: [String: JSONValue] = [:]) async throws -> ToolResult {
+            let tool = try #require(tools.first { $0.spec.name == name })
+            return try await tool.call(.object(args))
+        }
+        let name = "studio-check-" + UUID().uuidString.lowercased()
+        var created = false
+        do {
+            if before == .stopped { #expect(try await invoke("docker_engine_status").isError) }
+            try #require(try await !invoke("docker_engine_start").isError)
+            try #require(try await !invoke("docker_engine_status").isError)
+            let image = JSONValue.string("alpine:latest")
+            if try await !invoke("docker_images").content.contains("alpine:latest") {
+                _ = try await invoke("docker_pull", ["image": image])
+            }
+            let run = try await invoke("docker_run", ["image": image, "name": .string(name),
+                                                       "command": .array([.string("sleep"), .string("60")])])
+            try #require(!run.isError)
+            created = true
+            #expect(try await invoke("docker_containers").content.contains(name))
+            let result = try await invoke("docker_exec", ["container": .string(name), "command": .string("echo studio-ok")])
+            #expect(!result.isError && result.content.contains("studio-ok"))
+            try await api.removeContainer(name)
+            created = false
+        } catch {
+            if created { try? await api.removeContainer(name) }
+            if before == .stopped { try await engine.stop() }
+            throw error
+        }
+        if before == .stopped { try await engine.stop() }
+    }
+}

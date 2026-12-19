@@ -85,6 +85,22 @@ final class ContainerService {
         }
     }
 
+    /// Only called by the approved start tool. Never change the user's terminal context.
+    func startForAgent() async throws {
+        guard activity == nil else { throw EngineError("AI Studio’s engine is busy. Check docker_engine_status again shortly.") }
+        let current = await engine.state()
+        try Task.checkCancellation()
+        guard activity == nil else { throw EngineError("AI Studio’s engine is busy. Check docker_engine_status again shortly.") }
+        state = current
+        switch current {
+        case .running: return
+        case .failed(let reason): throw EngineError(reason)
+        case .notInstalled: throw EngineError("Install AI Studio’s engine in Components, then retry docker_engine_start.")
+        case .stopped, .notCreated: await start()
+        }
+        if let problem { throw EngineError(problem) }
+    }
+
     func stop() async {
         await perform(String(localized: "Stopping…")) { try await self.engine.stop() }
     }

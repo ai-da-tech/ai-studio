@@ -422,10 +422,8 @@ final class AgentSession {
     var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     var loadedInstructions: String??
-    /// The agent's memory notes as the conversation began with them, and whether the container engine ran then:
-    /// both kept for the conversation, so its instructions and tools stay the same bytes for the prompt cache.
+    /// Keep notes stable for the conversation so the prompt cache can reuse them.
     var loadedMemory: (agent: String, notes: String?)?
-    var loadedDocker: Bool?
     /// The skills found for this conversation's agent, once for each agent that answers.
     var loadedSkills: (agent: String, book: SkillBook)?
     /// The skills a role has: this Mac's and a project's in its repositories, as the project's settings for that
@@ -488,11 +486,12 @@ final class AgentSession {
     /// An approved plan's mode waits for the agent to leave its own plan mode.
     var modeAfterPlan = false
 
-    /// The Docker Engine's tools while AI Studio's engine runs: containers, logs, start and stop, exec.
+    /// Keep tool discovery independent of startup. A program may read its MCP catalogue only once.
     var dockerTools: [any Tool] {
         let service = ContainerService.shared
-        guard service.state == .running else { return [] }
-        return DockerTools(api: DockerAPI(socket: service.engine.socket)).tools
+        return DockerTools(api: DockerAPI(socket: service.engine.socket)).managedTools {
+            try await service.startForAgent()
+        }
     }
 
     /// The agent's memory here: the notes for everywhere and, in a project, the project's.
@@ -570,6 +569,7 @@ final class AgentSession {
             profile.systemPrompt += "\n\n" + workplace
         }
         if let own = roleRules(agent.id) { profile.systemPrompt += "\n\n" + own }
+        if rules.tools != .none { profile.systemPrompt += "\n\n" + AgentProductNote.containers }
         // Subagents' instructions: the role, the workplace, its rules and the project's AGENTS.md — not the memory
         // notes or the skills list, which a one-job copy doesn't use and pays for on every one of its steps.
         var subagentPrompt = profile.systemPrompt
@@ -591,9 +591,7 @@ final class AgentSession {
         // What this agent remembers meanwhile is in its own history.
         if loadedMemory?.agent != agent.id { loadedMemory = (agent.id, memory?.prompt()) }
         if let notes = loadedMemory?.notes { profile.systemPrompt += "\n\n" + notes }
-        // The engine's tools as they were then too: its tools coming or going change every later request's start.
-        if loadedDocker == nil { loadedDocker = ContainerService.shared.state == .running }
-        var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + (loadedDocker == true ? dockerTools : []))
+        var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
         // AI Studio and its tools, with the first message: before the briefing, so the agent reads the task knowing them.
         if messages.isEmpty, !tools.isEmpty { lead.insert(AgentProductNote.note(tools: tools, external: false), at: 0) }
         if plans {
@@ -856,6 +854,7 @@ final class AgentSession {
         profile.window = await ProviderSettings.window(for: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
+        if rules.tools != .none { profile.systemPrompt += "\n\n" + AgentProductNote.containers }
         if let own = roleRules(other.id) { profile.systemPrompt += "\n\n" + own }
         // A condensed context: what the task is and what happened on it, not the whole conversation.
         if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
@@ -1168,7 +1167,6 @@ final class AgentSession {
         loadedInstructions = nil
         loadedSkills = nil
         loadedMemory = nil
-        loadedDocker = nil
         if !keepingAgentSession {
             // A fresh start: the agent's kept session isn't taken up again.
             keptSession = nil

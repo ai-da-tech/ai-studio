@@ -35,11 +35,12 @@ struct InstructionFilesView: View {
                 }
             }
             Button(action: choose) { Label("Attach Markdown…", systemImage: "paperclip") }
-            Text("A copy is saved with the instructions. Attach the same filename again to update it.")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                .font(.callout)
+                .foregroundStyle(.tint)
+                .help("A copy is saved with the instructions. Attach the same filename again to update it.")
             if let problem { Text(verbatim: problem).font(.caption).foregroundStyle(.red) }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .buttonStyle(.borderless)
         .popover(item: $preview) { file in
             ScrollView {

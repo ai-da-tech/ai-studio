@@ -202,6 +202,8 @@ public struct DockerRun: Sendable {
     public var environment: [String] = []
     /// A named volume or a path on this Mac, and where it goes inside.
     public var mounts: [(source: String, target: String)] = []
+    public var command: [String] = []
+    public var loopbackOnly = false
     public var restartUnlessStopped = false
     /// `linux/amd64` or `linux/arm64`, as `docker run --platform`; nil runs the image as it is. An amd64 image
     /// runs on Apple silicon through Rosetta in the engine's machine.
@@ -495,11 +497,12 @@ public struct DockerAPI: Sendable {
         var bindings: [String: [[String: String]]] = [:]
         for port in run.ports {
             exposed[port.key] = [String: Any]()
-            if let outside = port.host { bindings[port.key, default: []].append(["HostIp": "", "HostPort": "\(outside)"]) }
+            if let outside = port.host { bindings[port.key, default: []].append(["HostIp": run.loopbackOnly ? "127.0.0.1" : "", "HostPort": "\(outside)"]) }
         }
         var host: [String: Any] = ["PortBindings": bindings, "Binds": run.mounts.map { "\($0.source):\($0.target)" }]
         if run.restartUnlessStopped { host["RestartPolicy"] = ["Name": "unless-stopped"] }
-        let body: [String: Any] = ["Image": run.image, "Env": run.environment, "ExposedPorts": exposed, "HostConfig": host]
+        var body: [String: Any] = ["Image": run.image, "Env": run.environment, "ExposedPorts": exposed, "HostConfig": host]
+        if !run.command.isEmpty { body["Cmd"] = run.command }
         let name = run.name.trimmingCharacters(in: .whitespaces)
         let query = [name.isEmpty ? nil : "name=\(Self.query(name))", run.platform.map { "platform=\(Self.query($0))" }].compactMap(\.self)
         let created = try await call("POST", "/containers/create" + (query.isEmpty ? "" : "?" + query.joined(separator: "&")), body: try JSONSerialization.data(withJSONObject: body))
@@ -518,10 +521,14 @@ public struct DockerAPI: Sendable {
     /// Pulls `image` (`name:tag`), waiting until it is done; with `platform` (`linux/amd64`) that CPU's build
     /// of it, which the tag then names on this engine.
     public func pull(_ image: String, platform: String? = nil) async throws {
-        let parts = image.split(separator: ":", maxSplits: 1)
-        let name = String(parts[0]).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? String(parts[0])
-        let tag = parts.count > 1 ? String(parts[1]) : "latest"
-        let data = try await call("POST", "/images/create?fromImage=\(name)&tag=\(tag)" + (platform.map { "&platform=\(Self.query($0))" } ?? ""))
+        // A registry can include its own port. The tag belongs to the last path component.
+        let separator = image.lastIndex(of: "@") ?? image.lastIndex(of: ":").flatMap {
+            image[$0...].contains("/") ? nil : $0
+        }
+        let name = separator.map { String(image[..<$0]) } ?? image
+        let tag = separator.map { String(image[image.index(after: $0)...]) } ?? "latest"
+        guard !name.isEmpty, !tag.isEmpty else { throw EngineError("Invalid image reference.") }
+        let data = try await call("POST", "/images/create?fromImage=\(Self.query(name))&tag=\(Self.query(tag))" + (platform.map { "&platform=\(Self.query($0))" } ?? ""))
         // Pull's stream reports a failure as a line with an error, after a 200.
         for line in data.split(separator: 0x0A) {
             if let object = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any], let error = object["error"] as? String {

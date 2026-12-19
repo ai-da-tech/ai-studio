@@ -56,21 +56,25 @@ struct AgentResponsibilities {
 struct ProjectAgentInstructions: View {
     let handle: String
     @Binding var rules: ProjectRules
+    @State private var expanded = false
 
     var body: some View {
-        DisclosureGroup {
-            TextField("Project instructions", text: Binding(
-                get: { rules.agents[handle] ?? "" },
-                set: { rules.agents[handle] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
-            ), prompt: Text("What should this agent do and check in this project?"), axis: .vertical)
-            .labelsHidden()
-            .lineLimit(2...8)
-            .textFieldStyle(.roundedBorder)
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 6) {
+                TextField("Project instructions", text: Binding(
+                    get: { rules.agents[handle] ?? "" },
+                    set: { rules.agents[handle] = $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+                ), prompt: Text("What should this agent do and check in this project?"), axis: .vertical)
+                .labelsHidden()
+                .lineLimit(2...8)
+                .textFieldStyle(.roundedBorder)
+                InstructionFilesView(handle: handle, rules: $rules)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 4)
-            InstructionFilesView(handle: handle, rules: $rules)
         } label: {
             Text("Project instructions").font(.caption.weight(.medium))
-            if let text = rules.agents[handle] ?? rules.instructionFiles[handle]?.first?.name, !text.isEmpty {
+            if !expanded, let text = rules.agents[handle] ?? rules.instructionFiles[handle]?.first?.name, !text.isEmpty {
                 Text(verbatim: text).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
