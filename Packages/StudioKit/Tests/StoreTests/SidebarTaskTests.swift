@@ -2,7 +2,7 @@ import Foundation
 import Store
 import Testing
 
-@Test func sidebarKeepsTheSelectedRootAndWaitingTasks() {
+@Test func sidebarKeepsAllVisibleRootsAndTheSelectedRoot() {
     let project = UUID()
     var roots = (0..<8).map { index in
         ProjectTask(projectID: project, title: String(index), createdAt: Date(timeIntervalSince1970: Double(index)))
@@ -10,9 +10,8 @@ import Testing
     roots[1].status = .waiting
     let child = ProjectTask(projectID: project, title: "Child", parentID: roots[0].id)
     let selected = KanbanSettings.root(of: child) { id in roots.first { $0.id == id } }
-    let visible = KanbanSettings.sidebarRoots(roots + [child], selected: selected.id, limit: 5) { $0.id != selected.id }
-    #expect(visible.tasks.map(\.title) == ["7", "6", "5", "4", "3", "1", "0"])
-    #expect(visible.hidden == 1)
+    let visible = KanbanSettings.sidebarRoots(roots + [child], selected: selected.id) { $0.id != selected.id }
+    #expect(visible.map(\.title) == ["7", "6", "5", "4", "3", "2", "1", "0"])
 }
 
 @Test func expandedBranchesKeepTheirOrderAndStopAtCycles() throws {
@@ -47,8 +46,8 @@ import Testing
     #expect(activity[root.id] == .init(working: true, waiting: true, finished: true, news: 5))
     #expect(activity[middle.id] == .init(working: true, news: 2))
     #expect(activity[other.id] == nil)
-    let visible = KanbanSettings.sidebarRoots(tasks, selected: nil, limit: 0, attention: Set(activity.keys)) { _ in true }
-    #expect(visible.tasks.map(\.id) == [root.id])
+    let visible = KanbanSettings.sidebarRoots(tasks, selected: nil) { activity[$0.id] != nil }
+    #expect(visible.map(\.id) == [root.id])
     let families = KanbanSettings.families([(root.projectID, question), (root.projectID, work)]) { _, id in
         tasks.first { $0.id == id }
     }

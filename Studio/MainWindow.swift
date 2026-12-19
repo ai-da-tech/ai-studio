@@ -553,7 +553,7 @@ private struct Sidebar: View {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
-                            ProjectTaskRows(workspace: workspaces.workspace(for: project), selected: selectedRoot) { selection = .project(project.id) }
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project), selected: selectedRoot)
                         } label: {
                             ProjectLabel(project: project)
                                 // The same row clicked again changes no selection: the board comes back all the same.
@@ -678,28 +678,16 @@ private struct Sidebar: View {
     }
 }
 
-/// A project's tasks under it in the sidebar: the five newest, and any waiting for the user besides; the rest on the
-/// board. They keep their places — newest first — as their status changes; the dot says the status (docs/DESIGN.md).
+/// Group all visible roots by tracker, newest first within each group.
 // Not wrapped in .equatable(): the list then took the rows for part of the project's row, and choosing the project
 // highlighted its tasks with it (the user, 2026-12-14).
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
     let selected: UUID?
-    /// Opens the project's board, where every task is.
-    let showAll: () -> Void
-
     @State private var expanded = Set<UUID>()
-    static let shownCount = 5
 
     static func isFinishedRun(_ task: ProjectTask) -> Bool {
         if case .automation = task.source { task.status == .done } else { false }
-    }
-
-    /// The top tasks shown: the newest five, and any older one that waits for the user.
-    private func shownTop(_ activity: [UUID: KanbanSettings.Activity]) -> (tasks: [ProjectTask], hidden: Int) {
-        KanbanSettings.sidebarRoots(workspace.tasks, selected: selected, limit: Self.shownCount, attention: Set(activity.keys)) {
-            workspace.isShown($0, hasActivity: activity[$0.id] != nil) && !Self.isFinishedRun($0)
-        }
     }
 
     /// Top tasks by tracker — Jira, GitLab, AI Studio's own — newest first, each followed by its subtasks and theirs,
@@ -711,7 +699,9 @@ private struct ProjectTaskRows: View {
 
     var body: some View {
         let activity = workspace.branchActivity
-        let (top, hidden) = shownTop(activity)
+        let top = KanbanSettings.sidebarRoots(workspace.tasks, selected: selected) {
+            workspace.isShown($0, hasActivity: activity[$0.id] != nil) && !Self.isFinishedRun($0)
+        }
         let groups = groups(top)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
@@ -724,18 +714,6 @@ private struct ProjectTaskRows: View {
             ForEach(group.rows, id: \.task.id) { row in
                 taskRow(row, activity: activity[row.task.id] ?? .init())
             }
-        }
-        if hidden > 0 {
-            Button(action: showAll) {
-                Text("All tasks (\(top.count + hidden))…")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .selectionDisabled()
-            .help("The project's Kanban, with every task")
         }
     }
 
@@ -771,7 +749,7 @@ private struct ProjectTaskRows: View {
             let news = row.depth == 0 ? activity.news : 0
             TaskActivityDot(status: task.status, isWorking: working, finished: finished)
             Text(verbatim: task.title)
-                .lineLimit(2)
+                .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .font(row.depth > 0 ? .callout : .body)
                 .fontWeight((finished && !working) || news > 0 ? .semibold : nil)
@@ -781,7 +759,6 @@ private struct ProjectTaskRows: View {
             if news > 0 { TrackerNewsBadge(count: news, compact: true) }
             if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
                 Spacer(minLength: 4)
-                // The number stays whole; the title is what gets shortened.
                 TaskOriginBadge(origin: origin, compact: true)
                     .fixedSize()
             }

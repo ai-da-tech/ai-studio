@@ -25,18 +25,14 @@ public enum KanbanSettings {
         return current
     }
 
-    /// Include the open task's root even when it would be hidden by age or the recent task limit.
-    public static func sidebarRoots(_ tasks: [ProjectTask], selected: UUID?, limit: Int, attention: Set<UUID> = [],
-                                    visible: (ProjectTask) -> Bool) -> (tasks: [ProjectTask], hidden: Int) {
+    /// Keep every visible root and the open task's root, even when hidden by age.
+    public static func sidebarRoots(_ tasks: [ProjectTask], selected: UUID?,
+                                    visible: (ProjectTask) -> Bool) -> [ProjectTask] {
         let ids = Set(tasks.map(\.id))
-        let top = tasks.filter { task in
+        return tasks.filter { task in
             if task.parentID.map(ids.contains) == true { return false }
             return task.id == selected || visible(task)
         }.sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
-        let shown = top.enumerated().compactMap { index, task in
-            index < limit || task.status == .waiting || attention.contains(task.id) || task.id == selected ? task : nil
-        }
-        return (shown, top.count - shown.count)
     }
 
     /// Traverse expanded branches in display order without recursion or a depth limit.
