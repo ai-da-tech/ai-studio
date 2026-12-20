@@ -18,6 +18,7 @@ final class ServerModelSession {
     var job: Task<Void, Never>?
     var managed = false
     var ready = false
+    private(set) var unreachable = false
     private var probe: Task<Void, Never>?
     var connected: Bool { command != nil }
     var url: String { "http://127.0.0.1:\(local)/v1" }
@@ -28,6 +29,7 @@ final class ServerModelSession {
 
     func stop() {
         probe?.cancel()
+        unreachable = false
         ready = false
         job?.cancel()
         command?.stop()
@@ -57,6 +59,7 @@ final class ServerModelSession {
             command = handle
             log = ""
             ready = false
+            unreachable = false
             probe?.cancel()
             probe = Task { [weak self, local] in
                 guard let url = URL(string: "http://127.0.0.1:\(local)/health") else { return }
@@ -70,11 +73,13 @@ final class ServerModelSession {
                        let data = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
                        data["status"] as? String == "ok", self?.command === handle, handle.isRunning {
                         misses = 0
+                        self?.unreachable = false
                         self?.ready = true
                     } else {
                         guard self?.command === handle, !Task.isCancelled else { return }
                         misses += 1
                         if misses >= 2 { self?.ready = false }
+                        if misses == 5 { self?.unreachable = true }
                         if misses == 90 {
                             self?.append(String(localized: "The server did not become ready. Check the port and log."))
                         }
@@ -187,6 +192,10 @@ struct ServerModels: View {
                 if session.connected {
                     if session.ready {
                         LabeledContent("Local endpoint") { Text(verbatim: session.url).textSelection(.enabled) }
+                    } else if session.unreachable {
+                        Label("No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…",
+                              systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("Waiting for llama.cpp…").foregroundStyle(.secondary)
                     }

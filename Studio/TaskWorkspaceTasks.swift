@@ -142,8 +142,7 @@ extension TaskWorkspace {
     /// A goal's tokens with all its subtasks' (the user, 2026-12-16: "the main task sums up its subtasks").
     func totalSpend(of taskID: ProjectTask.ID) throws -> [AgentSpend] {
         _ = spendVersion
-        let subtasks = try store?.allSubtasks(of: taskID) ?? []
-        return try usage?.spend(ofTasks: [taskID] + subtasks.map(\.id)) ?? []
+        return try usage?.spend(inTaskTree: taskID) ?? []
     }
 
     func projectUsage(days: Int) throws -> ([AgentSpend], [TaskSpend]) {

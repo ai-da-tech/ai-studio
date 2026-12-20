@@ -343,6 +343,8 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Choose a repository and target branch, recheck branch, remote and paths before publishing, and keep sandbox publication on its configured home.
 - [x] Attach Markdown snapshots to project roles and custom agents, preview and replace them, and include their text in exported rules.
 - [x] Slide the browser independently of chat layout. Check display intervals with a local WebKit page using `python3 scripts/check-preview.py`.
+- [x] Measure sidebar shortcut changes in long task histories with `bash scripts/check-sidebar-frames.sh`. Skip intermediate timeline widths for tasks, chats and Reduce Motion.
+- [x] Aggregate task tree usage in one database read and check the totals against explicit descendant IDs.
 - [x] Preview the main sidebar divider during drag and resize once on release. Check resize, Escape and collapse with `bash scripts/check-sidebar.sh`.
 - [x] Keep sidebar subtasks collapsible without a numeric counter, show progress in task details and preserve the board’s completed-task retention setting.
 - [x] Group Kanban cards and sidebar activity by root task. Keep the selected root visible and expand nested tasks at any depth.
@@ -438,4 +440,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Reuse the same ports on SSH restart and monitor readiness after the first successful response.
 - [x] Measure long comparison replies at their final column widths and exercise both background styles.
 - [x] Install two official Apple silicon builds and restore the first in a temporary directory with `STUDIO_ENGINE_ROLLBACK_LIVE=b13546,b13547`.
+- [x] Verify the native sidebar button with mouse clicks and check both collapsed and expanded states.
+- [x] Warn when SSH stays connected but the model fails five consecutive health checks. Keep probing for recovery.
+- [x] Verify standalone server readiness across two builds and a return to the first in an isolated Linux directory.
 - [ ] Verify SSH transfer, restart, installation and rollback on a separate authorized Mac.

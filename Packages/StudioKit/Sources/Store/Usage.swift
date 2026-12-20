@@ -88,6 +88,20 @@ public struct UsageStore: Sendable {
         try totals(Column("taskID") == id)
     }
 
+    /// One snapshot for the task header, without decoding every descendant's full record.
+    public func spend(inTaskTree root: UUID) throws -> [AgentSpend] {
+        let filter: SQL = """
+            taskID IN (
+                WITH RECURSIVE descendants(id) AS (
+                    SELECT \(root)
+                    UNION SELECT t.id FROM task t JOIN descendants d ON t.parentID = d.id
+                )
+                SELECT id FROM descendants
+            )
+            """
+        return try totals(filter.sqlExpression)
+    }
+
     /// Several tasks' tokens together, as a goal's with its subtasks'.
     public func spend(ofTasks ids: [UUID]) throws -> [AgentSpend] {
         try totals(ids.contains(Column("taskID")))

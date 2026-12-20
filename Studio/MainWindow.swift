@@ -177,6 +177,25 @@ struct MainWindow: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func toggleSidebar() {
+        let next: NavigationSplitViewVisibility = columns == .detailOnly ? .all : .detailOnly
+        // A task timeline reflows every visible reply at each intermediate width.
+        let timeline: Bool
+        switch selection {
+        case .task, .chat: timeline = true
+        default: timeline = false
+        }
+        if reduceMotion || timeline {
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { columns = next }
+        } else {
+            withAnimation(.snappy) { columns = next }
+        }
+    }
+
     private func openPendingDestination() {
         guard let destination = SidebarItem.pending else { return }
         SidebarItem.pending = nil
@@ -241,7 +260,7 @@ struct MainWindow: View {
             Button("Open Command Palette") { showsPalette = true }
                 .keyboardShortcut("k")
                 .hidden()
-            Button("Show or Hide the Sidebar") { withAnimation(.snappy) { columns = columns == .detailOnly ? .all : .detailOnly } }
+            Button("Show or Hide the Sidebar") { toggleSidebar() }
                 .keyboardShortcut("s", modifiers: [.control, .command])
                 .hidden()
         }
@@ -295,7 +314,7 @@ struct MainWindow: View {
                     defer { meter.stop() }
                     for _ in 0..<cycles * 2 {
                         meter.measuring = true
-                        withAnimation(.snappy) { columns = columns == .detailOnly ? .all : .detailOnly }
+                        toggleSidebar()
                         try? await Task.sleep(for: .seconds(0.6))
                         meter.measuring = false
                         try? await Task.sleep(for: .seconds(0.9))

@@ -61023,6 +61023,16 @@
         }
       }
     },
+    "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет ответа через SSH. Проверьте, загрузилась ли модель, верно ли указан удалённый порт и разрешён ли проброс TCP через SSH. Повторяем проверку…"
+          }
+        }
+      }
+    },
     "By task" : {
       "localizations" : {
         "ru" : {
