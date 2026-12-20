@@ -105,7 +105,7 @@ extension RunView {
             let blocks = rendering.blocks(transcript.text)
             AnswerLayout {
                 ForEach(blocks.indices, id: \.self) { index in
-                    AnswerBlock(text: blocks[index], last: index == blocks.count - 1).equatable()
+                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable()
                 }
             }
         }
@@ -146,8 +146,14 @@ private struct AnswerLayout: Layout {
 }
 
 private struct AnswerBlock: View, Equatable {
-    let text: AttributedString
+    let block: AnswerText.Block
     let last: Bool
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.block === rhs.block && lhs.last == rhs.last
+    }
+
+    private var text: AttributedString { block.text }
 
     var body: some View {
         if last {
@@ -662,9 +668,15 @@ extension RunTranscript {
 /// bullets, the lines kept as they came — a model answering in Markdown shouldn't show its asterisks and dashes.
 /// A blank line between paragraphs is a small gap rather than a whole empty line.
 enum AnswerText {
+    /// Completed blocks retain their identity across chunks. Only the unfinished tail is replaced.
+    final class Block: Sendable {
+        let text: AttributedString
+        init(_ text: AttributedString) { self.text = text }
+    }
+
     /// Reuse only complete lines. The final line may still acquire Markdown delimiters.
     private struct Lines {
-        var blocks: [AttributedString] = []
+        var blocks: [Block] = []
         var count = 0
         var result = AttributedString()
         var inCode = false
@@ -729,17 +741,17 @@ enum AnswerText {
 
         fileprivate func joined(_ text: String) -> AttributedString {
             let blocks = blocks(text)
-            var answer = blocks[0]
+            var answer = blocks[0].text
             for block in blocks.dropFirst() {
                 answer += AttributedString("\n")
-                answer += block
+                answer += block.text
             }
             return answer
         }
 
         /// Keep previous paragraphs in stable Text views as the last lines change.
-        func blocks(_ text: String) -> [AttributedString] {
-            guard let newline = text.lastIndex(of: "\n") else { return [attributed(text)] }
+        func blocks(_ text: String) -> [Block] {
+            guard let newline = text.lastIndex(of: "\n") else { return [Block(attributed(text))] }
             let split = text.index(after: newline)
             let head = text[..<split]
             if !matches(head) {
@@ -752,7 +764,7 @@ enum AnswerText {
             }
             var copy = parsed
             append(String(text[split...]), to: &copy, splitBlocks: true)
-            return copy.blocks + [copy.result]
+            return copy.blocks + [Block(copy.result)]
         }
     }
 
@@ -776,7 +788,7 @@ enum AnswerText {
             }
             if !lines.first {
                 if splitBlocks && lines.count >= 16 && lines.gapWanted {
-                    lines.blocks.append(lines.result)
+                    lines.blocks.append(Block(lines.result))
                     lines.result = AttributedString()
                     lines.count = 0
                 } else {
