@@ -34,7 +34,21 @@ final class ServerModelSession {
         command = nil
     }
 
+    func restart(_ host: SSHHost) {
+        guard let old = command, managed, job == nil else { return }
+        stop()
+        job = Task {
+            defer { job = nil }
+            do {
+                while old.isRunning { try await Task.sleep(for: .milliseconds(50)) }
+                try Task.checkCancellation()
+                connect(host, start: true)
+            } catch { return }
+        }
+    }
+
     func connect(_ host: SSHHost, start: Bool) {
+        guard command == nil else { return }
         do {
             let client = try ModelSSH(host)
             let request = ModelHostRequest.serve(model: model, adapter: adapter.isEmpty ? nil : adapter, context: context, port: port)
@@ -46,18 +60,26 @@ final class ServerModelSession {
             probe?.cancel()
             probe = Task { [weak self, local] in
                 guard let url = URL(string: "http://127.0.0.1:\(local)/health") else { return }
-                for _ in 0..<90 {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                var misses = 0
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(self?.ready == true || misses >= 90 ? 5 : 1)) } catch { return }
                     guard self?.command === handle, handle.isRunning else { return }
-                    if let (bytes, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 2)),
+                    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 2)
+                    if let (bytes, response) = try? await URLSession.shared.data(for: request),
                        (response as? HTTPURLResponse)?.statusCode == 200,
                        let data = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
                        data["status"] as? String == "ok", self?.command === handle, handle.isRunning {
+                        misses = 0
                         self?.ready = true
-                        return
+                    } else {
+                        guard self?.command === handle, !Task.isCancelled else { return }
+                        misses += 1
+                        if misses >= 2 { self?.ready = false }
+                        if misses == 90 {
+                            self?.append(String(localized: "The server did not become ready. Check the port and log."))
+                        }
                     }
                 }
-                if self?.command === handle { self?.append(String(localized: "The server did not become ready. Check the port and log.")) }
             }
             Task { [weak self] in
                 for await event in handle.events {
@@ -66,9 +88,11 @@ final class ServerModelSession {
                     case .output(let text): self.append(text)
                     case .exited(let code):
                         self.append("\n" + String(localized: "SSH exited with status \(code)"))
+                        self.ready = false
                         self.command = nil
                     case .failed(let reason):
                         self.append(reason)
+                        self.ready = false
                         self.command = nil
                     }
                 }
@@ -90,7 +114,7 @@ final class ServerModelSession {
     }
 
     func check() {
-        guard let command, command.isRunning, let endpoint = URL(string: url), job == nil else { return }
+        guard ready, let command, command.isRunning, let endpoint = URL(string: url), job == nil else { return }
         job = Task {
             defer { job = nil }
             do {
@@ -199,7 +223,7 @@ struct ServerModels: View {
                 case .install: session.perform(host, request: .install(build: session.build))
                 case .rollback: session.perform(host, request: .restore)
                 case .start: session.connect(host, start: true)
-                case .restart: session.stop(); session.connect(host, start: true)
+                case .restart: session.restart(host)
                 }
             }
             Button("Cancel", role: .cancel) {}

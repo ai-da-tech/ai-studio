@@ -55,9 +55,20 @@ public enum BlockTraining {
         let output = staging.appending(component: "model.gguf")
         let args = ["-m", model.path, "-f", input.path, "-c", "64", "-b", "64", "-ub", "64",
                     "--epochs", String(epochs), "-ngl", "0", "-o", output.path]
-        let result = try await ProcessRunner.$liveOutput.withValue(progress) {
-            try await ProcessRunner.run("/usr/bin/env", ["-i", "PATH=/usr/bin:/bin", executable.path] + args,
-                                        in: scratch, timeout: .seconds(21600))
+        let engine = await LocalEngine.llama
+        try await engine.acquire()
+        let result: ProcessOutput
+        do {
+            try Task.checkCancellation()
+            try await engine.stopForTraining()
+            result = try await ProcessRunner.$liveOutput.withValue(progress) {
+                try await ProcessRunner.run("/usr/bin/env", ["-i", "PATH=/usr/bin:/bin", executable.path] + args,
+                                            in: scratch, timeout: .seconds(21600))
+            }
+            await engine.release()
+        } catch {
+            await engine.release()
+            throw error
         }
         try Task.checkCancellation()
         guard result.status == 0, !result.timedOut, result.output.contains("train:"),

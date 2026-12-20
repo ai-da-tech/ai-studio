@@ -434,4 +434,8 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Exercise the model host locally with real weights, train an adapter and verify server health and hangup handling.
 - [x] Verify training transfer and inference via a loopback SSH tunnel using an isolated key and a real model.
 - [x] Bundle CPU backpropagation for small F32 Llama models and verify changed attention output weights across all blocks on Stories 260K.
+- [x] Wait for the local server to exit before training, keep F32 training exclusive and release the engine on failure.
+- [x] Reuse the same ports on SSH restart and monitor readiness after the first successful response.
+- [x] Measure long comparison replies at their final column widths and exercise both background styles.
+- [x] Install two official Apple silicon builds and restore the first in a temporary directory with `STUDIO_ENGINE_ROLLBACK_LIVE=b13546,b13547`.
 - [ ] Verify SSH transfer, restart, installation and rollback on a separate authorized Mac.

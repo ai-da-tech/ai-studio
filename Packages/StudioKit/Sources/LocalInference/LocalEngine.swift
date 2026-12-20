@@ -189,6 +189,16 @@ public final class LocalEngine {
     }
 
     /// Stops the server; a request after it starts it again.
+    /// Called while holding the engine lease. Termination is asynchronous on macOS.
+    func stopForTraining() async throws {
+        let previous = process
+        stop()
+        while previous?.isRunning == true {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try Task.checkCancellation()
+    }
+
     public func stop() {
         lastContextTokens = nil
         offloadSummary = nil
@@ -200,7 +210,7 @@ public final class LocalEngine {
             process.terminate()
             // One that doesn't end in 5 s is killed.
             DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
-                if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+                if process.isRunning { kill(pid, SIGKILL) }
             }
         }
         process = nil

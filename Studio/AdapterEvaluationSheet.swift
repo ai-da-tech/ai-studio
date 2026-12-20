@@ -143,11 +143,10 @@ struct AdapterEvaluationSheet: View {
                 DisclosureGroup("Reference answer", isExpanded: $showReference) {
                     Text(verbatim: pair.reference).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                HStack(alignment: .top, spacing: 14) {
+                AnswerColumns {
                     answer(pair.first, label: "A", adapted: pair.adaptedFirst)
-                    Divider()
                     answer(pair.second, label: "B", adapted: !pair.adaptedFirst)
-                }
+                }.overlay { Rectangle().fill(.separator).frame(width: 1) }
             }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollPosition($answerPosition)
@@ -276,5 +275,24 @@ struct AdapterEvaluationSheet: View {
             if reply.text.isEmpty { Text("No visible answer").foregroundStyle(.secondary) }
             else { Text(verbatim: reply.text).fixedSize(horizontal: false, vertical: true) }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Measure each long reply only at its final column width.
+private struct AnswerColumns: Layout {
+    private let gutter: CGFloat = 15
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 600
+        let column = ProposedViewSize(width: max(0, (width - gutter) / 2), height: nil)
+        return CGSize(width: width, height: subviews.map { $0.sizeThatFits(column).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = max(0, (bounds.width - gutter) / 2)
+        for (index, view) in subviews.enumerated() {
+            view.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (width + gutter), y: bounds.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
+        }
     }
 }

@@ -4,6 +4,31 @@ import Foundation
 import Testing
 
 @Suite struct ModelHostTests {
+    #if arch(arm64)
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_ENGINE_ROLLBACK_LIVE"] != nil))
+    func installAndRestoreOfficialBuilds() async throws {
+        let tags = (ProcessInfo.processInfo.environment["STUDIO_ENGINE_ROLLBACK_LIVE"] ?? "")
+            .split(separator: ",").map(String.init)
+        try #require(tags.count == 2 && tags[0] != tags[1])
+        let folder = FileManager.default.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tool = LlamaInstaller.tool(in: folder)
+        for tag in tags {
+            let archive = try await EngineArchive.download(build: tag)
+            let installed = try await tool.install(archive.release, verifyAndKeepPrevious: true,
+                                                   transport: archive.localTransport)
+            #expect(installed.tag == tag)
+            #expect(tool.installed() == installed)
+        }
+        let prior = try #require(tool.previous())
+        #expect(prior.tag == tags[0])
+        try tool.restore(prior)
+        #expect(tool.installed() == prior)
+        #expect(tool.previous() == nil)
+        #expect(FileManager.default.isExecutableFile(atPath: prior.executable.path))
+    }
+    #endif
+
     @Test func validatesToolAndJSONWithoutExecution() {
         let city = ToolCall(id: "1", name: "get_weather", arguments: .object(["city": .string("Paris")]))
         #expect(ModelCheck.validTool([city]))

@@ -19,8 +19,14 @@ struct BlockTrainingTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
         let prior = try Data(contentsOf: model)
-        let result = try await BlockTraining.run(helper, model: model,
-            train: Array(repeating: Self.row, count: 40).joined(separator: "\n"),
+        let training = Array(repeating: Self.row, count: 40).joined(separator: "\n")
+        // A failed process must release the engine and discard the partial output before retry.
+        await #expect(throws: EngineError.self) {
+            _ = try await BlockTraining.run(URL(fileURLWithPath: "/usr/bin/false"), model: model,
+                train: training, destination: folder, epochs: 1) { _ in }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        let result = try await BlockTraining.run(helper, model: model, train: training,
             destination: folder, epochs: 1) { _ in }
         #expect(try Data(contentsOf: model) == prior)
         #expect(try TrainingWeights(result).rows([0,1]) != TrainingWeights(model).rows([0,1]))

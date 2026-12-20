@@ -61013,6 +61013,16 @@
         }
       }
     },
+    "Local generation pauses during training.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На время обучения локальная генерация приостанавливается."
+          }
+        }
+      }
+    },
     "By task" : {
       "localizations" : {
         "ru" : {

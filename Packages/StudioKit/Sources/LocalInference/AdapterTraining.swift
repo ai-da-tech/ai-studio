@@ -66,7 +66,7 @@ public struct AdapterTraining: Sendable {
         try await engine.acquire()
         do {
             try Task.checkCancellation()
-            await engine.stop()
+            try await engine.stopForTraining()
             let client: TrainingFeatures
             var original: TrainingBatch?
             let layers: [LoRAPair]
@@ -94,7 +94,7 @@ public struct AdapterTraining: Sendable {
             let train = try await client.collect(training, limit: 4096, progress: output)
             await output("valid.jsonl\n")
             let valid = try await client.collect(validation, limit: 1024, progress: output)
-            await engine.stop()
+            try await engine.stopForTraining()
             await engine.release()
             return Prepared(train: train, valid: valid, original: original, layers: layers, scales: scales, trace: trace)
         } catch {

@@ -31,6 +31,7 @@ struct AdapterTrainingSheet: View {
             }.pickerStyle(.segmented).disabled(job != nil)
                 .onChange(of: blocks) { result = nil; failure = nil; log = "" }
             if blocks {
+                Text("Local generation pauses during training.").font(.caption).foregroundStyle(.secondary)
                 Text("CPU backpropagation for small F32 Llama models only (up to 1 GiB). Saves a new GGUF. Some tensors stay frozen. Uses train.jsonl as plain dialogue text, including prompts.")
                     .fixedSize(horizontal: false, vertical: true)
             } else {
