@@ -316,7 +316,7 @@ struct LocalEngineSection: View {
                 } else {
                     let opened = try await CheckedProfile.openBackup(in: folder)
                     archiveFolder = EngineArchive.available(in: folder) ? folder : nil
-                    guard updates.installed != nil || archiveFolder != nil else {
+                    guard updates.installed != nil || archiveFolder != nil || LlamaInstaller.isBuildTag(opened.build) else {
                         throw EngineError(String(localized: "Install llama.cpp first. This backup contains no engine archive."))
                     }
                     candidate = opened
@@ -328,7 +328,7 @@ struct LocalEngineSection: View {
     }
 
     private var recovery: some View {
-        let saved = updates.installed == nil ? [] : CheckedProfile.history(profiles)
+        let saved = CheckedProfile.history(profiles)
         return DisclosureGroup("Checked profiles") {
             Button("Restore from folder…") { localCopy(nil) }
             if saved.contains(where: { $0.files != nil }) {
@@ -382,13 +382,17 @@ struct LocalEngineSection: View {
                presenting: candidate) { item in
             if let folder = archiveFolder, updates.installed?.tag != item.build {
                 Button("Install \(item.build) and restore") { Task { await restore(item, archive: folder) } }
+            } else if updates.installed?.tag != item.build, LlamaInstaller.isBuildTag(item.build) {
+                Button("Download \(item.build) and restore") { Task { await restore(item, exactBuild: true) } }
             }
             if updates.installed != nil {
                 Button("Check and restore") { Task { await restore(item) } }
             }
             Button("Cancel", role: .cancel) {}
         } message: { item in
-            if updates.installed == nil {
+            if archiveFolder == nil, updates.installed?.tag != item.build, LlamaInstaller.isBuildTag(item.build) {
+                Text("Downloading the saved build from GitHub verifies its checksum and installs it for all local models before testing this profile.")
+            } else if updates.installed == nil {
                 Text("Verify the archived engine with GitHub and install it for all local models before testing this profile.")
             } else if archiveFolder != nil, updates.installed?.tag != item.build {
                 Text("Install the archived engine after verification with GitHub, or check the model with the installed version. The engine is shared by all local models.")
@@ -400,7 +404,7 @@ struct LocalEngineSection: View {
         }
     }
 
-    private func restore(_ item: CheckedProfile, archive: URL? = nil) async {
+    private func restore(_ item: CheckedProfile, archive: URL? = nil, exactBuild: Bool = false) async {
         guard !checking, !updates.busy else { return }
         let priorEngine = updates.installed
         var switched = false
@@ -427,8 +431,14 @@ struct LocalEngineSection: View {
                 throw EngineError(String(localized: "Settings changed during the check. Try again."))
             }
             var expected = original
-            if let archive {
-                let package = try await EngineArchive.open(in: archive, build: item.build)
+            if archive != nil || exactBuild {
+                let package: EngineArchive
+                if let archive {
+                    package = try await EngineArchive.open(in: archive, build: item.build)
+                } else {
+                    package = try await EngineArchive.download(build: item.build)
+                }
+                try Task.checkCancellation()
                 guard !updates.busy, original.matches(profile()) else {
                     throw EngineError(String(localized: "Settings changed during the check. Try again."))
                 }

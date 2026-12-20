@@ -257,3 +257,25 @@ struct LiveLlamaTests {
     try Data("GGUF".utf8).write(to: valid)
     #expect(throws: CocoaError.self) { try GGUFAdapter.validate(valid, model: base.path) }
 }
+
+@Test @MainActor func pendingModelSwitchesCanBeCancelledIndividually() async throws {
+    let engine = LocalEngine()
+    try await engine.acquire()
+    let first = Task { try await engine.acquire(switchingTo: "first") }
+    let deadline = ContinuousClock.now + .seconds(5)
+    while engine.pendingSwitches.isEmpty && ContinuousClock.now < deadline { await Task.yield() }
+    let second = Task { try await engine.acquire(switchingTo: "second") }
+    while engine.pendingSwitches.count < 2 && ContinuousClock.now < deadline { await Task.yield() }
+    #expect(engine.pendingSwitches.map(\.model) == ["first", "second"])
+    let id = try #require(engine.pendingSwitches.first?.id)
+    engine.cancelSwitch(id)
+    engine.cancelSwitch(id)
+    await #expect(throws: CancellationError.self) { try await first.value }
+    #expect(engine.pendingSwitches.map(\.model) == ["second"])
+    engine.release()
+    try await second.value
+    #expect(engine.pendingSwitches.isEmpty)
+    engine.release()
+    try await engine.acquire()
+    engine.release()
+}

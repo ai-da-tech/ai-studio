@@ -112,11 +112,39 @@ public final class LocalEngine {
     public init() {}
 
     private var occupied = false
-    private var waiters: [(UUID, CheckedContinuation<Void, any Error>)] = []
+    public struct PendingSwitch: Identifiable, Sendable {
+        public let id: UUID
+        public let model: String
+    }
+
+    private struct Waiter {
+        let id: UUID
+        let model: String?
+        let continuation: CheckedContinuation<Void, any Error>
+    }
+
+    private var waiters: [Waiter] = []
+
+    public var pendingSwitches: [PendingSwitch] {
+        waiters.compactMap { waiter in
+            waiter.model.map { PendingSwitch(id: waiter.id, model: $0) }
+        }
+    }
+
+    public func cancelSwitch(_ id: UUID) {
+        guard waiters.contains(where: { $0.id == id && $0.model != nil }) else { return }
+        cancelWaiter(id)
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
     private var idleStop: Task<Void, Never>?
 
     // Keep the loaded model alive through the last streamed token.
-    func acquire(suggestion: EngineSettings? = nil) async throws {
+    func acquire(suggestion: EngineSettings? = nil, switchingTo model: String? = nil) async throws {
         try Task.checkCancellation()
         if let suggestion, occupied || (state == .running && settings != suggestion) {
             throw CancellationError()
@@ -125,18 +153,16 @@ public final class LocalEngine {
         if !occupied { occupied = true; return }
         let id = UUID()
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+            try await withCheckedThrowingContinuation { waiters.append(Waiter(id: id, model: model, continuation: $0)) }
         } onCancel: {
             Task { @MainActor in
-                if let index = self.waiters.firstIndex(where: { $0.0 == id }) {
-                    self.waiters.remove(at: index).1.resume(throwing: CancellationError())
-                }
+                self.cancelWaiter(id)
             }
         }
     }
 
     func release() {
-        if !waiters.isEmpty { waiters.removeFirst().1.resume(); return }
+        if !waiters.isEmpty { waiters.removeFirst().continuation.resume(); return }
         occupied = false
         scheduleIdleStop()
     }
@@ -152,8 +178,8 @@ public final class LocalEngine {
         }
     }
 
-    public func endpoint(for settings: EngineSettings, reload: Bool = false) async throws -> Endpoint {
-        try await acquire()
+    public func endpoint(for settings: EngineSettings, reload: Bool = false, userInitiated: Bool = false) async throws -> Endpoint {
+        try await acquire(switchingTo: userInitiated ? settings.model : nil)
         defer { release() }
         return try await load(settings, reload: reload)
     }

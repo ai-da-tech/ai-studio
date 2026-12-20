@@ -14,7 +14,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir "$temp/demo"
-"$binary" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
+"$binary" -ApplePersistenceIgnoreState YES -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
     -StudioMode agents -StudioOpenTask "Task sources: GitHub issues" \
     -StudioTestDivider YES -StudioSoakReport "$temp/report" >"$temp/log" 2>&1 &
 pid=$!

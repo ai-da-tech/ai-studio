@@ -27,6 +27,49 @@ private final class Routes: Sendable {
 }
 
 @Suite struct TrackerSyncTests {
+    @Test(arguments: ["To Do", "Blocked", "In Progress", "missing", "local change"])
+    func jiraChecksBothSidesBeforeMoving(_ scenario: String) async throws {
+        let site = "https://acme.atlassian.net"
+        let email = "me@acme.com"
+        let source = TaskSourceConfig(kind: .jira(site: site, email: email, jql: ""))
+        let vault = MemoryVault()
+        try vault.save("t", as: TaskSourceSync.jiraTokenAccount(site: site, email: email))
+        let path = "/rest/api/3/issue/OPS-1"
+        let state = scenario == "local change" ? "To Do" : scenario
+        let issue: [String: Any] = ["key": "OPS-1", "fields": ["summary": "Check", "status": ["name": state]]]
+        let routes = Routes([
+            "GET " + path + "/transitions": ["transitions": [["id": "11", "name": "In Progress"]]],
+            "GET " + path: scenario == "missing" ? [:] : issue
+        ])
+        let settings = TrackerSyncSettings(isOn: true, states: [.running: "In Progress"])
+        do {
+            let moved = try await TaskSourceReport.push(.running, reference: "OPS-1", source: source,
+                settings: settings, expectedState: "To Do", stillCurrent: { scenario != "local change" },
+                vault: vault, transport: routes.transport)
+            #expect(scenario != "Blocked" && scenario != "missing")
+            #expect((moved != nil) == (scenario == "To Do"))
+        } catch is TaskSourceError {
+            #expect(scenario == "Blocked" || scenario == "missing")
+        }
+        #expect(routes.calls.contains("GET " + path))
+        #expect(routes.calls.filter { $0.hasPrefix("POST ") } == (scenario == "To Do" ? ["POST " + path + "/transitions"] : []))
+    }
+
+    @Test func jiraDoesNotGuessAnAutomaticTransition() {
+        let start = TrackerOutcome(id: "1", name: "Start → In Progress", isDone: false)
+        let resume = TrackerOutcome(id: "2", name: "Resume → In Progress", isDone: false)
+        let other = TrackerOutcome(id: "3", name: "Not Done", isDone: false)
+        let finish = TrackerOutcome(id: "4", name: "Resolve", isDone: true)
+        #expect(TaskSourceReport.jiraOutcome(for: .done, named: nil, among: [other, finish]) == finish)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: nil, among: [start]) == start)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: nil, among: [start, resume]) == nil)
+        #expect(TaskSourceReport.jiraOutcome(for: .done, named: "Done", among: [other]) == nil)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: "in progress", among: [start]) == start)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: "In Progress", among: [start, resume]) == nil)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: "Resume", among: [start, resume]) == resume)
+        #expect(TaskSourceReport.jiraOutcome(for: .running, named: "Start → In Progress", among: [start, resume]) == start)
+    }
+
     @Test func aStatusPicksTheTrackersStateByItsName() {
         let jira = [
             TrackerOutcome(id: "11", name: "Start Progress → In Progress", isDone: false),

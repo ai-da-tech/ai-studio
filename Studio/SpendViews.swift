@@ -15,9 +15,34 @@ struct TaskSpendChip: View {
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var showsDetail = false
 
+    private struct Refresh: Equatable {
+        let task: UUID
+        let version: Int
+        let workspace: ObjectIdentifier
+    }
+
+    @State private var loaded: Refresh?
+    @State private var result: Result<[AgentSpend], Error> = .success([])
+
     var body: some View {
-        // A goal's with its subtasks' (the user, 2026-12-16).
-        switch Result(catching: { try workspace.totalSpend(of: task.id) }) {
+        let key = Refresh(task: task.id, version: workspace.spendVersion, workspace: ObjectIdentifier(workspace))
+        HStack(spacing: 0) {
+            if loaded?.task == key.task, loaded?.workspace == key.workspace { chip }
+        }
+        .task(id: key) {
+            guard loaded != key else { return }
+            let store = workspace.usage
+            let snapshot = await Task.detached(priority: .userInitiated) {
+                Result { try store?.spend(inTaskTree: key.task) ?? [] }
+            }.value
+            guard !Task.isCancelled else { return }
+            result = snapshot
+            loaded = key
+        }
+    }
+
+    @ViewBuilder private var chip: some View {
+        switch result {
         case .failure(let error):
             Image(systemName: "exclamationmark.triangle").help(error.localizedDescription)
         case .success(let spend) where !spend.isEmpty:

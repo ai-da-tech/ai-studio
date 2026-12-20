@@ -137,22 +137,27 @@ public enum EntryPoints {
         var found: [EntryPoint] = []
         var testCase: String?
         var marked = false
+        let main = /^@main\b/
+        let testClass = /^(?:final\s+)?class\s+(\w+)\s*:\s*(?:\w+\s*,\s*)*XCTestCase\b/
+        let testMethod = /^\s+(?:@\w+\s+)*func\s+(test\w*)\s*\(\s*\)/
+        let inlineTest = /\bfunc\s+(\w+)\s*\(/
+        let markedTest = /^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*func\s+(\w+)\s*\(/
         for (index, line) in lines.enumerated() {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if line.firstMatch(of: /^@main\b/) != nil {
+            if line.firstMatch(of: main) != nil {
                 found.append(EntryPoint(line: index + 1, kind: .main, name: "main", language: .swift))
-            } else if let match = line.firstMatch(of: /^(?:final\s+)?class\s+(\w+)\s*:\s*(?:\w+\s*,\s*)*XCTestCase\b/) {
+            } else if let match = line.firstMatch(of: testClass) {
                 testCase = String(match.1)
-            } else if let testCase, let match = line.firstMatch(of: /^\s+(?:@\w+\s+)*func\s+(test\w*)\s*\(\s*\)/) {
+            } else if let testCase, let match = line.firstMatch(of: testMethod) {
                 found.append(EntryPoint(line: index + 1, kind: .test, name: "\(testCase)/\(match.1)", language: .swift))
             } else if trimmed.hasPrefix("@Test") {
-                if let match = trimmed.firstMatch(of: /\bfunc\s+(\w+)\s*\(/) {
+                if let match = trimmed.firstMatch(of: inlineTest) {
                     found.append(EntryPoint(line: index + 1, kind: .test, name: String(match.1), language: .swift))
                 } else {
                     marked = true
                     continue
                 }
-            } else if marked, let match = trimmed.firstMatch(of: /^(?:@\w+(?:\([^)]*\))?\s+)*(?:\w+\s+)*func\s+(\w+)\s*\(/) {
+            } else if marked, let match = trimmed.firstMatch(of: markedTest) {
                 found.append(EntryPoint(line: index, kind: .test, name: String(match.1), language: .swift))
             }
             if !trimmed.isEmpty && !trimmed.hasPrefix("@") { marked = false }

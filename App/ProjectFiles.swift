@@ -623,7 +623,33 @@ final class OpenFiles {
 final class FileBuffer {
     let url: URL
     var text: String {
-        didSet { if !text.utf8.elementsEqual(oldValue.utf8) { didChange(url, text); scheduleAutoSave() } }
+        didSet {
+            guard !text.utf8.elementsEqual(oldValue.utf8) else { return }
+            revision &+= 1
+            didChange(url, text)
+            scheduleAutoSave()
+        }
+    }
+
+    private(set) var revision = 0
+    private(set) var entries: [EntryPoint] = []
+    @ObservationIgnored private var scannedRevision: Int?
+
+    /// One scan serves both the run bar and the gutter, including when a buffer is reopened.
+    func updateEntries() async {
+        let version = revision
+        guard scannedRevision != version else { return }
+        if version != 0 {
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+        }
+        guard !Task.isCancelled, version == revision else { return }
+        let scan = Task.detached(priority: .utility) { [fileName = url.lastPathComponent, text] in
+            EntryPoints.find(fileName: fileName, text: text)
+        }
+        let found = await withTaskCancellationHandler { await scan.value } onCancel: { scan.cancel() }
+        guard !Task.isCancelled, version == revision else { return }
+        scannedRevision = version
+        if entries != found { entries = found }
     }
     private(set) var savedText: String
     @ObservationIgnored private var autoSave: Task<Void, Never>?
@@ -679,6 +705,11 @@ final class FileBuffer {
 
 /// One file in its tab: the code editor for text, the image itself, or why it can't be shown.
 struct FileViewer: View {
+    private struct ScanKey: Equatable {
+        let buffer: ObjectIdentifier
+        let revision: Int
+        let marks: ObjectIdentifier?
+    }
     let url: URL
     /// The project's folder, to show the file's path from it.
     let root: URL
@@ -757,7 +788,7 @@ struct FileViewer: View {
     /// The program's main of the file, else its first test or benchmark: what the bar over the file runs.
     private var entry: EntryPoint? {
         guard case .text(let buffer)? = files.contents[url] else { return nil }
-        let found = EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text)
+        let found = buffer.entries
         return found.first { $0.kind == .main } ?? found.first
     }
 
@@ -902,10 +933,11 @@ struct FileViewer: View {
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))
-                    // The gutter's Run, Debug and Profile marks follow the text.
-                    .task(id: buffer.text) {
-                        do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-                        marks?.entryLines = Set(EntryPoints.find(fileName: url.lastPathComponent, text: buffer.text).map(\.line))
+                    .task(id: ScanKey(buffer: ObjectIdentifier(buffer), revision: buffer.revision,
+                                      marks: marks.map(ObjectIdentifier.init))) {
+                        await buffer.updateEntries()
+                        guard !Task.isCancelled else { return }
+                        marks?.entryLines = Set(buffer.entries.map(\.line))
                     }
             case .image(let image)?:
                 ScrollView([.vertical, .horizontal]) {

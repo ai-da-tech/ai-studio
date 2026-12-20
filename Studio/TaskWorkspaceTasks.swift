@@ -289,7 +289,12 @@ extension TaskWorkspace {
                 return
             }
             do {
-                if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault, mcpServers: project.mcpServers) {
+                if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source,
+                    settings: settings, expectedState: current.trackerState, stillCurrent: { @MainActor [weak self] in
+                        guard let self, self.statusChanges[id] == change, let item = self.task(id) else { return false }
+                        return item.status == status && item.trackerState == current.trackerState
+                            && TrackerSyncSettings.load(for: origin.source.id) == settings
+                    }, vault: vault, mcpServers: project.mcpServers) {
                     record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
                 }
                 sourceErrors[origin.source.id] = nil

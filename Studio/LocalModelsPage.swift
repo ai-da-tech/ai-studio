@@ -32,6 +32,9 @@ struct LocalModelsSettings: View {
     @State private var chosen: HubModel?
     @State private var files: [HubFile]?
     @State private var selectedFile = ""
+    @State private var revisionInput = ""
+    @State private var loadedRevision = ""
+    @State private var detailsRequest = UUID()
     @State private var availableBytes: Int64?
     @State private var filesProblem: String?
     /// The chosen result's config, read from Hugging Face.
@@ -160,8 +163,18 @@ struct LocalModelsSettings: View {
     @ViewBuilder private var modelsSection: some View {
         Section {
             if let startupFailure { Text(verbatim: startupFailure).foregroundStyle(.red).textSelection(.enabled) }
+            ForEach(LocalEngine.llama.pendingSwitches) { item in
+                HStack {
+                    Label("Queued", systemImage: "clock")
+                    Text(verbatim: item.model.hasPrefix("/") ? URL(filePath: item.model).lastPathComponent : item.model)
+                        .lineLimit(1).truncationMode(.middle).help(item.model)
+                    Spacer()
+                    Button("Cancel") { LocalEngine.llama.cancelSwitch(item.id) }
+                }
+            }
             if !previousModel.isEmpty, previousModel != llamaInUse {
                 Button("Restore previous model") { run(model: previousModel) }.help(previousModel)
+                    .disabled(LocalEngine.llama.pendingSwitches.contains { $0.model == previousModel })
             }
             if models.isEmpty {
                 Text("No model on this Mac yet: find one on Hugging Face, or type a GGUF below.").foregroundStyle(.secondary)
@@ -214,7 +227,7 @@ struct LocalModelsSettings: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
-        .disabled(forAgents)
+        .disabled(forAgents || LocalEngine.llama.pendingSwitches.contains { $0.model == model })
         .help(forAgents ? Text("Agents use this model") : Text("Agents use this model: on llama.cpp, unless an agent has its own"))
     }
 
@@ -269,6 +282,7 @@ struct LocalModelsSettings: View {
             ProgressView().controlSize(.small)
         } else {
             Button("Run") { run(model: model) }
+                .disabled(engine.pendingSwitches.contains { $0.model == model })
         }
     }
 
@@ -281,11 +295,12 @@ struct LocalModelsSettings: View {
     private func run(model: String, useForAgents: Bool = false) {
         let settings = EngineSettings(model: model, contextLength: LocalEngineOptions.llamaContext)
         Task {
+            guard !LocalEngine.llama.pendingSwitches.contains(where: { $0.model == model }) else { return }
             do {
-                _ = try await LocalEngine.llama.endpoint(for: settings)
+                _ = try await LocalEngine.llama.endpoint(for: settings, userInitiated: true)
                 select(model)
                 if useForAgents { providerID = ProviderKind.llamaCpp.rawValue }
-            } catch { startupFailure = error.localizedDescription }
+            } catch is CancellationError { return } catch { startupFailure = error.localizedDescription }
         }
     }
 
@@ -324,6 +339,7 @@ struct LocalModelsSettings: View {
                 Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
                 Divider()
                 Button("Remove…", role: .destructive) { removing = model }
+                    .disabled(LocalEngine.llama.pendingSwitches.contains { $0.model == model.engineModel })
             } label: {
                 Image(systemName: "ellipsis.circle")
             }
@@ -398,6 +414,15 @@ struct LocalModelsSettings: View {
                 // The row and its details are one, so they open together.
                 VStack(alignment: .leading, spacing: 10) {
                     resultRow(model)
+                    if chosen?.id == model.id {
+                        HStack {
+                            TextField("Commit hash (blank for latest)", text: $revisionInput)
+                                .textFieldStyle(.roundedBorder)
+                            Button("Load revision") { loadDetails(model, revision: revisionInput) }
+                                .disabled((!revisionInput.isEmpty && !ModelHub.validRevision(revisionInput))
+                                          || downloads.jobs[model.id] != nil)
+                        }
+                    }
                     if chosen?.id == model.id, files != nil || filesProblem != nil {
                         details(model)
                             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -574,7 +599,7 @@ struct LocalModelsSettings: View {
                                 downloads.download(model.id, files: [selected])
                             }
                             .buttonStyle(.glassProminent)
-                            .disabled(model.isGated)
+                            .disabled(model.isGated || revisionInput != loadedRevision)
                             .help(model.isGated ? "Its owner shares it only with those it let in; this download is anonymous" : "Downloads into AI Studio's models folder")
                         }
                     }
@@ -647,6 +672,14 @@ struct LocalModelsSettings: View {
             withAnimation(.snappy) { chosen = nil }
             return
         }
+        revisionInput = downloads.jobs[model.id]?.files.first?.revision ?? ""
+        loadDetails(model, revision: revisionInput)
+    }
+
+    private func loadDetails(_ model: HubModel, revision: String) {
+        let request = UUID()
+        detailsRequest = request
+        loadedRevision = revision
         withAnimation(.snappy) {
             chosen = model
             selectedFile = ""
@@ -663,23 +696,19 @@ struct LocalModelsSettings: View {
         }
         card = nil
         Task {
-            // Gated models keep their config to those let in; the rest shows without it.
-            async let spec = try? ModelHub.spec(of: model.id)
-            async let read: Swift.Result<[HubFile], any Error> = { do { return .success(try await ModelHub.files(of: model.id)) } catch { return .failure(error) } }()
-            async let readCard = try? ModelHub.card(of: model.id)
-            let (config, listed, about) = await (spec, read, readCard)
-            guard chosen?.id == model.id else { return }
-            withAnimation(.snappy) {
-                if var config = config ?? nil {
-                    // Prefer the parameter count in GGUF metadata.
-                    if let count = model.parameters { config.parameters = count }
+            do {
+                let snapshot = try await ModelHub.snapshot(of: model.id, revision: revision.isEmpty ? nil : revision)
+                guard chosen?.id == model.id, request == detailsRequest else { return }
+                withAnimation(.snappy) {
+                    var config = snapshot.spec
+                    if revision.isEmpty, let count = model.parameters { config?.parameters = count }
                     hubSpec = config
+                    card = snapshot.card
+                    files = snapshot.files
                 }
-                card = about ?? nil
-                switch listed {
-                case .success(let list): files = list
-                case .failure(let error): filesProblem = error.localizedDescription
-                }
+            } catch {
+                guard chosen?.id == model.id, request == detailsRequest else { return }
+                filesProblem = error.localizedDescription
             }
         }
     }
@@ -691,12 +720,14 @@ struct LocalModelsSettings: View {
     }
 
     private func remove(_ model: LocalModel) {
+        guard !LocalEngine.llama.pendingSwitches.contains(where: { $0.model == model.engineModel }) else { return }
         if isUsed(model) {
             LocalEngine.llama.stop()
             if model.localFile != nil { llamaModel = "" }
         }
         do {
             try ModelLibrary.remove(model)
+            if previousModel == model.engineModel { previousModel = "" }
         } catch {
             searchProblem = error.localizedDescription
         }

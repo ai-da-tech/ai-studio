@@ -17,7 +17,7 @@ cleanup() {
 trap cleanup EXIT
 mkdir "$d/demo"
 awk 'BEGIN { for (i=0;i<500;i++) print "### Check " i "\n\nSome output with a short **highlight** and `a code span` in the agent response.\n" }' >"$d/stream.md"
-"$binary" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$d/demo" \
+"$binary" -ApplePersistenceIgnoreState YES -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$d/demo" \
     -StudioMode agents -StudioOpenTask 'Task sources: GitHub issues' -StudioDemoRun live \
     -StudioTraceScroll YES -StudioDemoSteps 15 -StudioDemoAnswer "$d/stream.md" \
     -StudioDemoChunk 96 -StudioSoak 30 -StudioSoakReport "$d/report" >"$d/log" 2>&1 &

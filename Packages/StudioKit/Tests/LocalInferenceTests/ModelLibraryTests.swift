@@ -3,6 +3,18 @@ import Testing
 @testable import LocalInference
 
 @Suite struct ModelHubTests {
+    @Test func pinnedRevisionMatchesMetadata() throws {
+        let sha = String(repeating: "a", count: 40)
+        let metadata = try JSONEncoder().encode(["sha": sha])
+        #expect(try ModelHub.resolvedRevision(metadata, requested: sha.uppercased()) == sha)
+        #expect(throws: CocoaError.self) {
+            try ModelHub.resolvedRevision(metadata, requested: String(repeating: "b", count: 40))
+        }
+        #expect(!ModelHub.validRevision("../main"))
+        #expect(!ModelHub.validRevision("abc123"))
+        #expect(!ModelHub.validRevision(String(repeating: "z", count: 40)))
+    }
+
     @Test func readsTheNextPageAndTheCard() throws {
         let header = #"<https://huggingface.co/api/models?filter=gguf&limit=100&cursor=eyJ9>; rel="next""#
         #expect(ModelHub.nextLink(header)?.absoluteString == "https://huggingface.co/api/models?filter=gguf&limit=100&cursor=eyJ9")
@@ -105,6 +117,14 @@ import Testing
 /// Optional integration test against the public catalogue.
 @Suite(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_HUB_LIVE"] != nil))
 struct LiveModelHubTests {
+    @Test func reloadSnapshotByCommit() async throws {
+        let id = "Qwen/Qwen2.5-0.5B-Instruct-GGUF"
+        let latest = try await ModelHub.snapshot(of: id)
+        let revision = try #require(latest.files.first?.revision)
+        let pinned = try await ModelHub.snapshot(of: id, revision: revision)
+        #expect(pinned.files == latest.files)
+    }
+
     @Test func searchesGGUFModels() async throws {
         let models = try await ModelHub.search("Qwen", limit: 5)
         #expect(!models.isEmpty)

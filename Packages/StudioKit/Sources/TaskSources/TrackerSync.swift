@@ -174,16 +174,63 @@ extension TaskSourceReport {
         return outcomes.first { outcome in !outcome.isDone && words.contains { outcome.name.lowercased().contains($0) } }
     }
 
+    /// Automatic Jira changes must resolve to one exact step or destination.
+    static func jiraOutcome(for status: TaskStatus, named name: String?, among outcomes: [TrackerOutcome]) -> TrackerOutcome? {
+        guard let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            let candidates = outcomes.filter { outcome in
+                if status == .done { return outcome.isDone }
+                let destination = outcome.name.components(separatedBy: " → ").last ?? outcome.name
+                return !outcome.isDone && (stateWords[status] ?? []).contains(destination.lowercased())
+            }
+            return candidates.count == 1 ? candidates[0] : nil
+        }
+        let exact = outcomes.filter { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+        let candidates = outcomes.filter { outcome in
+            outcome.name.components(separatedBy: " → ").contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+        }
+        return candidates.count == 1 ? candidates[0] : nil
+    }
+
     /// Moves the item along for the task's new status; returns the outcome taken, nil when none fits.
     public static func push(_ status: TaskStatus, reference: String, source: TaskSourceConfig, settings: TrackerSyncSettings,
+                            expectedState: String? = nil, stillCurrent: @Sendable () async -> Bool = { true },
                             vault: any SecretVault = KeychainVault(), transport: @escaping HTTPTransport = urlSessionTransport,
                             atlassianMCP: URL? = nil, mcpServers: [MCPServerConfig] = []) async throws -> (tracker: String, outcome: TrackerOutcome)? {
         guard settings.isOn, TrackerSyncSettings.statuses.contains(status),
               let writer = try writer(for: source, vault: vault, transport: transport, atlassianMCP: atlassianMCP, mcpServers: mcpServers) else { return nil }
         do {
             let outcomes = try await writer.outcomes(of: reference)
-            guard let outcome = outcome(for: status, among: outcomes, named: settings.states[status]) else {
+            if case .jira = source.kind {
+                // A background refresh can lag behind a change made directly in Jira.
+                let reader = try TaskSourceSync.reader(for: source, vault: vault, transport: transport,
+                                                       atlassianMCP: atlassianMCP, mcpServers: mcpServers)
+                let latest: SourceItem?
+                do { latest = try await reader.current(reference) }
+                catch { await reader.close(); throw error }
+                await reader.close()
+                guard let latest, latest.reference == reference, let state = latest.state, !state.isEmpty else {
+                    throw TaskSourceError(String(localized: "Could not verify the Jira status. Refresh the issue before syncing."))
+                }
+                if (status == .done && !latest.isOpen) || (latest.isOpen && isAlready(status, state: state, settings: settings)) {
+                    await writer.close()
+                    return nil
+                }
+                guard let expectedState, state == expectedState else {
+                    throw TaskSourceError(String(localized: "The tracker status changed while waiting. Review it before syncing again."))
+                }
+            }
+            guard !Task.isCancelled, await stillCurrent() else {
                 await writer.close()
+                return nil
+            }
+            let selected: TrackerOutcome?
+            if case .jira = source.kind {
+                selected = jiraOutcome(for: status, named: settings.states[status], among: outcomes)
+            } else {
+                selected = outcome(for: status, among: outcomes, named: settings.states[status])
+            }
+            guard let outcome = selected else {
                 // Said, not passed over: the item stays where it is, and the source's settings can name the step.
                 let offered = outcomes.map(\.name).joined(separator: ", ")
                 throw TaskSourceError("\(writer.trackerName) has no step for “\(status.rawValue)” from \(reference)’s state\(offered.isEmpty ? "" : " — it offers: \(offered)"). Name the step for this status in the source’s settings.")
@@ -397,12 +444,30 @@ extension JiraMCPIssues {
         ]))
         guard !result.isError else { throw TaskSourceError("atlassian-mcp: " + result.content) }
         let issue = try JSONSerialization.jsonObject(with: Data(result.content.utf8)) as? [String: Any]
-        return (issue?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
+        let comments: [TrackerComment] = (issue?["comments"] as? [[String: Any]] ?? []).compactMap { comment in
             guard let id = comment["id"] as? String, !id.isEmpty else { return nil }
             let author = comment["author"] as? [String: Any]
             return TrackerComment(id: id, author: author?["display_name"] as? String ?? "",
                                   body: (comment["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
                                   created: TrackerComment.date(comment["created"]), authorID: author.flatMap(JiraPerson.init)?.id)
+        }
+        // MCP can double the mention prefix and restart numbering at every list item.
+        // Keep its issue filter, order and author IDs. Only replace bodies for the same IDs.
+        guard let originalComments, comments.contains(where: {
+            $0.body.contains("@@") || $0.body.contains("\n\n") || $0.body.hasPrefix("1. ")
+        }) else { return comments }
+        try Task.checkCancellation()
+        let originals: [TrackerComment]
+        do { originals = try await originalComments(reference) }
+        catch {
+            try Task.checkCancellation()
+            return comments
+        }
+        let bodies = Dictionary(originals.map { ($0.id, $0.body) }, uniquingKeysWith: { _, latest in latest })
+        return comments.map { comment in
+            guard let body = bodies[comment.id], !body.isEmpty else { return comment }
+            return TrackerComment(id: comment.id, author: comment.author, body: body,
+                                  created: comment.created, authorID: comment.authorID)
         }
     }
 

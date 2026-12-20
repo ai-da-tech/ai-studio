@@ -20,7 +20,7 @@ trap stop_demo EXIT
 for level in 1 0; do
     report="$report_dir/glass-$level"
     touch "$report"
-    "$binary" -StudioDemo YES -AppleLanguages '(ru)' -StudioSelectProject YES \
+    "$binary" -ApplePersistenceIgnoreState YES -StudioDemo YES -AppleLanguages '(ru)' -StudioSelectProject YES \
         -StudioOpenTask 'Task sources: GitHub issues' -StudioDemoLong 40 \
         -StudioSidebarCycle "$cycles" -StudioSoakReport "$report" -glass.level "$level" >"$report.log" 2>&1 &
     pid=$!

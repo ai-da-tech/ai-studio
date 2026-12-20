@@ -1445,18 +1445,29 @@ extension View {
 
 /// Reuse line wrapping across nearby widths while a split pane moves.
 private struct LongReplyLayout: Layout {
+    // A sidebar toggle repeatedly proposes the same two widths for a finished answer.
+    struct Cache {
+        var measurements: [CGFloat: CGSize] = [:]
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
     private func width(_ proposed: CGFloat) -> CGFloat {
         guard proposed.isFinite, proposed > 320 else { return proposed }
         return min(800, (proposed / 32).rounded(.down) * 32)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         guard let text = subviews.first else { return .zero }
         let target = width(proposal.width ?? 800)
-        return text.sizeThatFits(ProposedViewSize(width: target, height: nil))
+        if let size = cache.measurements[target] { return size }
+        let size = text.sizeThatFits(ProposedViewSize(width: target, height: nil))
+        if cache.measurements.count >= 4 { cache.measurements.removeAll(keepingCapacity: true) }
+        cache.measurements[target] = size
+        return size
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                               proposal: ProposedViewSize(width: width(proposal.width ?? 800), height: nil))
     }

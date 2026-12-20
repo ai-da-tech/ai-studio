@@ -16,6 +16,8 @@ struct JiraMCPIssues: ItemReader {
     let call: MCPToolCall
     /// The issue's attachments through `jira_download_attachments`.
     var files: MCPFilesCall?
+    /// Original Atlassian documents for comments whose Markdown conversion can lose structure.
+    var originalComments: (@Sendable (String) async throws -> [TrackerComment])?
     /// Stops the server once the sync is over.
     var stop: @Sendable () async -> Void = {}
     /// The account the server reads with, asked once through `jira_get_user_profile`.

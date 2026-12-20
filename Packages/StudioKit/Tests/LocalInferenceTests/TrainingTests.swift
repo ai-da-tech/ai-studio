@@ -202,6 +202,18 @@ import Testing
         _ = try await LocalEngine.llama.endpoint(for: settings)
         let check = try await ModelCheck.run(LocalEngineBackend(settings: settings), model: path)
         #expect(!check.sample.isEmpty)
+        var profile = CheckedProfile(settings: settings, idleMinutes: 10, sampling: Sampling.stored(model: path),
+                                     build: try #require(LlamaInstaller.installed()?.tag), callsTools: check.callsTools)
+        profile.files = try await ProfileFiles.capture(settings)
+        let saved = try await profile.backup(in: root)
+        let opened = try await CheckedProfile.openBackup(in: URL(filePath: saved.settings.model).deletingLastPathComponent())
+        #expect(opened.matches(saved))
+        #expect(opened.settings.model != path)
+        #expect(opened.settings.adapter != file.path)
+        _ = try await LocalEngine.llama.endpoint(for: opened.settings, reload: true)
+        let restored = try await ModelCheck.run(LocalEngineBackend(settings: opened.settings, sampling: opened.sampling),
+                                                model: opened.settings.model)
+        #expect(opened.accepts(restored))
         settings.adapter = nil
         _ = try await LocalEngine.llama.endpoint(for: settings)
         #expect(LocalEngine.llama.settings?.adapter == nil)

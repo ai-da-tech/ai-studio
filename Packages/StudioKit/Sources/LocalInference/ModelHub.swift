@@ -149,20 +149,47 @@ public enum ModelHub {
         return components.url!
     }
 
-    /// The files at the top of a model's repository.
-    public static func files(of id: String) async throws -> [HubFile] {
+    public static func validRevision(_ value: String) -> Bool {
+        [40, 64].contains(value.utf8.count) && value.allSatisfy { $0.isASCII && $0.isHexDigit }
+    }
+
+    /// Resolve once so the catalogue, memory estimate and download describe the same snapshot.
+    public static func snapshot(of id: String, revision requested: String? = nil) async throws
+        -> (files: [HubFile], spec: ModelSpec?, card: HubCard?) {
+        var url = site.appending(path: "api/models/\(id)")
+        if let requested {
+            guard validRevision(requested) else { throw CocoaError(.fileReadInvalidFileName) }
+            url.append(path: "revision/\(requested.lowercased())")
+        }
+        let metadata = try await get(url).data
+        let revision = try resolvedRevision(metadata, requested: requested)
+        async let config = try? spec(of: id, revision: revision)
+        let list = try await files(of: id, revision: revision)
+        return (list, await config, HubCard.parse(metadata))
+    }
+
+    static func resolvedRevision(_ metadata: Data, requested: String?) throws -> String {
         struct Revision: Decodable { let sha: String }
+        let revision = try JSONDecoder().decode(Revision.self, from: metadata).sha.lowercased()
+        guard validRevision(revision), requested == nil || requested?.lowercased() == revision else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return revision
+    }
+
+    public static func files(of id: String) async throws -> [HubFile] {
         let metadata = try await get(site.appending(path: "api/models/\(id)"))
-        let revision = try JSONDecoder().decode(Revision.self, from: metadata.data).sha
-        guard [40, 64].contains(revision.count), revision.allSatisfy(\.isHexDigit) else { throw CocoaError(.fileReadCorruptFile) }
-        return try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/\(revision)")).data).map {
+        return try await files(of: id, revision: resolvedRevision(metadata.data, requested: nil))
+    }
+
+    private static func files(of id: String, revision: String) async throws -> [HubFile] {
+        try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/\(revision)")).data).map {
             HubFile(path: $0.path, size: $0.size, sha256: $0.sha256, revision: revision)
         }
     }
 
-    /// What a model is, from its `config.json`: nil when it has none that reads.
-    public static func spec(of id: String) async throws -> ModelSpec? {
-        ModelSpec.parse(config: try await get(url(of: "config.json", in: id)).data)
+    public static func spec(of id: String, revision: String? = nil) async throws -> ModelSpec? {
+        ModelSpec.parse(config: try await get(url(of: "config.json", in: id, revision: revision)).data)
     }
 
     /// Where a file of a model downloads from.

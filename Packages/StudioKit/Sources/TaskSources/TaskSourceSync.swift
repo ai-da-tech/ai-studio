@@ -151,12 +151,15 @@ public enum TaskSourceSync {
             if let executable = atlassianMCP {
                 let url = try JiraIssues.siteURL(site)
                 let connection = AtlassianMCP.connection(executable: executable, site: url, email: email, token: token)
+                let direct = try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)
                 return JiraMCPIssues(site: url, jql: jql, call: { tool, arguments in
                     try await connection.connect(timeout: .seconds(30))
                     return try await connection.call(tool, arguments: arguments)
                 }, files: { tool, arguments in
                     try await connection.connect(timeout: .seconds(30))
                     return try await connection.files(tool, arguments: arguments)
+                }, originalComments: { reference in
+                    try await direct.comments(of: reference)
                 }, stop: { await connection.stop() })
             }
             return try JiraIssues(site: site, email: email, token: token, jql: jql, transport: transport)

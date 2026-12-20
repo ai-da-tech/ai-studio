@@ -6,6 +6,7 @@ import SwiftUI
 /// the files it changed, a live clock while it runs, a line saying what the agent is at between steps, then the answer.
 struct RunView: View {
     let transcript: RunTranscript
+    @State private var rendering = AnswerText.Stream()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -99,14 +100,47 @@ extension RunView {
     @ViewBuilder private var answer: some View {
         if transcript.isFinished {
             // Keep selection across the entire answer once streaming ends.
-            Text(AnswerText.finished(transcript.text))
+            Text(AnswerText.finished(transcript.text, stream: rendering))
         } else {
-            let blocks = AnswerText.streamingBlocks(transcript.text)
-            VStack(alignment: .leading, spacing: 3) {
+            let blocks = rendering.blocks(transcript.text)
+            AnswerLayout {
                 ForEach(blocks.indices, id: \.self) { index in
                     AnswerBlock(text: blocks[index], last: index == blocks.count - 1).equatable()
                 }
             }
+        }
+    }
+}
+
+/// The scroll anchor changes the proposed height throughout an animation. Markdown wraps
+/// only when its available width changes. SwiftUI resets the cache when the blocks change.
+private struct AnswerLayout: Layout {
+    struct Cache {
+        var width: CGFloat?
+        var sizes: [CGSize] = []
+        var total = CGSize.zero
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        if cache.width != proposal.width || cache.sizes.count != subviews.count {
+            cache.width = proposal.width
+            let target = ProposedViewSize(width: proposal.width, height: nil)
+            cache.sizes = subviews.map { $0.sizeThatFits(target) }
+            cache.total = CGSize(width: cache.sizes.map(\.width).max() ?? 0,
+                                 height: cache.sizes.reduce(0) { $0 + $1.height } + CGFloat(max(0, subviews.count - 1)) * 3)
+        }
+        return cache.total
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        _ = sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+        var y = bounds.minY
+        for (view, size) in zip(subviews, cache.sizes) {
+            view.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: proposal.width, height: nil))
+            y += size.height + 3
         }
     }
 }
@@ -638,9 +672,6 @@ enum AnswerText {
         var gapWanted = false
     }
 
-    @MainActor private static var prefix = ""
-    @MainActor private static var parsed = Lines()
-
     private final class Rendered {
         let value: AttributedString
         init(_ value: AttributedString) { self.value = value }
@@ -655,14 +686,15 @@ enum AnswerText {
         return cache
     }()
 
-    @MainActor static func finished(_ text: String) -> AttributedString {
+    @MainActor static func finished(_ text: String, stream: Stream? = nil) -> AttributedString {
+        defer { stream?.reset() }
         let key = text as NSString
         if let found = finishedKept.object(forKey: key) { return found.value }
-        let continuing = !prefix.isEmpty && text.utf8.starts(with: prefix.utf8)
-        let drawn = continuing ? streaming(text) : attributed(text)
-        if continuing {
-            prefix = ""
-            parsed = Lines()
+        let drawn: AttributedString
+        if let stream, !stream.prefix.isEmpty, stream.matches(text[...]) {
+            drawn = stream.joined(text)
+        } else {
+            drawn = attributed(text)
         }
         let cost = text.utf8.count
         if cost <= finishedKept.totalCostLimit {
@@ -671,35 +703,57 @@ enum AnswerText {
         return drawn
     }
 
-    /// A restart or a different conversation invalidates the shared prefix. Byte equality
-    /// matters here because canonically equivalent Unicode strings can have different offsets.
-    @MainActor static func streaming(_ text: String) -> AttributedString {
-        let blocks = streamingBlocks(text)
-        var answer = blocks[0]
-        for block in blocks.dropFirst() {
-            answer += AttributedString("\n")
-            answer += block
-        }
-        return answer
-    }
+    /// Parallel agent replies must not invalidate one another's parsed paragraphs.
+    @MainActor final class Stream {
+        fileprivate var prefix = ""
+        private var parsed = Lines()
 
-    /// Keep previous paragraphs in stable Text views as the last lines change.
-    @MainActor static func streamingBlocks(_ text: String) -> [AttributedString] {
-        guard let newline = text.lastIndex(of: "\n") else { return [attributed(text)] }
-        let split = text.index(after: newline)
-        let head = text[..<split]
-        if !head.utf8.starts(with: prefix.utf8) {
+        fileprivate func reset() {
             parsed = Lines()
             prefix = ""
         }
-        if head.utf8.count > prefix.utf8.count {
-            let start = text.utf8.index(text.startIndex, offsetBy: prefix.utf8.count)
-            append(String(text[start..<newline]), to: &parsed, splitBlocks: true)
-            prefix = String(head)
+
+        /// Compare the rendered UTF-8 bytes in bulk. String equality also accepts different
+        /// Unicode encodings, which would make the cached byte offset unsafe to reuse.
+        fileprivate func matches(_ text: Substring) -> Bool {
+            let count = prefix.utf8.count
+            guard count > 0 else { return true }
+            guard text.utf8.count >= count else { return false }
+            let match = text.utf8.withContiguousStorageIfAvailable { bytes in
+                prefix.utf8.withContiguousStorageIfAvailable { saved in
+                    memcmp(bytes.baseAddress!, saved.baseAddress!, count) == 0
+                }
+            }
+            return match.flatMap { $0 } ?? text.utf8.starts(with: prefix.utf8)
         }
-        var copy = parsed
-        append(String(text[split...]), to: &copy, splitBlocks: true)
-        return copy.blocks + [copy.result]
+
+        fileprivate func joined(_ text: String) -> AttributedString {
+            let blocks = blocks(text)
+            var answer = blocks[0]
+            for block in blocks.dropFirst() {
+                answer += AttributedString("\n")
+                answer += block
+            }
+            return answer
+        }
+
+        /// Keep previous paragraphs in stable Text views as the last lines change.
+        func blocks(_ text: String) -> [AttributedString] {
+            guard let newline = text.lastIndex(of: "\n") else { return [attributed(text)] }
+            let split = text.index(after: newline)
+            let head = text[..<split]
+            if !matches(head) {
+                reset()
+            }
+            if head.utf8.count > prefix.utf8.count {
+                let start = text.utf8.index(text.startIndex, offsetBy: prefix.utf8.count)
+                append(String(text[start..<newline]), to: &parsed, splitBlocks: true)
+                prefix = String(head)
+            }
+            var copy = parsed
+            append(String(text[split...]), to: &copy, splitBlocks: true)
+            return copy.blocks + [copy.result]
+        }
     }
 
     static func attributed(_ text: String) -> AttributedString {

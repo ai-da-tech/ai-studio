@@ -7,6 +7,8 @@ if [[ ! -x "$binary" ]]; then
     echo "Build the Debug app first with bash scripts/build.sh" >&2
     exit 2
 fi
+glass=${STUDIO_GLASS_LEVEL:-1}
+[[ "$glass" =~ ^[012]$ ]] || { echo "Choose glass level 0, 1 or 2" >&2; exit 2; }
 temp="$(mktemp -d)"
 pid=""
 cleanup() {
@@ -35,7 +37,7 @@ elif [[ $# != 0 ]]; then
     exit 2
 fi
 awk -v paragraphs="$paragraphs" 'BEGIN { for (i=0;i<paragraphs;i++) print "### Check " i "\n\nSome output with a short **highlight** and `a code span` in the agent response.\n" }' > "$temp/stream.md"
-"$binary" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
+"$binary" -ApplePersistenceIgnoreState YES -glass.level "$glass" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
     -StudioMode agents -StudioOpenTask "Task sources: GitHub issues" -StudioDemoRun live \
     -StudioTraceScroll YES -StudioTestReading "$reading" -StudioDemoSteps "$steps" -StudioDemoAnswer "$temp/stream.md" \
     -StudioDemoChunk "$chunk" >"$temp/trace" 2>&1 &

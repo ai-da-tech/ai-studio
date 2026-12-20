@@ -61023,12 +61023,162 @@
         }
       }
     },
+    "SSH policy denied forwarding. Check TCP forwarding permissions for this account.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер SSH запретил проброс. Проверьте разрешения на проброс TCP для этой учётной записи."
+          }
+        }
+      }
+    },
+    "The remote port refused the connection. Check the port and whether llama.cpp is running.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённый порт отклонил подключение. Проверьте номер порта и убедитесь, что llama.cpp запущен."
+          }
+        }
+      }
+    },
+    "SSH could not open the forwarded connection. Check the model directly on the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH не удалось открыть соединение через туннель. Проверьте модель прямо на сервере."
+          }
+        }
+      }
+    },
+    "Load revision": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть версию"
+          }
+        }
+      }
+    },
+    "Commit hash (blank for latest)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Хеш коммита (пусто — последняя версия)"
+          }
+        }
+      }
+    },
+    "Download %@ and restore": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать %@ и восстановить"
+          }
+        }
+      }
+    },
+    "Downloading the saved build from GitHub verifies its checksum and installs it for all local models before testing this profile.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед проверкой профиля приложение скачает сохранённую версию с GitHub, проверит контрольную сумму и установит движок для всех локальных моделей."
+          }
+        }
+      }
+    },
     "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "Нет ответа через SSH. Проверьте, загрузилась ли модель, верно ли указан удалённый порт и разрешён ли проброс TCP через SSH. Повторяем проверку…"
+          }
+        }
+      }
+    },
+    "Could not verify the Jira status. Refresh the issue before syncing.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить статус в Jira. Обновите задачу перед синхронизацией."
+          }
+        }
+      }
+    },
+    "Check directly on server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить на сервере"
+          }
+        }
+      }
+    },
+    "Run curl over SSH against the remote loopback health endpoint.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить локальный адрес модели на сервере командой curl через SSH."
+          }
+        }
+      }
+    },
+    "The model responds on the server. Check SSH TCP forwarding and the local port.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель отвечает на сервере. Проверьте проброс TCP через SSH и локальный порт."
+          }
+        }
+      }
+    },
+    "The model responds on the server.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель отвечает на сервере."
+          }
+        }
+      }
+    },
+    "The server needs /usr/bin/curl for this check.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для проверки на сервере нужен /usr/bin/curl."
+          }
+        }
+      }
+    },
+    "The SSH health check could not connect.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось установить SSH-соединение для проверки."
+          }
+        }
+      }
+    },
+    "The model did not report readiness on the server. Check its port and startup log.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модель на сервере не подтвердила готовность. Проверьте порт и журнал запуска."
           }
         }
       }

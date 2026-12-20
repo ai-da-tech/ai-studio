@@ -19,6 +19,24 @@ final class ServerModelSession {
     var managed = false
     var ready = false
     private(set) var unreachable = false
+    private var failure: ModelSSH.ForwardFailure?
+    private var diagnosis: String?
+    var connectionMessage: String {
+        if let diagnosis { return diagnosis }
+        switch failure {
+        case .prohibited: return String(localized: "SSH policy denied forwarding. Check TCP forwarding permissions for this account.")
+        case .refused: return String(localized: "The remote port refused the connection. Check the port and whether llama.cpp is running.")
+        case .channel: return String(localized: "SSH could not open the forwarded connection. Check the model directly on the server.")
+        case nil: return String(localized: "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…")
+        }
+    }
+
+    private func clearFailure() {
+        failure = nil
+        diagnosis = nil
+        unreachable = false
+    }
+
     private var probe: Task<Void, Never>?
     var connected: Bool { command != nil }
     var url: String { "http://127.0.0.1:\(local)/v1" }
@@ -29,7 +47,7 @@ final class ServerModelSession {
 
     func stop() {
         probe?.cancel()
-        unreachable = false
+        clearFailure()
         ready = false
         job?.cancel()
         command?.stop()
@@ -59,24 +77,20 @@ final class ServerModelSession {
             command = handle
             log = ""
             ready = false
-            unreachable = false
+            clearFailure()
             probe?.cancel()
             probe = Task { [weak self, local] in
-                guard let url = URL(string: "http://127.0.0.1:\(local)/health") else { return }
                 var misses = 0
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(self?.ready == true || misses >= 90 ? 5 : 1)) } catch { return }
+                    do { try await Task.sleep(for: .seconds(self?.ready == true || self?.unreachable == true || misses >= 90 ? 5 : 1)) } catch { return }
                     guard self?.command === handle, handle.isRunning else { return }
-                    let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 2)
-                    if let (bytes, response) = try? await URLSession.shared.data(for: request),
-                       (response as? HTTPURLResponse)?.statusCode == 200,
-                       let data = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-                       data["status"] as? String == "ok", self?.command === handle, handle.isRunning {
+                    let healthy = await ModelSSH.tunnelReady(local: local)
+                    guard self?.command === handle, handle.isRunning, !Task.isCancelled else { return }
+                    if healthy {
                         misses = 0
-                        self?.unreachable = false
+                        self?.clearFailure()
                         self?.ready = true
                     } else {
-                        guard self?.command === handle, !Task.isCancelled else { return }
                         misses += 1
                         if misses >= 2 { self?.ready = false }
                         if misses == 5 { self?.unreachable = true }
@@ -87,10 +101,18 @@ final class ServerModelSession {
                 }
             }
             Task { [weak self] in
+                var diagnostics = ModelSSH.ForwardDiagnostics()
                 for await event in handle.events {
                     guard let self, self.command === handle else { return }
                     switch event {
-                    case .output(let text): self.append(text)
+                    case .output(let text):
+                        self.append(text)
+                        if let reason = diagnostics.consume(text) {
+                            if self.failure != reason { self.diagnosis = nil }
+                            self.failure = reason
+                            self.ready = false
+                            self.unreachable = true
+                        }
                     case .exited(let code):
                         self.append("\n" + String(localized: "SSH exited with status \(code)"))
                         self.ready = false
@@ -115,6 +137,30 @@ final class ServerModelSession {
                 try Task.checkCancellation()
                 log = try await ModelSSH(host).perform(payload)
             } catch { log = error.localizedDescription }
+        }
+    }
+
+    func checkOnServer(_ host: SSHHost) {
+        guard let command, job == nil else { return }
+        job = Task {
+            defer { job = nil }
+            do {
+                let health = try await ModelSSH(host).remoteHealth(port: port)
+                guard self.command === command, !Task.isCancelled else { return }
+                let message: String
+                switch health {
+                case .ready where !ready:
+                    message = String(localized: "The model responds on the server. Check SSH TCP forwarding and the local port.")
+                case .ready: message = String(localized: "The model responds on the server.")
+                case .missingCurl: message = String(localized: "The server needs /usr/bin/curl for this check.")
+                case .connectionFailed: message = String(localized: "The SSH health check could not connect.")
+                case .unavailable: message = String(localized: "The model did not report readiness on the server. Check its port and startup log.")
+                }
+                if unreachable { diagnosis = message }
+                append("\n" + message + "\n")
+            } catch {
+                if !Task.isCancelled { append("\n" + error.localizedDescription) }
+            }
         }
     }
 
@@ -193,11 +239,15 @@ struct ServerModels: View {
                     if session.ready {
                         LabeledContent("Local endpoint") { Text(verbatim: session.url).textSelection(.enabled) }
                     } else if session.unreachable {
-                        Label("No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…",
-                              systemImage: "exclamationmark.triangle")
+                        Label(session.connectionMessage, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Text("Waiting for llama.cpp…").foregroundStyle(.secondary)
+                    }
+                    if session.unreachable {
+                        Button("Check directly on server") { session.checkOnServer(host) }
+                            .disabled(session.job != nil)
+                            .help("Run curl over SSH against the remote loopback health endpoint.")
                     }
                     HStack {
                         Button("Check") { session.check() }.disabled(!session.ready || session.job != nil)

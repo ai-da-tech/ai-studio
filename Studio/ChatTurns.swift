@@ -19,6 +19,7 @@ struct TurnView: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         MainActor.assumeIsolated {
             lhs.turn.id == rhs.turn.id && lhs.isLast == rhs.isLast && lhs.turn.transcript == rhs.turn.transcript
+                && lhs.turn.estimated == rhs.turn.estimated
                 && lhs.turn.errorMessage == rhs.turn.errorMessage && lhs.turn.usage == rhs.turn.usage && lhs.turn.engine == rhs.turn.engine
                 && lhs.turn.files == rhs.turn.files && lhs.turn.added == rhs.turn.added && lhs.turn.unprompted == rhs.turn.unprompted
         }
@@ -324,7 +325,11 @@ private struct StreamingHeight: ViewModifier {
             .onGeometryChange(for: CGSize?.self) { geometry in
                 animateHeight ? geometry.size : nil
             } action: { old, new in
-                guard let new else { height = nil; return }
+                guard let new else {
+                    if height != nil { height = nil }
+                    return
+                }
+                guard height != new.height else { return }
                 let animate = height != nil && old?.width == new.width
                 withAnimation(animate ? .smooth(duration: 0.18) : nil) {
                     height = new.height

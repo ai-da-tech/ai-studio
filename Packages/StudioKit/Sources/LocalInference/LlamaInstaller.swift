@@ -56,7 +56,7 @@ public enum LlamaInstaller {
         return isBuildTag(named) ? named : nil
     }
 
-    static func isBuildTag(_ tag: String) -> Bool { tag.wholeMatch(of: /b\d+/) != nil }
+    public static func isBuildTag(_ tag: String) -> Bool { tag.wholeMatch(of: /b\d+/) != nil }
 
     /// The build's archive for Apple silicon, as GitHub's API describes the build's release (a pre-release).
     static func release(in json: Any, tag: String) -> ReleaseTool.Release? {

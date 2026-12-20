@@ -198,3 +198,19 @@ private final class JiraStandIn: Sendable {
         }
     }
 }
+
+@Test func jiraOriginalFormattingKeepsOnlyMCPCommentIDs() async throws {
+    let reader = JiraMCPIssues(site: URL(string: "https://example.invalid")!, jql: "", call: { _, _ in
+        ToolResult(#"{"comments":[{"id":"7","body":"@@User","author":{"display_name":"Author"}},{"id":"9","body":"Plain"}]}"#)
+    }, originalComments: { _ in
+        [TrackerComment(id: "8", author: "Other", body: "Excluded"),
+         TrackerComment(id: "7", author: "Other", body: "@User")]
+    })
+    let result = try await reader.comments(of: "OPS-1")
+    #expect(result.map(\.id) == ["7", "9"])
+    #expect(result.map(\.body) == ["@User", "Plain"])
+    #expect(result.first?.author == "Author")
+    var fallback = reader
+    fallback.originalComments = { _ in throw URLError(.timedOut) }
+    #expect(try await fallback.comments(of: "OPS-1").first?.body == "@@User")
+}

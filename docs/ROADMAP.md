@@ -53,7 +53,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 - [x] Chat responsiveness (2026-12-17). Page earlier turns, batch text and tool output every 80 ms in view and 350 ms away, group completed thoughts by step, and log main loop delays of 250 ms or more under Responsiveness.
 - [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter). Gemini, xAI Grok and Apple's on-device model were removed on 2026-12-13 (the user's call): Gemini and Grok 4 don't show their thinking, and nobody codes on the on-device model.
 - [x] **Models on this Mac** — llama.cpp is the only managed runtime. Local Models installs and updates llama-server, searches Hugging Face for GGUF variants, verifies available digests and runs a file or repository on loopback. Older local assignments stay local.
-- [ ] [Local deployment and fine-tuning plan](LOCAL_MODELS_PLAN_RU.md) — pin model revisions, queue engine switches, compare review profiles, then pilot opt-in datasets and local LoRA adapters.
+- [ ] [Local deployment and fine-tuning plan](LOCAL_MODELS_PLAN_RU.md) — compare review profiles and validate full profile recovery after an engine change.
 - [x] ChatGPT and Claude Code subscriptions — providers «Claude Pro/Max · Claude Code» and «ChatGPT Plus/Pro · Codex» (`SubscriptionBackend` in `AgentClients`): the vendor's own command line on this Mac, signed in as the user signed it in — AI Studio never reads or keeps the login. Text only, like the on-device model: Claude's tools are off, Codex reads an empty folder. One run is kept per conversation (2026-12-12, `SubscriptionSession`): Claude Code takes its questions on its input, Codex holds one `app-server` thread, so a turn sends only the new question and the prompt cache reaches the whole conversation; a new or changed conversation is retold to a new run. Checked live on this Mac's subscriptions (`STUDIO_LIVE_KEPT`). To work on a project with a subscription, Claude Code or Codex is the agent. Checked live: ChatGPT through Codex in a sandbox whose kit is signed in (`STUDIO_SUBSCRIPTION_SANDBOX=<sandbox>:codex`); Claude without a login says so. (Siri+ wasn't on this Mac, so this is written anew.)
 - [x] Agents' programs without an editor (2026-12-11): Claude Code, Codex, Copilot, OpenCode, Kiro and Cursor are looked for as they are started — on the PATH, where each vendor's installer puts it (`~/.local/bin`, OpenCode's `~/.opencode/bin`), then in an editor's extension (`CLIAgent.locate`, `found`, `presence`); one missing on this Mac gets «Install …» under the message field — the vendor's own installer (Codex: its release's binary), then the program in Terminal to sign in. No Node, no VS Code. Stop closes a Claude Code session whole — its background commands too — and the next message resumes it. On this Mac agents and roles with tools run through the adapters AI Studio fetches (Claude Code comes with claude-acp, Codex as its release), so «Install …» shows only for a role on a subscription answering in text (`claude -p`, `codex exec`); the search tries the PATH, the installer's place, AI Studio's own copies (`~/.ai-studio/agents/…`), then an editor's, in that order. Stop closes an ACP agent that can take its session up again (`session/resume`, else `session/load` with the replayed history left out of the turn) whole, its background commands too, and the next message continues the session (`ExternalAgentSession.continueSession`); checked live with claude-agent-acp 0.115.0.
 - [x] Model, effort and context for every provider — Settings → Providers (Agents → Providers since 2026-12-13): the provider's own list of models beside the field (`GET /models` on OpenAI-style servers with OpenRouter's windows, Claude's `GET /v1/models` with each model's window and efforts, `codex debug models` for the ChatGPT subscription, Claude Code's fable/opus/sonnet/haiku); an effort per provider sent as each API reads it (`reasoning_effort` on OpenAI, Gemini, xAI, DeepSeek, OpenRouter, Ollama, LM Studio; `output_config.effort` on Claude; `--effort` for Claude Code, `-c model_reasoning_effort` for Codex); a context per provider: Claude Code's 1M (`<model>[1m]`), Codex's `model_context_window`, and for every provider a limit past which the oldest turns are left out, whole, cut once per run (`ContextBudget`; Claude's thinking before the cut goes with them). Claude Code and Codex are found in VS Code's or Cursor's extensions when not on the PATH. Checked live: both subscriptions answer on this Mac with a model, effort and window chosen (`STUDIO_LIVE_SUBSCRIPTION`), Codex's list read (`STUDIO_LIVE_SUBSCRIPTION_MODELS`). Per agent too: a built-in agent's card and the composer's agent menu, and each team member in Edit Project → Team, take an effort of their own over the provider's (`AgentPolicy.effort`; a team saved before reads without one).
@@ -402,6 +402,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Pin uniquely resolved local GGUF weights, shards and adapter by path and SHA-256. Verify before changing the running engine.
 - [x] Save portable model folders on demand and reopen them after moving them or clearing profile history.
 - [x] Optionally bundle the official llama.cpp archive for the checked build. Match its SHA-256 against GitHub release metadata before installing it and retain the prior build.
+- [x] Offer to fetch and verify the saved engine build for profiles without a bundled archive. Reload a portable copy of real weights and a trained adapter and check the response.
 - [ ] Exercise the full settings flow on a second Mac with a different installed build and a real LoRA adapter.
 - [x] Open and validate reviewed splits. Train output-layer LoRA adapters in process with Accelerate and local llama.cpp features, progress and cancellation.
 - [x] Record training parameters and digests and check the matching base and adapter on selection and load when the receipt is present.
@@ -417,16 +418,27 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Estimate USD costs across projects by provider and model using manual rates. Flag missing rates.
 - [x] Compare local fields with the last tracker snapshot and confirm individual local changes.
 - [x] Offer an explicitly confirmed file upload in the Jira REST report sheet, independently of comments and transitions.
+- [x] Recheck the live Jira issue before automatic transitions and cancel stale local updates. Require an unambiguous transition name or destination.
+- [x] Compare live Jira states, comment IDs and comment text with a read-only copy of project data using `STUDIO_JIRA_READ_PROJECT` and comma-separated `STUDIO_JIRA_READ_KEYS`. Use the same connector as the app and count downloaded attachments.
+- [x] Match formatted MCP comments with original Jira text by comment ID when REST is available.
 - [ ] Verify bidirectional conflict handling and attachment uploads against a live tracker.
 - [x] Link prerequisites within a project, reject cycles and show checkpoint diffs and recorded publications.
 - [x] Pause native turns between requests and tool batches. Detect repeating failure cycles and retry transient errors with a backup model.
 - [x] Inspect engine logs and connection status in Health Center and focus Kubernetes topology on a resource.
 - [x] Check adapter metadata, validate reviewed datasets and compare responses to a shared prompt with and without an adapter.
 - [x] Reuse the comparison scroll view, reset to the top on pair changes and benchmark 150 switches and 150 scroll updates at each of two window sizes.
-- [ ] Measure switching and scrolling under sustained load on both display modes and reduce remaining frame drops.
+- [x] Keep incremental Markdown parsing independent across concurrent agent replies. Exercise a long streaming answer, reading position and 30 terminal cycles.
+- [x] Measure sidebar switching and long streaming chat in both display modes. Run `bash scripts/check-sidebar-frames.sh 12` and `STUDIO_BUILD_DIR=build-check STUDIO_GLASS_LEVEL=1 bash scripts/check-chat-scroll.sh --long`, then repeat the chat with level 0.
+- [x] Scan entry points off the main thread once per buffer revision for the toolbar and gutter. Defer highlighting of skipped screens during rapid jumps in large files.
+- [x] Exercise 240 jumps and 24 selections in two 7,500-line Swift files with `bash scripts/check-editor-scroll.sh`. This measures Accessibility response time on an unlocked Mac, separately from display callbacks.
+- [x] Move task token reads out of layout, cache measurements of long replies and compare streamed Markdown prefixes in contiguous UTF-8 buffers.
+- [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.
 
 ### Local and SSH model workflows
 
+- [x] Load a catalogue revision by full commit hash and use the same snapshot for metadata, configuration, file list and GGUF download. Test live with `STUDIO_HUB_LIVE=1`.
+- [x] List pending user-requested model switches and cancel one without interrupting the active request. Keep background suggestions out of the list.
+- [x] Train a real adapter on all five supported Stories 260K layers and compare generation with and without the adapter using `STUDIO_TRAIN_LIVE=1`, `STUDIO_ATTENTION=all` and `STUDIO_LLAMA_MODEL`.
 - [x] Read GGUF cache dimensions, estimate memory and suggest a context within the model and Mac budgets.
 - [x] Decode Q4_0, Q4_1, Q4_K and Q5_K output projections and test packed scales and high bits.
 - [x] Compare prompt, rules and code in isolated requests. Record first text, elapsed time and sampled process memory.
@@ -440,7 +452,12 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Reuse the same ports on SSH restart and monitor readiness after the first successful response.
 - [x] Measure long comparison replies at their final column widths and exercise both background styles.
 - [x] Install two official Apple silicon builds and restore the first in a temporary directory with `STUDIO_ENGINE_ROLLBACK_LIVE=b13546,b13547`.
+- [x] Exercise the built app’s remote model host over loopback SSH on Apple silicon with `bash scripts/check-model-host-ssh.sh`. Use a disposable profile, verify the restored executable and reject a second rollback.
 - [x] Verify the native sidebar button with mouse clicks and check both collapsed and expanded states.
+- [x] Check the model health endpoint directly on the selected server using an explicit SSH action. Test with `STUDIO_DIRECT_HEALTH_HOST` and `STUDIO_DIRECT_HEALTH_PORT`.
 - [x] Warn when SSH stays connected but the model fails five consecutive health checks. Keep probing for recovery.
+- [x] Surface SSH channel failures immediately, distinguish explicit policy denials from refused ports, and show direct health results inline.
+- [x] Generate text through the SSH tunnel before and after restarting a standalone llama-server on the same ports. Set `STUDIO_SSH_MODEL_GENERATE=1` for the live tunnel test.
+- [x] Confirm that the same SSH process detects the model going offline and serves a second completion after recovery. Set `STUDIO_SSH_MODEL_RECOVERY=1` with generation enabled and restart the fixture after the first completion.
 - [x] Verify standalone server readiness across two builds and a return to the first in an isolated Linux directory.
 - [ ] Verify SSH transfer, restart, installation and rollback on a separate authorized Mac.

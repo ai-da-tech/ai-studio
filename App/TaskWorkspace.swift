@@ -91,6 +91,9 @@ final class TaskWorkspace {
     @ObservationIgnored var tasksByParent: [ProjectTask.ID: [ProjectTask]] = [:]
 
     private func indexTasks() {
+        if tasks.count != tasksByID.count || tasks.contains(where: { tasksByID[$0.id]?.parentID != $0.parentID }) {
+            spendVersion += 1
+        }
         tasksByID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         tasksByParent = Dictionary(grouping: tasks.filter { $0.parentID != nil }) { $0.parentID! }
             .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }

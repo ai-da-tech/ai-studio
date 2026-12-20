@@ -1,12 +1,17 @@
 import AppKit
 import CodeEditLanguages
-import CodeEditSourceEditor
+@preconcurrency import CodeEditSourceEditor
 import CodeEditTextView
 import SwiftUI
 
 /// A file in CodeEdit's source editor: tree-sitter highlighting for the file's language, line numbers, code
 /// folding, a minimap, find and replace, bracket pairs — in the JetBrains New UI colours.
 public struct CodeEditorView: View {
+    // Keep tree-sitter queries off the main thread when scrolling large documents.
+    private static let configureHighlighting: Void = {
+        TreeSitterClient.Constants.maxSyncContentLength = 64 * 1024
+    }()
+
     @Binding var text: String
     let url: URL
     let isEditable: Bool
@@ -32,6 +37,7 @@ public struct CodeEditorView: View {
     /// `marks` shows breakpoints and where the program stopped, and reports clicks in the gutter.
     /// `language` brings a language server's completions, definitions and problems.
     public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil, language: EditorLanguage? = nil) {
+        _ = Self.configureHighlighting
         _text = text
         self.url = url
         self.isEditable = isEditable
@@ -128,16 +134,71 @@ public struct CodeEditorView: View {
     }
 }
 
+/// Large jumps can pass dozens of screens faster than the minimap can apply their styles.
+/// Keep small scrolls and typing immediate. Let CodeEdit retry skipped ranges if they become visible again.
+@MainActor
+private final class ScrollingHighlighter: HighlightProviding {
+    private let parser = TreeSitterClient()
+    private var revision = 0
+    private var lastY: CGFloat?
+    private var settleUntil = ContinuousClock.now
+
+    func setUp(textView: TextView, codeLanguage: CodeLanguage) {
+        revision &+= 1
+        lastY = nil
+        settleUntil = .now
+        parser.setUp(textView: textView, codeLanguage: codeLanguage)
+    }
+
+    func willApplyEdit(textView: TextView, range: NSRange) {
+        revision &+= 1
+        settleUntil = .now
+        parser.willApplyEdit(textView: textView, range: range)
+    }
+
+    func applyEdit(textView: TextView, range: NSRange, delta: Int,
+                   completion: @escaping @MainActor (Result<IndexSet, Error>) -> Void) {
+        parser.applyEdit(textView: textView, range: range, delta: delta, completion: completion)
+    }
+
+    func queryHighlightsFor(textView: TextView, range: NSRange,
+                            completion: @escaping @MainActor (Result<[HighlightRange], Error>) -> Void) {
+        let visible = textView.visibleRect
+        if let lastY, visible.height > 0, abs(visible.minY - lastY) > visible.height,
+           textView.documentRange.length > TreeSitterClient.Constants.maxSyncContentLength {
+            let now = ContinuousClock.now
+            // A burst may alternate between two split panes. Keep the first jump responsive.
+            let repeating = now < settleUntil + .milliseconds(150)
+            settleUntil = now + .milliseconds(repeating ? 260 : 120)
+        }
+        lastY = visible.minY
+        guard settleUntil > .now else {
+            parser.queryHighlightsFor(textView: textView, range: range, completion: completion)
+            return
+        }
+        Task { [weak self, weak textView, revision, settleUntil] in
+            try? await Task.sleep(until: settleUntil, clock: .continuous)
+            guard let self, let textView, revision == self.revision, settleUntil == self.settleUntil,
+                  NSMaxRange(range) <= textView.documentRange.length else {
+                completion(.failure(HighlightProvidingError.operationCancelled))
+                return
+            }
+            self.parser.queryHighlightsFor(textView: textView, range: range, completion: completion)
+        }
+    }
+}
+
 /// The editor's coordinators. CodeEdit keeps them weakly, so the view holds them for as long as it shows its file.
 @MainActor
 private final class Coordinators {
     private var marks: DebugMarksCoordinator?
     private var language: EditorLanguageCoordinator?
     private var vue: VueHighlightProvider?
+    private lazy var standard = ScrollingHighlighter()
 
     /// Vue's own highlighter for a `.vue` file; CodeEdit's tree-sitter for the rest.
     func highlighters(for url: URL) -> [any HighlightProviding]? {
-        guard url.pathExtension.lowercased() == "vue" else { return nil }
+        guard url.pathExtension.lowercased() == "vue" else { return [standard] }
         if vue == nil { vue = VueHighlightProvider() }
         return vue.map { [$0] }
     }
