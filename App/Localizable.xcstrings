@@ -61223,6 +61223,36 @@
         }
       }
     },
+    "Delete “%@” and all subtasks?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить «%@» и все подзадачи?"
+          }
+        }
+      }
+    },
+    "Subtasks affected: %lld. Running agents will stop and local task history will be deleted. This cannot be undone.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Количество подзадач для удаления — %lld. Агенты остановятся, локальная история задач будет удалена. Отменить это действие нельзя."
+          }
+        }
+      }
+    },
+    "The subtasks changed. Review the task and try deleting it again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список подзадач изменился. Проверьте задачу и повторите удаление."
+          }
+        }
+      }
+    },
     "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
       "localizations": {
         "ru": {

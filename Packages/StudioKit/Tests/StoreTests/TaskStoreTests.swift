@@ -80,15 +80,43 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try await updates.next()?.map(\.title) == ["Watched"])
 }
 
-@Test func aGoalKeepsItsSubtasksInOrderAndLetsThemOutlive() throws {
+@Test func deletingAGoalRemovesItsWholeBranchAndHistory() throws {
     let database = try StudioDatabase()
     let owner = try project(in: database)
     let goal = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Ship task sources"))
     let first = try database.tasks.add(ProjectTask(projectID: owner.id, title: "GitHub source", parentID: goal.id, createdAt: .now.addingTimeInterval(-10)))
     let second = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Settings UI", parentID: goal.id))
     #expect(try database.tasks.subtasks(of: goal.id).map(\.id) == [first.id, second.id])
-    try database.tasks.remove(goal.id)
-    #expect(try database.tasks.task(first.id)?.parentID == nil)
+    let nested = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Test", parentID: first.id))
+    try database.tasks.setStatus(.running, of: nested.id)
+    let other = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Keep"))
+    #expect(try database.tasks.remove(goal.id, expectingSubtasks: [first.id, second.id]) == nil)
+    #expect(try database.tasks.task(nested.id)?.parentID == first.id)
+    let removed = try database.tasks.remove(goal.id, expectingSubtasks: [first.id, second.id, nested.id])
+    #expect(Set(removed?.map(\.id) ?? []) == [goal.id, first.id, second.id, nested.id])
+    #expect(try database.tasks.tasks(in: owner.id).map(\.id) == [other.id])
+    #expect(try database.tasks.entries(of: nested.id).isEmpty)
+}
+
+@Test func deletingASubtaskPreservesItsParentAndSibling() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let tasks = database.tasks
+    let goal = try tasks.add(ProjectTask(projectID: owner.id, title: "Goal"))
+    let keep = try tasks.add(ProjectTask(projectID: owner.id, title: "Keep", parentID: goal.id))
+    let branch = try tasks.add(ProjectTask(projectID: owner.id, title: "Remove", parentID: goal.id))
+    let source = UUID()
+    let leaf = try tasks.add(ProjectTask(projectID: owner.id, title: "Nested",
+                                         source: .item(source: source, reference: "T-1", url: ""), parentID: branch.id))
+    try tasks.append(TaskEntry(taskID: leaf.id, kind: .worktree(branch: "test", folders: ["/repo": "/copy"])))
+    let removed = try tasks.remove(branch.id)
+    #expect(removed?.first?.id == leaf.id)
+    #expect(removed?.first?.worktree?.folders == ["/repo": "/copy"])
+    #expect(try tasks.dismissed(from: source) == ["T-1"])
+    #expect(try tasks.task(goal.id) != nil)
+    #expect(try tasks.task(keep.id)?.parentID == goal.id)
+    #expect(try tasks.task(branch.id) == nil)
+    #expect(try tasks.task(leaf.id) == nil)
 }
 
 @Test func tasksLeftRunningWaitForTheUserAfterARestart() throws {

@@ -266,23 +266,27 @@ public struct TaskStore: Sendable {
     /// The tasks a goal was split into, oldest first.
     /// Every task under this one, at every level, each after its parent.
     public func allSubtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
-        try writer.read { db in
-            let rows = try ProjectTask.fetchAll(db, sql: """
-                WITH RECURSIVE descendants(id) AS (
-                    SELECT ? UNION SELECT t.id FROM task t JOIN descendants d ON t.parentID = d.id
-                )
-                SELECT * FROM task WHERE id IN descendants AND id != ? ORDER BY createdAt, rowid
-                """, arguments: [id, id])
-            let children = Dictionary(grouping: rows, by: \.parentID)
-            var found = children[id] ?? []
-            var next = 0
-            while next < found.count {
-                let parent = found[next].id
-                found.append(contentsOf: children[parent] ?? [])
-                next += 1
-            }
-            return found
+        try writer.read { try Self.allSubtasks(of: id, db: $0) }
+    }
+
+    private static func allSubtasks(of id: ProjectTask.ID, db: Database) throws -> [ProjectTask] {
+        let rows = try ProjectTask.fetchAll(db, sql: """
+            WITH RECURSIVE descendants(id, projectID) AS (
+                SELECT id, projectID FROM task WHERE id = ?
+                UNION SELECT t.id, t.projectID FROM task t JOIN descendants d
+                ON t.parentID = d.id AND t.projectID = d.projectID
+            )
+            SELECT * FROM task WHERE id IN (SELECT id FROM descendants) AND id != ? ORDER BY createdAt, rowid
+            """, arguments: [id, id])
+        let children = Dictionary(grouping: rows, by: \.parentID)
+        var found = children[id] ?? []
+        var next = 0
+        while next < found.count {
+            let parent = found[next].id
+            found.append(contentsOf: children[parent] ?? [])
+            next += 1
         }
+        return found
     }
 
     public func answerCount(in ids: [UUID]) throws -> Int {
@@ -300,15 +304,33 @@ public struct TaskStore: Sendable {
         try writer.read { db in try ProjectTask.fetchOne(db, key: id) }
     }
 
-    /// Removes the task and its history.
-    /// Background reads respect local deletions until a manual refresh restores the item.
-    public func remove(_ id: ProjectTask.ID) throws {
-        _ = try writer.write { db in
-            if let task = try ProjectTask.fetchOne(db, key: id), case .item(let source, let reference, _) = task.source {
-                try db.execute(sql: "INSERT OR REPLACE INTO dismissedItem (sourceID, reference, at) VALUES (?, ?, ?)",
-                               arguments: [source.uuidString, reference, Date.now])
+    public struct RemovedTask: Sendable {
+        public let id: UUID
+        public let worktree: (branch: String, folders: [String: String])?
+    }
+
+    /// Returns nil without deleting anything if the branch changed during confirmation.
+    @discardableResult
+    public func remove(_ id: ProjectTask.ID, expectingSubtasks expected: Set<UUID>? = nil) throws -> [RemovedTask]? {
+        try writer.write { db in
+            guard let root = try ProjectTask.fetchOne(db, key: id) else { return [] }
+            let children = try Self.allSubtasks(of: id, db: db)
+            if let expected, expected != Set(children.map(\.id)) { return nil }
+
+            // Delete leaves first so ON DELETE SET NULL never promotes a child onto the board.
+            var removed: [RemovedTask] = []
+            for task in ([root] + children).reversed() {
+                let worktree = try Self.entries(of: task.id)
+                    .filter(sql: "json_type(CAST(kind AS TEXT), '$.worktree') = 'object'")
+                    .fetchAll(db).worktree
+                removed.append(RemovedTask(id: task.id, worktree: worktree))
+                if case .item(let source, let reference, _) = task.source {
+                    try db.execute(sql: "INSERT OR REPLACE INTO dismissedItem (sourceID, reference, at) VALUES (?, ?, ?)",
+                                   arguments: [source.uuidString, reference, Date.now])
+                }
+                try ProjectTask.deleteOne(db, key: task.id)
             }
-            try ProjectTask.deleteOne(db, key: id)
+            return removed
         }
     }
 

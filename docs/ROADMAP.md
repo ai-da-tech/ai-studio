@@ -434,6 +434,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Exercise 240 jumps and 24 selections in two 7,500-line Swift files with `bash scripts/check-editor-scroll.sh`. This measures Accessibility response time on an unlocked Mac, separately from display callbacks.
 - [x] Move task token reads out of layout, cache measurements of long replies and compare streamed Markdown prefixes in contiguous UTF-8 buffers.
 - [x] Choose automatic or manual startup independently for Docker, Intel/QEMU and Docker Sandboxes. Stop managed engines in parallel on quit, keeping unrelated sandbox workloads running.
+- [x] Confirm and delete the entire local task tree atomically so subtasks never reappear as standalone cards.
 - [x] Pass a task’s explicit Auto choice to existing and new descendants during the session. Respect local mode choices and actions requiring separate approval. Show the requester, tool and task in the sidebar and parent conversation. Exercise with `bash scripts/check-task-modes.sh`.
 - [x] Measure first display callback latency separately for every sidebar toggle. Reuse ancestors when grouping active tasks and cover deep, cyclic and incomplete task trees.
 - [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.

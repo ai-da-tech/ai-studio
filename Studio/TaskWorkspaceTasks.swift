@@ -1,3 +1,4 @@
+import AppKit
 import AgentClients
 import AgentKit
 import Browsing
@@ -324,19 +325,46 @@ extension TaskWorkspace {
     }
 
     func remove(_ task: ProjectTask) {
-        let own = ownCopy(of: task.id)
-        guard perform({ try $0.remove(task.id) }) != nil else { return }
-        sessions[task.id]?.discardConversation()
-        sessions[task.id] = nil
-        // Its worktrees go with it, unless work is left uncommitted in them.
-        if let own {
-            let host = ProjectHosts.host(for: project)
-            Task { for (folder, worktree) in own.folders { await TaskWorktrees.remove(worktree, of: folder, branch: own.branch, on: host) } }
+        guard let children = perform({ try $0.allSubtasks(of: task.id) }) else { return }
+        if !children.isEmpty {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Delete “\(task.title)” and all subtasks?")
+            alert.informativeText = String(localized: "Subtasks affected: \(children.count). Running agents will stop and local task history will be deleted. This cannot be undone.")
+            alert.addButton(withTitle: String(localized: "Delete Task")).hasDestructiveAction = true
+            alert.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
         }
-        // And the copies Xcode built it from on this Mac, if it had them.
+        let expected = Set(children.map(\.id))
+        guard let result = perform({ try $0.remove(task.id, expectingSubtasks: expected) }) else { return }
+        guard let removed = result else {
+            errorMessage = String(localized: "The subtasks changed. Review the task and try deleting it again.")
+            return
+        }
+        for item in removed {
+            let id = item.id
+            pendingReports[id] = nil
+            statusChanges[id] = nil
+            automationTurns.remove(id)
+            finishedUnseen.remove(id)
+            if trackerNews[id] != nil { trackerNews[id] = nil }
+            sessions[id]?.discardConversation()
+            sessions[id] = nil
+            entries[id] = nil
+            TaskAttachments.removeAll(of: id)
+        }
+        let host = ProjectHosts.host(for: project)
         let homes = MacBuildCopy.homes(for: project)
-        if !homes.isEmpty { Task { for home in homes { await MacBuildCopy.remove(task: "\(task.id)", from: home) } } }
-        TaskAttachments.removeAll(of: task.id)
+        Task {
+            for item in removed {
+                if let own = item.worktree {
+                    for (folder, worktree) in own.folders {
+                        await TaskWorktrees.remove(worktree, of: folder, branch: own.branch, on: host)
+                    }
+                }
+                for home in homes { await MacBuildCopy.remove(task: "\(item.id)", from: home) }
+            }
+        }
     }
 
     /// Starts keeping the task's history in step with the database.
