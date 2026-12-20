@@ -422,3 +422,16 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Check adapter metadata, validate reviewed datasets and compare responses to a shared prompt with and without an adapter.
 - [x] Reuse the comparison scroll view, reset to the top on pair changes and benchmark 150 switches and 150 scroll updates at each of two window sizes.
 - [ ] Measure switching and scrolling under sustained load on both display modes and reduce remaining frame drops.
+
+### Local and SSH model workflows
+
+- [x] Read GGUF cache dimensions, estimate memory and suggest a context within the model and Mac budgets.
+- [x] Decode Q4_0, Q4_1, Q4_K and Q5_K output projections and test packed scales and high bits.
+- [x] Compare prompt, rules and code in isolated requests. Record first text, elapsed time and sampled process memory.
+- [x] Validate a structured reply and mock tool arguments without executing the tool.
+- [x] Prepare one reviewed diff hunk and a corrected reply, export JSONL or add it to a new dataset copy.
+- [x] Add an SSH model tab with loopback forwarding, health checks, build installation and rollback, process logs and explicit training transfer confirmation.
+- [x] Exercise the model host locally with real weights, train an adapter and verify server health and hangup handling.
+- [x] Verify training transfer and inference via a loopback SSH tunnel using an isolated key and a real model.
+- [x] Bundle CPU backpropagation for small F32 Llama models and verify changed attention output weights across all blocks on Stories 260K.
+- [ ] Verify SSH transfer, restart, installation and rollback on a separate authorized Mac.

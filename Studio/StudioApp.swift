@@ -16,6 +16,18 @@ import UserNotifications
 enum StudioEntry {
     static func main() {
         let arguments = CommandLine.arguments
+        if (2...3).contains(arguments.count), arguments[1] == "model-host" {
+            Task.detached {
+                do {
+                    print(try await ModelHostRequest.receive(arguments.count == 3 ? arguments[2] : nil))
+                    exit(0)
+                } catch {
+                    print(error.localizedDescription)
+                    exit(1)
+                }
+            }
+            dispatchMain()
+        }
         if arguments.count > 2, arguments[1] == "mcp" {
             Task.detached {
                 exit(await StudioServers.run(Array(arguments.dropFirst(2))))

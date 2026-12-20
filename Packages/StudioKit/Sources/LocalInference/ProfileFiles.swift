@@ -38,7 +38,7 @@ public struct ProfileFiles: Codable, Equatable, Sendable {
         return found
     }
 
-    fileprivate static func parts(_ url: URL) throws -> [URL] {
+    static func parts(_ url: URL) throws -> [URL] {
         let name = url.lastPathComponent
         guard let match = name.firstMatch(of: /-([0-9]{5})-of-([0-9]{5})\.gguf$/) else { return [url] }
         guard match.1 == "00001", let count = Int(match.2), count > 0 else { throw Failure.incomplete }

@@ -71,13 +71,13 @@ final class ServersModel {
     }
 
     /// Drops what was opened of `name`, so it is reached again as it is set now.
-    func forget(_ name: String) { browsers[name] = nil }
+    func forget(_ name: String) { browsers[name]?.modelSession.stop(); browsers[name] = nil }
 
     /// Closes what was opened of `name` — its browser, and ssh's shared connection to it — and leaves it unpicked,
     /// so it connects again only when picked.
     func disconnect(_ name: String) {
         let host = browsers[name]?.host as? SSHHost
-        browsers[name] = nil
+        forget(name)
         if selection == name { selection = nil }
         if let host { Task { await host.disconnect() } }
     }
@@ -87,6 +87,7 @@ final class ServersModel {
 
     func browser(_ entry: ServerEntry) -> ServerBrowser {
         if let browser = browsers[entry.name], browser.entry == entry { return browser }
+        browsers[entry.name]?.modelSession.stop()
         let browser = ServerBrowser(entry)
         browsers[entry.name] = browser
         return browser
@@ -97,7 +98,8 @@ final class ServersModel {
 @MainActor
 @Observable
 final class ServerBrowser {
-    enum Tab: String { case files, processes }
+    enum Tab: String { case files, processes, models }
+    let modelSession = ServerModelSession()
     static let thisMac = "This Mac"
     /// A server's name as shown: this Mac's in the user's language, a host's as it is.
     static func title(_ name: String) -> String { name == thisMac ? String(localized: "This Mac") : name }
@@ -494,6 +496,8 @@ private struct ServerView: View {
             switch browser.tab {
             case .files: ServerFilesView(browser: browser)
             case .processes: ServerProcessesView(browser: browser)
+            case .models:
+                if let host = browser.host as? SSHHost { ServerModels(host: host, session: browser.modelSession) }
             }
         }
         .navigationTitle(ServerBrowser.title(browser.entry.name))
@@ -503,6 +507,7 @@ private struct ServerView: View {
                 Picker("Show", selection: $browser.tab) {
                     Label("Files", systemImage: "folder").tag(ServerBrowser.Tab.files)
                     Label("Processes", systemImage: "cpu").tag(ServerBrowser.Tab.processes)
+                    if browser.host is SSHHost { Label("Models", systemImage: "cpu").tag(ServerBrowser.Tab.models) }
                 }
                 .pickerStyle(.segmented)
                 .labelStyle(.titleOnly)

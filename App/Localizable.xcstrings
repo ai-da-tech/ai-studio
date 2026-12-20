@@ -59793,12 +59793,12 @@
         }
       }
     },
-    "Training needs a single GGUF with an explicit F32, F16, BF16, Q8_0 or Q6_K output layer." : {
+    "Training needs a single GGUF with an explicit F32, F16, BF16, Q4_0, Q4_1, Q4_K, Q5_K, Q8_0 or Q6_K output layer." : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Нужна модель в одном файле GGUF с отдельным выходным слоем F32, F16, BF16, Q8_0 или Q6_K."
+            "value" : "Нужна модель в одном файле GGUF с отдельным выходным слоем F32, F16, BF16, Q4_0, Q4_1, Q4_K, Q5_K, Q8_0 или Q6_K."
           }
         }
       }
@@ -60369,6 +60369,646 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбранный шаг настройки внимания: %lld"
+          }
+        }
+      }
+    },
+    "Default (32K)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По умолчанию (32K)"
+          }
+        }
+      }
+    },
+    "Local weights and adapter": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Веса модели и адаптер"
+          }
+        }
+      }
+    },
+    "Physical memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оперативная память"
+          }
+        }
+      }
+    },
+    "The selected context exceeds the suggested limit.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранный контекст превышает рекомендованный предел."
+          }
+        }
+      }
+    },
+    "Use suggested context (%lld tokens)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Применить рекомендацию (%lld токенов)"
+          }
+        }
+      }
+    },
+    "No listed context fits the estimated memory budget.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По оценке, памяти недостаточно для предложенных размеров контекста."
+          }
+        }
+      }
+    },
+    "Estimate for an F16 cache. The suggestion reserves 25% of RAM for other work. Actual memory use varies.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка для кеша F16. Расчёт оставляет 25% памяти для других задач. Фактический расход может отличаться."
+          }
+        }
+      }
+    },
+    "The model does not provide enough information to estimate the cache.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В модели недостаточно данных для оценки кеша."
+          }
+        }
+      }
+    },
+    "Choose a downloaded GGUF to estimate resources.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для оценки ресурсов выберите загруженный файл GGUF."
+          }
+        }
+      }
+    },
+    "Review this change for correctness.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте корректность изменения."
+          }
+        }
+      }
+    },
+    "Review training example": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пример ревью для обучения"
+          }
+        }
+      }
+    },
+    "Instruction": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Инструкция"
+          }
+        }
+      }
+    },
+    "Corrected reference answer": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправленный эталонный ответ"
+          }
+        }
+      }
+    },
+    "No eligible text changes in this review.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ревью нет подходящих текстовых изменений."
+          }
+        }
+      }
+    },
+    "Add to dataset copy…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить в копию набора…"
+          }
+        }
+      }
+    },
+    "Choose a dataset. A new copy will be saved next to it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите набор. Новая копия будет сохранена рядом с ним."
+          }
+        }
+      }
+    },
+    "Add training example…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В набор примеров…"
+          }
+        }
+      }
+    },
+    "Installation requires a remote Mac with Apple silicon.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для установки нужен удалённый Mac с Apple silicon."
+          }
+        }
+      }
+    },
+    "SSH exited with status %d": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SSH завершился с кодом %d"
+          }
+        }
+      }
+    },
+    "Install pinned engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Установить указанную версию"
+          }
+        }
+      }
+    },
+    "Restore previous engine": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть предыдущую версию"
+          }
+        }
+      }
+    },
+    "Start remote model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустить модель на сервере"
+          }
+        }
+      }
+    },
+    "Restart remote model": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезапустить модель"
+          }
+        }
+      }
+    },
+    "Use a known SSH host. Management requires AIStudio.app in /Applications on the remote Mac. An existing server only needs SSH.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ключ сервера должен быть известен SSH. Для управления на удалённом Mac требуется AIStudio.app в /Applications. Готовый сервер можно подключить через SSH без установки приложения."
+          }
+        }
+      }
+    },
+    "Check remote resources": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить ресурсы сервера"
+          }
+        }
+      }
+    },
+    "Build": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сборка"
+          }
+        }
+      }
+    },
+    "Remote GGUF path": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь к GGUF на сервере"
+          }
+        }
+      }
+    },
+    "Remote adapter path (optional)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путь к адаптеру на сервере (необязательно)"
+          }
+        }
+      }
+    },
+    "Remote port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порт сервера"
+          }
+        }
+      }
+    },
+    "Local port": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальный порт"
+          }
+        }
+      }
+    },
+    "Local endpoint": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальный адрес"
+          }
+        }
+      }
+    },
+    "Check sends three sample prompts through SSH. Disconnect also stops a model started here.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка отправит три тестовых запроса через SSH. При отключении запущенная здесь модель остановится."
+          }
+        }
+      }
+    },
+    "Tunnel to existing server": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подключить готовый сервер"
+          }
+        }
+      }
+    },
+    "Train on server…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обучить на сервере…"
+          }
+        }
+      }
+    },
+    "Confirm remote training": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждение обучения на сервере"
+          }
+        }
+      }
+    },
+    "Only train.jsonl and valid.jsonl will be sent over SSH. The rank-8 output adapter stays on the server. Training runs for 100 iterations.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По SSH будут отправлены только train.jsonl и valid.jsonl. Обучение выходного слоя займёт 100 итераций. Адаптер ранга 8 останется на сервере."
+          }
+        }
+      }
+    },
+    "Send and train": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отправить и обучить"
+          }
+        }
+      }
+    },
+    "Compare project context…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнить контекст проекта…"
+          }
+        }
+      }
+    },
+    "Compare project context": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнение контекста проекта"
+          }
+        }
+      }
+    },
+    "Prompt only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только запрос"
+          }
+        }
+      }
+    },
+    "With project rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С правилами проекта"
+          }
+        }
+      }
+    },
+    "With rules and code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С правилами и кодом"
+          }
+        }
+      }
+    },
+    "Engine preparation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подготовка движка"
+          }
+        }
+      }
+    },
+    "First text": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первый текст"
+          }
+        }
+      }
+    },
+    "Total time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общее время"
+          }
+        }
+      }
+    },
+    "Peak memory": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пик памяти"
+          }
+        }
+      }
+    },
+    "Three independent local requests, no tools. Only the last request includes the code below.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Три независимых локальных запроса без инструментов. Только в последний запрос будет включён указанный ниже код."
+          }
+        }
+      }
+    },
+    "Project rules": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила проекта"
+          }
+        }
+      }
+    },
+    "Relevant code": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фрагмент кода"
+          }
+        }
+      }
+    },
+    "Edit inputs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить данные"
+          }
+        }
+      }
+    },
+    "Compare": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнить"
+          }
+        }
+      }
+    },
+    "Waiting for llama.cpp…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидание запуска llama.cpp…"
+          }
+        }
+      }
+    },
+    "The server did not become ready. Check the port and log.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сервер не ответил. Проверьте порт и журнал."
+          }
+        }
+      }
+    },
+    "Training mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим обучения"
+          }
+        }
+      }
+    },
+    "Transformer blocks (experimental)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Блоки трансформера (экспериментально)"
+          }
+        }
+      }
+    },
+    "CPU backpropagation for small F32 Llama models only (up to 1 GiB). Saves a new GGUF. Some tensors stay frozen. Uses train.jsonl as plain dialogue text, including prompts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обратное распространение ошибки на ЦП для небольших моделей Llama в F32 (до 1 ГиБ). Результат сохраняется в новый GGUF. Часть тензоров остаётся неизменной. Для обучения используется текст диалогов из train.jsonl, включая запросы."
+          }
+        }
+      }
+    },
+    "Epochs: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эпохи: %lld"
+          }
+        }
+      }
+    },
+    "Show trained model in Finder": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать обученную модель в Finder"
+          }
+        }
+      }
+    },
+    "Start local training?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Начать локальное обучение?"
+          }
+        }
+      }
+    },
+    "The model exceeds the CPU training memory budget.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модели требуется слишком много памяти для обучения на ЦП."
+          }
+        }
+      }
+    },
+    "Choose a single Llama GGUF with all tensors in F32.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите один файл GGUF модели Llama со всеми тензорами в F32."
+          }
+        }
+      }
+    },
+    "Add more training text for a 64-token batch.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте больше текста для обучения с пакетом из 64 токенов."
+          }
+        }
+      }
+    },
+    "Training failed. Check the log and the amount of training text.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбой обучения. Проверьте журнал и объём обучающего текста."
+          }
+        }
+      }
+    },
+    "Training did not update every attention output. No model was saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обновились не все выходные проекции внимания. Модель не сохранена."
           }
         }
       }

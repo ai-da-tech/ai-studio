@@ -39,6 +39,7 @@ private struct ReviewInspector: View {
     @Environment(\.dismiss) private var dismiss
     @State private var output = ""
     @State private var busy = false
+    @State private var addingExample = false
     @State private var reviewedSHA: String?
     @State private var confirming = false
     @State private var page = 1
@@ -92,6 +93,9 @@ private struct ReviewInspector: View {
                     }
                     .disabled(workspace.isWorking(task.id) || workspace.sessions[task.id]?.worksInBackground == true || task.status == .done)
                 }
+                if reviewedSHA != nil {
+                    Button("Add training example…") { addingExample = true }
+                }
                 if let sha = reviewedSHA, tool(approval) != nil {
                     Text(verbatim: String(sha.prefix(12))).font(.caption.monospaced())
                     Button("Approve…") { confirming = true }
@@ -102,6 +106,7 @@ private struct ReviewInspector: View {
             }
         }
         .padding(18).frame(width: 720, height: 560).disabled(busy)
+        .sheet(isPresented: $addingExample) { ReviewExampleSheet(diff: output, gitLab: link.gitLab) }
         .task { await workspace.mcp.ready() }
     }
 

@@ -70,9 +70,23 @@ public struct ModelCheck: Sendable, Equatable {
     /// What it wrote, for a look.
     public let sample: String
 
+    public var validJSON: Bool? = nil
+
+    static func validTool(_ calls: [ToolCall]) -> Bool {
+        guard calls.count == 1, let call = calls.first, call.name == "get_weather",
+              let fields = call.arguments.objectValue, fields.count == 1,
+              let city = fields["city"]?.stringValue else { return false }
+        return city.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "paris"
+    }
+
+    static func validObject(_ text: String) -> Bool {
+        guard let json = try? JSONValue(json: Data(text.utf8)) else { return false }
+        return json == .object(["city": .string("Paris"), "count": .number(2)])
+    }
+
     /// Two short requests: one to write, one that needs a tool.
     public static func run(_ backend: any ModelBackend, model: String,
-                           prompt: String = "Describe the sea in three sentences.") async throws -> ModelCheck {
+                           prompt: String = "Describe the sea in three sentences.", checkJSON: Bool = false) async throws -> ModelCheck {
         let clock = ContinuousClock()
         let start = clock.now
         var firstText: ContinuousClock.Instant?
@@ -109,10 +123,28 @@ public struct ModelCheck: Sendable, Equatable {
                                   tools: [weather], maxTokens: 300)
         var calls = false
         for try await event in backend.stream(asking) {
-            if case .finished(let turn) = event { calls = turn.toolCalls.contains { $0.name == "get_weather" } }
+            if case .finished(let turn) = event { calls = turn.stopReason != .maxTokens && validTool(turn.toolCalls) }
+        }
+        var valid: Bool?
+        if checkJSON {
+            let request = ModelRequest(model: model, system: "Only return JSON.",
+                messages: [.user("Return one JSON object with exactly two fields: city (string Paris) and count (number 2).")],
+                tools: [], maxTokens: 300)
+            valid = false
+            var body = ""
+            for try await event in backend.stream(request) {
+                try Task.checkCancellation()
+                switch event {
+                case .text(let chunk): body += chunk
+                case .finished(let turn):
+                    if body.isEmpty { body = ModelMessage(role: .assistant, parts: turn.parts).text }
+                    valid = turn.stopReason != .maxTokens && turn.toolCalls.isEmpty && validObject(body)
+                default: break
+                }
+            }
         }
         return ModelCheck(firstTextSeconds: seconds(first - start), tokensPerSecond: speed, callsTools: calls,
-                          sample: text.trimmingCharacters(in: .whitespacesAndNewlines))
+                          sample: text.trimmingCharacters(in: .whitespacesAndNewlines), validJSON: valid)
     }
 
     static func seconds(_ duration: Duration) -> Double {

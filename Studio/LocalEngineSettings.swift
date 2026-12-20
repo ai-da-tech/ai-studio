@@ -35,6 +35,7 @@ struct LocalEngineSection: View {
     @State private var archiveFolder: URL?
     @State private var candidate: CheckedProfile?
     @State private var trainingDataset: ProjectDataset?
+    @State private var comparingContext = false
     @State private var readingDataset = false
     @State private var testPrompt = ""
     @State private var adapterPath: String?
@@ -54,6 +55,9 @@ struct LocalEngineSection: View {
                 .onChange(of: idleMinutes) { engine.scheduleIdleStop() }
                 engineRow.disabled(checking)
                 AdapterSettings(model: runModel, changed: { adapterPath = $0 }).id(runModel).disabled(checking)
+                Button("Compare project context…") { comparingContext = true }
+                    .disabled(checking || updates.installed == nil)
+                    .sheet(isPresented: $comparingContext) { ContextComparisonSheet(settings: settings) }
                 Button("Open training dataset…") {
                     let panel = NSOpenPanel()
                     panel.canChooseDirectories = true
@@ -107,6 +111,17 @@ struct LocalEngineSection: View {
                                         Text("First words in \(result.first.formatted(.number.precision(.fractionLength(1)))) s")
                                         if let speed = result.speed { Text("\(Int(speed.rounded())) tokens/s") }
                                     }.monospacedDigit()
+                                    if let preparation = result.preparation, let total = result.total {
+                                        HStack {
+                                            Text("Engine preparation")
+                                            Text(Duration.seconds(preparation).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 2))))
+                                            Text("Total time")
+                                            Text(Duration.seconds(total).formatted(.units(allowed: [.seconds], fractionalPart: .show(length: 2))))
+                                            if let bytes = result.footprint {
+                                                Text(verbatim: ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .memory))
+                                            }
+                                        }.monospacedDigit()
+                                    }
                                 }.font(.caption)
                             }
                             Button("Clear history") { measurements = Data() }
@@ -133,11 +148,12 @@ struct LocalEngineSection: View {
                 // What it loads models with by default. The model itself is chosen in My Models, its sampling on it.
                 Section {
                     Picker("Context", selection: $llamaContext) {
-                        Text("32K").tag(0)
-                        ForEach([8192, 16384, 32768, 65536, 131072], id: \.self) { length in
+                        Text("Default (32K)").tag(0)
+                        ForEach(ModelResources.contexts, id: \.self) { length in
                             Text(verbatim: "\(length / 1024)K").tag(length)
                         }
                     }
+                    ModelResourceView(model: runModel, adapter: adapterPath, context: $llamaContext).disabled(checking)
                 } header: {
                     // The engine is named in the strip's switch above, not again in each header.
                     Text("Defaults")
@@ -178,6 +194,11 @@ struct LocalEngineSection: View {
         let context: Int
         let first: Double
         let speed: Double?
+        var preparation: Double?
+        var total: Double?
+        var footprint: UInt64?
+        var validJSON: Bool?
+        var callsTools: Bool?
     }
 
     private var engineRow: some View {
@@ -225,18 +246,27 @@ struct LocalEngineSection: View {
 
     private func checkRow(_ check: ModelCheck) -> some View {
         LabeledContent("Check") {
-            HStack(spacing: 12) {
-                Text("First words in \(check.firstTextSeconds.formatted(.number.precision(.fractionLength(1)))) s")
-                if let speed = check.tokensPerSecond {
-                    Text("\(Int(speed.rounded())) tokens/s")
-                }
-                Label(check.callsTools ? "Calls tools" : "Doesn’t call tools",
-                      systemImage: check.callsTools ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .foregroundStyle(check.callsTools ? StudioColor.success : StudioColor.failure)
+            ViewThatFits(in: .horizontal) {
+                checkMetrics(check, layout: AnyLayout(HStackLayout(spacing: 12)))
+                checkMetrics(check, layout: AnyLayout(VStackLayout(alignment: .trailing)))
             }
-            .font(.caption)
-        }
-        .help(Text(verbatim: check.sample))
+        }.help(Text(verbatim: check.sample))
+    }
+
+    private func checkMetrics(_ check: ModelCheck, layout: AnyLayout) -> some View {
+        layout {
+            Text("First words in \(check.firstTextSeconds.formatted(.number.precision(.fractionLength(1)))) s")
+            if let speed = check.tokensPerSecond {
+                Text("\(Int(speed.rounded())) tokens/s")
+            }
+            Label(check.callsTools ? "Calls tools" : "Doesn’t call tools",
+                  systemImage: check.callsTools ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .foregroundStyle(check.callsTools ? StudioColor.success : StudioColor.failure)
+            if let valid = check.validJSON {
+                Label("JSON", systemImage: valid ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundStyle(valid ? StudioColor.success : StudioColor.failure)
+            }
+        }.font(.caption).fixedSize()
     }
 
     private var modelsFolder: URL { LocalEngine.llamaModelsFolder }
@@ -508,12 +538,20 @@ struct LocalEngineSection: View {
     }
 
     private func measure(_ target: EngineSettings, reload: Bool = true, sampling: Sampling, prompt: String, recent: inout [Measurement]) async throws -> ModelCheck {
+        let start = ContinuousClock.now
         _ = try await engine.endpoint(for: target, reload: reload)
+        let ready = ContinuousClock.now
         try Task.checkCancellation()
-        let result = try await ModelCheck.run(LocalEngineBackend(settings: target, sampling: sampling), model: target.model, prompt: prompt)
+        let result = try await ModelCheck.run(LocalEngineBackend(settings: target, sampling: sampling), model: target.model, prompt: prompt, checkJSON: true)
+        let end = ContinuousClock.now
+        func seconds(_ delta: Duration) -> Double {
+            Double(delta.components.seconds) + Double(delta.components.attoseconds) / 1e18
+        }
         recent.insert(Measurement(model: target.model, adapter: target.adapter,
                                   context: target.contextLength ?? EngineSettings.llamaDefaultContext,
-                                  first: result.firstTextSeconds, speed: result.tokensPerSecond), at: 0)
+                                  first: result.firstTextSeconds, speed: result.tokensPerSecond,
+                                  preparation: seconds(ready - start), total: seconds(end - start),
+                                  footprint: engine.memoryFootprint, validJSON: result.validJSON, callsTools: result.callsTools), at: 0)
         return result
     }
 

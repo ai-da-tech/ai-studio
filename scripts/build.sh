@@ -37,5 +37,8 @@ xcodebuild \
     build
 
 app="$project_dir/$build_dir/Build/Products/Debug/$scheme.app"
+if [ "$scheme" = AIStudio ] && [ "${STUDIO_BUILD_TRAINER:-0}" = 1 ]; then
+    bash "$project_dir/scripts/build-trainer.sh" "$app"
+fi
 bash "$project_dir/scripts/sign.sh" "$app" --debuggable
 printf '\nApp: %s\n' "$app"

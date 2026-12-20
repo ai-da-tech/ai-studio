@@ -13,6 +13,8 @@ struct AdapterTrainingSheet: View {
     @State private var loadingAdapter = false
     @State private var destination: URL?
     @State private var depth = AdapterTraining.Depth.output
+    @State private var blocks = false
+    @State private var epochs = 1
     @State private var rank = 8
     @State private var iterations = 100
     @State private var confirming = false
@@ -23,9 +25,18 @@ struct AdapterTrainingSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Train a LoRA adapter").font(.title2.bold())
-            Text("Training runs on this Mac and preserves the base weights. Local generation pauses while llama.cpp prepares examples.")
-                .fixedSize(horizontal: false, vertical: true)
+            Picker("Training mode", selection: $blocks) {
+                Text("Train a LoRA adapter").tag(false)
+                Text("Transformer blocks (experimental)").tag(true)
+            }.pickerStyle(.segmented).disabled(job != nil)
+                .onChange(of: blocks) { result = nil; failure = nil; log = "" }
+            if blocks {
+                Text("CPU backpropagation for small F32 Llama models only (up to 1 GiB). Saves a new GGUF. Some tensors stay frozen. Uses train.jsonl as plain dialogue text, including prompts.")
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Training runs on this Mac and preserves the base weights. Local generation pauses while llama.cpp prepares examples.")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     selection("Base GGUF…", value: $model, gguf: true)
@@ -40,31 +51,35 @@ struct AdapterTrainingSheet: View {
                     }
                 }
                 selection("Output folder…", value: $destination, directory: true)
-                Picker("Layers", selection: $depth) {
-                    Text("Output only").tag(AdapterTraining.Depth.output)
-                    Text("Last two + output").tag(AdapterTraining.Depth.lastTwo)
-                    Text("All supported + output").tag(AdapterTraining.Depth.allSupported)
-                    Text("Attention gradients + output (experimental)").tag(AdapterTraining.Depth.gradient)
-                }.pickerStyle(.menu)
-                if depth == .gradient {
-                    Text("Estimates gradients for both rank-4 attention matrices in all supported blocks. Three steps use the entire training set and reload the model several times.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else if depth == .allSupported {
-                    Text("Fits the supported attention output projections in two groups on up to four examples. Only groups that reduce training loss are saved.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                } else if depth == .lastTwo {
-                    Text("Tunes the last two attention projections on up to four examples before fitting the output layer. This takes additional passes.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if blocks {
+                    Stepper("Epochs: \(epochs)", value: $epochs, in: 1...5)
+                } else {
+                    Picker("Layers", selection: $depth) {
+                        Text("Output only").tag(AdapterTraining.Depth.output)
+                        Text("Last two + output").tag(AdapterTraining.Depth.lastTwo)
+                        Text("All supported + output").tag(AdapterTraining.Depth.allSupported)
+                        Text("Attention gradients + output (experimental)").tag(AdapterTraining.Depth.gradient)
+                    }.pickerStyle(.menu)
+                    if depth == .gradient {
+                        Text("Estimates gradients for both rank-4 attention matrices in all supported blocks. Three steps use the entire training set and reload the model several times.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else if depth == .allSupported {
+                        Text("Fits the supported attention output projections in two groups on up to four examples. Only groups that reduce training loss are saved.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    } else if depth == .lastTwo {
+                        Text("Tunes the last two attention projections on up to four examples before fitting the output layer. This takes additional passes.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack {
+                        Picker("Output rank", selection: depth == .gradient ? .constant(4) : $rank) {
+                            ForEach([4, 8, 16, 32, 64], id: \.self) { Text(verbatim: String($0)).tag($0) }
+                        }.frame(width: 145).disabled(depth == .gradient)
+                        Spacer()
+                        Stepper("Iterations: \(iterations)", value: $iterations, in: 10...10000, step: 10)
+                    }
+                    Text("The model learns from train.jsonl. Validation selects the checkpoint. The test set stays separate.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                HStack {
-                    Picker("Output rank", selection: depth == .gradient ? .constant(4) : $rank) {
-                        ForEach([4, 8, 16, 32, 64], id: \.self) { Text(verbatim: String($0)).tag($0) }
-                    }.frame(width: 145).disabled(depth == .gradient)
-                    Spacer()
-                    Stepper("Iterations: \(iterations)", value: $iterations, in: 10...10000, step: 10)
-                }
-                Text("The model learns from train.jsonl. Validation selects the checkpoint. The test set stays separate.")
-                    .font(.caption).foregroundStyle(.secondary)
             }.disabled(job != nil)
             Divider()
             ScrollView {
@@ -74,7 +89,9 @@ struct AdapterTrainingSheet: View {
             if let failure {
                 Text(verbatim: failure).foregroundStyle(.red).lineLimit(4).textSelection(.enabled)
             }
-            if let result, let model, job == nil {
+            if blocks, let result, job == nil {
+                Button("Show trained model in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result]) }
+            } else if let result, let model, job == nil {
                 HStack {
                     Button("Show adapter in Finder") { NSWorkspace.shared.activateFileViewerSelecting([result]) }
                     Spacer()
@@ -96,7 +113,9 @@ struct AdapterTrainingSheet: View {
                 } else {
                     Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
                     Spacer()
-                    Button("Compare on test set…") { comparing = true }.disabled(model == nil)
+                    if !blocks {
+                        Button("Compare on test set…") { comparing = true }.disabled(model == nil)
+                    }
                     Button("Start training…") { confirming = true }
                         .disabled(model == nil || destination == nil)
                 }
@@ -115,7 +134,7 @@ struct AdapterTrainingSheet: View {
         }
         .interactiveDismissDisabled(job != nil)
         .onDisappear { job?.cancel() }
-        .alert("Start local LoRA training?", isPresented: $confirming) {
+        .alert("Start local training?", isPresented: $confirming) {
             Button("Run") { start() }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -179,6 +198,21 @@ struct AdapterTrainingSheet: View {
         job = Task {
             defer { job = nil }
             do {
+                if blocks {
+                    let stream = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(16))
+                    let consumer = Task { @MainActor in
+                        for await text in stream.stream {
+                            log = String((log + text).suffix(16000))
+                            try? await Task.sleep(for: .milliseconds(100))
+                        }
+                    }
+                    defer { stream.continuation.finish(); consumer.cancel() }
+                    result = try await BlockTraining.train(model: model, train: dataset.files[0],
+                                                           destination: destination, epochs: epochs) { text in
+                        stream.continuation.yield(text)
+                    }
+                    return
+                }
                 result = try await training.run(train: dataset.files[0], validation: dataset.files[1], in: destination) { text in
                     await MainActor.run { log = String((log + text).suffix(16000)) }
                 }

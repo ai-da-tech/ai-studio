@@ -79,6 +79,9 @@ release() {
         build
 
     local app="$build_dir/Build/Products/Release/$scheme.app"
+    if [ "$scheme" = AIStudio ]; then
+        bash "$project_dir/scripts/build-trainer.sh" "$app"
+    fi
     bash "$project_dir/scripts/sign.sh" "$app"
     # Read whole first: grep -q would close the pipe early, and with pipefail that reads as a failure.
     local signature

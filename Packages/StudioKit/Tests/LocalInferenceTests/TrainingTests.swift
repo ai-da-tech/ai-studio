@@ -28,7 +28,7 @@ import Testing
     @Test func quantizedOutputRows() throws {
         let path = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".gguf")
         defer { try? FileManager.default.removeItem(at: path) }
-        for kind in [8, 14] {
+        for kind in [2, 3, 8, 12, 13, 14] {
             var bytes = Data("GGUF".utf8)
             func append<T: FixedWidthInteger>(_ n: T) { withUnsafeBytes(of: n.littleEndian) { bytes.append(contentsOf: $0) } }
             func string(_ s: String) { append(UInt64(s.utf8.count)); bytes.append(contentsOf: s.utf8) }
@@ -40,13 +40,23 @@ import Testing
             string("test")
             string("output.weight")
             append(UInt32(2))
-            append(UInt64(kind == 8 ? 32 : 256))
+            append(UInt64(kind <= 8 ? 32 : 256))
             append(UInt64(2))
             append(UInt32(kind))
             append(UInt64(0))
             while !bytes.count.isMultiple(of: 32) { bytes.append(0) }
             for _ in 0..<2 {
-                if kind == 8 {
+                if kind == 2 || kind == 3 {
+                    append(UInt16(0x3800))
+                    if kind == 3 { append(UInt16(0xbc00)) }
+                    bytes.append(Data(repeating: 0xf1, count: 16))
+                } else if kind == 12 || kind == 13 {
+                    append(UInt16(0x3800))
+                    append(UInt16(0x3c00))
+                    bytes.append(contentsOf: [0x41,2,3,4,0x82,3,4,5,0x32,0x43,0x54,0x65])
+                    if kind == 13 { bytes.append(Data(repeating: 0x81, count: 32)) }
+                    bytes.append(Data(repeating: 0x21, count: 128))
+                } else if kind == 8 {
                     append(UInt16(0x3800))
                     bytes.append(Data(repeating: 254, count: 32))
                 } else {
@@ -59,7 +69,15 @@ import Testing
             try bytes.write(to: path, options: .atomic)
             let weights = try TrainingWeights(path)
             let row = try weights.rows([1])
-            if kind == 8 { #expect(row == [Float](repeating: -1, count: 32)) }
+            if kind == 2 { #expect(row[0] == -3.5 && row[31] == 3.5) }
+            else if kind == 3 { #expect(row[0] == -0.5 && row[31] == 6.5) }
+            else if kind == 12 || kind == 13 {
+                #expect(row[0] == (kind == 12 ? -1.5 : 6.5))
+                #expect(row[32] == -1)
+                #expect(row[128] == -26)
+                #expect(row[255] == (kind == 12 ? -1 : 39))
+            }
+            else if kind == 8 { #expect(row == [Float](repeating: -1, count: 32)) }
             else {
                 #expect([row[0], row[32], row[64], row[96], row[255]] == [-31, -15, 2, 18, 18])
             }

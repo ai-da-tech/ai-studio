@@ -42,6 +42,10 @@ if [ "$debuggable" = "--debuggable" ]; then
     /usr/libexec/PlistBuddy -c "Add :com.apple.security.get-task-allow bool true" "$debug_entitlements"
     entitlements="$debug_entitlements"
 fi
+trainer="$app/Contents/Helpers/llama-finetune"
+if [ -f "$trainer" ]; then
+    codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp=none "$trainer"
+fi
 codesign --force --sign "$identity" --keychain "$keychain" --options runtime --timestamp=none \
     --entitlements "$entitlements" "$app"
 codesign --verify --deep --strict "$app"
