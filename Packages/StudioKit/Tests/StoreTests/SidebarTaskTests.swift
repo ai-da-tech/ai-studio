@@ -57,3 +57,35 @@ import Testing
     #expect(families.first?.members.map(\.id) == [question.id, work.id])
     #expect(KanbanSettings.activity(tasks) { _ in .init() }.isEmpty)
 }
+
+@Test func activeBranchesResolveEachAncestorOncePerSnapshot() {
+    let project = UUID()
+    var chain = [ProjectTask(projectID: project, title: "Root", status: .running)]
+    for depth in 1...500 {
+        chain.append(ProjectTask(projectID: project, title: String(depth), status: .running, parentID: chain.last?.id))
+    }
+    let tasks = Dictionary(uniqueKeysWithValues: chain.map { ($0.id, $0) })
+    for ordered in [chain, Array(chain.reversed())] {
+        var calls = 0
+        let rows = KanbanSettings.families(ordered.map { (project, $0) }) { _, id in
+            calls += 1
+            return tasks[id]
+        }
+        #expect(calls <= chain.count - 1)
+        #expect(rows.count == 1)
+        #expect(rows.first?.task.id == chain.first?.id)
+        #expect(rows.first?.members.map(\.id) == ordered.map(\.id))
+    }
+}
+
+@Test func missingParentsAndCyclesKeepSeparateSidebarRows() {
+    let project = UUID()
+    let missing = UUID()
+    var first = ProjectTask(projectID: project, title: "First")
+    let second = ProjectTask(projectID: project, title: "Second", parentID: first.id)
+    first.parentID = second.id
+    let tasks = [first, second, ProjectTask(projectID: project, title: "Third", parentID: missing),
+                 ProjectTask(projectID: project, title: "Fourth", parentID: missing)]
+    let rows = KanbanSettings.families(tasks.map { (project, $0) }) { _, id in tasks.first { $0.id == id } }
+    #expect(rows.map(\.task.id) == tasks.map(\.id))
+}

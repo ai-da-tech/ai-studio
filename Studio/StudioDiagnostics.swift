@@ -117,6 +117,7 @@ struct DiagnosticsSection: View {
     private var index = 0
     private var started: CFTimeInterval = 0
     private var lateAt: [String] = []
+    private var firstCallbacks: [CFTimeInterval] = []
     private let trace: Bool
     private var link: CADisplayLink?
     private var last: CFTimeInterval?
@@ -137,7 +138,12 @@ struct DiagnosticsSection: View {
         period = max(link.duration, 1.0 / 240)
         guard measuring else { return }
         defer { last = link.timestamp }
-        guard let last else { return }
+        guard let last else {
+            // The first delivery after a toggle has no preceding timestamp in this interval.
+            // Measure actual main-thread delivery separately from display-link cadence.
+            if trace { firstCallbacks.append(CACurrentMediaTime() - started) }
+            return
+        }
         let delta = link.timestamp - last
         frames += 1
         worst = max(worst, delta)
@@ -157,6 +163,11 @@ struct DiagnosticsSection: View {
     var counts: (samples: Int, late: Int, worstMS: Int) { (frames, late, Int(worst * 1000)) }
 
     var summary: String {
-        String(format: "frames=%d late=%d lost=%.0fms worst=%.1fms period=%.1fms", frames, late, lost * 1000, worst * 1000, period * 1000) + " " + lateAt.joined(separator: " ")
+        let cadence = String(format: "frames=%d late=%d lost=%.0fms worst=%.1fms period=%.1fms", frames, late, lost * 1000, worst * 1000, period * 1000)
+        let delays = firstCallbacks.sorted()
+        guard let peak = delays.last else { return cadence }
+        let p95 = delays[(delays.count * 95 - 1) / 100]
+        let first = String(format: "callbacks=%d firstP95=%.1fms firstMax=%.1fms", delays.count, p95 * 1000, peak * 1000)
+        return cadence + " " + first + " " + lateAt.joined(separator: " ")
     }
 }

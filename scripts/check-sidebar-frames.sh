@@ -37,6 +37,10 @@ for level in 1 0; do
         echo "No display samples for glass level $level. Check the visible window and $report.log." >&2
         exit 1
     fi
-    echo "glass=$level $(grep '^frames=' "$report" | cut -d' ' -f1-5)"
+    if ! grep -q " callbacks=$((cycles * 2)) " "$report"; then
+        echo "Missing first display callbacks. Check the visible window and rebuild Debug." >&2
+        exit 1
+    fi
+    echo "glass=$level $(grep '^frames=' "$report" | cut -d' ' -f1-8)"
     stop_demo
 done

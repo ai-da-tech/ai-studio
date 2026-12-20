@@ -421,6 +421,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Recheck the live Jira issue before automatic transitions and cancel stale local updates. Require an unambiguous transition name or destination.
 - [x] Compare live Jira states, comment IDs and comment text with a read-only copy of project data using `STUDIO_JIRA_READ_PROJECT` and comma-separated `STUDIO_JIRA_READ_KEYS`. Use the same connector as the app and count downloaded attachments.
 - [x] Match formatted MCP comments with original Jira text by comment ID when REST is available.
+- [x] Require a matching filename, byte count and attachment ID before confirming a Jira upload.
 - [ ] Verify bidirectional conflict handling and attachment uploads against a live tracker.
 - [x] Link prerequisites within a project, reject cycles and show checkpoint diffs and recorded publications.
 - [x] Pause native turns between requests and tool batches. Detect repeating failure cycles and retry transient errors with a backup model.
@@ -432,6 +433,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Scan entry points off the main thread once per buffer revision for the toolbar and gutter. Defer highlighting of skipped screens during rapid jumps in large files.
 - [x] Exercise 240 jumps and 24 selections in two 7,500-line Swift files with `bash scripts/check-editor-scroll.sh`. This measures Accessibility response time on an unlocked Mac, separately from display callbacks.
 - [x] Move task token reads out of layout, cache measurements of long replies and compare streamed Markdown prefixes in contiguous UTF-8 buffers.
+- [x] Measure first display callback latency separately for every sidebar toggle. Reuse ancestors when grouping active tasks and cover deep, cyclic and incomplete task trees.
 - [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.
 
 ### Local and SSH model workflows

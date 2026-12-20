@@ -112,12 +112,25 @@ public enum KanbanSettings {
     ) -> [Family<Project>] {
         var rows: [Family<Project>] = []
         var indices: [UUID: Int] = [:]
+        // The sidebar and menu can list every active descendant of the same branch.
+        // Reuse resolved ancestors only within this snapshot so reparenting stays visible.
+        var resolved: [UUID: Int] = [:]
         for (project, task) in active {
-            let root = root(of: task) { lookup(project, $0) }
+            var path: [UUID] = []
+            let root = resolved[task.id].map { rows[$0].task } ?? root(of: task) { id in
+                if let index = resolved[id] { return rows[index].task }
+                path.append(id)
+                return lookup(project, id)
+            }
             let index = indices[root.id] ?? rows.count
             if index == rows.count {
                 indices[root.id] = index
                 rows.append(Family(project: project, task: root))
+            }
+            // Missing parents and cycles do not establish a reusable root.
+            if root.parentID == nil {
+                resolved[task.id] = index
+                for id in path { resolved[id] = index }
             }
             rows[index].members.append(task)
             if task.status == .running { rows[index].running = true }
