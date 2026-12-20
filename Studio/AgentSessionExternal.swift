@@ -570,7 +570,7 @@ extension AgentSession {
         }
         if AgentGrants.tools(for: handle).contains(name) { return (allowAlways ?? allowOnce)?.id }
         let decision = await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
+            queue(Approval(call: call, spec: spec, reply: continuation, requester: handle))
         }
         guard decision == .allow else { return nil }
         return (AgentGrants.tools(for: handle).contains(name) ? (allowAlways ?? allowOnce) : allowOnce)?.id
@@ -683,7 +683,7 @@ extension AgentSession {
         case .once:
             approval.reply.resume(returning: .allow)
         case .forAgent:
-            if approval.spec.canBeGranted { AgentGrants.allow(approval.spec.name, for: agent.id) }
+            if approval.spec.canBeGranted { AgentGrants.allow(approval.spec.name, for: approval.requester) }
             approval.reply.resume(returning: .allow)
         case .everything:
             approval.reply.resume(returning: .allow)
@@ -694,8 +694,8 @@ extension AgentSession {
             approval.reply.resume(returning: .deny)
         }
         // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
-        guard choice != .deny, let next = self.approval, next.spec.canBeGranted, !next.spec.name.hasPrefix("ask_agent.@") else { return }
-        if (!next.spec.alwaysAsks && mode.verdict(for: next.call, spec: next.spec) == .allow) || AgentGrants.tools(for: agent.id).contains(next.spec.name) { resolve(.once) }
+        guard choice != .deny, let next = self.approval, !next.requiresExplicitChoice, next.spec.canBeGranted, !next.spec.name.hasPrefix("ask_agent.@") else { return }
+        if (!next.spec.alwaysAsks && mode.verdict(for: next.call, spec: next.spec) == .allow) || AgentGrants.tools(for: next.requester).contains(next.spec.name) { resolve(.once) }
     }
 
     /// Stops the run and forgets the conversation.
@@ -718,7 +718,7 @@ extension AgentSession {
         let once = ToolSpec(name: spec.name, description: spec.description, inputSchema: spec.inputSchema,
                             risk: spec.risk, alwaysAsks: true)
         return await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: once, reply: continuation, requiresExplicitChoice: true))
+            queue(Approval(call: call, spec: once, reply: continuation, requester: handle, requiresExplicitChoice: true))
         }
     }
 
@@ -734,7 +734,7 @@ extension AgentSession {
         }
         if spec.canBeGranted, AgentGrants.tools(for: handle).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
+            queue(Approval(call: call, spec: spec, reply: continuation, requester: handle))
         }
     }
 
@@ -749,7 +749,7 @@ extension AgentSession {
         let spec = ToolSpec(name: name, description: request.title, risk: .write, alwaysAsks: true)
         // In Auto nothing asks, the agent's own plan mode left behind either (the user, 2026-12-16).
         let decision: PermissionDecision = mode == .auto ? .allow : await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
+            queue(Approval(call: call, spec: spec, reply: continuation, requester: handle))
         }
         guard decision == .allow else { return request.options.first { $0.kind.hasPrefix("reject") }?.id }
         let auto = mode == .auto

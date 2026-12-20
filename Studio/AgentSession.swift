@@ -19,6 +19,7 @@ final class AgentSession {
         let call: ToolCall
         let spec: ToolSpec
         let reply: CheckedContinuation<PermissionDecision, Never>
+        let requester: String
         var requiresExplicitChoice = false
     }
 
@@ -154,25 +155,50 @@ final class AgentSession {
     static let handOffLimit = 6
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() + MacAppTools.all }
-    /// Who answers the next question; another agent starts in its own mode.
+    /// Chat overrides follow the role. Explicit task choices survive a hand-off.
     var agent: AgentProfile {
-        didSet { if oldValue.id != agent.id { chosenMode = nil } }
+        didSet {
+            if oldValue.id != agent.id, scope == .chats { chosenMode = nil }
+        }
     }
     /// The mode picked for this conversation; nil while it is the agent's own.
     var chosenMode: AgentMode?
+    var taskModeChanged: (() -> Void)?
+    private(set) var inheritedAuto = false
+
+    func inheritAuto(_ enabled: Bool) {
+        guard inheritedAuto != enabled else { return }
+        inheritedAuto = enabled
+        guard chosenMode == nil else { return }
+        applyModeToExternal()
+        if enabled { updateWaitingRequests(for: .auto) }
+    }
+
+    func resumeInheritedAuto() {
+        guard inheritedAuto else { return }
+        chosenMode = nil
+        applyModeToExternal()
+        updateWaitingRequests(for: .auto)
+        taskModeChanged?()
+    }
+
     /// How freely the agent acts here: Manual, Accept edits, Plan or Auto. Switched with ⇧Tab under the message field.
     var mode: AgentMode {
-        get { chosenMode ?? defaultMode }
+        get { chosenMode ?? (inheritedAuto ? .auto : defaultMode) }
         set {
             chosenMode = newValue
             applyModeToExternal()
-            // What waits and the new mode allows goes on; what it refuses is refused.
-            while let waiting = approval {
-                switch newValue.verdict(for: waiting.call, spec: waiting.spec) {
-                case .allow where !waiting.requiresExplicitChoice && (newValue == .auto || !waiting.spec.name.hasPrefix("ask_agent.@")): resolve(.once)
-                case .refuse: resolve(.deny)
-                default: return
-                }
+            updateWaitingRequests(for: newValue)
+            taskModeChanged?()
+        }
+    }
+
+    private func updateWaitingRequests(for newValue: AgentMode) {
+        while let waiting = approval {
+            switch newValue.verdict(for: waiting.call, spec: waiting.spec) {
+            case .allow where !waiting.requiresExplicitChoice && (newValue == .auto || !waiting.spec.name.hasPrefix("ask_agent.@")): resolve(.once)
+            case .refuse: resolve(.deny)
+            default: return
             }
         }
     }

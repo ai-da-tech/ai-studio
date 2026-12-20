@@ -241,7 +241,10 @@ struct ChatView<History: View>: View {
                     }.font(.callout)
                 }
                 if let approval = session.approval {
-                    ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
+                    ApprovalCard(approval: approval, isTask: session.scope != .chats) { choice in
+                        guard session.approval?.id == approval.id else { return }
+                        session.resolve(choice)
+                    }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 if AgentDock.shows(session, subtasks: subtasks) {

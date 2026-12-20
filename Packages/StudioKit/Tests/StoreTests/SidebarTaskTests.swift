@@ -89,3 +89,30 @@ import Testing
     let rows = KanbanSettings.families(tasks.map { (project, $0) }) { _, id in tasks.first { $0.id == id } }
     #expect(rows.map(\.task.id) == tasks.map(\.id))
 }
+
+@Test func autoIsLimitedToTheChosenBranch() {
+    let project = UUID()
+    let lead = ProjectTask(projectID: project, title: "Goal")
+    let child = ProjectTask(projectID: project, title: "Work", parentID: lead.id)
+    let nested = ProjectTask(projectID: project, title: "Check", parentID: child.id)
+    let other = ProjectTask(projectID: project, title: "Other")
+    let foreign = ProjectTask(projectID: UUID(), title: "Foreign", parentID: lead.id)
+    var tasks = Dictionary(uniqueKeysWithValues: [lead, child, nested, other].map { ($0.id, $0) })
+    var choices: [UUID: Bool] = [lead.id: true]
+    func inherits(_ task: ProjectTask) -> Bool {
+        TaskBranch.inheritsAuto(task, lookup: { tasks[$0] }, choice: { choices[$0] })
+    }
+    #expect(inherits(child))
+    #expect(inherits(nested))
+    #expect(!inherits(other))
+    #expect(!inherits(foreign))
+    choices[child.id] = false
+    #expect(!inherits(nested))
+    choices.removeAll()
+    #expect(!inherits(child))
+    choices[lead.id] = true
+    tasks[lead.id]?.parentID = child.id
+    #expect(!inherits(nested))
+    tasks[lead.id] = nil
+    #expect(!inherits(child))
+}

@@ -117,6 +117,18 @@ struct ModePanel: View {
                     .buttonStyle(.plain)
                 }
             }
+            if session.scope != .chats {
+                if session.inheritedAuto && session.chosenMode == nil {
+                    Label("Auto inherited from a parent task", systemImage: "arrow.turn.left.up")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if session.inheritedAuto {
+                    Button("Use the parent task’s mode") { session.resumeInheritedAuto() }
+                        .buttonStyle(.link).font(.caption)
+                } else {
+                    Text("Auto applies to this task and its subtasks unless a subtask has its own mode.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             let role = session.agent.id
             if current != session.defaultMode {
                 Button("Make \(Text(current.title)) @\(role)’s Default") { session.makeModeDefault() }

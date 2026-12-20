@@ -961,6 +961,7 @@ private struct ActivityCard: View {
 
     var body: some View {
         let items = AgentActivity.families(projects: projects, workspaces: workspaces)
+        let requests = projects.projects.flatMap { workspaces.workspaces[$0.id]?.pendingRequests() ?? [] }
         let running = items.filter(\.runningOnly).count
         let waiting = items.count - running
         let busy = items.contains(where: \.running)
@@ -981,6 +982,22 @@ private struct ActivityCard: View {
             }
             .buttonStyle(.plain)
             .help("Open Inbox")
+            if !requests.isEmpty {
+                let count = requests.reduce(0) { $0 + $1.count }
+                Menu {
+                    ForEach(requests) { request in
+                        Button { openTask(request.project, request.task) } label: {
+                            Text(verbatim: "\(request.project.name) · \(request.task.title) — @\(request.approval.requester) · \(request.approval.spec.name) (\(request.count))")
+                        }
+                    }
+                } label: {
+                    Label { Text(verbatim: count.formatted()) } icon: { Image(systemName: "hand.raised.fill") }
+                        .foregroundStyle(StudioColor.waiting)
+                }
+                .help("Requests (\(count))")
+                .accessibilityLabel(Text("Requests (\(count))"))
+                .menuStyle(.borderlessButton).fixedSize()
+            }
             if !items.isEmpty {
                 Menu {
                     ForEach(items, id: \.task.id) { item in

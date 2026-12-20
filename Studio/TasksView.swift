@@ -105,6 +105,7 @@ struct TaskDetail: View {
             header
                 .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            SubtaskRequests(root: task.id, workspace: workspace, open: open)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
             } trailing: {
@@ -119,6 +120,9 @@ struct TaskDetail: View {
         .task(id: task.id) { await workspace.watchEntries(of: task.id) }
         .onAppear {
             #if DEBUG
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioTestTaskModes") {
+                Task { await workspace.exerciseTaskModes(task) }
+            }
             // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
             // `-StudioReport YES` opens the Report to the Tracker window.
@@ -1470,5 +1474,48 @@ private struct LongReplyLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading,
                               proposal: ProposedViewSize(width: width(proposal.width ?? 800), height: nil))
+    }
+}
+
+/// Keep requests visible while the user reads a different part of the parent conversation.
+private struct SubtaskRequests: View {
+    let root: UUID
+    let workspace: TaskWorkspace
+    let open: (UUID) -> Void
+
+    var body: some View {
+        let pending = workspace.pendingRequests(under: root)
+        if let first = pending.first {
+            HStack(spacing: 10) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting)
+                Button { open(first.task.id) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: "@\(first.approval.requester) · \(first.task.title)")
+                            .font(.callout.weight(.semibold)).lineLimit(2)
+                        Text(verbatim: detail(first)).lineLimit(2).font(.caption.monospaced())
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Text(verbatim: detail(first)))
+                Menu {
+                    ForEach(pending) { request in
+                        Button { open(request.task.id) } label: {
+                            Text(verbatim: "@\(request.approval.requester) · \(request.task.title) · \(request.approval.spec.name) (\(request.count))")
+                        }
+                    }
+                } label: {
+                    Text("Requests (\(pending.reduce(0) { $0 + $1.count }))")
+                }
+                .fixedSize()
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(StudioColor.waiting.opacity(0.1))
+        }
+    }
+
+    private func detail(_ request: TaskRequest) -> String {
+        let text = request.approval.summary
+        return request.approval.spec.name + (text.isEmpty ? "" : " · " + text)
     }
 }

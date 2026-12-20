@@ -61103,6 +61103,56 @@
         }
       }
     },
+    "Auto applies to this task and its subtasks unless a subtask has its own mode.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим «Авто» действует в этой задаче и её подзадачах, если для них не выбран отдельный режим."
+          }
+        }
+      }
+    },
+    "Auto inherited from a parent task": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Режим «Авто» унаследован от родительской задачи"
+          }
+        }
+      }
+    },
+    "Requests (%lld)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запросы (%lld)"
+          }
+        }
+      }
+    },
+    "This action requires separate approval.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого действия нужно отдельное разрешение."
+          }
+        }
+      }
+    },
+    "Use the parent task’s mode": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать режим родительской задачи"
+          }
+        }
+      }
+    },
     "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
       "localizations": {
         "ru": {

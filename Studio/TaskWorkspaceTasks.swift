@@ -400,6 +400,18 @@ extension TaskWorkspace {
         }
     }
 
+    private func inheritsAuto(_ task: ProjectTask) -> Bool {
+        TaskBranch.inheritsAuto(task, lookup: { tasksByID[$0] }, choice: { id in
+            sessions[id]?.chosenMode.map { $0 == .auto }
+        })
+    }
+
+    func refreshTaskModes() {
+        for (id, session) in sessions {
+            session.inheritAuto(tasksByID[id].map(inheritsAuto) ?? false)
+        }
+    }
+
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
         // A team's tasks start with its coordinator.
@@ -407,6 +419,8 @@ extension TaskWorkspace {
         let session = AgentSession(agent: agent)
         session.keptSessionsKey = "task." + task.id.uuidString
         session.scope = .project(project.id)
+        session.taskModeChanged = { [weak self] in self?.refreshTaskModes() }
+        session.inheritAuto(inheritsAuto(task))
         session.permissionEnvironment = { [weak self] in self?.project.environment.kind.rawValue }
         session.baseTools = { [weak self] in self?.hostTools(for: self?.task(task.id) ?? task) ?? BuiltinTools.all() }
         session.workplace = { [weak self] in self?.workplaceText(for: task.id) }
@@ -594,7 +608,7 @@ extension TaskWorkspace {
             // A tool's request carries Allow and Deny in its notification; a plan is read in the task first.
             let request = sessions[task.id].flatMap { $0.approval }.flatMap { $0.call.arguments["plan"]?.stringValue == nil ? $0 : nil }
             if request != nil, let session = sessions[task.id] { ApprovalDesk.keep(session, for: current.id, title: current.title) }
-            let body = request.map { String(localized: "Run \($0.spec.name)?") } ?? String(localized: "An agent asks to go on.")
+            let body = request.map { "@" + $0.requester + " · " + String(localized: "Run \($0.spec.name)?") } ?? String(localized: "An agent asks to go on.")
             // Chosen in Settings → Agents at Work: the request in its floating window at once, without a notification.
             if request != nil, ApprovalStyle.chosen == .window, let session = sessions[task.id] {
                 if !Notifier.isInView(current.id, shown: shownTask) { ApprovalPanel.show(session, task: current.id, title: current.title) }
@@ -1075,5 +1089,79 @@ extension TaskWorkspace {
             errorMessage = error.localizedDescription
             return nil
         }
+    }
+}
+
+#if DEBUG
+extension TaskWorkspace {
+    /// Demo-only permission exercise. The queued calls never execute tools.
+    func exerciseTaskModes(_ goal: ProjectTask) async {
+        guard let child = create(title: "Permission check", details: "", parent: goal.id) else { return }
+        for _ in 0..<50 where task(child.id) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        guard task(child.id) != nil else { return }
+        let lead = session(for: goal)
+        let worker = session(for: child)
+        let call = ToolCall(id: UUID().uuidString, name: "shell", arguments: .object(["command": .string("swift test")]))
+        let spec = ToolSpec(name: "shell", description: "Test", risk: .external, alwaysAsks: true)
+        func pending(explicit: Bool) async -> PermissionDecision {
+            await withCheckedContinuation { reply in
+                worker.queue(.init(call: call, spec: spec, reply: reply, requester: "dev", requiresExplicitChoice: explicit))
+            }
+        }
+        let first = Task { await pending(explicit: false) }
+        while worker.approval == nil { await Task.yield() }
+        lead.mode = .auto
+        guard worker.inheritedAuto, worker.mode == .auto, worker.approval == nil,
+              await first.value == .allow else { return }
+        if let agent = agents.first(where: { $0.id != worker.agent.id }) { worker.agent = agent }
+        guard worker.mode == .auto,
+              let nested = create(title: "Nested", details: "", parent: child.id) else { return }
+        let next = session(for: nested)
+        guard next.mode == .auto else { return }
+        for _ in 0..<50 where task(nested.id) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        worker.mode = .manual
+        guard !next.inheritedAuto else { return }
+        worker.resumeInheritedAuto()
+        guard next.inheritedAuto else { return }
+        lead.mode = .manual
+        guard !worker.inheritedAuto, !next.inheritedAuto else { return }
+        let required = Task { await pending(explicit: true) }
+        while worker.approval == nil { await Task.yield() }
+        lead.mode = .auto
+        guard worker.approval?.requiresExplicitChoice == true,
+              let request = pendingRequests(under: goal.id).first,
+              request.task.id == child.id, request.approval.requester == "dev",
+              request.approval.summary == "swift test", pendingRequests(under: nested.id).isEmpty else { return }
+        worker.resolve(.deny)
+        guard await required.value == .deny, pendingRequests(under: goal.id).isEmpty else { return }
+        soakReport("task modes passed")
+    }
+}
+#endif
+
+struct TaskRequest: Identifiable {
+    let project: Project
+    let task: ProjectTask
+    let approval: AgentSession.Approval
+    let count: Int
+    var id: UUID { approval.id }
+}
+
+extension TaskWorkspace {
+    /// Read live sessions, including nested work that is collapsed in the sidebar.
+    func pendingRequests(under root: UUID? = nil) -> [TaskRequest] {
+        sessions.compactMap { id, session -> TaskRequest? in
+            guard let approval = session.approval, let task = task(id) else { return nil }
+            if let root {
+                guard id != root else { return nil }
+                var parent = task.parentID
+                var seen: Set<UUID> = [id]
+                while let next = parent, next != root, seen.insert(next).inserted {
+                    parent = self.task(next)?.parentID
+                }
+                guard parent == root else { return nil }
+            }
+            return TaskRequest(project: project, task: task, approval: approval, count: session.waitingApprovals.count + 1)
+        }.sorted { $0.task.createdAt < $1.task.createdAt }
     }
 }

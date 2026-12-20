@@ -128,7 +128,7 @@ extension AgentSession {
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: .object(["plan": .string(plan)]))
         let spec = ToolSpec(name: name, description: "Approve the plan", risk: .write, alwaysAsks: true)
         let decision = await withCheckedContinuation { continuation in
-            queue(Approval(call: call, spec: spec, reply: continuation))
+            queue(Approval(call: call, spec: spec, reply: continuation, requester: handle))
         }
         guard decision == .allow else { return false }
         if mode == .plan { chosenMode = .acceptEdits }

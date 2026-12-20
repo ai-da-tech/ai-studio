@@ -177,7 +177,7 @@ struct EmptyChat: View {
 /// The agent asks to run a tool: what it wants to do, and the user's three answers.
 struct ApprovalCard: View {
     let approval: AgentSession.Approval
-    let agent: AgentProfile
+    let isTask: Bool
     let resolve: (AgentSession.Choice) -> Void
 
     var body: some View {
@@ -190,7 +190,7 @@ struct ApprovalCard: View {
             HStack(spacing: 8) {
                 Image(systemName: AgentMode.plan.symbol)
                     .foregroundStyle(AgentMode.plan.tint)
-                Text("Approve @\(agent.id)’s plan?")
+                Text("Approve @\(approval.requester)’s plan?")
                     .font(.callout.weight(.semibold))
             }
             ScrollView {
@@ -200,6 +200,7 @@ struct ApprovalCard: View {
                     .textSelection(.enabled)
             }
             .frame(maxHeight: 280)
+            if isTask { scopeNote }
             HStack(spacing: 8) {
                 Button("Approve") { resolve(.once) }
                     .buttonStyle(.glassProminent)
@@ -224,23 +225,34 @@ struct ApprovalCard: View {
                 Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
                     .font(.callout.weight(.semibold))
             }
+            Text(verbatim: "@" + approval.requester).font(.caption.weight(.medium))
             if approval.spec.name.hasPrefix("docker_"), let socket = approval.spec.description.components(separatedBy: "Docker socket: ").dropFirst().last {
                 Text(verbatim: "Docker · " + socket).font(.caption.monospaced()).textSelection(.enabled)
             }
+            let summary = approval.summary
             if !summary.isEmpty {
-                Text(verbatim: summary)
+                let content = Text(verbatim: summary)
                     .font(.code(-2))
                     .foregroundStyle(.secondary)
-                    .lineLimit(4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
+                ViewThatFits(in: .vertical) {
+                    content.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { content }
+                }
+                .frame(maxHeight: 100)
             }
+            if approval.requiresExplicitChoice {
+                Text("This action requires separate approval.").font(.caption)
+            }
+            if isTask && !approval.requiresExplicitChoice && !approval.spec.name.hasPrefix("ask_agent.@") { scopeNote }
             HStack(spacing: 8) {
                 Button("Allow once") { resolve(.once) }
                     .buttonStyle(.glassProminent)
-                if approval.spec.canBeGranted {
-                    Button("Allow for @\(agent.id)") { resolve(.forAgent) }
+                if approval.spec.canBeGranted && !approval.requiresExplicitChoice {
+                    Button("Allow for @\(approval.requester)") { resolve(.forAgent) }
                 }
-                if !approval.spec.name.hasPrefix("ask_agent.@") {
+                if !approval.requiresExplicitChoice && !approval.spec.name.hasPrefix("ask_agent.@") {
                     Button("Allow and Switch to Auto") { resolve(.everything) }
                         .help("Runs this, and from now on edits and ordinary commands here without asking; harmful commands still ask. The mode is under the message field (⇧Tab).")
                 }
@@ -254,10 +266,17 @@ struct ApprovalCard: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(StudioColor.waiting.opacity(0.35)))
     }
 
+    private var scopeNote: some View {
+        Text("Auto applies to this task and its subtasks unless a subtask has its own mode.")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+extension AgentSession.Approval {
     /// The call's arguments as the user should see them: a command or path alone, otherwise the JSON.
-    private var summary: String {
-        let arguments = approval.call.arguments
-        for key in ["command", "target", "path", "text"] {
+    var summary: String {
+        let arguments = call.arguments
+        for key in ["plan", "command", "target", "path", "text"] {
             if let value = arguments[key]?.stringValue { return value }
         }
         if case .object(let fields) = arguments, fields.isEmpty { return "" }
