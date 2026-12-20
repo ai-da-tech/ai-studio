@@ -176,6 +176,10 @@ func everythingOfAIStudiosStops() async throws {
     let name = "engine-test-" + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: name))
     defer { defaults.removePersistentDomain(forName: name) }
+    for engine in EngineStartup.allCases { #expect(!engine.automatic(in: defaults)) }
+    for key in ["DockerEngineStartsWithStudio", "DockerIntelEngineStartsWithStudio", "sandboxes.startAtLaunch"] {
+        defaults.set(true, forKey: key)
+    }
     for engine in EngineStartup.allCases {
         #expect(!engine.allowsStart(manual: false, quitting: false, defaults: defaults))
         #expect(engine.allowsStart(manual: true, quitting: false, defaults: defaults))
