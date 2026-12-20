@@ -61093,6 +61093,16 @@
         }
       }
     },
+    "Jira did not confirm the attachment. Check the issue before uploading again to avoid duplicates.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jira не подтвердила загрузку вложения. Перед повторной отправкой проверьте задачу, чтобы не создать дубликат."
+          }
+        }
+      }
+    },
     "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
       "localizations": {
         "ru": {

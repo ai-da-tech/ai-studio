@@ -44,7 +44,13 @@ extension JiraRESTWriter: TrackerUploader {
         var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(file.name)\"\r\nContent-Type: application/octet-stream\r\n\r\n".utf8)
         body.append(file.data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        _ = try await client.send("rest/api/3/issue/\(reference)/attachments", query: [], body: body,
+        let reply = try await client.send("rest/api/3/issue/\(reference)/attachments", query: [], body: body,
                                   contentType: "multipart/form-data; boundary=\(boundary)", headers: ["X-Atlassian-Token": "no-check"])
+        guard let attachments = reply as? [[String: Any]], attachments.count == 1,
+              let attachment = attachments.first, attachment["filename"] as? String == file.name,
+              attachment["size"] as? Int == file.data.count,
+              let id = attachment["id"] as? String, !id.isEmpty else {
+            throw TaskSourceError(String(localized: "Jira did not confirm the attachment. Check the issue before uploading again to avoid duplicates."))
+        }
     }
 }

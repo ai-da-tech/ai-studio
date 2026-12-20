@@ -234,6 +234,7 @@ struct ReportSheet: View {
                     return
                 }
                 sending = true
+                uploaded = nil
                 errorMessage = nil
                 Task {
                     defer { sending = false }
