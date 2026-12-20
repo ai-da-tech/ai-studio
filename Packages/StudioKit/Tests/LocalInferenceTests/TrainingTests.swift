@@ -4,6 +4,27 @@ import Store
 import Testing
 
 @Suite struct TrainingTests {
+    @Test func binary16Weights() {
+        #expect(TrainingWeights.binary16(0x8000).bitPattern == 0x80000000)
+        #expect(TrainingWeights.binary16(1) == 0x1p-24)
+        #expect(TrainingWeights.binary16(0x0400) == 0x1p-14)
+        #expect(TrainingWeights.binary16(0x3800) == 0.5)
+        #expect(TrainingWeights.binary16(0xfbff) == -65504)
+        #expect(TrainingWeights.binary16(0x7c00) == .infinity)
+        #expect(TrainingWeights.binary16(0xfc00) == -.infinity)
+        #expect(TrainingWeights.binary16(0x7e00).isNaN)
+        #if arch(arm64)
+        for bits in UInt16.min...UInt16.max {
+            let expected = Float(Float16(bitPattern: bits))
+            let actual = TrainingWeights.binary16(bits)
+            if expected.isNaN ? !actual.isNaN : expected.bitPattern != actual.bitPattern {
+                Issue.record("Incorrect binary16 conversion for \(bits)")
+                break
+            }
+        }
+        #endif
+    }
+
     @Test func quantizedOutputRows() throws {
         let path = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".gguf")
         defer { try? FileManager.default.removeItem(at: path) }
@@ -26,13 +47,13 @@ import Testing
             while !bytes.count.isMultiple(of: 32) { bytes.append(0) }
             for _ in 0..<2 {
                 if kind == 8 {
-                    append(Float16(0.5).bitPattern)
+                    append(UInt16(0x3800))
                     bytes.append(Data(repeating: 254, count: 32))
                 } else {
                     bytes.append(Data(repeating: 0x21, count: 128))
                     bytes.append(Data(repeating: 0b11100100, count: 64))
                     bytes.append(Data(repeating: 2, count: 16))
-                    append(Float16(0.5).bitPattern)
+                    append(UInt16(0x3800))
                 }
             }
             try bytes.write(to: path, options: .atomic)

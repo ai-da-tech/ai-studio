@@ -81,11 +81,24 @@ struct TrainingWeights {
         offset = header + start
     }
 
+    /// Decode IEEE binary16 weights and block scales on both Mac architectures.
+    static func binary16(_ bits: UInt16) -> Float {
+        let sign = UInt32(bits & 0x8000) << 16
+        let exponent = UInt32(bits >> 10) & 31
+        let fraction = UInt32(bits & 0x03ff)
+        if exponent == 0 {
+            let magnitude = Float(fraction) * 0x1p-24
+            return sign == 0 ? magnitude : -magnitude
+        }
+        let biased: UInt32 = exponent == 31 ? 255 : exponent + 112
+        return Float(bitPattern: sign | (biased << 23) | (fraction << 13))
+    }
+
     func rows(_ ids: [Int]) throws -> [Float] {
         var result = [Float](repeating: 0, count: ids.count * width)
         try data.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             func half(_ i: Int) -> Float {
-                Float(Float16(bitPattern: bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self)))
+                Self.binary16(bytes.loadUnaligned(fromByteOffset: i, as: UInt16.self))
             }
             for (index, id) in ids.enumerated() {
                 try Task.checkCancellation()
