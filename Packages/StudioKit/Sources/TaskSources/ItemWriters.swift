@@ -36,6 +36,7 @@ public struct TrackerPerson: Sendable, Hashable, Identifiable {
 public protocol ItemWriter: Sendable {
     /// "GitHub", "Linear", "Jira".
     var trackerName: String { get }
+    var uploader: (any TrackerUploader)? { get }
     /// The ways the item can be moved on; empty when it can only be commented on.
     func outcomes(of reference: String) async throws -> [TrackerOutcome]
     func report(_ reference: String, comment: String, outcome: TrackerOutcome?) async throws
@@ -54,6 +55,7 @@ public protocol ItemWriter: Sendable {
 }
 
 extension ItemWriter {
+    public var uploader: (any TrackerUploader)? { self as? any TrackerUploader }
     public func close() async {}
     public var canAssign: Bool { false }
     public func assignees(of reference: String, matching query: String) async throws -> [TrackerPerson] { [] }
@@ -120,7 +122,8 @@ public enum TaskSourceReport {
                 return JiraMCPWriter(call: { tool, arguments in
                     try await connection.connect(timeout: .seconds(30))
                     return try await connection.call(tool, arguments: arguments)
-                }, stop: { await connection.stop() })
+                }, stop: { await connection.stop() },
+                   uploader: JiraRESTWriter(site: url, email: email, token: token, transport: transport))
             }
             return JiraRESTWriter(site: url, email: email, token: token, transport: transport)
         case .gitlabIssues(let server, let project), .gitlabMergeRequests(let server, let project):
@@ -285,8 +288,10 @@ private func isDoneName(_ name: String) -> Bool {
 /// Through atlassian-mcp's write tools: jira_get_transitions, jira_add_comment, jira_transition_issue,
 /// jira_find_assignable_users and jira_assign_issue.
 struct JiraMCPWriter: ItemWriter {
+    // The connector has no upload tool. Use the same Jira account for explicit file transfers.
     let call: MCPToolCall
     var stop: @Sendable () async -> Void = {}
+    var uploader: (any TrackerUploader)? = nil
     var trackerName: String { "Jira" }
     var canAssign: Bool { true }
 

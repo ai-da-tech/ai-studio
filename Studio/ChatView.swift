@@ -37,6 +37,7 @@ struct ChatView<History: View>: View {
     @State private var atEnd = true
     @State private var chatID = UUID()
     @State private var scrollingByHand = false
+    @State private var position = ScrollPosition()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -52,6 +53,7 @@ struct ChatView<History: View>: View {
     }
 
     private func returnToEnd(_ proxy: ScrollViewProxy) {
+        session.readingOffset = nil
         scrollingByHand = false
         atEnd = true
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
@@ -77,10 +79,28 @@ struct ChatView<History: View>: View {
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
+                        if !session.queued.isEmpty {
+                            HStack {
+                                if session.taskLimitReached() {
+                                    Label("Task token limit reached", systemImage: "gauge.with.dots.needle.100percent")
+                                }
+                                Button(session.queuePaused ? "Resume queue" : "Pause queue") {
+                                    session.queuePaused.toggle()
+                                }.buttonStyle(.glass).disabled(session.taskLimitReached())
+                            }
+                        }
                         ForEach(session.queued) { message in
                             SentWhileWorking(text: message.text.isEmpty ? message.files.map(\.lastPathComponent).joined(separator: ", ") : message.text,
                                              caption: String(localized: "After this turn"), symbol: "clock") {
                                 session.queued.removeAll { $0.id == message.id }
+                            }
+                            .contextMenu {
+                                Button("Move to front") {
+                                    if let index = session.queued.firstIndex(where: { $0.id == message.id }) {
+                                        let first = session.queued.remove(at: index)
+                                        session.queued.insert(first, at: 0)
+                                    }
+                                }
                             }
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
@@ -114,6 +134,7 @@ struct ChatView<History: View>: View {
                 }
                 // Opens at the end and stays there as the content grows, without a scroll per word; a conversation
                 // shorter than the window starts at its top instead of hanging at the bottom (docs/DESIGN.md).
+                .scrollPosition($position)
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 // Kept to the end as it grows only while the reader is there: reading further up, the text stays put.
                 .defaultScrollAnchor(atEnd ? .bottom : .top, for: .sizeChanges)
@@ -125,7 +146,10 @@ struct ChatView<History: View>: View {
                     case .tracking, .interacting, .decelerating:
                         scrollingByHand = true
                     default:
-                        if scrollingByHand { atEnd = Self.nearEnd(context.geometry) }
+                        if scrollingByHand {
+                            atEnd = Self.nearEnd(context.geometry)
+                            session.readingOffset = atEnd ? nil : max(0, context.geometry.visibleRect.minY)
+                        }
                         scrollingByHand = false
                     }
                 }
@@ -134,9 +158,16 @@ struct ChatView<History: View>: View {
                 } action: { _, nearEnd in
                     if scrollingByHand { atEnd = nearEnd }
                 }
-                .onChange(of: ObjectIdentifier(session)) {
-                    atEnd = true
+                .task(id: ObjectIdentifier(session)) {
                     scrollingByHand = false
+                    atEnd = session.readingOffset == nil
+                    await Task.yield()
+                    guard !Task.isCancelled, !scrollingByHand else { return }
+                    if let offset = session.readingOffset {
+                        position.scrollTo(y: offset)
+                    } else {
+                        proxy.scrollTo("end", anchor: .bottom)
+                    }
                 }
                 #if DEBUG
                 // Record geometry and display callbacks in demo runs so the live output and the fold can be checked frame by frame.
@@ -202,6 +233,13 @@ struct ChatView<History: View>: View {
             }
             // The question and the agents' line share one stack and one animation, so neither slides over the other.
             VStack(spacing: 8) {
+                if session.pauseRequested {
+                    HStack {
+                        Text(session.waitingAtStep ? "Paused between steps" : "Pausing after the current step")
+                        Spacer()
+                        Button("Resume from this step", action: session.toggleStepPause)
+                    }.font(.callout)
+                }
                 if let approval = session.approval {
                     ApprovalCard(approval: approval, agent: session.agent) { session.resolve($0) }
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -542,6 +580,15 @@ struct ChatComposer: View {
                         .accessibilityLabel(chosenWhileWorking.title)
                     }
                     if session.isRunning {
+                        if session.runtimeTurnOpen {
+                            Button(action: session.toggleStepPause) {
+                                Image(systemName: session.pauseRequested ? "play.fill" : "pause.fill")
+                                    .frame(width: 26, height: 30)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool")
+                            .accessibilityLabel(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool")
+                        }
                         Button(action: session.stop) {
                             Image(systemName: "stop.fill")
                                 .frame(width: 30, height: 30)
@@ -732,14 +779,22 @@ private struct SessionTurns: View {
     let session: AgentSession
     let showsFinished: Bool
     let afterTurn: ((Date, Date?) -> AnyView?)?
-    @State private var limit = 12
+    @State private var limit: Int
+
+    init(session: AgentSession, showsFinished: Bool, afterTurn: ((Date, Date?) -> AnyView?)?) {
+        self.session = session
+        self.showsFinished = showsFinished
+        self.afterTurn = afterTurn
+        _limit = State(initialValue: session.historyLimit)
+    }
 
     var body: some View {
         let turns = session.turns
         let firstActive = session.firstActiveTurn ?? turns.count
-        let start = min(firstActive, max(0, turns.count - limit))
+        let start = min(firstActive, max(0, turns.count - max(session.historyLimit, limit)))
         if showsFinished, start > 0 {
             EarlierTurns(count: turns.count, limit: $limit)
+                .onChange(of: limit) { session.historyLimit = limit }
         }
         ForEach(turns[start...].enumerated(), id: \.element.id) { offset, turn in
             if showsFinished || !turn.transcript.isFinished && turn.errorMessage == nil {

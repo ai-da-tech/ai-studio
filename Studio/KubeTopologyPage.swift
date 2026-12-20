@@ -11,12 +11,17 @@ final class KubeTopologyState {
     var topology: KubeTopology?
     var loading = false
     var hovered: String?
+    var focus: String?
+    var search = ""
 
     func load(_ client: KubeClient) async {
         guard !namespace.isEmpty else { return }
         loading = true
         let read = await client.topology(namespace: namespace)
-        if read.namespace == namespace { topology = read }
+        if read.namespace == namespace {
+            if let focus, !read.nodes.contains(where: { $0.id == focus }) { self.focus = nil }
+            topology = read
+        }
         loading = false
     }
 }
@@ -49,7 +54,8 @@ struct KubeTopologyPage: View {
                         Text("Nothing runs in \(state.namespace).").foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        graph(topology)
+                        resourceSearch(topology)
+                        graph(topology.focused(on: state.focus))
                     }
                 } else if state.namespace.isEmpty && !cluster.namespaces.isEmpty && namespaces.isEmpty {
                     Text("No namespace to draw.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -75,6 +81,44 @@ struct KubeTopologyPage: View {
             guard let client = cluster.client else { return }
             await state.load(client)
         }
+    }
+
+    private func resourceSearch(_ topology: KubeTopology) -> some View {
+        let matches = topology.nodes.filter { node in
+            !state.search.isEmpty && (node.id.localizedCaseInsensitiveContains(state.search)
+                || node.status.localizedCaseInsensitiveContains(state.search))
+        }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                TextField("Find a resource or status", text: $state.search)
+                    .onSubmit { if let first = matches.first { focus(first.id) } }
+                if let id = state.focus {
+                    Text(verbatim: id).lineLimit(1).truncationMode(.middle).help(id)
+                    Button("Show all resources") { focus(nil) }
+                }
+            }
+            if !state.search.isEmpty {
+                if matches.isEmpty { Text("No matching resources").foregroundStyle(.secondary) }
+                else {
+                    ScrollView(.horizontal) {
+                        LazyHStack {
+                            ForEach(matches) { node in
+                                Button(node.id) { focus(node.id) }.buttonStyle(.bordered)
+                            }
+                        }
+                    }.frame(height: 28)
+                }
+            }
+        }
+        .controlSize(.small)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .onChange(of: state.namespace) { focus(nil) }
+    }
+
+    private func focus(_ id: String?) {
+        state.focus = id
+        state.hovered = nil
+        state.search = ""
     }
 
     private var header: some View {
@@ -155,7 +199,7 @@ struct KubeTopologyPage: View {
                 }
                 ForEach(topology.nodes) { node in
                     if let point = points[node.id] {
-                        card(node, dimmed: lit.map { !$0.contains(node.id) } ?? false, lit: state.hovered == node.id)
+                        card(node, dimmed: lit.map { !$0.contains(node.id) } ?? false, lit: state.hovered == node.id || state.focus == node.id)
                             .offset(x: point.x, y: point.y)
                     }
                 }
@@ -192,6 +236,10 @@ struct KubeTopologyPage: View {
         .onTapGesture {
             guard kind != nil else { return }
             open(KubeLink(kind: node.kind, name: node.name, namespace: state.namespace))
+        }
+        .contextMenu {
+            Button("Focus on dependencies") { focus(node.id) }
+            if state.focus != nil { Button("Show all resources") { focus(nil) } }
         }
         .help(kind == nil ? "\(node.name)" : String(localized: "Open \(node.name) in its list"))
     }

@@ -438,7 +438,7 @@ struct ContainersPage: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } trailing: {
                     if let container = containers.first(where: { $0.id == picked }), let api, let engine {
-                        ContainerInspector(container: container, api: api, socket: engine.socket, busy: busy.contains(container.id),
+                        ContainerInspector(container: container, peers: containers, select: { picked = $0 }, api: api, socket: engine.socket, busy: busy.contains(container.id),
                                            act: { act(on: container.id, $0) }, shell: { openShell(container) },
                                            remove: { removing = .containers([container]) }, ports: { portsOf = container })
                             .id(container.id)
@@ -799,6 +799,8 @@ private extension DockerVolume {
 /// The chosen container beside the table: what it does in a grouped form, or its output.
 private struct ContainerInspector: View {
     let container: DockerContainer
+    let peers: [DockerContainer]
+    let select: (String) -> Void
     let api: DockerAPI
     let socket: URL
     let busy: Bool
@@ -890,9 +892,18 @@ private struct ContainerInspector: View {
                 if let policy = details?.restartPolicy { LabeledContent("Restart") { Text(verbatim: policy) } }
                 if let restarts = details?.restarts, restarts > 0 { LabeledContent("Restarts") { Text(verbatim: "\(restarts)").monospacedDigit() } }
             }
+            if let project = container.project {
+                ComposeRelationships(project: project, containers: peers, select: select)
+            }
             Section("Made from") {
                 LabeledContent("Image") { Text(verbatim: container.image).textSelection(.enabled) }
                 if let project = container.project { LabeledContent("Compose project") { Text(verbatim: project) } }
+                if container.isRunning {
+                    ContainerResources(api: api, id: container.id).id(socket.path + container.id)
+                }
+                if !container.dependencies.isEmpty {
+                    LabeledContent("Depends on") { Text(verbatim: container.dependencies.joined(separator: ", ")) }
+                }
                 if let service = container.service { LabeledContent("Service") { Text(verbatim: service) } }
                 let command = ((details?.entrypoint ?? []) + (details?.command ?? [])).joined(separator: " ")
                 if !command.isEmpty || !container.command.isEmpty {
@@ -987,5 +998,76 @@ private struct ContainerInspector: View {
         } catch {
             problem = error.localizedDescription
         }
+    }
+}
+
+private struct ContainerResources: View {
+    let api: DockerAPI
+    let id: String
+    @State private var resources: DockerAPI.Resources?
+    @State private var failure: String?
+
+    var body: some View {
+        LabeledContent("CPU / RAM") {
+            if let failure {
+                Text(verbatim: failure).font(.caption).foregroundStyle(.secondary)
+            } else {
+                let cpu = resources?.cpuPercent.map { $0.formatted(.number.precision(.fractionLength(1))) + "%" } ?? "—"
+                let memory = [resources?.memory, resources?.limit].map { bytes in
+                    bytes.map { ByteCountFormatter.string(fromByteCount: $0, countStyle: .memory) } ?? "—"
+                }
+                Text(verbatim: cpu + " · " + memory.joined(separator: " / ")).monospacedDigit()
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                do {
+                    resources = try await api.resources(id)
+                    failure = nil
+                } catch { failure = error.localizedDescription }
+                try? await Task.sleep(for: .seconds(failure == nil ? 4 : 30))
+            }
+        }
+    }
+}
+
+private struct ComposeRelationships: View {
+    let project: String
+    let containers: [DockerContainer]
+    let select: (String) -> Void
+
+    var body: some View {
+        let peers = containers.filter { $0.project == project }
+        let services = Dictionary(grouping: peers) { $0.service ?? $0.name }
+        let names = Set(services.keys).union(peers.flatMap(\.dependencies)).sorted()
+        Section {
+            DisclosureGroup("Compose dependencies") {
+                ForEach(names, id: \.self) { name in
+                    let instances = services[name] ?? []
+                    let targets = Set(instances.flatMap(\.dependencies)).sorted()
+                    VStack(alignment: .leading, spacing: 4) {
+                        service(name, instances)
+                        ForEach(targets, id: \.self) { target in
+                            HStack {
+                                Image(systemName: "arrow.turn.down.right").foregroundStyle(.secondary)
+                                service(target, services[target] ?? [])
+                            }.padding(.leading, 12)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func service(_ name: String, _ instances: [DockerContainer]) -> some View {
+        Button {
+            if let first = instances.first { select(first.id) }
+        } label: {
+            HStack {
+                Text(verbatim: name)
+                Spacer()
+                Text(verbatim: "\(instances.filter(\.isRunning).count)/\(instances.count)").monospacedDigit()
+            }
+        }.buttonStyle(.link).disabled(instances.isEmpty)
     }
 }

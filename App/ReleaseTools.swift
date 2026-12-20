@@ -20,7 +20,7 @@ final class ToolUpdates {
     #if !EDITOR_ONLY
     /// llama.cpp, which runs GGUF models on this Mac.
     static let llama = ToolUpdates(tool: LlamaInstaller.tool(), name: "llama.cpp", lastCheckKey: "llamaCpp.lastCheck",
-                                   beforeChange: { LocalEngine.llama.stop() })
+                                   retainPrevious: true, beforeChange: { LocalEngine.llama.stop() })
     /// Lima, which runs the Docker Engine's Linux machine.
     static let lima = ToolUpdates(tool: LimaDockerEngine.tool(), name: "Lima", lastCheckKey: "lima.lastCheck")
     /// Docker CLI's compose and buildx plugins.
@@ -46,12 +46,16 @@ final class ToolUpdates {
     let name: String
     private(set) var state = State.idle
     private(set) var installed: ReleaseTool.Installed?
+    private(set) var previous: ReleaseTool.Installed?
+    private let retainPrevious: Bool
     private let lastCheckKey: String
     /// Done before the program is replaced or removed, such as stopping it.
     private let beforeChange: @MainActor () -> Void
 
-    init(tool: ReleaseTool, name: String, lastCheckKey: String, beforeChange: @escaping @MainActor () -> Void = {}) {
+    init(tool: ReleaseTool, name: String, lastCheckKey: String, retainPrevious: Bool = false, beforeChange: @escaping @MainActor () -> Void = {}) {
         self.tool = tool
+        self.retainPrevious = retainPrevious
+        previous = retainPrevious ? tool.previous() : nil
         self.name = name
         self.lastCheckKey = lastCheckKey
         self.beforeChange = beforeChange
@@ -78,11 +82,16 @@ final class ToolUpdates {
         }
     }
 
-    func install(_ release: ReleaseTool.Release) async {
+    func install(_ release: ReleaseTool.Release, transport: @escaping UpdateTransport = urlSessionUpdateTransport) async {
+        if case .installing = state { return }
         state = .installing(release)
         do {
-            beforeChange()
-            installed = try await tool.install(release)
+            if !retainPrevious { beforeChange() }
+            installed = try await tool.install(release, verifyAndKeepPrevious: retainPrevious, transport: transport)
+            if retainPrevious {
+                beforeChange()
+                previous = tool.previous()
+            }
             state = .upToDate
         } catch {
             state = .failed(error.localizedDescription)
@@ -100,7 +109,25 @@ final class ToolUpdates {
         }
     }
 
+    var busy: Bool {
+        if case .installing = state { return true }
+        return state == .checking
+    }
+
+    func restore(_ candidate: ReleaseTool.Installed) {
+        guard !busy, previous == candidate else { return }
+        do {
+            try tool.restore(candidate)
+            beforeChange()
+            installed = candidate
+            previous = nil
+            state = .idle
+        } catch { state = .failed(error.localizedDescription) }
+    }
+
     func uninstall() {
+        guard !busy else { return }
+        previous = nil
         beforeChange()
         try? tool.uninstall()
         installed = nil
@@ -146,10 +173,14 @@ struct ReleaseToolRow: View {
                 if updates.installed != nil {
                     Menu {
                         Button("Check for Updates") { Task { await updates.check() } }
+                        if let previous = updates.previous {
+                            Button("Restore version \(previous.tag)") { updates.restore(previous) }
+                        }
                         Button(removeTitle, role: .destructive) { updates.uninstall() }
                     } label: {
                         Image(systemName: "ellipsis")
                     }
+                    .disabled(updates.busy)
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()

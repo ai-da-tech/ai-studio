@@ -12,6 +12,20 @@ struct TaskBoard: View {
     let open: (ProjectTask.ID) -> Void
     let newTask: () -> Void
 
+    @State private var query = ""
+    @State private var grouped = false
+    private struct SavedFilter: Codable, Identifiable {
+        var id = UUID()
+        let name: String
+        let query: String
+        let grouped: Bool
+        let tracker: String?
+    }
+    @State private var saved: [SavedFilter] = []
+    @State private var filterName = ""
+    @State private var showingFilters = false
+    private var filterKey: String { "kanban.filter." + workspace.project.id.uuidString }
+
     private static let columns: [TaskStatus] = [.queued, .review, .running, .waiting, .done]
     /// Done tasks leave after this many days without a change; 0 keeps them (Settings → Projects → Kanban).
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
@@ -22,28 +36,84 @@ struct TaskBoard: View {
             Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays)
                 && workspace.isVisibleBeforeTrackerFilter($0)
         }
-        let visible = cards.filter { task in workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true }
+        let matches = cards.filter { task in
+            query.isEmpty || task.title.localizedCaseInsensitiveContains(query)
+                || (task.source.label ?? "").localizedCaseInsensitiveContains(query)
+                || ("@" + (task.assignee ?? "")).localizedCaseInsensitiveContains(query)
+        }
+        let visible = matches.filter { task in workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true }
         let columns = Dictionary(grouping: visible, by: \.status)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("Kanban")
                     .font(.title3.weight(.semibold))
-                Text("Drag a card to change its status")
-                    .font(.callout)
-                    .foregroundStyle(.tertiary)
+                ViewThatFits(in: .horizontal) {
+                    Text("Drag a card to change its status").font(.callout).foregroundStyle(.tertiary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }.layoutPriority(-1)
                 Spacer()
                 TaskSourcesSyncLine(workspace: workspace, add: addSource)
-                TrackerFilterMenu(workspace: workspace, cards: cards)
+                TrackerFilterMenu(workspace: workspace, cards: matches)
+                Button { showingFilters.toggle() } label: {
+                    Image(systemName: query.isEmpty && !grouped ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                }
+                .help("Filter and group tasks")
+                .popover(isPresented: $showingFilters) {
+                    VStack(alignment: .leading) {
+                        TextField("Title, issue key or @agent", text: $query)
+                        Toggle("Group by agent", isOn: $grouped)
+                        HStack {
+                            TextField("Filter name", text: $filterName)
+                            Button("Save") {
+                                let name = filterName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                saved.removeAll { $0.name == name }
+                                saved.append(SavedFilter(name: name, query: query, grouped: grouped, tracker: workspace.trackerFilter))
+                                persistFilters()
+                                filterName = ""
+                            }.disabled(filterName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        if !saved.isEmpty {
+                            ScrollView {
+                                VStack {
+                                    ForEach(saved) { filter in
+                                        HStack {
+                                            Button(filter.name) {
+                                                query = filter.query
+                                                grouped = filter.grouped
+                                                workspace.trackerFilter = filter.tracker
+                                                showingFilters = false
+                                            }.buttonStyle(.link)
+                                            Spacer()
+                                            Button(role: .destructive) {
+                                                saved.removeAll { $0.id == filter.id }
+                                                persistFilters()
+                                            } label: { Image(systemName: "trash") }.help("Delete filter")
+                                        }
+                                    }
+                                }
+                            }.frame(height: min(CGFloat(saved.count) * 32, 180))
+                        }
+                        Button("Reset") { query = ""; grouped = false; workspace.trackerFilter = nil }
+                    }.frame(width: 240).padding()
+                }
                 Button("New Task", systemImage: "plus", action: newTask)
                     .buttonStyle(.glassProminent)
                     .controlSize(.small)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
+            if !query.isEmpty {
+                HStack {
+                    Text(verbatim: query).lineLimit(1)
+                    Text(verbatim: visible.count.formatted())
+                    Button { query = "" } label: { Image(systemName: "xmark.circle") }
+                        .help("Clear filter")
+                }.padding(.horizontal, 16).padding(.bottom, 8)
+            }
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(Self.columns, id: \.self) { status in
-                        BoardColumn(status: status, tasks: (columns[status] ?? []).sorted { $0.createdAt > $1.createdAt }, workspace: workspace, activity: activity, open: open)
+                        BoardColumn(status: status, grouped: grouped, tasks: (columns[status] ?? []).sorted { $0.createdAt > $1.createdAt }, workspace: workspace, activity: activity, open: open)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -52,20 +122,56 @@ struct TaskBoard: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onChange(of: filterKey, initial: true) {
+            filterName = ""
+            saved = UserDefaults.standard.data(forKey: filterKey + ".saved").flatMap {
+                try? JSONDecoder().decode([SavedFilter].self, from: $0)
+            } ?? []
+            query = UserDefaults.standard.string(forKey: filterKey) ?? ""
+            grouped = UserDefaults.standard.bool(forKey: filterKey + ".grouped")
+        }
+        .onChange(of: query) { UserDefaults.standard.set(query, forKey: filterKey) }
+        .onChange(of: grouped) { UserDefaults.standard.set(grouped, forKey: filterKey + ".grouped") }
     }
 
-
+    private func persistFilters() {
+        if let data = try? JSONEncoder().encode(saved) {
+            UserDefaults.standard.set(data, forKey: filterKey + ".saved")
+        }
+    }
 }
 
 /// One status: its cards, and the place a card is dropped onto.
 private struct BoardColumn: View {
     let status: TaskStatus
+    let grouped: Bool
     let tasks: [ProjectTask]
     let workspace: TaskWorkspace
     let activity: [UUID: KanbanSettings.Activity]
     let open: (ProjectTask.ID) -> Void
     @State private var targeted = false
     @State private var renaming: ProjectTask?
+
+    private func cards(_ tasks: [ProjectTask]) -> some View {
+        ForEach(tasks) { task in
+            BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources,
+                      activity: activity[task.id] ?? .init())
+                .onTapGesture { open(task.id) }
+                .draggable(task.id.uuidString) {
+                    BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
+                }
+                .contextMenu {
+                    Button("Rename…") { renaming = task }
+                    Menu("Status") {
+                        ForEach(TaskStatus.allCases, id: \.self) { status in
+                            Button(status.title) { workspace.setStatus(status, of: task) }
+                        }
+                    }
+                    Divider()
+                    Button("Delete Task", role: .destructive) { workspace.remove(task) }
+                }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -80,24 +186,17 @@ private struct BoardColumn: View {
             .padding(.horizontal, 4)
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    ForEach(tasks) { task in
-                        BoardCard(task: task, subtasks: workspace.subtasks(of: task.id), sources: workspace.project.taskSources,
-                                  activity: activity[task.id] ?? .init())
-                            .onTapGesture { open(task.id) }
-                            .draggable(task.id.uuidString) {
-                                BoardCard(task: task, subtasks: [], sources: workspace.project.taskSources).frame(width: 220)
-                            }
-                            .contextMenu {
-                                Button("Rename…") { renaming = task }
-                                Menu("Status") {
-                                    ForEach(TaskStatus.allCases, id: \.self) { status in
-                                        Button(status.title) { workspace.setStatus(status, of: task) }
-                                    }
-                                }
-                                Divider()
-                                Button("Delete Task", role: .destructive) { workspace.remove(task) }
-                            }
-                    }
+                    if grouped {
+                        let groups = Dictionary(grouping: tasks) { $0.assignee ?? "" }
+                        ForEach(groups.keys.sorted(), id: \.self) { name in
+                            HStack {
+                                if name.isEmpty { Text("Unassigned") } else { Text(verbatim: "@" + name) }
+                                Spacer()
+                                Text(verbatim: (groups[name]?.count ?? 0).formatted())
+                            }.font(.caption).foregroundStyle(.secondary)
+                            cards(groups[name] ?? [])
+                        }
+                    } else { cards(tasks) }
                 }
                 .padding(2)
             }

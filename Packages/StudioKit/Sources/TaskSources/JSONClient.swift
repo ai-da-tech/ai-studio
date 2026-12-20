@@ -83,7 +83,8 @@ struct JSONClient: Sendable {
         try await send(path, query: [], body: try JSONSerialization.data(withJSONObject: body), method: "PATCH")
     }
 
-    private func send(_ path: String, query: [URLQueryItem], body: Data?, method: String = "POST") async throws -> Any {
+    func send(_ path: String, query: [URLQueryItem], body: Data?, method: String = "POST",
+              contentType: String = "application/json", headers extra: [String: String] = [:]) async throws -> Any {
         // A path already percent-encoded, such as GitLab's `projects/group%2Fapp`, is joined as it is.
         let url = path.isEmpty ? base
             : path.contains("%") ? URL(string: base.absoluteString.replacing(/\/+$/, with: "") + "/" + path)! : base.appending(path: path)
@@ -96,7 +97,8 @@ struct JSONClient: Sendable {
         if let body {
             request.httpMethod = method
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            for (key, value) in extra { request.setValue(value, forHTTPHeaderField: key) }
         }
         let (data, response) = try await transport(request)
         guard (200..<300).contains(response.statusCode) else {

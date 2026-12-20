@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import Secrets
 import Store
 import StudioArt
@@ -79,6 +80,10 @@ struct ReportSheet: View {
     /// The comment as made from the history, so a later history refreshes it unless the user changed it.
     @State private var madeComment = ""
     @State private var loading = true
+    @State private var loadedSource: TaskSourceConfig?
+    @State private var choosingUpload = false
+    @State private var pendingUpload: TrackerUpload?
+    @State private var uploaded: String?
     @State private var sending = false
     @State private var errorMessage: String?
     /// Who the item goes to: unchanged unless the user picks someone, or nobody.
@@ -117,6 +122,12 @@ struct ReportSheet: View {
                 Section {
                     if let writer {
                         LabeledContent("Tracker") { Text(verbatim: "\(writer.trackerName) · \(reference)") }
+                    }
+                    if writer?.uploader != nil, !loading {
+                        Button("Upload a file to Jira…", systemImage: "paperclip") { choosingUpload = true }
+                        if let uploaded {
+                            Text("Uploaded to Jira: \(uploaded)").font(.caption).textSelection(.enabled)
+                        }
                     }
                     if loading {
                         ProgressView().frame(maxWidth: .infinity)
@@ -205,6 +216,37 @@ struct ReportSheet: View {
         }
         .frame(width: 600, height: 600)
         .disabled(sending)
+        .fileImporter(isPresented: $choosingUpload, allowedContentTypes: [.data]) { result in
+            Task {
+                sending = true
+                defer { sending = false }
+                do { pendingUpload = try await TrackerUpload.read(result.get()) }
+                catch { errorMessage = error.localizedDescription }
+            }
+        }
+        .alert("Upload to Jira?", isPresented: Binding(get: { pendingUpload != nil }, set: { if !$0 { pendingUpload = nil } }),
+               presenting: pendingUpload) { file in
+            Button("Upload") {
+                guard let uploader = writer?.uploader, !sending else { return }
+                guard let current = workspace.task(task.id), let origin = workspace.origin(of: current),
+                      origin.source == loadedSource, origin.reference == reference else {
+                    errorMessage = String(localized: "Task changed. Review the current values and try again.")
+                    return
+                }
+                sending = true
+                errorMessage = nil
+                Task {
+                    defer { sending = false }
+                    do {
+                        try await uploader.upload(file, to: origin.reference)
+                        uploaded = file.name
+                    } catch { errorMessage = error.localizedDescription }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { file in
+            Text("Send \(file.name) (\(file.data.count.formatted(.byteCount(style: .file)))) to \(reference) now? Cancelling the report won’t undo this upload.")
+        }
         .task { await load() }
         .onChange(of: workspace.entries[task.id]?.count) {
             guard comment == madeComment, !reopening, selection == nil || comment != selection else { return }
@@ -236,6 +278,7 @@ struct ReportSheet: View {
                 errorMessage = String(localized: "This source has nothing to answer.")
                 return
             }
+            loadedSource = origin.source
             self.writer = writer
             outcomes = try await writer.outcomes(of: origin.reference)
             // Done suggests the finishing step, back in work an open one; a report alone keeps the status as it is

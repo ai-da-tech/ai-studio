@@ -44,18 +44,27 @@ public final class RunningCommand: Sendable {
         process.standardOutput = pipe
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
-        let decoder = Mutex(OutputDecoder())
+        // A callback may already be reading when the termination handler detaches it.
+        // Consume, decode and publish under the same lock as the final drain.
+        let decoder = Mutex<OutputDecoder?>(OutputDecoder())
         pipe.fileHandleForReading.readabilityHandler = { handle in
-            let chunk = handle.availableData
-            guard !chunk.isEmpty, let text = decoder.withLock({ $0.decode(chunk) }) else { return }
-            continuation.yield(.output(text))
+            decoder.withLock { state in
+                guard state != nil else { return }
+                let chunk = handle.availableData
+                if !chunk.isEmpty, let text = state?.decode(chunk) {
+                    continuation.yield(.output(text))
+                }
+            }
         }
         process.terminationHandler = { finished in
             pipe.fileHandleForReading.readabilityHandler = nil
-            let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
-            if let text = decoder.withLock({ $0.decode(rest, final: true) }) { continuation.yield(.output(text)) }
-            continuation.yield(.exited(finished.terminationStatus))
-            continuation.finish()
+            decoder.withLock { state in
+                let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                if let text = state?.decode(rest, final: true) { continuation.yield(.output(text)) }
+                state = nil
+                continuation.yield(.exited(finished.terminationStatus))
+                continuation.finish()
+            }
         }
         do {
             try process.run()

@@ -389,3 +389,111 @@ private func project(in database: StudioDatabase) throws -> Project {
     try store.remove(task.id)
     #expect(try store.feedback(for: task.id).isEmpty)
 }
+
+@Test func reportCountsOnlyTurnsAcrossTheWholeTree() throws {
+    let db = try StudioDatabase()
+    let id = try project(in: db).id
+    let goal = try db.tasks.add(ProjectTask(projectID: id, title: "Goal"))
+    let a = try db.tasks.add(ProjectTask(projectID: id, title: "A", parentID: goal.id))
+    let grandchild = try db.tasks.add(ProjectTask(projectID: id, title: "C", parentID: a.id))
+    let b = try db.tasks.add(ProjectTask(projectID: id, title: "B", parentID: goal.id))
+    let children = try db.tasks.allSubtasks(of: goal.id)
+    #expect(children.map(\.id) == [a.id, b.id, grandchild.id])
+    try db.tasks.append(TaskEntry(taskID: grandchild.id, kind: .turn(agentID: "dev", prompt: "Check", answer: "OK", steps: [], error: nil)))
+    #expect(try db.tasks.answerCount(in: children.map(\.id)) == 1)
+}
+
+@Test func trainingExportKeepsOnlyApprovedSuccessfulAnswers() throws {
+    func turn(_ text: String, error: String? = nil) -> TaskEntry {
+        TaskEntry(taskID: UUID(), kind: .turn(agentID: "dev", prompt: "one\ntwo", answer: text, steps: [], error: error))
+    }
+    let accepted = turn("accepted"), rejected = turn("rejected"), failed = turn("partial", error: "failed")
+    let result = try AnswerDataset.export([accepted, rejected, failed, turn("unrated")],
+                                          ratings: [accepted.id: .accepted, rejected.id: .rework, failed.id: .accepted])
+    #expect(result.split(separator: "\n").count == 1)
+    #expect(result.contains("accepted"))
+    #expect(!result.contains("partial"))
+    try AnswerDataset.validate(result)
+    #expect(throws: (any Error).self) { try AnswerDataset.validate(#"{"messages":[]}"#) }
+}
+
+@Test func costReportSeparatesCacheProvidersAndPeriods() throws {
+    let db = try StudioDatabase()
+    let id = try project(in: db).id
+    for provider in ["one", "two"] {
+        try db.usage.record(UsageRecord(projectID: id, agentID: "dev", provider: provider, model: "shared",
+                                        inputTokens: 100, outputTokens: 10, cachedTokens: 60, cacheWriteTokens: 20))
+    }
+    try db.usage.record(UsageRecord(projectID: id, agentID: "dev", provider: "old", model: "shared",
+                                    inputTokens: 50, outputTokens: 0, at: .distantPast))
+    let costs = try db.usage.costs(projects: [id], since: .now.addingTimeInterval(-60))
+    #expect(costs.count == 2)
+    #expect(Set(costs.map(\.key)).count == 2)
+    var rates = TokenRates()
+    rates.input = 2
+    rates.output = 4
+    rates.read = 1
+    rates.write = 3
+    #expect(costs.first?.amount(at: rates) == Decimal(200) / 1_000_000)
+    rates.read = -1
+    #expect(costs.first?.amount(at: rates) == nil)
+}
+
+@Test func dependencyLinksRejectCyclesAndCrossProjectTargets() throws {
+    let db = try StudioDatabase()
+    let id = try project(in: db).id
+    let a = try db.tasks.add(ProjectTask(projectID: id, title: "A"))
+    let b = try db.tasks.add(ProjectTask(projectID: id, title: "B"))
+    let c = try db.tasks.add(ProjectTask(projectID: id, title: "C"))
+    try db.tasks.link(a.id, after: b.id)
+    try db.tasks.link(a.id, after: b.id)
+    try db.tasks.link(b.id, after: c.id)
+    #expect(throws: DependencyFailure.cycle) { try db.tasks.link(c.id, after: a.id) }
+    #expect(throws: DependencyFailure.cycle) { try db.tasks.link(a.id, after: a.id) }
+    #expect(throws: DependencyFailure.differentProject) { try db.tasks.link(a.id, after: UUID()) }
+    let links = try db.tasks.dependencies(of: b.id)
+    #expect(links.count == 2)
+    for link in links { try db.tasks.unlink(link) }
+    #expect(try db.tasks.dependencies(of: b.id).isEmpty)
+}
+
+@Test func datasetPreflightFlagsCredentialPatternsAndConflictingReplies() throws {
+    let line = #"{"messages":[{"role":"user","content":"question"},{"role":"assistant","content":"answer"}]}"#
+    try AnswerDataset.validate(line)
+    #expect(throws: AnswerDataset.Problem.self) { try AnswerDataset.validate(line + "\n" + line) }
+    #expect(throws: AnswerDataset.Problem.self) {
+        try AnswerDataset.validate(line + "\n" + line.replacingOccurrences(of: "answer", with: "alternative"))
+    }
+    #expect(throws: AnswerDataset.Problem.self) {
+        try AnswerDataset.validate(line.replacingOccurrences(of: "answer", with: "password=example-value"))
+    }
+}
+
+@Test func reviewedProjectSplitKeepsFamiliesTogether() throws {
+    let db = try StudioDatabase()
+    let id = try project(in: db).id
+    func add(_ prompt: String, parent: UUID? = nil, rating: AnswerFeedback = .accepted) throws -> UUID {
+        let task = try db.tasks.add(ProjectTask(projectID: id, title: prompt, parentID: parent))
+        let entry = TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: prompt, answer: "ok", steps: [], error: nil))
+        try db.tasks.append(entry)
+        try db.tasks.setFeedback(rating, entryID: entry.id, taskID: task.id)
+        return task.id
+    }
+    let a = try add("parent")
+    _ = try add("child", parent: a)
+    _ = try add("second")
+    _ = try add("rejected", rating: .rework)
+    #expect(throws: ProjectDataset.Failure.self) { try db.tasks.projectDataset(id) }
+    _ = try add("third")
+    let result = try db.tasks.projectDataset(id)
+    #expect(result.files.allSatisfy { !$0.isEmpty && !$0.contains("rejected") })
+    #expect(result.files.contains { $0.contains("parent") && $0.contains("child") })
+    #expect(try db.tasks.projectDataset(id).files == result.files)
+    let url = try result.save(in: FileManager.default.temporaryDirectory)
+    defer { try? FileManager.default.removeItem(at: url) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: url.path).count == 3)
+    #expect(try ProjectDataset.open(in: url).files == result.files)
+    try result.files[1].write(to: url.appending(path: "test.jsonl"), atomically: true, encoding: .utf8)
+    #expect(throws: AnswerDataset.Problem.self) { try ProjectDataset.open(in: url) }
+    #expect(throws: (any Error).self) { try result.save(in: url.deletingLastPathComponent()) }
+}

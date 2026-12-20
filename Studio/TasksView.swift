@@ -611,7 +611,7 @@ private struct TaskTimeline: View, Equatable {
     /// on every visit (the user, 2026-12-14), and twelve long answers still took over a second (2026-12-16).
     @State private var earlier = 0
     private static let page = 12
-    /// About how much text the history draws when opened: the last entries up to it, two at least, twelve at most.
+    /// About how much text the history draws when opened: the last entries up to it, one at least, twelve at most.
     private static let budget = 12_000
 
     /// How many of the last entries fit `budget`.
@@ -619,9 +619,12 @@ private struct TaskTimeline: View, Equatable {
         var size = 0
         var count = 0
         for entry in entries.reversed() {
-            size += weight(entry)
+            let next = weight(entry)
+            // Keep the latest full reply when only short status updates follow it.
+            if size > 1_000 && size + next > budget { break }
+            size += next
             count += 1
-            if count >= page || size > budget && count >= 2 { break }
+            if count >= page { break }
         }
         return count
     }
@@ -646,7 +649,9 @@ private struct TaskTimeline: View, Equatable {
     }
 
     /// The entries drawn: those that fit, and the earlier ones asked for.
-    private var shown: Int { min(entries.count, Self.fitting(entries) + earlier) }
+    private var shown: Int {
+        min(entries.count, Self.fitting(entries) + max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0))
+    }
 
     /// Drawn again when the task or its history changes, not for each word an agent streams in the conversation
     /// under it: its closures are new on every redraw.
@@ -757,7 +762,8 @@ private struct TaskTimeline: View, Equatable {
             .padding(.bottom, 4)
             if entries.count > shown {
                 Button {
-                    earlier += Self.page
+                    earlier = max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0) + Self.page
+                    workspace?.sessions[task.id]?.earlierTaskEntries = earlier
                 } label: {
                     Label("Show \(min(entries.count - shown, Self.page)) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
                 }
@@ -942,9 +948,10 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        Text(AnswerText.finished(answer))
-                            .lineSpacing(3)
-                            .textSelection(.enabled)
+                        let rendered = Text(AnswerText.finished(answer)).lineSpacing(3).textSelection(.enabled)
+                        if answer.utf8.count > 6_000 {
+                            LongReplyLayout { rendered }
+                        } else { rendered }
                     }
                     if let error {
                         Label { Text(verbatim: error).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
@@ -1433,5 +1440,24 @@ extension View {
                 if let title { workspace.rename(task, to: title, details: workspace.task(task.id)?.details ?? task.details) }
             }
         }
+    }
+}
+
+/// Reuse line wrapping across nearby widths while a split pane moves.
+private struct LongReplyLayout: Layout {
+    private func width(_ proposed: CGFloat) -> CGFloat {
+        guard proposed.isFinite, proposed > 320 else { return proposed }
+        return min(800, (proposed / 32).rounded(.down) * 32)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let text = subviews.first else { return .zero }
+        let target = width(proposal.width ?? 800)
+        return text.sizeThatFits(ProposedViewSize(width: target, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading,
+                              proposal: ProposedViewSize(width: width(proposal.width ?? 800), height: nil))
     }
 }

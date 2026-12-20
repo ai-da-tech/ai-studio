@@ -103,7 +103,9 @@ public struct ModelSpec: Sendable, Equatable {
     public func cacheBytes(tokens: Int, bytesPerValue: Double = 2) -> Int64? {
         guard let layers, let keyValueHeads, let headDimension, tokens > 0 else { return nil }
         let window = slidingWindow.map { min($0, tokens) } ?? tokens
-        return Int64(2 * Double(layers) * Double(keyValueHeads) * Double(headDimension) * Double(window) * bytesPerValue)
+        let bytes = 2 * Double(layers) * Double(keyValueHeads) * Double(headDimension) * Double(window) * bytesPerValue
+        guard bytes > 0 else { return nil }
+        return Int64(exactly: bytes.rounded(.up))
     }
 
     /// The parameters: from the weights' headers when read, else worked out from the sizes in the config. Quantized

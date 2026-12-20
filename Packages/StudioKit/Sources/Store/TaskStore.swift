@@ -266,17 +266,30 @@ public struct TaskStore: Sendable {
     /// The tasks a goal was split into, oldest first.
     /// Every task under this one, at every level, each after its parent.
     public func allSubtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {
-        var found: [ProjectTask] = []
-        var seen: Set<ProjectTask.ID> = [id]
-        var parents = [id]
-        while !parents.isEmpty {
-            let parent = parents.removeFirst()
-            for child in try subtasks(of: parent) where seen.insert(child.id).inserted {
-                found.append(child)
-                parents.append(child.id)
+        try writer.read { db in
+            let rows = try ProjectTask.fetchAll(db, sql: """
+                WITH RECURSIVE descendants(id) AS (
+                    SELECT ? UNION SELECT t.id FROM task t JOIN descendants d ON t.parentID = d.id
+                )
+                SELECT * FROM task WHERE id IN descendants AND id != ? ORDER BY createdAt, rowid
+                """, arguments: [id, id])
+            let children = Dictionary(grouping: rows, by: \.parentID)
+            var found = children[id] ?? []
+            var next = 0
+            while next < found.count {
+                let parent = found[next].id
+                found.append(contentsOf: children[parent] ?? [])
+                next += 1
             }
+            return found
         }
-        return found
+    }
+
+    public func answerCount(in ids: [UUID]) throws -> Int {
+        try writer.read { db in
+            try TaskEntry.filter(ids.contains(Column("taskID")))
+                .filter(sql: "json_type(CAST(kind AS TEXT), '$.turn') = 'object'").fetchCount(db)
+        }
     }
 
     public func subtasks(of id: ProjectTask.ID) throws -> [ProjectTask] {

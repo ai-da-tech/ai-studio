@@ -37,13 +37,16 @@ public struct HubModel: Sendable, Hashable, Identifiable {
 }
 
 /// A file of a model's repository.
-public struct HubFile: Sendable, Hashable {
+public struct HubFile: Sendable, Hashable, Codable {
     public let path: String
     public let size: Int64
     /// The SHA-256 of a large file, from Hugging Face's large-file storage; nil for small ones.
     public let sha256: String?
 
-    public init(path: String, size: Int64, sha256: String? = nil) {
+    public let revision: String?
+
+    public init(path: String, size: Int64, sha256: String? = nil, revision: String? = nil) {
+        self.revision = revision
         self.path = path
         self.size = size
         self.sha256 = sha256
@@ -148,7 +151,13 @@ public enum ModelHub {
 
     /// The files at the top of a model's repository.
     public static func files(of id: String) async throws -> [HubFile] {
-        try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/main")).data)
+        struct Revision: Decodable { let sha: String }
+        let metadata = try await get(site.appending(path: "api/models/\(id)"))
+        let revision = try JSONDecoder().decode(Revision.self, from: metadata.data).sha
+        guard [40, 64].contains(revision.count), revision.allSatisfy(\.isHexDigit) else { throw CocoaError(.fileReadCorruptFile) }
+        return try parseTree(try await get(site.appending(path: "api/models/\(id)/tree/\(revision)")).data).map {
+            HubFile(path: $0.path, size: $0.size, sha256: $0.sha256, revision: revision)
+        }
     }
 
     /// What a model is, from its `config.json`: nil when it has none that reads.
@@ -157,8 +166,8 @@ public enum ModelHub {
     }
 
     /// Where a file of a model downloads from.
-    public static func url(of path: String, in id: String) -> URL {
-        site.appending(path: "\(id)/resolve/main/\(path)")
+    public static func url(of path: String, in id: String, revision: String? = nil) -> URL {
+        site.appending(path: "\(id)/resolve/\(revision ?? "main")/\(path)")
     }
 
     /// One standalone file per variant. Exclude projectors, adapters and multipart weights.

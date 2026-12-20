@@ -126,10 +126,11 @@ extension TaskWorkspace {
         return (try? usage?.spend(ofTask: taskID)) ?? []
     }
 
-    /// One chronological snapshot of the same tasks shown in the report.
-    func usageRecords(for tasks: [ProjectTask]) -> [UsageRecord] {
+    func report(for task: ProjectTask) throws -> ([ProjectTask], [UsageRecord], Int) {
         _ = spendVersion
-        return (try? usage?.records(ofTasks: tasks.map(\.id))) ?? []
+        let all = [task] + (try store?.allSubtasks(of: task.id) ?? [])
+        let ids = all.map(\.id)
+        return (all, try usage?.records(ofTasks: ids) ?? [], try store?.answerCount(in: ids) ?? 0)
     }
 
     /// The tasks under a goal, at every level, each after its parent; read straight, not through `perform`, which
@@ -139,25 +140,19 @@ extension TaskWorkspace {
     }
 
     /// A goal's tokens with all its subtasks' (the user, 2026-12-16: "the main task sums up its subtasks").
-    func totalSpend(of taskID: ProjectTask.ID) -> [AgentSpend] {
+    func totalSpend(of taskID: ProjectTask.ID) throws -> [AgentSpend] {
         _ = spendVersion
-        let subtasks = subtaskTree(of: taskID)
-        guard !subtasks.isEmpty else { return spend(of: taskID) }
-        return (try? usage?.spend(ofTasks: [taskID] + subtasks.map(\.id))) ?? []
+        let subtasks = try store?.allSubtasks(of: taskID) ?? []
+        return try usage?.spend(ofTasks: [taskID] + subtasks.map(\.id)) ?? []
     }
 
-    /// The project's spend this month, by agent and model.
-    func monthSpend() -> [AgentSpend] {
+    func projectUsage(days: Int) throws -> ([AgentSpend], [TaskSpend]) {
         _ = spendVersion
-        let start = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
-        return (try? usage?.spend(ofProject: project.id, since: start)) ?? []
-    }
-
-    /// The project's spend this month by task.
-    func monthSpendByTask() -> [TaskSpend] {
-        _ = spendVersion
-        let start = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
-        return (try? usage?.spendByTask(ofProject: project.id, since: start)) ?? []
+        let calendar = Calendar.current
+        let start = days == 0 ? calendar.dateInterval(of: .month, for: .now)?.start
+            : calendar.date(byAdding: .day, value: -days, to: .now)
+        return (try usage?.spend(ofProject: project.id, since: start ?? .now) ?? [],
+                try usage?.spendByTask(ofProject: project.id, since: start ?? .now) ?? [])
     }
 
     /// What the agents last answered on a task, for the feed.
@@ -288,6 +283,12 @@ extension TaskWorkspace {
             guard statusChanges[id] == change, let current = self.task(id), current.status == status else { return }
             // The tracker's item is there already, as when it moved there itself.
             if status != .done, TaskSourceReport.isAlready(status, state: current.trackerState, settings: settings) { return }
+            if let known = task.trackerState, let latest = current.trackerState, known != latest {
+                let message = String(localized: "The tracker status changed while waiting. Review it before syncing again.")
+                sourceErrors[origin.source.id] = message
+                record(TaskEntry(taskID: id, kind: .trackerDidNotMove(message: message)))
+                return
+            }
             do {
                 if let moved = try await TaskSourceReport.push(status, reference: origin.reference, source: origin.source, settings: settings, vault: vault, mcpServers: project.mcpServers) {
                     record(TaskEntry(taskID: task.id, kind: .movedInTracker(tracker: moved.tracker, state: moved.outcome.name)))
@@ -415,11 +416,21 @@ extension TaskWorkspace {
         session.runsOnThisMac = project.environment.kind == .local
         session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
+        session.taskLimitReached = { [weak self] in
+            let limit = UserDefaults.standard.integer(forKey: "tokenLimit." + task.id.uuidString)
+            guard limit > 0, let self else { return false }
+            guard let usage = self.usage else { return true }
+            do { return try usage.spend(ofTask: task.id).reduce(0) { $0 + $1.tokens } >= limit }
+            catch { return true }
+        }
         session.onUsage = { [weak self] agentID, provider, model, tokens, estimated in
             guard let self else { return }
-            try? self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID, provider: provider,
-                                                model: model, inputTokens: tokens.input, outputTokens: tokens.output, cachedTokens: tokens.cached, cacheWriteTokens: tokens.cacheWrite,
-                                                estimated: estimated))
+            do {
+                try self.usage?.record(UsageRecord(projectID: self.project.id, taskID: task.id, agentID: agentID,
+                                                   provider: provider, model: model, inputTokens: tokens.input,
+                                                   outputTokens: tokens.output, cachedTokens: tokens.cached,
+                                                   cacheWriteTokens: tokens.cacheWrite, estimated: estimated))
+            } catch { self.errorMessage = error.localizedDescription }
             self.spendVersion += 1
         }
         session.onHandOff = { [weak self] agent, note in

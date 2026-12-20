@@ -34,6 +34,14 @@ public struct KubeTopology: Sendable {
 
     public var nodes: [Node] { columns.flatMap { $0 } }
 
+    /// Keep a selected resource's paths in the same columns and order as the full graph.
+    public func focused(on id: String?) -> Self {
+        guard let id, nodes.contains(where: { $0.id == id }) else { return self }
+        let visible = connected(to: id)
+        return Self(namespace: namespace, columns: columns.map { $0.filter { visible.contains($0.id) } },
+                    edges: edges.filter { visible.contains($0.from) && visible.contains($0.to) }, truncated: truncated)
+    }
+
     /// What to light up when `id` is pointed at: all it leads to, and all that leads to it or to any of those —
     /// a Deployment's ReplicaSets, pods, their config, and the services and ingresses before its pods. What leads to
     /// a ConfigMap or Secret others share is left out unless it is the one pointed at.

@@ -16,16 +16,17 @@ extension View {
 }
 
 private struct StudioGlassSurface: View {
+    @AppStorage("glass.level") private var level = 1
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        if reduceTransparency || contrast == .increased {
+        if level == 0 || reduceTransparency || contrast == .increased {
             shape.fill(Color(nsColor: .controlBackgroundColor))
                 .overlay(shape.strokeBorder(.secondary.opacity(0.5)))
         } else {
-            Color.clear.glassEffect(.regular, in: shape)
+            Color.clear.glassEffect(level == 2 ? .regular.tint(Color.accentColor.opacity(0.12)) : .regular, in: shape)
         }
     }
 }

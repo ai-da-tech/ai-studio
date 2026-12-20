@@ -1,6 +1,7 @@
 import AppKit
 import LocalInference
 import Observation
+import Store
 import StudioArt
 import SwiftUI
 import Updates
@@ -21,10 +22,23 @@ enum LocalEngineOptions {
 struct LocalEngineSection: View {
     private var updates: ToolUpdates { ToolUpdates.llama }
     private var engine: LocalEngine { LocalEngine.llama }
+    @AppStorage("llamaCpp.idleMinutes") private var idleMinutes = 0
     @AppStorage(LocalEngineOptions.llamaContextKey) private var llamaContext = 0
     /// llama.cpp's model, typed or picked: a GGUF repository on Hugging Face or a `.gguf` file.
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
     @State private var checking = false
+    @State private var hashing = false
+    @State private var comparison: (base: ModelCheck, adapted: ModelCheck)?
+    @AppStorage("llamaCpp.checkedProfiles") private var profiles = Data()
+    @State private var restored: CheckedProfile?
+    @State private var includeEngine = false
+    @State private var archiveFolder: URL?
+    @State private var candidate: CheckedProfile?
+    @State private var trainingDataset: ProjectDataset?
+    @State private var readingDataset = false
+    @State private var testPrompt = ""
+    @State private var adapterPath: String?
+    @AppStorage("llamaCpp.measurements") private var measurements = Data()
     @State private var check: ModelCheck?
     @State private var checkError: String?
     @State private var showsLog = false
@@ -33,11 +47,70 @@ struct LocalEngineSection: View {
     var body: some View {
         Group {
             Section {
-                engineRow
+                Picker("Unload when idle", selection: $idleMinutes) {
+                    Text("Never").tag(0)
+                    ForEach([5, 15, 30, 60], id: \.self) { Text(Duration.seconds($0 * 60).formatted(.units(allowed: [.minutes]))).tag($0) }
+                }
+                .onChange(of: idleMinutes) { engine.scheduleIdleStop() }
+                engineRow.disabled(checking)
+                AdapterSettings(model: runModel, changed: { adapterPath = $0 }).id(runModel).disabled(checking)
+                Button("Open training dataset…") {
+                    let panel = NSOpenPanel()
+                    panel.canChooseDirectories = true
+                    panel.canChooseFiles = false
+                    panel.message = String(localized: "Choose a folder with train.jsonl, valid.jsonl and test.jsonl.")
+                    guard panel.runModal() == .OK, let folder = panel.url else { return }
+                    readingDataset = true
+                    checkError = nil
+                    Task {
+                        defer { readingDataset = false }
+                        do { trainingDataset = try await Task.detached { try ProjectDataset.open(in: folder) }.value }
+                        catch { checkError = error.localizedDescription }
+                    }
+                }
+                .disabled(readingDataset || checking)
+                .sheet(item: $trainingDataset) { DatasetPreview(dataset: $0) }
+                if adapterPath != nil, updates.installed != nil {
+                    DisclosureGroup("Compare with the base model") {
+                        TextField("Test prompt", text: $testPrompt, axis: .vertical).lineLimit(2...5)
+                            .disabled(checking)
+                        Button("Run both checks") { Task { await runCheck(compare: true) } }
+                            .disabled(checking || testPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        if let comparison {
+                            sample("Base model", result: comparison.base)
+                            sample("With adapter", result: comparison.adapted)
+                        }
+                    }
+                }
+                if updates.installed != nil { statusRow.disabled(checking || updates.busy) }
+                if hashing { ProgressView("Verifying model files…").controlSize(.small) }
+                recovery
+                if updates.installed == nil {
+                    if checking && !hashing { ProgressView() }
+                    if let checkError { Text(verbatim: checkError).foregroundStyle(StudioColor.failure) }
+                }
                 if updates.installed != nil {
-                    statusRow
+                    if engine.state == .running { LocalResourceReadout(engine: engine) }
                     if let check {
                         checkRow(check)
+                    }
+                    let results = (try? JSONDecoder().decode([Measurement].self, from: measurements)) ?? []
+                    if !results.isEmpty {
+                        DisclosureGroup("Recent benchmarks") {
+                            ForEach(results) { result in
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: result.model).textSelection(.enabled)
+                                    if let adapter = result.adapter { Text(verbatim: adapter).foregroundStyle(.secondary) }
+                                    HStack {
+                                        Text(result.date, style: .time)
+                                        Text(verbatim: result.context.formatted())
+                                        Text("First words in \(result.first.formatted(.number.precision(.fractionLength(1)))) s")
+                                        if let speed = result.speed { Text("\(Int(speed.rounded())) tokens/s") }
+                                    }.monospacedDigit()
+                                }.font(.caption)
+                            }
+                            Button("Clear history") { measurements = Data() }
+                        }
                     }
                     if let checkError {
                         Text(verbatim: checkError).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled)
@@ -92,11 +165,20 @@ struct LocalEngineSection: View {
             if updates.state == .idle { await updates.check(quietly: true) }
             await refreshModelsSize()
         }
-        .onChange(of: llamaModel) { if engine.settings?.model != runModel { engine.stop() } }
-        .onChange(of: llamaContext) { engine.stop() }
+        .onChange(of: settings) { check = nil; comparison = nil }
+        .onChange(of: adapterPath) { check = nil; comparison = nil }
+        .onChange(of: testPrompt) { comparison = nil }
     }
 
-    // MARK: The engine
+    private struct Measurement: Codable, Identifiable {
+        var id = UUID()
+        var date = Date()
+        let model: String
+        let adapter: String?
+        let context: Int
+        let first: Double
+        let speed: Double?
+    }
 
     private var engineRow: some View {
         ReleaseToolRow(label: "Engine", updates: updates, removeTitle: "Remove the Engine")
@@ -167,18 +249,272 @@ struct LocalEngineSection: View {
         EngineSettings(model: runModel, contextLength: LocalEngineOptions.llamaContext)
     }
 
-    private func runCheck() async {
+    private func sample(_ title: LocalizedStringKey, result: ModelCheck) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).bold()
+            checkRow(result)
+            Text(verbatim: result.sample).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func profile(callsTools: Bool = false) -> CheckedProfile {
+        CheckedProfile(settings: settings, idleMinutes: idleMinutes, sampling: Sampling.stored(model: runModel),
+                       build: updates.installed?.tag ?? "", callsTools: callsTools)
+    }
+
+    private func localCopy(_ item: CheckedProfile?) {
+        guard !checking, !updates.busy else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = item != nil
+        panel.message = item == nil
+            ? String(localized: "Choose the backup folder containing profile.json.")
+            : String(localized: "A new folder will contain all weights, the adapter and settings. This can take several gigabytes.")
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        let bundleEngine = includeEngine
+        checking = true
+        hashing = true
+        checkError = nil
+        Task {
+            defer { checking = false; hashing = false }
+            do {
+                if let item {
+                    let archive = bundleEngine ? try await EngineArchive.download(build: item.build) : nil
+                    let saved = try await item.backup(in: folder, engine: archive)
+                    NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: saved.settings.model).deletingLastPathComponent()])
+                } else {
+                    let opened = try await CheckedProfile.openBackup(in: folder)
+                    archiveFolder = EngineArchive.available(in: folder) ? folder : nil
+                    guard updates.installed != nil || archiveFolder != nil else {
+                        throw EngineError(String(localized: "Install llama.cpp first. This backup contains no engine archive."))
+                    }
+                    candidate = opened
+                }
+            } catch is ProfileFiles.Failure {
+                checkError = String(localized: "The backup is incomplete or its files have changed.")
+            } catch { checkError = error.localizedDescription }
+        }
+    }
+
+    private var recovery: some View {
+        let saved = updates.installed == nil ? [] : CheckedProfile.history(profiles)
+        return DisclosureGroup("Checked profiles") {
+            Button("Restore from folder…") { localCopy(nil) }
+            if saved.contains(where: { $0.files != nil }) {
+                Toggle("Include llama.cpp in backups", isOn: $includeEngine)
+                if includeEngine {
+                    Text("Downloads the official build from GitHub. Installing it later requires an online checksum check.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ForEach(saved.indices, id: \.self) { i in
+                let item = saved[i]
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: item.settings.model).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: [item.build, String(item.settings.contextLength ?? EngineSettings.llamaDefaultContext),
+                                    item.settings.adapter.map { URL(filePath: $0).lastPathComponent }]
+                        .compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    if let files = item.files {
+                        DisclosureGroup("Verified files") {
+                            ForEach(files.weights + (files.adapter.map { [$0] } ?? []), id: \.path) { file in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(verbatim: URL(filePath: file.path).lastPathComponent)
+                                    Text(verbatim: "SHA-256 " + file.digest).font(.caption.monospaced())
+                                }.textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    } else {
+                        Text("File versions are not pinned.").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(verbatim: SamplingEditor.summary(item.sampling)).font(.caption).foregroundStyle(.secondary)
+                    LabeledContent("Unload when idle") {
+                        if item.idleMinutes == 0 { Text("Never") }
+                        else { Text(Duration.seconds(item.idleMinutes * 60).formatted(.units(allowed: [.minutes]))) }
+                    }.font(.caption)
+                    if restored == item, item.matches(profile()) {
+                        Label("Profile restored", systemImage: "checkmark.circle").foregroundStyle(StudioColor.success)
+                    }
+                    HStack {
+                        Button("Check and restore…") { archiveFolder = nil; candidate = item }
+                        if item.files != nil {
+                            Button("Back up with weights…") { localCopy(item) }
+                        }
+                    }.buttonStyle(.borderless)
+                }
+            }
+            if !saved.isEmpty {
+                Button("Clear saved profiles", role: .destructive) { profiles = Data() }
+            }
+        }
+        .disabled(checking || updates.busy)
+        .alert("Restore model settings?", isPresented: Binding(get: { candidate != nil }, set: { if !$0 { candidate = nil } }),
+               presenting: candidate) { item in
+            if let folder = archiveFolder, updates.installed?.tag != item.build {
+                Button("Install \(item.build) and restore") { Task { await restore(item, archive: folder) } }
+            }
+            if updates.installed != nil {
+                Button("Check and restore") { Task { await restore(item) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { item in
+            if updates.installed == nil {
+                Text("Verify the archived engine with GitHub and install it for all local models before testing this profile.")
+            } else if archiveFolder != nil, updates.installed?.tag != item.build {
+                Text("Install the archived engine after verification with GitHub, or check the model with the installed version. The engine is shared by all local models.")
+            } else if item.files != nil {
+                Text("Verify the local files and test the saved settings with the installed engine. The model will use its saved local path.")
+            } else {
+                Text("Test \(item.settings.model) with the installed engine. This may download weights. Restore the model, context, adapter, sampling and idle timeout only if the check passes.")
+            }
+        }
+    }
+
+    private func restore(_ item: CheckedProfile, archive: URL? = nil) async {
+        guard !checking, !updates.busy else { return }
+        let priorEngine = updates.installed
+        var switched = false
+        restored = nil
+        let original = profile()
+        let previous = engine.state == .running ? engine.settings : nil
+        let priorSampling = Sampling.stored(model: item.settings.model)
+        let priorAdapter = UserDefaults.standard.string(forKey: EngineSettings.adapterKey(item.settings.model))
         checking = true
         checkError = nil
         defer { checking = false }
         do {
-            let backend = LocalEngineBackend(contextLength: LocalEngineOptions.llamaContext)
-            check = try await ModelCheck.run(backend, model: runModel)
+            if let files = item.files {
+                hashing = true
+                defer { hashing = false }
+                do {
+                    let pinned = try await files.verifiedSettings(item.settings)
+                    guard pinned == item.settings else { throw ProfileFiles.Failure.changed }
+                } catch is ProfileFiles.Failure {
+                    throw EngineError(String(localized: "The weights or adapter changed. Restore the original files or check the model again."))
+                }
+            }
+            guard !updates.busy, original.matches(profile()) else {
+                throw EngineError(String(localized: "Settings changed during the check. Try again."))
+            }
+            var expected = original
+            if let archive {
+                let package = try await EngineArchive.open(in: archive, build: item.build)
+                guard !updates.busy, original.matches(profile()) else {
+                    throw EngineError(String(localized: "Settings changed during the check. Try again."))
+                }
+                await updates.install(package.release, transport: package.localTransport)
+                if case .failed(let reason) = updates.state { throw EngineError(reason) }
+                guard updates.installed?.tag == item.build else { throw CocoaError(.executableLoad) }
+                switched = true
+                expected = CheckedProfile(settings: original.settings, idleMinutes: original.idleMinutes,
+                                          sampling: original.sampling, build: item.build, callsTools: false)
+            }
+            guard let build = updates.installed?.tag, expected.matches(profile()) else {
+                throw EngineError(String(localized: "Settings changed during the check. Try again."))
+            }
+            _ = try await engine.endpoint(for: item.settings, reload: true)
+            let backend = LocalEngineBackend(settings: item.settings, sampling: item.sampling)
+            let result = try await ModelCheck.run(backend, model: item.settings.model)
+            try Task.checkCancellation()
+            guard item.accepts(result) else {
+                throw EngineError(String(localized: "The model did not return text or failed its previous tool check. Settings were left unchanged."))
+            }
+            guard !updates.busy, expected.matches(profile()), priorSampling == Sampling.stored(model: item.settings.model),
+                  priorAdapter == UserDefaults.standard.string(forKey: EngineSettings.adapterKey(item.settings.model)) else {
+                throw EngineError(String(localized: "Settings changed during the check. Try again."))
+            }
+            var verified = CheckedProfile(settings: item.settings, idleMinutes: item.idleMinutes, sampling: item.sampling,
+                                          build: build, callsTools: result.callsTools)
+            verified.files = item.files
+            let history = try verified.recording(in: profiles)
+            verified.apply(modelKey: ProviderSettings.modelKey(for: .llamaCpp))
+            profiles = history
+            restored = verified
+            engine.scheduleIdleStop()
+            comparison = nil
+            check = result
+        } catch {
+            checkError = error.localizedDescription
+            if switched, updates.installed?.tag == item.build, !updates.busy, let priorEngine {
+                updates.restore(priorEngine)
+                if case .failed(let reason) = updates.state {
+                    checkError = [checkError, reason].compactMap { $0 }.joined(separator: "\n")
+                }
+            }
+            if let previous, switched || (previous != item.settings && engine.settings == item.settings), original.matches(profile()), !updates.busy {
+                do { _ = try await engine.endpoint(for: previous) }
+                catch { checkError = [checkError, error.localizedDescription].compactMap { $0 }.joined(separator: "\n") }
+            }
+        }
+    }
+
+    private func fingerprint(_ target: EngineSettings) async throws -> ProfileFiles? {
+        hashing = true
+        defer { hashing = false }
+        do { return try await ProfileFiles.capture(target) }
+        catch is ProfileFiles.Failure {
+            throw EngineError(String(localized: "The weights or adapter changed. Restore the original files or check the model again."))
+        }
+    }
+
+    private func runCheck(compare: Bool = false) async {
+        guard !checking, !updates.busy else { return }
+        let initial = profile()
+        checking = true
+        checkError = nil
+        defer { checking = false }
+        do {
+            var target = settings
+            var files = try await fingerprint(target)
+            if files == nil {
+                // A first run can populate the engine cache. Resolve it again before the measured requests.
+                _ = try await engine.endpoint(for: target)
+                files = try await fingerprint(target)
+            }
+            if let path = files?.weights.first?.path { target.model = path }
+            guard initial.matches(profile()), !updates.busy else {
+                throw EngineError(String(localized: "Settings changed during the check. Try again."))
+            }
+            let prompt = compare ? testPrompt : "Describe the sea in three sentences."
+            var recent = (try? JSONDecoder().decode([Measurement].self, from: measurements)) ?? []
+            var base: ModelCheck?
+            if compare {
+                comparison = nil
+                guard target.adapter != nil else { return }
+                var vanilla = target
+                vanilla.adapter = nil
+                base = try await measure(vanilla, sampling: initial.sampling, prompt: prompt, recent: &recent)
+                guard initial.settings == settings else { return }
+            }
+            let result = try await measure(target, reload: files != nil, sampling: initial.sampling, prompt: prompt, recent: &recent)
+            guard initial.settings == settings else { return }
+            guard initial.matches(profile()), !updates.busy else {
+                throw EngineError(String(localized: "Settings changed during the check. Try again."))
+            }
+            if initial.accepts(result) {
+                var saved = CheckedProfile(settings: target, idleMinutes: initial.idleMinutes, sampling: initial.sampling,
+                                           build: initial.build, callsTools: result.callsTools)
+                saved.files = files
+                profiles = try saved.recording(in: profiles)
+            }
+            if let base { comparison = (base, result) }
+            check = result
+            measurements = try JSONEncoder().encode(Array(recent.prefix(10)))
         } catch {
             check = nil
             checkError = error.localizedDescription
         }
         await refreshModelsSize()
+    }
+
+    private func measure(_ target: EngineSettings, reload: Bool = true, sampling: Sampling, prompt: String, recent: inout [Measurement]) async throws -> ModelCheck {
+        _ = try await engine.endpoint(for: target, reload: reload)
+        try Task.checkCancellation()
+        let result = try await ModelCheck.run(LocalEngineBackend(settings: target, sampling: sampling), model: target.model, prompt: prompt)
+        recent.insert(Measurement(model: target.model, adapter: target.adapter,
+                                  context: target.contextLength ?? EngineSettings.llamaDefaultContext,
+                                  first: result.firstTextSeconds, speed: result.tokensPerSecond), at: 0)
+        return result
     }
 
     private func refreshModelsSize() async {
@@ -217,7 +553,7 @@ struct SamplingEditor: View {
                     HStack {
                         Text("Sampling")
                         Spacer()
-                        Text(verbatim: summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: Self.summary(sampling)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -263,7 +599,7 @@ struct SamplingEditor: View {
     }
 
     /// "temperature 1 · top_p 0.95 · min_p 0", or the engine's defaults.
-    private var summary: String {
+    static func summary(_ sampling: Sampling) -> String {
         let parts: [String] = [
             sampling.temperature.map { "temperature \($0.formatted())" }, sampling.topP.map { "top_p \($0.formatted())" },
             sampling.topK.map { "top_k \($0)" }, sampling.minP.map { "min_p \($0.formatted())" },
@@ -280,6 +616,79 @@ struct SamplingEditor: View {
                 .labelsHidden()
                 .frame(width: 80)
                 .help(help)
+        }
+    }
+}
+
+private struct AdapterSettings: View {
+    let model: String
+    @AppStorage private var path: String?
+    @State private var invalid: String?
+    @State private var checkingAdapter = false
+
+    let changed: (String?) -> Void
+
+    init(model: String, changed: @escaping (String?) -> Void) {
+        self.model = model
+        self.changed = changed
+        _path = AppStorage(EngineSettings.adapterKey(model))
+    }
+
+    var body: some View {
+        HStack {
+            Button("Choose LoRA adapter…") {
+                let panel = NSOpenPanel()
+                panel.allowsMultipleSelection = false
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                checkingAdapter = true
+                Task {
+                    defer { checkingAdapter = false }
+                    do {
+                        try await Task.detached { [model] in try GGUFAdapter.validate(url, model: model) }.value
+                        var settings = EngineSettings(model: model)
+                        settings.adapter = url.path(percentEncoded: false)
+                        try await AdapterTraining.verifyBinding(settings)
+                        invalid = nil
+                        path = url.path(percentEncoded: false)
+                    } catch { invalid = error.localizedDescription }
+                }
+            }.disabled(checkingAdapter)
+            if let invalid { Text(verbatim: invalid).foregroundStyle(.red) }
+            if let path {
+                Text(verbatim: URL(filePath: path).lastPathComponent).help(path)
+                Button("Remove") { self.path = nil; invalid = nil }.disabled(checkingAdapter)
+            }
+        }
+        .onChange(of: path, initial: true) { changed(path) }
+        .help("Applied on the next request for this model.")
+    }
+}
+
+private struct LocalResourceReadout: View {
+    let engine: LocalEngine
+    @State private var percent: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            LabeledContent("CPU", value: percent.map { $0.formatted(.number.precision(.fractionLength(1))) + "%" } ?? "—")
+            if let summary = engine.offloadSummary {
+                LabeledContent("GPU") { Text(verbatim: summary).textSelection(.enabled) }
+            }
+            if let tokens = engine.lastContextTokens {
+                let maximum = engine.settings?.contextLength ?? EngineSettings.llamaDefaultContext
+                LabeledContent("Last request context", value: tokens.formatted() + " / " + maximum.formatted())
+                ProgressView(value: Double(min(tokens, maximum)), total: Double(max(1, maximum)))
+            }
+        }
+        .font(.caption.monospacedDigit())
+        .task(id: engine.startedAt) {
+            var previous = engine.cpuReading()
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                let current = engine.cpuReading()
+                percent = current?.percent(since: previous)
+                previous = current
+            }
         }
     }
 }

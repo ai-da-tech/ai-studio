@@ -1,7 +1,7 @@
 import Foundation
 import Updates
 
-/// llama.cpp, the second engine for models on this Mac: GGUF models — quantized ahead, as most mixture-of-experts
+/// llama.cpp, the local engine for models on this Mac: GGUF models — quantized ahead, as most mixture-of-experts
 /// models that fit a laptop are published — served by `llama-server` with Metal. Its project marks a stable release
 /// (`v1.1.1`) whose only file, `nightly-tag.txt`, names the build it stands for (`b12977`); the build's archive for
 /// Apple silicon comes from that build's release, checked against GitHub's SHA-256, and is kept whole — the server
@@ -31,6 +31,11 @@ public enum LlamaInstaller {
         guard let tag = try await buildTag(of: stable, transport: transport) else {
             throw UpdateError("llama.cpp’s latest release doesn’t say which build it is.")
         }
+        return try await release(tag: tag, transport: transport)
+    }
+
+    static func release(tag: String, transport: @escaping UpdateTransport) async throws -> ReleaseTool.Release {
+        guard isBuildTag(tag) else { throw CocoaError(.fileReadCorruptFile) }
         let build = try await json(URL(string: "https://api.github.com/repos/\(repository)/releases/tags/\(tag)")!, transport: transport)
         guard let release = release(in: build, tag: tag) else {
             throw UpdateError("llama.cpp \(tag) has no build for Apple silicon with its SHA-256.")

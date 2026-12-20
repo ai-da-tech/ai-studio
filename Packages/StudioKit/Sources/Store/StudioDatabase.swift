@@ -363,6 +363,17 @@ public final class StudioDatabase: Sendable {
                 END;
                 """)
         }
+        migrator.registerMigration("v36: project task dependencies") { db in
+            try db.execute(sql: """
+                CREATE TABLE taskDependency (
+                    taskID BLOB NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    prerequisite BLOB NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    PRIMARY KEY (taskID, prerequisite),
+                    CHECK (taskID != prerequisite)
+                );
+                CREATE INDEX taskDependencyReverse ON taskDependency(prerequisite);
+                """)
+        }
         return migrator
     }
 }

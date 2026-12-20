@@ -151,6 +151,7 @@ public struct DockerContainer: Identifiable, Hashable, Sendable {
     /// The command it runs, as `docker ps` shows it.
     public var command = ""
     /// The named volumes it mounts.
+    public var dependencies: [String] = []
     public var volumes: [String] = []
 
     public var isRunning: Bool { state == "running" }
@@ -297,6 +298,8 @@ public struct DockerAPI: Sendable {
                                service: labels["com.docker.compose.service"], ports: Array(Set(ports)).sorted(),
                                created: Date(timeIntervalSince1970: (object["Created"] as? Double) ?? 0),
                                command: object["Command"] as? String ?? "",
+                               dependencies: (labels["com.docker.compose.depends_on"] ?? "").split(separator: ",")
+                                   .compactMap { $0.split(separator: ":").first.map(String.init) }.sorted(),
                                volumes: (object["Mounts"] as? [[String: Any]] ?? []).compactMap { $0["Type"] as? String == "volume" ? $0["Name"] as? String : nil })
     }
 
@@ -587,6 +590,34 @@ public struct DockerAPI: Sendable {
         let output = try await call("POST", "/exec/\(Self.escaped(execID))/start", body: try JSONSerialization.data(withJSONObject: ["Detach": false, "Tty": false]))
         let inspected = try? await json("GET", "/exec/\(Self.escaped(execID))/json") as? [String: Any]
         return (String(decoding: Self.demultiplexed(output), as: UTF8.self), inspected?["ExitCode"] as? Int)
+    }
+
+    public struct Resources: Sendable {
+        public let cpuPercent: Double?
+        public let memory: Int64?
+        public let limit: Int64?
+
+        init(_ data: [String: Any]) {
+            let memoryStats = data["memory_stats"] as? [String: Any]
+            memory = memoryStats?["usage"] as? Int64
+            limit = memoryStats?["limit"] as? Int64
+            let current = data["cpu_stats"] as? [String: Any]
+            let previous = data["precpu_stats"] as? [String: Any]
+            if let cpu = (current?["cpu_usage"] as? [String: Any])?["total_usage"] as? Double,
+               let prior = (previous?["cpu_usage"] as? [String: Any])?["total_usage"] as? Double,
+               let system = current?["system_cpu_usage"] as? Double,
+               let last = previous?["system_cpu_usage"] as? Double,
+               let cores = current?["online_cpus"] as? Double,
+               cores > 0, cpu >= prior, system > last {
+                cpuPercent = (cpu - prior) / (system - last) * cores * 100
+            } else { cpuPercent = nil }
+        }
+    }
+
+    public func resources(_ id: String) async throws -> Resources {
+        let response = try await json("GET", "/containers/\(Self.escaped(id))/stats?stream=false")
+        guard let data = response as? [String: Any] else { throw CocoaError(.fileReadCorruptFile) }
+        return Resources(data)
     }
 
     /// A container's last `tail` lines of output, stdout and stderr together.

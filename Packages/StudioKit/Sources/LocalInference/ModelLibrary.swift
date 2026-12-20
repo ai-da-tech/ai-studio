@@ -14,6 +14,7 @@ public struct LocalModel: Sendable, Hashable, Identifiable {
     /// A GGUF's quantization, read from its file's name (`Q4_K_M`), when there is one to name.
     public var quantization: String?
 
+    public var revision: String? = nil
     public var localFile: URL? = nil
     public var engineModel: String {
         localFile?.path(percentEncoded: false) ?? quantization.map { "\(id):\($0)" } ?? id
@@ -41,7 +42,8 @@ public enum ModelLibrary {
                 guard let file = contents.first(where: { $0.pathExtension.lowercased() == "gguf" }) else { continue }
                 found.append(LocalModel(id: owner.lastPathComponent + "/" + model.lastPathComponent, folder: model,
                                         size: size(of: model), isCached: false,
-                                        quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent), localFile: file))
+                                        quantization: ggufQuantization(file.deletingPathExtension().lastPathComponent),
+                                        revision: try? String(contentsOf: model.appending(path: ".revision"), encoding: .utf8), localFile: file))
             }
         }
         let downloaded = Set(found.map(\.id))
@@ -97,7 +99,18 @@ public enum MemoryEstimate {
     public enum Fit: Sendable, Equatable { case fits, tight, tooLarge }
 
     /// GGUF weights are already quantized. Allow additional room for context and buffers.
-    public static func bytes(weights: Int64) -> Int64 { weights + 1_500_000_000 }
+    public static func bytes(weights: Int64, cache: Int64? = nil) -> Int64 {
+        let overhead = max(cache ?? 0, 1_500_000_000)
+        return min(max(0, weights), Int64.max - overhead) + overhead
+    }
+
+    /// Prefer the usual Q4 variant within the comfortable range, then the largest file in that range.
+    public static func recommended(_ files: [HubFile], cache: Int64?, memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> HubFile? {
+        let eligible = ModelHub.variants(files).filter {
+            fit(bytes(weights: $0.size, cache: cache), memory: memory) == .fits
+        }
+        return eligible.first { $0.path.uppercased().contains("Q4_K_M") } ?? eligible.max { $0.size < $1.size }
+    }
 
     /// Whether `needed` fits next to everything else in `memory`: GPU memory on Apple silicon is the same memory.
     public static func fit(_ needed: Int64, memory: UInt64 = ProcessInfo.processInfo.physicalMemory) -> Fit {
@@ -135,6 +148,7 @@ public final class ModelDownloads {
     /// Bumped when a download ends, so lists of models read the library again.
     public private(set) var finished = 0
     private var tasks: [String: Task<Void, Never>] = [:]
+    private var generations: [String: UUID] = [:]
 
     public init() {}
 
@@ -143,6 +157,8 @@ public final class ModelDownloads {
         let parts = id.components(separatedBy: "/")
         guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") }),
               files.count == 1, ModelHub.variants(files) == files else { return }
+        let generation = UUID()
+        generations[id] = generation
         jobs[id] = Job(id: id, total: files[0].size, done: 0, state: .downloading, files: files)
         // The session hears hundreds of chunks a second; each one shown redrew the whole Models page.
         let gate = ProgressGate(every: .milliseconds(250))
@@ -150,17 +166,19 @@ public final class ModelDownloads {
             do {
                 try await Self.fetch(id, file: files[0]) { done in
                     guard gate.allows() else { return }
-                    Task { @MainActor in self?.jobs[id]?.done = done }
+                    Task { @MainActor in if self?.generations[id] == generation { self?.jobs[id]?.done = done } }
                 } checking: {
-                    Task { @MainActor in self?.jobs[id]?.state = .checking }
+                    Task { @MainActor in if self?.generations[id] == generation { self?.jobs[id]?.state = .checking } }
                 }
-                self?.jobs[id] = nil
                 self?.finished += 1
-            } catch is CancellationError {
+                guard self?.generations[id] == generation else { return }
                 self?.jobs[id] = nil
             } catch {
-                self?.jobs[id]?.state = .failed(error.localizedDescription)
+                guard self?.generations[id] == generation else { return }
+                if error is CancellationError { self?.jobs[id] = nil }
+                else { self?.jobs[id]?.state = .failed(error.localizedDescription) }
             }
+            self?.generations[id] = nil
             self?.tasks[id] = nil
         }
     }
@@ -170,7 +188,7 @@ public final class ModelDownloads {
         tasks[id]?.cancel()
         tasks[id] = nil
         jobs[id] = nil
-        try? FileManager.default.removeItem(at: ModelLibrary.partialFolder(for: id))
+        generations[id] = nil
     }
 
     /// Clears a failed download from the list; what it fetched stays for the next try.
@@ -183,7 +201,11 @@ public final class ModelDownloads {
                                   progress: @escaping @Sendable (Int64) -> Void,
                                   checking: @escaping @Sendable () -> Void) async throws {
         let manager = FileManager.default
-        let downloaded = try await FileDownload.fetch(ModelHub.url(of: file.path, in: id), progress: progress)
+        let volume = try manager.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        if let available = volume.volumeAvailableCapacityForImportantUsage, available < file.size {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        let downloaded = try await FileDownload.fetch(ModelHub.url(of: file.path, in: id, revision: file.revision), progress: progress)
         defer { try? manager.removeItem(at: downloaded) }
         try Task.checkCancellation()
         if let expected = file.sha256 {
@@ -198,9 +220,16 @@ public final class ModelDownloads {
         guard try handle.read(upToCount: 4) == Data("GGUF".utf8),
               try handle.seekToEnd() == UInt64(file.size) else { throw CocoaError(.fileReadCorruptFile) }
         try Task.checkCancellation()
-        let partial = ModelLibrary.partialFolder(for: id, in: library)
+        let partial = ModelLibrary.partialFolder(for: id + "." + UUID().uuidString, in: library)
+        defer { try? manager.removeItem(at: partial) }
         try manager.createDirectory(at: partial, withIntermediateDirectories: true)
+        if let revision = file.revision {
+            try Data(revision.utf8).write(to: partial.appending(path: ".revision"), options: .atomic)
+        }
+        let manifest = try JSONEncoder().encode(file)
+        try manifest.write(to: partial.appending(path: "manifest.json"), options: .atomic)
         try manager.moveItem(at: downloaded, to: partial.appending(path: file.path))
+        try Task.checkCancellation()
         try manager.moveItem(at: partial, to: ModelLibrary.folder(for: id, in: library))
     }
 }

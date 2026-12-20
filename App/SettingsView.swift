@@ -323,6 +323,7 @@ enum MovedSetting: CaseIterable {
 private struct GeneralSettings: View {
     @AppStorage(DockPresence.defaultsKey) private var hidesFromDock = false
     @AppStorage(SoftwareUpdate.automaticKey) private var checksForUpdates = true
+    @AppStorage("glass.level") private var glassLevel = 1
     @AppStorage(AppTheme.defaultsKey) private var theme = AppTheme.system.rawValue
 
     var body: some View {
@@ -335,6 +336,11 @@ private struct GeneralSettings: View {
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: theme) { AppTheme.apply() }
+                Picker("Toolbar glass", selection: $glassLevel) {
+                    Text("Opaque").tag(0)
+                    Text("Regular").tag(1)
+                    Text("Tinted").tag(2)
+                }.pickerStyle(.segmented)
             } header: {
                 Text("Appearance")
             } footer: {

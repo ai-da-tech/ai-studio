@@ -107,7 +107,7 @@ let package = Package(
         .target(name: "Calls", dependencies: ["Dictation"]),
         .target(name: "LanguageServers", dependencies: ["AgentKit", "Environments"]),
         .target(name: "Terminals", dependencies: ["Environments", .product(name: "SwiftTerm", package: "SwiftTerm")]),
-        .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates"]),
+        .target(name: "LocalInference", dependencies: ["AgentKit", "Providers", "Updates", "Store"]),
         .target(name: "Messengers", dependencies: ["AgentKit"]),
         .target(name: "Containers", dependencies: ["Updates", "AgentKit"]),
         .executableTarget(name: "RenderIcons"),

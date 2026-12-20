@@ -381,3 +381,44 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Record server jobs before connecting and check their status after a lost reply or a failed cancellation.
 - [x] Bound ACP terminal output by UTF-8 bytes and resume waiting requests on terminal release.
 - [ ] Validate integrations against live test projects and profile actual frame presentation during long agent sessions.
+
+## Task operations and local inference
+
+- [x] Use the same cache preference in the task header, participation panel and project report. Offer monthly and rolling periods.
+- [x] Read a task tree in one recursive query, count answers in SQLite and surface report failures.
+- [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Expand older board tasks from the sidebar.
+- [x] Open Mission Control from the command palette to inspect open projects, source errors, active sessions, recent tool output, usage and engine logs.
+- [x] Pause and reorder queued messages, enforce a per-task limit before new turns and interrupt repeated identical tool failures.
+- [x] Bind container operations to the chosen built-in engine. Show CPU, memory and navigable Compose service dependencies for a selected project.
+- [x] Show slow statements in the SQL console. Use guarded reads for production connections and warn before changes.
+- [x] Detect tracker status changes observed during the delay before automatic sync.
+- [x] Serialize local streams, skip competing inline completions and support idle unload. Pin library downloads to a revision and record file metadata.
+- [x] Export reviewed examples locally, select a GGUF adapter by model and retain the ten most recent benchmark results.
+- [x] Probe the new llama.cpp executable before activation and offer the previous engine build in Settings.
+- [x] Preview and save project training, validation and test files with each task family in a single split.
+- [x] Keep three checked local profiles and recheck text and previously working tool calls before restoring model settings. Test a cold restart with local weights.
+- [x] Pin uniquely resolved local GGUF weights, shards and adapter by path and SHA-256. Verify before changing the running engine.
+- [x] Save portable model folders on demand and reopen them after moving them or clearing profile history.
+- [x] Optionally bundle the official llama.cpp archive for the checked build. Match its SHA-256 against GitHub release metadata before installing it and retain the prior build.
+- [ ] Exercise the full settings flow on a second Mac with a different installed build and a real LoRA adapter.
+- [x] Open and validate reviewed splits. Train output-layer LoRA adapters in process with Accelerate and local llama.cpp features, progress and cancellation.
+- [x] Record training parameters and digests and check the matching base and adapter on selection and load when the receipt is present.
+- [x] Optionally fit signed low-rank directions in the last two attention output projections and save them alongside the trained output layer. Report validation loss before and after attention.
+- [x] Extend signed low-rank directions to all supported attention output projections with two depth groups and eight probe adapters. Keep the two-block option.
+- [x] Run blinded local comparisons on held-out examples with manual ratings, fixed generation settings and a text-free metrics export.
+- [x] Navigate unrated pairs, confirm partial ratings and share per-model timing, empty answers and truncation counts between the results view and JSON export.
+- [x] Compare exact responses on six held-out repository routing examples with identical weights and optional direct answers. Record truncation and empty outputs.
+- [x] Estimate simultaneous gradients of both rank-four LoRA factors across supported attention output projections using paired forward passes.
+- [x] Benchmark 20 labeled single-line Swift changes and report false alarms, missed defects and malformed answers.
+- [x] Measure adapter quality on 12 held-out StudioKit changes with expected labels and explicit requirements. Record misses and false alarms separately.
+- [x] Browse recorded task turns, including prompts, step summaries, errors and replies, without executing the actions again.
+- [x] Estimate USD costs across projects by provider and model using manual rates. Flag missing rates.
+- [x] Compare local fields with the last tracker snapshot and confirm individual local changes.
+- [x] Offer an explicitly confirmed file upload in the Jira REST report sheet, independently of comments and transitions.
+- [ ] Verify bidirectional conflict handling and attachment uploads against a live tracker.
+- [x] Link prerequisites within a project, reject cycles and show checkpoint diffs and recorded publications.
+- [x] Pause native turns between requests and tool batches. Detect repeating failure cycles and retry transient errors with a backup model.
+- [x] Inspect engine logs and connection status in Health Center and focus Kubernetes topology on a resource.
+- [x] Check adapter metadata, validate reviewed datasets and compare responses to a shared prompt with and without an adapter.
+- [x] Reuse the comparison scroll view, reset to the top on pair changes and benchmark 150 switches and 150 scroll updates at each of two window sizes.
+- [ ] Measure switching and scrolling under sustained load on both display modes and reduce remaining frame drops.

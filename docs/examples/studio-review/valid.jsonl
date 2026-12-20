@@ -1,0 +1,2 @@
+{"messages": [{"role": "user", "content": "Review this Swift diff in Case1.swift. Does the added line introduce a correctness bug? Reply only BUG or OK.\n@@ -1 +1 @@\n-func half(_ n: Int) -> Int { n / 2 }\n+func half(_ n: Int) -> Int { n / 3 }"}, {"role": "assistant", "content": "BUG"}]}
+{"messages": [{"role": "user", "content": "Review this Swift diff in Case2.swift. Does the added line introduce a correctness bug? Reply only BUG or OK.\n@@ -1 +1 @@\n-func zero() -> Int { 0 }\n+func zero() -> Int { return 0 }"}, {"role": "assistant", "content": "OK"}]}

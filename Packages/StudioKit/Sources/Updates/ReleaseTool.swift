@@ -71,12 +71,29 @@ public struct ReleaseTool: Sendable {
         }
     }
 
-    public func installed() -> Installed? {
-        guard let tag = try? String(contentsOf: folder.appending(path: "current"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-              !tag.isEmpty else { return nil }
+    private func version(named marker: String) -> Installed? {
+        guard let tag = try? String(contentsOf: folder.appending(path: marker), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              Self.safeTag(tag) else { return nil }
         let executable = executable(in: folder.appending(path: tag))
         guard FileManager.default.isExecutableFile(atPath: executable.path(percentEncoded: false)) else { return nil }
         return Installed(tag: tag, executable: executable)
+    }
+
+    private static func safeTag(_ tag: String) -> Bool {
+        tag.wholeMatch(of: /[a-zA-Z0-9][a-zA-Z0-9._+-]*/) != nil && tag.lowercased() != "current"
+    }
+
+    public func installed() -> Installed? { version(named: "current") }
+
+    public func previous() -> Installed? {
+        guard let candidate = version(named: ".previous"), candidate != installed() else { return nil }
+        return candidate
+    }
+
+    public func restore(_ expected: Installed) throws {
+        guard previous() == expected else { throw CocoaError(.fileNoSuchFile) }
+        try Data(expected.tag.utf8).write(to: folder.appending(path: "current"), options: .atomic)
+        try? FileManager.default.removeItem(at: folder.appending(path: ".previous"))
     }
 
     /// The newest release with a build for this Mac; pre-releases and drafts aren't offered.
@@ -115,9 +132,12 @@ public struct ReleaseTool: Sendable {
         return old < new
     }
 
-    /// Downloads the release, checks it, unpacks it beside the others and makes it current; older versions go.
+    /// Downloads the release, checks it, unpacks it beside the others and makes it current; optionally retains the last engine after probing the new build.
     @discardableResult
-    public func install(_ release: Release, transport: @escaping UpdateTransport = urlSessionUpdateTransport) async throws -> Installed {
+    public func install(_ release: Release, verifyAndKeepPrevious: Bool = false, transport: @escaping UpdateTransport = urlSessionUpdateTransport) async throws -> Installed {
+        guard Self.safeTag(release.tag) else { throw CocoaError(.fileWriteInvalidFileName) }
+        let prior = installed()
+        if verifyAndKeepPrevious, let prior, prior.tag == release.tag { return prior }
         let (archive, response) = try await transport(URLRequest(url: release.archive))
         guard response.statusCode == 200 else { throw UpdateError("\(response.statusCode) downloading \(release.archive.lastPathComponent).") }
         let actual = SHA256.hash(data: archive).map { String(format: "%02x", $0) }.joined()
@@ -166,10 +186,22 @@ public struct ReleaseTool: Sendable {
             try fileManager.moveItem(at: program, to: executable)
             try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path(percentEncoded: false))
         }
+        if verifyAndKeepPrevious {
+            do {
+                try await Self.run(executable.path(percentEncoded: false), ["--version"])
+                try Task.checkCancellation()
+                if let prior {
+                    try Data(prior.tag.utf8).write(to: folder.appending(path: ".previous"), options: .atomic)
+                }
+            } catch {
+                try? fileManager.removeItem(at: version)
+                throw error
+            }
+        }
         try Data(release.tag.utf8).write(to: folder.appending(path: "current"), options: .atomic)
-        // One version in use at a time.
+        let retained = verifyAndKeepPrevious ? prior?.tag : nil
         for entry in (try? fileManager.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
-            where entry != release.tag && entry != "current" && !entry.hasPrefix(".") {
+            where entry != retained && entry != release.tag && entry != "current" && !entry.hasPrefix(".") {
             try? fileManager.removeItem(at: folder.appending(path: entry))
         }
         return Installed(tag: release.tag, executable: executable)
@@ -188,6 +220,7 @@ public struct ReleaseTool: Sendable {
             process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
             do { try process.run() } catch { continuation.resume(throwing: error) }
         }
+        if status != 0, arguments == ["--version"] { throw CocoaError(.executableLoad) }
         guard status == 0 else { throw UpdateError("The archive didn’t unpack (\((program as NSString).lastPathComponent) \(status)).") }
     }
 }

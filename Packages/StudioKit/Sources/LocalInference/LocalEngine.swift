@@ -13,10 +13,14 @@ public struct EngineError: LocalizedError, Equatable {
 public struct EngineSettings: Sendable, Equatable, Codable {
     public var model: String
     public var contextLength: Int?
+    public var adapter: String?
+
+    public static func adapterKey(_ model: String) -> String { "llamaCpp.adapter." + model }
 
     public init(model: String, contextLength: Int? = nil) {
         self.model = model
         self.contextLength = contextLength
+        self.adapter = UserDefaults.standard.string(forKey: Self.adapterKey(model))
     }
 
     /// GGUF models for llama.cpp: mixtures of experts with about 3B parameters at work per token, fast on a laptop.
@@ -66,6 +70,33 @@ public final class LocalEngine {
     /// Its last lines of output, without terminal colours.
     public private(set) var log: [String] = []
     public private(set) var startedAt: Date?
+    public internal(set) var lastContextTokens: Int?
+    public private(set) var offloadSummary: String?
+
+    public struct CPUReading: Sendable {
+        let pid: pid_t
+        let elapsed: UInt64
+        let consumed: UInt64
+
+        public func percent(since previous: Self?) -> Double? {
+            guard let previous, previous.pid == pid, previous.elapsed < elapsed,
+                  previous.consumed <= consumed else { return nil }
+            return 100 * Double(consumed - previous.consumed) / Double(elapsed - previous.elapsed)
+        }
+    }
+
+    public func cpuReading() -> CPUReading? {
+        guard let process, process.isRunning else { return nil }
+        var info = rusage_info_v4()
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
+                proc_pid_rusage(process.processIdentifier, RUSAGE_INFO_V4, $0)
+            }
+        }
+        guard result == 0 else { return nil }
+        return CPUReading(pid: process.processIdentifier, elapsed: mach_absolute_time(),
+                          consumed: info.ri_user_time + info.ri_system_time)
+    }
 
     private var process: Process?
     private var starting: Task<Endpoint, any Error>?
@@ -80,13 +111,67 @@ public final class LocalEngine {
 
     public init() {}
 
-    /// The server for `settings`: the running one, or one started (again) with them.
-    public func endpoint(for settings: EngineSettings) async throws -> Endpoint {
-        if state == .running, self.settings == settings, let baseURL, let servedModel {
+    private var occupied = false
+    private var waiters: [(UUID, CheckedContinuation<Void, any Error>)] = []
+    private var idleStop: Task<Void, Never>?
+
+    // Keep the loaded model alive through the last streamed token.
+    func acquire(suggestion: EngineSettings? = nil) async throws {
+        try Task.checkCancellation()
+        if let suggestion, occupied || (state == .running && settings != suggestion) {
+            throw CancellationError()
+        }
+        idleStop?.cancel()
+        if !occupied { occupied = true; return }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { waiters.append((id, $0)) }
+        } onCancel: {
+            Task { @MainActor in
+                if let index = self.waiters.firstIndex(where: { $0.0 == id }) {
+                    self.waiters.remove(at: index).1.resume(throwing: CancellationError())
+                }
+            }
+        }
+    }
+
+    func release() {
+        if !waiters.isEmpty { waiters.removeFirst().1.resume(); return }
+        occupied = false
+        scheduleIdleStop()
+    }
+
+    public func scheduleIdleStop() {
+        idleStop?.cancel()
+        let minutes = UserDefaults.standard.integer(forKey: "llamaCpp.idleMinutes")
+        guard !occupied, state == .running, minutes > 0 else { return }
+        idleStop = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(min(minutes, 1440) * 60)) }
+            catch { return }
+            if let self, !self.occupied { self.stop() }
+        }
+    }
+
+    public func endpoint(for settings: EngineSettings, reload: Bool = false) async throws -> Endpoint {
+        try await acquire()
+        defer { release() }
+        return try await load(settings, reload: reload)
+    }
+
+    func load(_ settings: EngineSettings, reload: Bool = false) async throws -> Endpoint {
+        try Task.checkCancellation()
+        if !reload, state == .running, self.settings == settings, let baseURL, let servedModel {
             return Endpoint(baseURL: baseURL, model: servedModel)
         }
         if let starting, self.settings == settings, state == .starting {
             return try await starting.value
+        }
+        if let adapter = settings.adapter {
+            try await AdapterTraining.verifyBinding(settings)
+            try await Task.detached {
+                try GGUFAdapter.validate(URL(filePath: adapter), model: settings.model)
+            }.value
+            try Task.checkCancellation()
         }
         stop()
         guard let engine = LlamaInstaller.installed() else {
@@ -105,6 +190,9 @@ public final class LocalEngine {
 
     /// Stops the server; a request after it starts it again.
     public func stop() {
+        lastContextTokens = nil
+        offloadSummary = nil
+        idleStop?.cancel()
         starting?.cancel()
         starting = nil
         if let process, process.isRunning {
@@ -148,13 +236,21 @@ public final class LocalEngine {
         } else {
             arguments += ["-hf", settings.model]
         }
+        if let adapter = settings.adapter { arguments += ["--lora", adapter] }
         return arguments
     }
 
     /// Where llama.cpp keeps the GGUF files it downloads.
     public nonisolated static var llamaModelsFolder: URL { modelsFolder.appending(path: "gguf") }
 
-    private func start(_ executable: URL, _ settings: EngineSettings) async throws -> Endpoint {
+    func trainingEndpoint(_ settings: EngineSettings, probes: [URL] = []) async throws -> Endpoint {
+        guard let engine = LlamaInstaller.installed() else {
+            throw EngineError(String(localized: "Install llama.cpp in Local Models first."))
+        }
+        return try await start(engine.executable, settings, embeddings: true, probes: probes)
+    }
+
+    private func start(_ executable: URL, _ settings: EngineSettings, embeddings: Bool = false, probes: [URL] = []) async throws -> Endpoint {
         self.settings = settings
         state = .starting
         log = []
@@ -163,7 +259,11 @@ public final class LocalEngine {
         process.executableURL = executable
         var environment = ProcessInfo.processInfo.environment
         try FileManager.default.createDirectory(at: Self.llamaModelsFolder, withIntermediateDirectories: true)
-        process.arguments = Self.llamaArguments(for: settings, port: port)
+        var arguments = Self.llamaArguments(for: settings, port: port) + (embeddings ? ["--embedding", "--pooling", "none"] : [])
+        if !probes.isEmpty {
+            arguments += ["--lora", probes.map { $0.path(percentEncoded: false) }.joined(separator: ","), "--lora-init-without-apply"]
+        }
+        process.arguments = arguments
         environment["LLAMA_CACHE"] = Self.llamaModelsFolder.path(percentEncoded: false)
         environment["NO_COLOR"] = "1"
         process.environment = environment
@@ -211,6 +311,9 @@ public final class LocalEngine {
     }
 
     private func append(_ lines: [String]) {
+        if let offload = lines.last(where: { $0.contains("offloaded") && $0.contains("layers") }) {
+            offloadSummary = offload
+        }
         log.append(contentsOf: lines)
         if log.count > 300 { log.removeFirst(log.count - 300) }
     }

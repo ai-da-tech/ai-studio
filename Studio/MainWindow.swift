@@ -169,6 +169,9 @@ struct MainWindow: View {
     @State private var newTaskProject: Project?
     @State private var showsMCPCatalog = false
     @State private var showsPalette = false
+    @State private var showsOverview = false
+    @State private var showsHealth = false
+    @State private var showsCosts = false
     /// Counts ⇧⌘F presses, so the search page puts its field in focus again when it is open already.
     @State private var searchRequests = 0
     @Environment(\.openSettings) private var openSettings
@@ -256,6 +259,18 @@ struct MainWindow: View {
             selection = .section(.search)
             searchRequests += 1
         })
+        .sheet(isPresented: $showsHealth) {
+            HealthCenter(workspaces: workspaces, jobs: serverJobs)
+        }
+        .sheet(isPresented: $showsCosts) {
+            UsageCostSheet(projects: workspaces.workspaces.values.sorted { $0.project.name < $1.project.name })
+        }
+        .sheet(isPresented: $showsOverview) {
+            StudioOverview(workspaces: workspaces, jobs: serverJobs) { project, task in
+                showsOverview = false
+                selection = .task(project, task)
+            }
+        }
         .sheet(isPresented: $showsPalette) {
             CommandPalette(items: paletteItems) { showsPalette = false }
         }
@@ -302,6 +317,11 @@ struct MainWindow: View {
             if UserDefaults.standard.bool(forKey: "StudioShowMCPCatalog") { showsMCPCatalog = true }
             // `-StudioSheet palette` opens the command palette.
             if DebugSheet.wants("palette") { showsPalette = true }
+            if DebugSheet.wants("overview") || DebugSheet.wants("costs") { showsOverview = true }
+            if DebugSheet.wants("health") {
+                showsHealth = true
+                if UserDefaults.standard.bool(forKey: "StudioDemo") { DebugSheet.snapshot(prefix: "health") }
+            }
             // `-StudioSection inbox|agents|tools` opens that section.
             if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
             // `-StudioNewTask YES` opens New Task on the first project.
@@ -464,6 +484,9 @@ struct MainWindow: View {
     /// Everything ⌘K can reach: actions first, then sections, chats, projects and every task.
     private var paletteItems: [PaletteItem] {
         var items: [PaletteItem] = [
+            PaletteItem(id: "costs", title: String(localized: "Cost Center"), subtitle: String(localized: "Token usage"), symbol: "chart.bar") { showsCosts = true },
+            PaletteItem(id: "health", title: String(localized: "Health Center"), subtitle: String(localized: "Engines and logs"), symbol: "waveform.path.ecg") { showsHealth = true },
+            PaletteItem(id: "overview", title: String(localized: "Mission Control"), subtitle: String(localized: "Activity and usage"), symbol: "gauge.with.dots.needle.67percent") { showsOverview = true },
             PaletteItem(id: "new-chat", title: String(localized: "New Chat"), subtitle: "⌘N", symbol: "plus.bubble") {
                 if let chat = chats.newChat() { selection = .chat(chat.id) }
             },
@@ -686,6 +709,9 @@ private struct ProjectTaskRows: View {
     let selected: UUID?
     @State private var expanded = Set<UUID>()
 
+    @State private var showsHiddenTasks = false
+    @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
+
     static func isFinishedRun(_ task: ProjectTask) -> Bool {
         if case .automation = task.source { task.status == .done } else { false }
     }
@@ -702,7 +728,23 @@ private struct ProjectTaskRows: View {
         let top = KanbanSettings.sidebarRoots(workspace.tasks, selected: selected) {
             workspace.isShown($0, hasActivity: activity[$0.id] != nil) && !Self.isFinishedRun($0)
         }
-        let groups = groups(top)
+        let shown = Set(top.map(\.id))
+        let older = workspace.tasks.filter { task in
+            !shown.contains(task.id) && KanbanSettings.isShown(task, keepsDoneDays: keepsDoneDays)
+                && workspace.isVisibleBeforeTrackerFilter(task)
+                && (workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true)
+        }
+        if !older.isEmpty {
+            Button {
+                showsHiddenTasks.toggle()
+            } label: {
+                HStack {
+                    Text(showsHiddenTasks ? "Hide extra tasks" : "Show hidden tasks")
+                    Text(verbatim: older.count.formatted())
+                }.font(.caption)
+            }.buttonStyle(.link).selectionDisabled()
+        }
+        let groups = groups(showsHiddenTasks ? top + older : top)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
                 Text(verbatim: "\(group.tracker.isEmpty ? String(localized: "AI Studio") : group.tracker) · \(group.rows.filter { $0.depth == 0 }.count)")
@@ -748,19 +790,27 @@ private struct ProjectTaskRows: View {
             let finished = row.depth == 0 && activity.finished
             let news = row.depth == 0 ? activity.news : 0
             TaskActivityDot(status: task.status, isWorking: working, finished: finished)
-            Text(verbatim: task.title)
+            let title = Text(verbatim: task.title)
                 .lineLimit(nil)
                 .fixedSize(horizontal: false, vertical: true)
                 .font(row.depth > 0 ? .callout : .body)
                 .fontWeight((finished && !working) || news > 0 ? .semibold : nil)
-            if row.depth == 0, activity.waiting, task.status != .waiting || working || finished {
-                Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
-            }
-            if news > 0 { TrackerNewsBadge(count: news, compact: true) }
-            if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
-                Spacer(minLength: 4)
-                TaskOriginBadge(origin: origin, compact: true)
-                    .fixedSize()
+            let waiting = row.depth == 0 && activity.waiting && (task.status != .waiting || working || finished)
+            let origin = TaskOrigin(task, sources: workspace.project.taskSources)
+            if waiting || news > 0 || origin != nil {
+                let badges = HStack(spacing: 6) {
+                    if waiting {
+                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+                    }
+                    if news > 0 { TrackerNewsBadge(count: news, compact: true) }
+                    if let origin { TaskOriginBadge(origin: origin, compact: true).fixedSize() }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack { title.fixedSize(); Spacer(minLength: 4); badges }
+                    VStack(alignment: .leading, spacing: 3) { title; badges }
+                }
+            } else {
+                title
             }
         }
         .help(activity.working && !workspace.isWorking(task.id)
@@ -938,3 +988,20 @@ private struct ActivityCard: View {
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
+
+#if DEBUG
+extension DebugSheet {
+    @MainActor static func snapshot(prefix: String) {
+        guard let folder = UserDefaults.standard.string(forKey: "StudioDemoSnapshot") else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(5))
+            for (index, window) in NSApp.windows.enumerated() where window.isVisible {
+                guard let view = window.contentView?.superview ?? window.contentView,
+                      let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { continue }
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(prefix)-\(index).png"))
+            }
+        }
+    }
+}
+#endif

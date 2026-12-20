@@ -6,25 +6,49 @@ import Providers
 public struct LocalEngineBackend: ModelBackend {
     public let contextLength: Int?
 
-    public init(contextLength: Int?) {
+    private let suggestion: Bool
+    private let fixed: EngineSettings?
+
+    private let samplingOverride: Sampling?
+
+    public init(settings: EngineSettings, sampling: Sampling? = nil) {
+        samplingOverride = sampling
+        fixed = settings
+        contextLength = settings.contextLength
+        suggestion = false
+    }
+
+    public init(contextLength: Int?, suggestion: Bool = false) {
+        self.suggestion = suggestion
+        fixed = nil
+        samplingOverride = nil
         self.contextLength = contextLength
     }
 
     public func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
         // llama.cpp's models come quantized.
-        let settings = EngineSettings(model: request.model, contextLength: contextLength)
+        let settings = fixed ?? EngineSettings(model: request.model, contextLength: contextLength)
         return AsyncThrowingStream { continuation in
-            let task = Task {
+            let task = Task { @MainActor in
                 do {
-                    let endpoint = try await LocalEngine.llama.endpoint(for: settings)
+                    let engine = LocalEngine.llama
+                    try await engine.acquire(suggestion: suggestion ? settings : nil)
+                    defer { engine.release() }
+                    let endpoint = try await engine.load(settings)
+                    try Task.checkCancellation()
                     // The model's sampling, as set in Local Models or as its card recommends.
-                    let sampling = Sampling.stored(model: request.model)
+                    let sampling = samplingOverride ?? Sampling.stored(model: request.model)
                     let backend = OpenAICompatibleBackend(server: .init(baseURL: endpoint.baseURL), extra: sampling.body())
                     // The server names its one model its own way.
                     // The effort too: gpt-oss and other thinking models read `reasoning_effort`.
                     let named = ModelRequest(model: endpoint.model, system: request.system, messages: request.messages,
                                              tools: request.tools, maxTokens: request.maxTokens, effort: request.effort)
-                    for try await event in backend.stream(named) { continuation.yield(event) }
+                    for try await event in backend.stream(named) {
+                        if case .finished(let turn) = event, let usage = turn.usage {
+                            engine.lastContextTokens = usage.input + usage.output
+                        }
+                        continuation.yield(event)
+                    }
                     continuation.finish()
                 } catch {
                     continuation.finish(throwing: error)
@@ -47,13 +71,14 @@ public struct ModelCheck: Sendable, Equatable {
     public let sample: String
 
     /// Two short requests: one to write, one that needs a tool.
-    public static func run(_ backend: any ModelBackend, model: String) async throws -> ModelCheck {
+    public static func run(_ backend: any ModelBackend, model: String,
+                           prompt: String = "Describe the sea in three sentences.") async throws -> ModelCheck {
         let clock = ContinuousClock()
         let start = clock.now
         var firstText: ContinuousClock.Instant?
         var text = ""
         var usage: TokenUsage?
-        let writing = ModelRequest(model: model, system: "Answer briefly.", messages: [.user("Describe the sea in three sentences.")],
+        let writing = ModelRequest(model: model, system: "Answer briefly.", messages: [.user(prompt)],
                                    tools: [], maxTokens: 200)
         for try await event in backend.stream(writing) {
             switch event {

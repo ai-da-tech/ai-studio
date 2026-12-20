@@ -223,6 +223,9 @@ struct ApprovalCard: View {
                 Text("Run \(Text(verbatim: approval.spec.name).foregroundStyle(StudioColor.identifier))?")
                     .font(.callout.weight(.semibold))
             }
+            if approval.spec.name.hasPrefix("docker_"), let socket = approval.spec.description.components(separatedBy: "Docker socket: ").dropFirst().last {
+                Text(verbatim: "Docker · " + socket).font(.caption.monospaced()).textSelection(.enabled)
+            }
             if !summary.isEmpty {
                 Text(verbatim: summary)
                     .font(.code(-2))

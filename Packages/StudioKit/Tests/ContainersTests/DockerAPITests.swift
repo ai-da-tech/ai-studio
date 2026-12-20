@@ -95,3 +95,17 @@ final class FakeDocker: DockerTransport {
         #expect(try await api.pruneVolumes() == DockerPruned(count: 2, reclaimed: 2048))
     }
 }
+
+@Test func containerResourcesUseDeltasAndComposeLabels() throws {
+    let stats = DockerAPI.Resources([
+        "cpu_stats": ["cpu_usage": ["total_usage": 300.0], "system_cpu_usage": 1000.0, "online_cpus": 4.0] as [String: Any],
+        "precpu_stats": ["cpu_usage": ["total_usage": 200.0], "system_cpu_usage": 800.0] as [String: Any],
+        "memory_stats": ["usage": Int64(80), "limit": Int64(100)]
+    ])
+    #expect(stats.cpuPercent == 200)
+    #expect(stats.memory == 80)
+    #expect(stats.limit == 100)
+    #expect(DockerAPI.Resources([:]).cpuPercent == nil)
+    let container = try #require(DockerAPI.container(["Id": "app", "Labels": ["com.docker.compose.depends_on": "sql:service_healthy:false,cache:service_started:true"]]))
+    #expect(container.dependencies == ["cache", "sql"])
+}

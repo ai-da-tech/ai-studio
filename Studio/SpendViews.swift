@@ -12,14 +12,16 @@ func shortTokens(_ count: Int) -> String {
 struct TaskSpendChip: View {
     let workspace: TaskWorkspace
     let task: ProjectTask
+    @AppStorage("usage.includeCache") private var includeCache = false
     @State private var showsDetail = false
 
     var body: some View {
         // A goal's with its subtasks' (the user, 2026-12-16).
-        let spend = workspace.totalSpend(of: task.id)
-        if !spend.isEmpty {
-            // Match the initial report, which excludes cache reads.
-            let tokens = spend.reduce(0) { $0 + $1.tokens - $1.cachedTokens }
+        switch Result(catching: { try workspace.totalSpend(of: task.id) }) {
+        case .failure(let error):
+            Image(systemName: "exclamationmark.triangle").help(error.localizedDescription)
+        case .success(let spend) where !spend.isEmpty:
+            let tokens = spend.reduce(0) { $0 + $1.tokens - (includeCache ? 0 : $1.cachedTokens) }
             Button {
                 showsDetail.toggle()
             } label: {
@@ -32,9 +34,7 @@ struct TaskSpendChip: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help(workspace.subtaskTree(of: task.id).isEmpty
-                  ? "The task’s tokens, without those read from the cache; by model and over time"
-                  : "The task’s tokens with its subtasks’, without those read from the cache; by task, by model and over time")
+            .help(includeCache ? "Tokens including cache reads" : "Tokens excluding cache reads")
             .sheet(isPresented: $showsDetail) {
                 TaskSpendDetail(workspace: workspace, task: task, width: nil, sheet: true)
             }
@@ -42,6 +42,7 @@ struct TaskSpendChip: View {
             // `-StudioSheet taskSpend` opens it, for screenshots.
             .task { if DebugSheet.wants("taskSpend") { try? await Task.sleep(for: .seconds(1)); showsDetail = true } }
             #endif
+        default: EmptyView()
         }
     }
 }
@@ -52,17 +53,18 @@ struct TaskSpendDetail: View {
     let task: ProjectTask
     var width: CGFloat? = 420
     var sheet = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let tasks = [task] + workspace.subtaskTree(of: task.id)
-        let records = workspace.usageRecords(for: tasks)
-        let answers = tasks.reduce(0) { count, item in
-            count + (workspace.entries[item.id] ?? (try? workspace.store?.entries(of: item.id)) ?? []).filter {
-                if case .turn = $0.kind { true } else { false }
-            }.count
+        switch Result(catching: { try workspace.report(for: task) }) {
+        case .success(let data):
+            TokenReport(tasks: data.0, records: data.1, answers: data.2, sheet: sheet).frame(width: width)
+        case .failure(let error):
+            VStack {
+                Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                if sheet { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction) }
+            }.padding()
         }
-        TokenReport(tasks: tasks, records: records, answers: answers, sheet: sheet)
-            .frame(width: width)
     }
 }
 
@@ -72,7 +74,7 @@ private struct TokenReport: View {
     let answers: Int
     let sheet: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var includeCache = false
+    @AppStorage("usage.includeCache") private var includeCache = false
     @State private var showCalls = false
 
     private struct Series: Identifiable {
@@ -360,7 +362,7 @@ private struct TokenReport: View {
             }
             Text("By model").font(.subheadline.weight(.semibold))
             modelBars(models)
-            timeline(models)
+            timeline(models.sorted { $0.id < $1.id })
             Divider()
             ForEach(groups(records, by: \.agentID)) { agent in
                 ForEach(groups(agents[agent.id] ?? [], by: \.model)) { model in
@@ -466,21 +468,38 @@ private struct TokenReport: View {
 struct ProjectSpendCard: View {
     let workspace: TaskWorkspace
     @State private var showsAll = false
+    @AppStorage("usage.includeCache") private var includeCache = false
+    @State private var days = 0
     static let fewTasks = 6
 
+    private func count(_ total: Int, _ cached: Int) -> Int { total - (includeCache ? 0 : cached) }
+
     var body: some View {
-        let agents = workspace.monthSpend()
-        let tasks = workspace.monthSpendByTask()
         VStack(alignment: .leading, spacing: 8) {
+            Picker("Period", selection: $days) {
+                Text("This month").tag(0)
+                Text("Last 7 days").tag(7)
+                Text("Last 30 days").tag(30)
+                Text("Last 90 days").tag(90)
+            }
+            Toggle("Include tokens read from cache", isOn: $includeCache).toggleStyle(.checkbox)
+            switch Result(catching: { try workspace.projectUsage(days: days) }) {
+            case .success(let data): rows(data.0, data.1)
+            case .failure(let error): Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    private func rows(_ agents: [AgentSpend], _ source: [TaskSpend]) -> some View {
+        let tasks = source.sorted { count($0.tokens, $0.cachedTokens) > count($1.tokens, $1.cachedTokens) }
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Spend this month").font(.headline)
+                Text("Total tokens").font(.headline)
                 Spacer()
                 if !tasks.isEmpty {
                     let total = tasks.reduce(0) { $0 + $1.tokens }
                     let cached = tasks.reduce(0) { $0 + $1.cachedTokens }
-                    let written = tasks.reduce(0) { $0 + $1.cacheWriteTokens }
-                    Text(verbatim: shortTokens(total)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        .help(Text("\(shortTokens(cached)) of them read from the cache, \(shortTokens(written)) written to it"))
+                    Text(verbatim: count(total, cached).formatted()).font(.callout.monospacedDigit()).textSelection(.enabled)
                 }
             }
             if tasks.isEmpty {
@@ -504,10 +523,10 @@ struct ProjectSpendCard: View {
                     HStack(spacing: 8) {
                         AgentAvatar(agentID: item.agentID, size: 16)
                         Text(verbatim: "@" + item.agentID).font(.callout)
-                        Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(verbatim: item.model).font(.code(-2)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Spacer()
                         GuessedMark(guessed: item.estimatedTokens)
-                        Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
+                        Text(verbatim: count(item.tokens, item.cachedTokens).formatted()).font(.callout.monospacedDigit())
                     }
                 }
             }
@@ -527,16 +546,21 @@ struct ProjectSpendCard: View {
                         else { Text("A deleted task") }
                     }
                     .font(.callout)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    Text("\(shortTokens(item.inputTokens - item.cachedTokens)) new · \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) out")
+                    .fixedSize(horizontal: false, vertical: true)
+                    Group {
+                        if !includeCache {
+                            Text("\(shortTokens(item.inputTokens - item.cachedTokens)) read · \(shortTokens(item.outputTokens)) written")
+                        } else {
+                            Text("\(shortTokens(item.inputTokens - item.cachedTokens)) new · \(shortTokens(item.cachedTokens)) cached · \(shortTokens(item.outputTokens)) out")
+                        }
+                    }
                         .help(Text("\(shortTokens(item.cacheWriteTokens)) of the new ones written to the prompt cache"))
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 4)
                 GuessedMark(guessed: item.estimatedTokens)
-                Text(verbatim: shortTokens(item.tokens)).font(.callout.monospacedDigit())
+                Text(verbatim: count(item.tokens, item.cachedTokens).formatted()).font(.callout.monospacedDigit())
             }
             .contentShape(Rectangle())
         }

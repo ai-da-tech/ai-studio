@@ -38,6 +38,10 @@ private func items(_ json: String) -> [JSONNode] { JSONNode.parse(json)!.items }
     #expect(topology.nodes.first { $0.name == "api" && $0.kind == "services" }?.status == "NodePort")
     #expect(topology.nodes.first { $0.id == "deployments/web" }?.status == "2/2")
     let web = topology.connected(to: "deployments/web")
+    let focused = topology.focused(on: "deployments/web")
+    #expect(Set(focused.nodes.map(\.id)) == web)
+    #expect(focused.edges.allSatisfy { web.contains($0.from) && web.contains($0.to) })
+    #expect(topology.focused(on: "deleted").nodes == topology.nodes)
     // A ConfigMap lights up who reads it and what leads to them, not the other workloads.
     #expect(topology.connected(to: "configmaps/settings") == ["configmaps/settings", "pods/web-1-a", "replicasets/web-1", "deployments/web", "services/web", "ingresses/site"])
     #expect(web == ["deployments/web", "replicasets/web-1", "pods/web-1-a", "configmaps/settings", "secrets/db", "services/web", "ingresses/site"])

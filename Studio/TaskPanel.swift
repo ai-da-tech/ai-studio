@@ -7,6 +7,7 @@ import SwiftUI
 struct TaskPanel: View {
     let task: ProjectTask
     let workspace: TaskWorkspace
+    @AppStorage("usage.includeCache") private var includeCache = false
     @State private var ratesAnswers = false
 
     /// One agent's part in the task.
@@ -23,7 +24,7 @@ struct TaskPanel: View {
 
     /// The task's agents: the one that has it first, then by when they last did something on it — those that only
     /// spent as subagents, or were handed it without a turn yet, after.
-    static func parts(entries: [TaskEntry], spend: [AgentSpend], assignee: String?) -> [Part] {
+    static func parts(entries: [TaskEntry], spend: [AgentSpend], assignee: String?, includeCache: Bool = false) -> [Part] {
         var parts: [String: Part] = [:]
         for entry in entries {
             switch entry.kind {
@@ -37,7 +38,7 @@ struct TaskPanel: View {
             }
         }
         for item in spend {
-            parts[item.agentID, default: Part(agentID: item.agentID)].tokens += item.tokens - item.cachedTokens
+            parts[item.agentID, default: Part(agentID: item.agentID)].tokens += item.tokens - (includeCache ? 0 : item.cachedTokens)
             parts[item.agentID]?.cached += item.cachedTokens
         }
         if let assignee, parts[assignee] == nil { parts[assignee] = Part(agentID: assignee) }
@@ -49,13 +50,16 @@ struct TaskPanel: View {
 
     var body: some View {
         let spend = workspace.spend(of: task.id)
-        let parts = Self.parts(entries: workspace.entries[task.id] ?? [], spend: spend, assignee: task.assignee)
+        let parts = Self.parts(entries: workspace.entries[task.id] ?? [], spend: spend, assignee: task.assignee, includeCache: includeCache)
         NavigatorPanel(title: "Task", symbol: "person.2") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
                         .buttonStyle(.link)
                         .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+                    TaskBudget(task: task, workspace: workspace)
+                    TaskReplay(entries: workspace.entries[task.id] ?? []).id(task.id)
+                    TaskConnections(workspace: workspace, task: task).id(task.id)
                     TaskReviews(workspace: workspace, task: task)
                     Text("Who took part").font(.subheadline.weight(.semibold))
                     if parts.isEmpty {
@@ -69,7 +73,7 @@ struct TaskPanel: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12)
-                if !workspace.totalSpend(of: task.id).isEmpty {
+                if (try? workspace.totalSpend(of: task.id).isEmpty) != true {
                     Divider()
                     TaskSpendDetail(workspace: workspace, task: task, width: nil)
                         .padding(-4)
@@ -105,7 +109,7 @@ struct TaskPanel: View {
                     } else {
                         Text("No answer yet")
                     }
-                    if part.tokens > 0, part.cached > 0 {
+                    if !includeCache, part.cached > 0 {
                         Text("\(shortTokens(part.tokens)) tokens, +\(shortTokens(part.cached)) from the cache")
                     } else if part.tokens > 0 {
                         Text("\(shortTokens(part.tokens)) tokens")
@@ -120,6 +124,74 @@ struct TaskPanel: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct TaskBudget: View {
+    let workspace: TaskWorkspace
+    let task: ProjectTask
+    @AppStorage private var limit: Int
+    init(task: ProjectTask, workspace: TaskWorkspace) {
+        self.task = task
+        self.workspace = workspace
+        _limit = AppStorage(wrappedValue: 0, "tokenLimit." + task.id.uuidString)
+    }
+    var body: some View {
+        DisclosureGroup("Task token budget") {
+            VStack(alignment: .leading) {
+                TextField("Tokens", value: $limit, format: .number)
+                Text("Includes cache reads. Checked before each turn. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+                if limit > 0 {
+                    let used = workspace.spend(of: task.id).reduce(0) { $0 + $1.tokens }
+                    ProgressView(value: Double(min(limit, used)), total: Double(limit))
+                    Text(verbatim: used.formatted() + " / " + limit.formatted()).monospacedDigit()
+                }
+            }
+        }
+    }
+}
+
+private struct TaskReplay: View {
+    let entries: [TaskEntry]
+    @State private var expanded = false
+    @State private var index = 0
+
+    var body: some View {
+        DisclosureGroup("Turn replay", isExpanded: $expanded) {
+            if expanded {
+                let turns = entries.filter { if case .turn = $0.kind { true } else { false } }
+                if turns.isEmpty { Text("No agent has worked on it yet.").foregroundStyle(.secondary) }
+                else {
+                    let position = min(index, turns.count - 1)
+                    let entry = turns[position]
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Button { index = position - 1 } label: { Image(systemName: "chevron.left") }
+                                .disabled(position == 0).help("Previous turn")
+                            Spacer()
+                            Text(verbatim: "\(position + 1) / \(turns.count)").monospacedDigit()
+                            Spacer()
+                            Button { index = position + 1 } label: { Image(systemName: "chevron.right") }
+                                .disabled(position + 1 == turns.count).help("Next turn")
+                        }
+                        if turns.count > 1 {
+                            Slider(value: Binding(get: { Double(position) }, set: { index = Int($0) }),
+                                   in: 0...Double(turns.count - 1), step: 1)
+                        }
+                        if case let .turn(agent, prompt, answer, steps, error, _) = entry.kind {
+                            Text(verbatim: "@" + agent).bold()
+                            Text(entry.at, format: .dateTime.day().month().hour().minute().second()).foregroundStyle(.secondary)
+                            Text(verbatim: prompt).textSelection(.enabled)
+                            ForEach(steps.indices, id: \.self) { number in
+                                Text(verbatim: steps[number]).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                            if let error { Text(verbatim: error).foregroundStyle(.red).textSelection(.enabled) }
+                            Text(verbatim: answer).textSelection(.enabled)
+                        }
+                    }.font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 }

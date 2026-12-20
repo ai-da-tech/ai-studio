@@ -1,6 +1,7 @@
 import AgentKit
 import CodeEditing
 import Providers
+import LocalInference
 import Foundation
 
 /// AI suggestions in the code editor: the provider and model chosen in Settings → Code Completion asked to fill in the code
@@ -32,13 +33,18 @@ enum InlineSuggestions {
     static func ask(_ request: InlineRequest) async -> String? {
         let (provider, model) = await MainActor.run { (self.provider, self.model) }
         let question = "File: \(request.fileName)\n\n\(request.prefix)<CURSOR>\(request.suffix)"
-        return try? await generate(provider: provider, model: model, instructions: instructions, prompt: question, limit: 400)
+        return try? await generate(provider: provider, model: model, instructions: instructions, prompt: question, limit: 400, suggestion: true)
     }
 
-    static func generate(provider: ProviderKind, model: String, instructions: String, prompt: String, limit: Int) async throws -> String {
+    static func generate(provider: ProviderKind, model: String, instructions: String, prompt: String, limit: Int, suggestion: Bool = false) async throws -> String {
         let key = provider.needsKey ? try provider.keychain.read() : nil
         if provider.needsKey, key == nil { throw GenerationError.missingKey }
-        let backend = provider.backend(apiKey: key)
+        let backend: any ModelBackend
+        if suggestion && provider == .llamaCpp {
+            backend = LocalEngineBackend(contextLength: LocalEngineOptions.llamaContext, suggestion: true)
+        } else {
+            backend = provider.backend(apiKey: key)
+        }
         let modelRequest = ModelRequest(model: model, system: instructions, messages: [.user(prompt)], tools: [], maxTokens: limit)
         var answer = ""
         for try await event in backend.stream(modelRequest) {

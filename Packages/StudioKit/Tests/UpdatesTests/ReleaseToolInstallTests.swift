@@ -51,4 +51,26 @@ import Testing
         #expect(try Data(contentsOf: installed.executable) == data)
         #expect(FileManager.default.isExecutableFile(atPath: installed.executable.path(percentEncoded: false)))
     }
+
+    @Test func engineProbeAndRestore() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tool = ReleaseTool(repository: "test/engine", command: "engine", folder: folder) { _ in "engine" }
+        func install(_ tag: String, status: Int) async throws -> ReleaseTool.Installed {
+            let bytes = Data("#!/bin/sh\nexit \(status)\n".utf8)
+            let sample = Self.release(bytes, name: "engine")
+            let release = ReleaseTool.Release(tag: tag, archive: sample.archive, sha256: sample.sha256, size: bytes.count, page: nil)
+            return try await tool.install(release, verifyAndKeepPrevious: true, transport: Self.serving(bytes))
+        }
+        let first = try await install("b1", status: 0)
+        let second = try await install("b2", status: 0)
+        #expect(tool.previous() == first)
+        await #expect(throws: CocoaError.self) { try await install("b3", status: 1) }
+        #expect(tool.installed() == second)
+        #expect(tool.previous() == first)
+        try tool.restore(first)
+        #expect(tool.installed() == first)
+        #expect(tool.previous() == nil)
+        #expect(throws: CocoaError.self) { try tool.restore(second) }
+    }
 }

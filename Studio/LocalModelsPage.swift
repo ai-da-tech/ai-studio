@@ -14,6 +14,8 @@ struct LocalModelsSettings: View {
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
     @State private var models: [LocalModel] = []
+    @State private var startupFailure: String?
+    @AppStorage("llamaCpp.previousModel") private var previousModel = ""
     @State private var removing: LocalModel?
     @State private var query = ""
     @State private var results: [HubModel] = []
@@ -30,6 +32,7 @@ struct LocalModelsSettings: View {
     @State private var chosen: HubModel?
     @State private var files: [HubFile]?
     @State private var selectedFile = ""
+    @State private var availableBytes: Int64?
     @State private var filesProblem: String?
     /// The chosen result's config, read from Hugging Face.
     @State private var hubSpec: ModelSpec?
@@ -156,6 +159,10 @@ struct LocalModelsSettings: View {
 
     @ViewBuilder private var modelsSection: some View {
         Section {
+            if let startupFailure { Text(verbatim: startupFailure).foregroundStyle(.red).textSelection(.enabled) }
+            if !previousModel.isEmpty, previousModel != llamaInUse {
+                Button("Restore previous model") { run(model: previousModel) }.help(previousModel)
+            }
             if models.isEmpty {
                 Text("No model on this Mac yet: find one on Hugging Face, or type a GGUF below.").foregroundStyle(.secondary)
             }
@@ -172,7 +179,7 @@ struct LocalModelsSettings: View {
                         Text("llama.cpp · not downloaded yet: it downloads with the first run").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    runOrInstall(model: current, selected: true)
+                    runOrInstall(model: current)
                 }
             }
             HStack {
@@ -213,16 +220,20 @@ struct LocalModelsSettings: View {
 
     /// Makes the model its engine's and the engine the agents' default; a running engine restarts with it.
     private func useForAgents(model: String) {
-        choose(model: model)
-        providerID = ProviderKind.llamaCpp.rawValue
+        if LocalEngine.llama.state == .running || LocalEngine.llama.state == .starting {
+            run(model: model, useForAgents: true)
+        } else {
+            select(model)
+            providerID = ProviderKind.llamaCpp.rawValue
+        }
     }
 
     /// Run where the engine is installed, else the way to install it.
-    @ViewBuilder private func runOrInstall(model: String, selected: Bool) -> some View {
+    @ViewBuilder private func runOrInstall(model: String) -> some View {
         if ToolUpdates.llama.installed == nil {
             Button("Install llama.cpp…") { tab = .engines }
         } else {
-            runButton(model: model, selected: selected)
+            runButton(model: model)
         }
     }
 
@@ -249,32 +260,33 @@ struct LocalModelsSettings: View {
     }
 
     /// Makes `model` the engine's model and starts the engine with it; Stop when it is the one running.
-    @ViewBuilder private func runButton(model: String, selected: Bool) -> some View {
+    @ViewBuilder private func runButton(model: String) -> some View {
         let engine = LocalEngine.llama
-        if selected, engine.state == .running {
+        if engine.settings?.model == model, engine.state == .running {
             Text("Running").font(.caption).foregroundStyle(StudioColor.success)
             Button("Stop") { engine.stop() }
-        } else if selected, engine.state == .starting {
+        } else if engine.settings?.model == model, engine.state == .starting {
             ProgressView().controlSize(.small)
         } else {
             Button("Run") { run(model: model) }
         }
     }
 
-    /// Makes `model` the engine's model; a running engine restarts with it, a stopped one takes it at its next start.
-    private func choose(model: String) {
-        let state = LocalEngine.llama.state
-        if state == .running || state == .starting {
-            run(model: model)
-        } else {
-            llamaModel = model
-        }
+    private func select(_ model: String) {
+        if llamaInUse != model { previousModel = llamaInUse }
+        llamaModel = model
+        startupFailure = nil
     }
 
-    private func run(model: String) {
-        llamaModel = model
+    private func run(model: String, useForAgents: Bool = false) {
         let settings = EngineSettings(model: model, contextLength: LocalEngineOptions.llamaContext)
-        Task { _ = try? await LocalEngine.llama.endpoint(for: settings) }
+        Task {
+            do {
+                _ = try await LocalEngine.llama.endpoint(for: settings)
+                select(model)
+                if useForAgents { providerID = ProviderKind.llamaCpp.rawValue }
+            } catch { startupFailure = error.localizedDescription }
+        }
     }
 
     private func modelRow(_ model: LocalModel) -> some View {
@@ -290,6 +302,7 @@ struct LocalModelsSettings: View {
                 }
                 HStack(spacing: 6) {
                     Text(verbatim: model.id)
+                    if let revision = model.revision { Text(verbatim: String(revision.prefix(8))).help(revision) }
                     Text(verbatim: "·")
                     Text(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file))
                     if let quantization = model.quantization {
@@ -303,7 +316,7 @@ struct LocalModelsSettings: View {
                 .foregroundStyle(.secondary)
             }
             Spacer()
-            runOrInstall(model: model.engineModel, selected: used)
+            runOrInstall(model: model.engineModel)
             Menu {
                 Button("Sampling…") { sampling = SamplingTarget(model: model.engineModel) }
                 Divider()
@@ -472,9 +485,12 @@ struct LocalModelsSettings: View {
         if let files {
             let variants = ModelHub.variants(files)
             let preferred = downloads.jobs[model.id]?.files.first?.path ?? selectedFile
-            let selected = variants.first { $0.path == preferred } ?? variants.first { $0.path.uppercased().contains("Q4_K_M") } ?? variants.first
+            let context = LocalEngineOptions.llamaContext ?? EngineSettings.llamaDefaultContext
+            let cache = hubSpec?.cacheBytes(tokens: context)
+            let recommended = MemoryEstimate.recommended(variants, cache: cache)
+            let selected = variants.first { $0.path == preferred } ?? recommended ?? variants.min { $0.size < $1.size }
             let total = selected?.size ?? 0
-            let memory = MemoryEstimate.bytes(weights: total)
+            let memory = MemoryEstimate.bytes(weights: total, cache: cache)
             let fit = MemoryEstimate.fit(memory)
             VStack(alignment: .leading, spacing: 6) {
                 if selected == nil {
@@ -486,7 +502,20 @@ struct LocalModelsSettings: View {
                         }
                     }
                     .disabled(downloads.jobs[model.id] != nil)
+                    if let recommended {
+                        LabeledContent("Suggested for this Mac") { Text(verbatim: recommended.path).textSelection(.enabled) }
+                    }
+                    if let cache {
+                        LabeledContent("Estimated context cache", value: ByteCountFormatter.string(fromByteCount: cache, countStyle: .memory))
+                    } else { Text("Context cache size unknown").font(.caption).foregroundStyle(.secondary) }
                     LabeledContent("Download", value: ByteCountFormatter.string(fromByteCount: total, countStyle: .file))
+                    if let availableBytes {
+                        LabeledContent("Available disk space", value: ByteCountFormatter.string(fromByteCount: availableBytes, countStyle: .file))
+                            .foregroundStyle(availableBytes < total ? StudioColor.failure : .secondary)
+                    }
+                    if let revision = selected.revision {
+                        LabeledContent("Revision") { Text(verbatim: revision).font(.caption.monospaced()).textSelection(.enabled) }
+                    }
                     LabeledContent("Memory to run") {
                         HStack(spacing: 6) {
                             Text(verbatim: "≈ " + ByteCountFormatter.string(fromByteCount: memory, countStyle: .memory))
@@ -625,6 +654,13 @@ struct LocalModelsSettings: View {
             filesProblem = nil
         }
         hubSpec = nil
+        availableBytes = nil
+        Task {
+            let available = await Task.detached {
+                try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+            }.value
+            if chosen?.id == model.id { availableBytes = available }
+        }
         card = nil
         Task {
             // Gated models keep their config to those let in; the rest shows without it.

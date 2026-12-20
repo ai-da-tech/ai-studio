@@ -1,5 +1,6 @@
 import AppKit
 import Databases
+import Kube
 import MCPKit
 import Observation
 import StudioArt
@@ -182,6 +183,12 @@ final class SQLConsoleState {
     let work = SQLWork()
     var text = ""
     var maxRows = 1_000
+    struct SlowQuery: Identifiable {
+        let id = UUID()
+        let sql: String
+        let duration: Duration
+    }
+    private(set) var slowQueries: [SlowQuery] = []
     private(set) var result: SQLResult?
     /// The result is the database's plan, not the statement's rows.
     private(set) var isPlan = false
@@ -190,6 +197,14 @@ final class SQLConsoleState {
     func run(_ session: SQLSession, readOnly: Bool) {
         let (sql, maxRows) = (text, maxRows)
         work.run {
+            let start = ContinuousClock.now
+            defer {
+                let duration = start.duration(to: .now)
+                if duration >= .seconds(1) {
+                    self.slowQueries.insert(SlowQuery(sql: sql, duration: duration), at: 0)
+                    if self.slowQueries.count > 20 { self.slowQueries.removeLast() }
+                }
+            }
             self.result = readOnly ? try await session.readOnly(sql, maxRows: maxRows) : try await session.query(sql, maxRows: maxRows)
             self.isPlan = false
         }
@@ -827,6 +842,9 @@ struct SQLConsolePage: View {
     let browser: SQLBrowser
     @Bindable var state: SQLConsoleState
     @State private var asksToRun = false
+    private var production: Bool {
+        (KubeEnvironment.classify(browser.name) ?? KubeEnvironment.classify(browser.entry.connection.place)) == .production
+    }
 
     var body: some View {
         if let session = browser.session {
@@ -839,7 +857,12 @@ struct SQLConsolePage: View {
             .confirmationDialog("Run a statement that may change the database?", isPresented: $asksToRun) {
                 Button("Run on “\(browser.name)”", role: .destructive) { state.run(session, readOnly: false) }
             } message: {
-                Text("It doesn't start with SELECT, so it may write. It runs as the server's user, with no undo.")
+                if production {
+                    Text("Production database. Review the statement before running it. Changes cannot be undone.")
+                } else {
+                    Text("This statement may change data and cannot be undone.")
+                }
+                Text(verbatim: String(state.text.prefix(500)))
             }
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -854,6 +877,16 @@ struct SQLConsolePage: View {
                 Text(verbatim: browser.entry.connection.engine.title).foregroundStyle(.tertiary)
                 if browser.entry.readOnly { ReadOnlyBadge() }
                 Spacer()
+                if !state.slowQueries.isEmpty {
+                    Menu {
+                        ForEach(state.slowQueries) { item in
+                            Button { state.text = item.sql } label: {
+                                Text(verbatim: item.duration.formatted() + " · " + String(item.sql.prefix(80)))
+                            }
+                        }
+                    } label: { Image(systemName: "clock.badge.exclamationmark") }
+                    .fixedSize().help("Slow queries (1 s or longer)")
+                }
                 Picker("At most", selection: $state.maxRows) {
                     ForEach([100, 1_000, 10_000], id: \.self) { Text("\($0) rows").tag($0) }
                 }
@@ -862,7 +895,7 @@ struct SQLConsolePage: View {
                 if state.work.isRunning {
                     Button("Stop") { state.work.cancel() }
                 } else {
-                    Button("Explain") { state.explain(session, readOnly: browser.entry.readOnly) }
+                    Button("Explain") { state.explain(session, readOnly: browser.entry.readOnly || production) }
                         .disabled(isEmpty)
                         .help("The database's plan for the statement")
                     Button("Run", systemImage: "play.fill") { run(session) }
@@ -889,7 +922,7 @@ struct SQLConsolePage: View {
         if browser.entry.readOnly {
             state.run(session, readOnly: true)
         } else if SQLStatement.onlyReads(state.text), SQLGuard.statements(state.text, engine: browser.entry.connection.engine).count <= 1 {
-            state.run(session, readOnly: false)
+            state.run(session, readOnly: production)
         } else {
             asksToRun = true
         }

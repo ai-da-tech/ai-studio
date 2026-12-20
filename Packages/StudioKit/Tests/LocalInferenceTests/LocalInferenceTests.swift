@@ -138,6 +138,31 @@ struct LiveLlamaTests {
             print("LLAMA check \(round): first words \(check.firstTextSeconds) s, \(check.tokensPerSecond ?? 0) tokens/s, tools \(check.callsTools)")
             #expect(check.callsTools)
         }
+        if environment["STUDIO_LLAMA_RESTORE"] == "1" {
+            var profile = CheckedProfile(settings: EngineSettings(model: model), idleMinutes: 0,
+                                         sampling: Sampling.stored(model: model), build: try #require(LlamaInstaller.installed()).tag,
+                                         callsTools: true)
+            profile.files = try await ProfileFiles.capture(profile.settings)
+            let history = try profile.recording(in: Data())
+            LocalEngine.llama.stop()
+            var restored = try #require(CheckedProfile.history(history).first)
+            let temporary = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            if environment["STUDIO_LLAMA_BACKUP"] == "1" {
+                try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false)
+                let copy = try await restored.backup(in: temporary)
+                let folder = URL(filePath: copy.settings.model).deletingLastPathComponent()
+                restored = try await CheckedProfile.openBackup(in: folder)
+                #expect(restored.settings.model != profile.settings.model)
+            }
+            let files = try #require(restored.files)
+            let pinned = try await files.verifiedSettings(restored.settings)
+            _ = try await LocalEngine.llama.endpoint(for: pinned, reload: true)
+            let probe = LocalEngineBackend(settings: pinned, sampling: restored.sampling)
+            let result = try await ModelCheck.run(probe, model: restored.settings.model)
+            #expect(restored.accepts(result))
+            #expect(LocalEngine.llama.settings == pinned)
+        }
         guard let path = environment["STUDIO_LLAMA_PROMPT"], let prompt = try? String(contentsOfFile: path, encoding: .utf8) else { return }
         let clock = ContinuousClock()
         let start = clock.now
@@ -160,4 +185,75 @@ struct LiveLlamaTests {
         print("LLAMA review: prompt \(usage?.input ?? 0) tokens, first words \(ModelCheck.seconds((first ?? end) - start)) s, \(Double(usage?.output ?? 0) / max(writing, 0.01)) tokens/s over \(usage?.output ?? 0) tokens")
         print("LLAMA review text:\n" + text)
     }
+}
+
+@Test @MainActor func cancellingAWaitingRequestLeavesTheEngineAvailable() async throws {
+    let engine = LocalEngine()
+    try await engine.acquire()
+    let waiter = Task { try await engine.acquire() }
+    await Task.yield()
+    waiter.cancel()
+    do { try await waiter.value; Issue.record("Cancelled request acquired the server") }
+    catch is CancellationError {}
+    engine.release()
+    try await engine.acquire()
+    engine.release()
+}
+
+@Test func modelDownloadAndAdapterAreBoundToTheSelectedFiles() {
+    let revision = String(repeating: "a", count: 40)
+    let url = ModelHub.url(of: "model.gguf", in: "owner/name", revision: revision)
+    #expect(url.path.hasSuffix("/resolve/\(revision)/model.gguf"))
+    var settings = EngineSettings(model: "/tmp/example.gguf")
+    settings.adapter = "/tmp/example adapter.gguf"
+    #expect(LocalEngine.llamaArguments(for: settings, port: 9000).suffix(2) == ["--lora", "/tmp/example adapter.gguf"])
+}
+
+@Test @MainActor func inlineSuggestionSkipsABusyEngine() async throws {
+    let engine = LocalEngine()
+    try await engine.acquire()
+    defer { engine.release() }
+    do {
+        try await engine.acquire(suggestion: EngineSettings(model: "another"))
+        Issue.record("Background completion displaced a current request")
+    } catch is CancellationError {}
+}
+
+@Test func recommendedWeightsReserveContextAndAvoidTightVariants() {
+    let small = HubFile(path: "small-Q3_K_M.gguf", size: 2_000_000_000)
+    let regular = HubFile(path: "model-Q4_K_M.gguf", size: 4_000_000_000)
+    let choices = [small, regular]
+    #expect(MemoryEstimate.recommended(choices, cache: nil, memory: 10_000_000_000) == regular)
+    #expect(MemoryEstimate.recommended(choices, cache: 3_000_000_000, memory: 10_000_000_000) == small)
+    #expect(MemoryEstimate.recommended(choices, cache: 5_000_000_000, memory: 10_000_000_000) == nil)
+}
+
+@Test func adapterPreflightRejectsWeightsMismatchesAndTruncatedMetadata() throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    func write(_ name: String, _ architecture: String, adapter: Bool) throws -> URL {
+        var data = Data("GGUF".utf8)
+        func append<T: FixedWidthInteger>(_ n: T) { withUnsafeBytes(of: n.littleEndian) { data.append(contentsOf: $0) } }
+        func string(_ s: String) { append(UInt64(s.utf8.count)); data.append(contentsOf: s.utf8) }
+        append(UInt32(3))
+        append(UInt64(1))
+        append(UInt64(3))
+        for (key, value) in [("general.type", adapter ? "adapter" : "model"), ("adapter.type", "lora"), ("general.architecture", architecture)] {
+            string(key)
+            append(UInt32(8))
+            string(value)
+        }
+        let url = directory.appending(path: name + ".gguf")
+        try data.write(to: url)
+        return url
+    }
+    let base = try write("base", "a", adapter: false)
+    let valid = try write("adapter", "a", adapter: true)
+    let other = try write("other", "b", adapter: true)
+    try GGUFAdapter.validate(valid, model: base.path)
+    #expect(throws: EngineError.self) { try GGUFAdapter.validate(other, model: base.path) }
+    #expect(throws: EngineError.self) { try GGUFAdapter.validate(base, model: base.path) }
+    try Data("GGUF".utf8).write(to: valid)
+    #expect(throws: CocoaError.self) { try GGUFAdapter.validate(valid, model: base.path) }
 }

@@ -297,3 +297,34 @@ struct PrintingTool: Tool {
     let answered = events.compactMap { event -> ToolResult? in if case .toolFinished(let call, let result) = event, call.id == "2" { result } else { nil } }
     #expect(answered.first?.content == "ok")
 }
+
+@Test func repeatingTheSameFailureStopsBeforeTheStepLimit() async throws {
+    let backend = ScriptedBackend([use(ToolCall(id: "1", name: "missing", arguments: .object([:])))])
+    let runtime = AgentRuntime(backend: backend, tools: [])
+    let events = try await collect(runtime.run(profile, messages: [.user("Look")]))
+    #expect(backend.recorded.count == 3)
+    #expect(events.contains { if case .finished = $0 { true } else { false } })
+}
+
+@Test func stepGateCanCancelBeforeAToolBatch() async throws {
+    let backend = ScriptedBackend([use(ToolCall(id: "1", name: "missing", arguments: .object([:])))])
+    let calls = Mutex(0)
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.beforeStep = {
+        if calls.withLock({ $0 += 1; return $0 }) == 2 { throw CancellationError() }
+    }
+    do {
+        _ = try await collect(runtime.run(profile, messages: [.user("Look")]))
+        Issue.record("Cancellation must end the run")
+    } catch is CancellationError {}
+    #expect(backend.recorded.count == 1)
+}
+
+@Test func alternatingToolFailuresStopAfterThreeCycles() async throws {
+    let backend = ScriptedBackend((0..<10).map {
+        use(ToolCall(id: String($0), name: $0.isMultiple(of: 2) ? "missingA" : "missingB", arguments: .object([:])))
+    })
+    let runtime = AgentRuntime(backend: backend, tools: [])
+    _ = try await collect(runtime.run(profile, messages: [.user("Look")]))
+    #expect(backend.recorded.count == 6)
+}

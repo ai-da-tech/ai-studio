@@ -57,6 +57,9 @@ public struct AgentRuntime: Sendable {
     public var fallbackModel: String?
     /// How a retry waits; tests make it instant.
     public var pause: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    /// Suspend at a safe boundary before a model request or tool batch.
+    public var beforeStep: (@Sendable () async throws -> Void)?
+
     /// What the user wrote while the agent worked, taken between its steps: each joins the conversation before the
     /// next call to the model, and an answer about to end the run goes on with it instead (the user, 2026-12-16: a
     /// message waited in a queue until the turn was over).
@@ -98,6 +101,12 @@ public struct AgentRuntime: Sendable {
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
         // How far the estimate is from the provider's own count, from the last step: tokens per estimated token.
         var scale = 1.0
+        struct Failure: Equatable {
+            let name: String
+            let arguments: JSONValue
+            let message: String
+        }
+        var failures: [Failure] = []
         var activeModel = profile.model
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
@@ -153,7 +162,8 @@ public struct AgentRuntime: Sendable {
                 activeModel = backup
                 emit(.restarted(.fallback(model: backup)))
                 request = ModelRequest(model: backup, system: request.system, messages: request.messages,
-                                       tools: request.tools, maxTokens: request.maxTokens)
+                                       tools: request.tools, maxTokens: request.maxTokens,
+                                       effort: request.effort, context: request.context)
                 turn = try await ask(request, emit: emit)
             }
             // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
@@ -210,6 +220,8 @@ public struct AgentRuntime: Sendable {
             var next = 0
             while next < calls.count {
                 try Task.checkCancellation()
+                try await beforeStep?()
+                try Task.checkCancellation()
                 // Calls that only look, one after another, run together; anything that changes things runs alone.
                 var batch = [calls[next]]
                 if readsOnly(calls[next], among: available) {
@@ -230,6 +242,28 @@ public struct AgentRuntime: Sendable {
                 let message = Self.interjection(added)
                 transcript.append(message)
                 sent.append(message)
+            }
+            if calls.count == 1, case .toolResult(_, let failure)? = results.first, failure.isError,
+               transcript.last?.role == .tool {
+                let call = calls[0]
+                failures.append(Failure(name: call.name, arguments: call.arguments, message: failure.content))
+                if failures.count > 9 { failures.removeFirst() }
+                let cycle = (1...3).first { length in
+                    guard failures.count >= length * 3 else { return false }
+                    let recent = failures.suffix(length)
+                    return recent.elementsEqual(failures.dropLast(length).suffix(length))
+                        && recent.elementsEqual(failures.dropLast(length * 2).suffix(length))
+                }
+                if let cycle {
+                    let note = cycle == 1
+                        ? String(localized: "Paused after three identical tool failures. Check the arguments before continuing.")
+                        : String(localized: "Paused after the same sequence of tool failures repeated three times.")
+                    transcript.append(ModelMessage(role: .assistant, parts: [.text(note)]))
+                    emit(.text(note))
+                    return transcript
+                }
+            } else {
+                failures.removeAll(keepingCapacity: true)
             }
             transcript = ContextBudget.keepingLatestImages(transcript)
             sent = ContextBudget.keepingLatestImages(sent)
@@ -287,6 +321,8 @@ public struct AgentRuntime: Sendable {
         var attempt = 0
         let attempts = Retry.attempts
         while true {
+            try await beforeStep?()
+            try Task.checkCancellation()
             var turn: ModelTurn?
             do {
                 for try await event in backend.stream(request) {

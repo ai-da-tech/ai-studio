@@ -58103,6 +58103,2276 @@
         }
       }
     },
+    "Tokens including cache reads" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены с учётом чтения из кеша"
+          }
+        }
+      }
+    },
+    "Tokens excluding cache reads" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Токены без учёта чтения из кеша"
+          }
+        }
+      }
+    },
+    "Period" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Период"
+          }
+        }
+      }
+    },
+    "This month" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот месяц"
+          }
+        }
+      }
+    },
+    "Last 7 days" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние 7 дней"
+          }
+        }
+      }
+    },
+    "Last 30 days" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние 30 дней"
+          }
+        }
+      }
+    },
+    "Last 90 days" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние 90 дней"
+          }
+        }
+      }
+    },
+    "Toolbar glass" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Стекло панели инструментов"
+          }
+        }
+      }
+    },
+    "Opaque" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Непрозрачное"
+          }
+        }
+      }
+    },
+    "Tinted" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тонированное"
+          }
+        }
+      }
+    },
+    "Paused after three identical tool failures. Check the arguments before continuing." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Три одинаковые ошибки инструмента подряд. Проверьте аргументы перед продолжением."
+          }
+        }
+      }
+    },
+    "Task token limit reached" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достигнут лимит токенов задачи"
+          }
+        }
+      }
+    },
+    "Resume queue" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возобновить очередь"
+          }
+        }
+      }
+    },
+    "Pause queue" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить очередь"
+          }
+        }
+      }
+    },
+    "Move to front" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В начало очереди"
+          }
+        }
+      }
+    },
+    "Task token budget" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лимит токенов задачи"
+          }
+        }
+      }
+    },
+    "Includes cache reads. Checked before each turn. Zero means unlimited." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтение из кеша учитывается. Проверка перед каждым ходом. Ноль снимает ограничение."
+          }
+        }
+      }
+    },
+    "Unload when idle" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выгружать при простое"
+          }
+        }
+      }
+    },
+    "Filter and group tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр и группировка задач"
+          }
+        }
+      }
+    },
+    "Title, issue key or @agent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название, ключ задачи или @агент"
+          }
+        }
+      }
+    },
+    "Group by agent" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Группировать по агентам"
+          }
+        }
+      }
+    },
+    "Clear filter" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сбросить фильтр"
+          }
+        }
+      }
+    },
+    "Unassigned" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Без исполнителя"
+          }
+        }
+      }
+    },
+    "Choose LoRA adapter…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбрать адаптер LoRA…"
+          }
+        }
+      }
+    },
+    "Select a readable GGUF adapter." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите доступный для чтения адаптер GGUF."
+          }
+        }
+      }
+    },
+    "Applied on the next request for this model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применится при следующем запросе к этой модели."
+          }
+        }
+      }
+    },
+    "Export accepted answers…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Экспорт принятых ответов…"
+          }
+        }
+      }
+    },
+    "Check prompts and answers for secrets before saving." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед сохранением удалите секреты из запросов и ответов."
+          }
+        }
+      }
+    },
+    "Save JSONL…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить JSONL…"
+          }
+        }
+      }
+    },
+    "Mission Control" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Центр управления"
+          }
+        }
+      }
+    },
+    "Activity and usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активность и расход"
+          }
+        }
+      }
+    },
+    "Search open projects and tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поиск по открытым проектам и задачам"
+          }
+        }
+      }
+    },
+    "Token usage" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расход токенов"
+          }
+        }
+      }
+    },
+    "No open projects" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет открытых проектов"
+          }
+        }
+      }
+    },
+    "Tool history" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "История инструментов"
+          }
+        }
+      }
+    },
+    "Depends on" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зависит от"
+          }
+        }
+      }
+    },
+    "CPU / RAM" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ЦП / ОЗУ"
+          }
+        }
+      }
+    },
+    "Restore previous model" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть предыдущую модель"
+          }
+        }
+      }
+    },
+    "Recent benchmarks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Последние замеры"
+          }
+        }
+      }
+    },
+    "Clear history" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить историю"
+          }
+        }
+      }
+    },
+    "The tracker status changed while waiting. Review it before syncing again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За время ожидания статус в трекере изменился. Проверьте его перед повторной синхронизацией."
+          }
+        }
+      }
+    },
+    "Slow queries (1 s or longer)" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Медленные запросы (от 1 с)"
+          }
+        }
+      }
+    },
+    "Engines and logs" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Движки и журналы"
+          }
+        }
+      }
+    },
+    "Selected engine" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранный движок"
+          }
+        }
+      }
+    },
+    "External engine selected. Built-in agent tools are disabled." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбран внешний движок. Встроенные инструменты агента для контейнеров отключены."
+          }
+        }
+      }
+    },
+    "Filter logs" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фильтр журналов"
+          }
+        }
+      }
+    },
+    "Production database. Review the statement before running it. Changes cannot be undone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рабочая база данных. Проверьте запрос перед запуском. Изменения нельзя отменить."
+          }
+        }
+      }
+    },
+    "This statement may change data and cannot be undone." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запрос может изменить данные. Изменения нельзя отменить."
+          }
+        }
+      }
+    },
+    "Available disk space" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доступно на диске"
+          }
+        }
+      }
+    },
+    "Compose dependencies" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зависимости Compose"
+          }
+        }
+      }
+    },
+    "Turn replay" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Просмотр по ходам"
+          }
+        }
+      }
+    },
+    "Previous turn" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предыдущий ход"
+          }
+        }
+      }
+    },
+    "Next turn" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Следующий ход"
+          }
+        }
+      }
+    },
+    "Show hidden tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать скрытые задачи"
+          }
+        }
+      }
+    },
+    "Hide extra tasks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Свернуть список задач"
+          }
+        }
+      }
+    },
+    "Resume from this step" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить с этого шага"
+          }
+        }
+      }
+    },
+    "Pause before the next request or tool" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приостановить перед следующим запросом или инструментом"
+          }
+        }
+      }
+    },
+    "Filter name" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Название фильтра"
+          }
+        }
+      }
+    },
+    "Delete filter" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить фильтр"
+          }
+        }
+      }
+    },
+    "Cost Center" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Расходы"
+          }
+        }
+      }
+    },
+    "Estimate for open projects using current rates, including cache reads and writes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка по открытым проектам по текущим тарифам с учётом чтения и записи кеша."
+          }
+        }
+      }
+    },
+    "Subtotal with known rates" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сумма по известным тарифам"
+          }
+        }
+      }
+    },
+    "Missing rates are excluded from subtotals." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модели без тарифа исключены из суммы."
+          }
+        }
+      }
+    },
+    "No rate" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет тарифа"
+          }
+        }
+      }
+    },
+    "Rates…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тарифы…"
+          }
+        }
+      }
+    },
+    "USD per million tokens across all projects" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Доллары США за миллион токенов для всех проектов"
+          }
+        }
+      }
+    },
+    "Fresh input" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новые входные токены"
+          }
+        }
+      }
+    },
+    "Cache reads" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтение из кеша"
+          }
+        }
+      }
+    },
+    "Cache writes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запись в кеш"
+          }
+        }
+      }
+    },
+    "Suggested for this Mac" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рекомендуется для этого Mac"
+          }
+        }
+      }
+    },
+    "Estimated context cache" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценка памяти для кеша контекста"
+          }
+        }
+      }
+    },
+    "Context cache size unknown" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размер кеша контекста неизвестен"
+          }
+        }
+      }
+    },
+    "Last request context" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контекст последнего запроса"
+          }
+        }
+      }
+    },
+    "GPU" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Графический процессор"
+          }
+        }
+      }
+    },
+    "Task dependencies" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зависимости задач"
+          }
+        }
+      }
+    },
+    "Required by" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужна для"
+          }
+        }
+      }
+    },
+    "Remove dependency" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Убрать зависимость"
+          }
+        }
+      }
+    },
+    "Find a prerequisite" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти задачу-предусловие"
+          }
+        }
+      }
+    },
+    "Review task changes" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Посмотреть изменения задачи"
+          }
+        }
+      }
+    },
+    "Open pull request" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть запрос на слияние"
+          }
+        }
+      }
+    },
+    "This would create a circular dependency." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эта связь создаст цикл зависимостей."
+          }
+        }
+      }
+    },
+    "Working tree since the first checkpoint. Includes edits made outside this task." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изменения с первой контрольной точки, включая правки вне этой задачи."
+          }
+        }
+      }
+    },
+    "No diff available for this checkpoint." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нет доступных изменений для этой контрольной точки."
+          }
+        }
+      }
+    },
+    "Project memory" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Память проекта"
+          }
+        }
+      }
+    },
+    "Local status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус в проекте"
+          }
+        }
+      }
+    },
+    "Tracker status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Статус в трекере"
+          }
+        }
+      }
+    },
+    "Use tracker status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить статус трекера"
+          }
+        }
+      }
+    },
+    "Reply or change tracker status…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответить или изменить статус в трекере…"
+          }
+        }
+      }
+    },
+    "Open in tracker" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть в трекере"
+          }
+        }
+      }
+    },
+    "Apply the tracker value locally?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить значение из трекера в проекте?"
+          }
+        }
+      }
+    },
+    "Task changed. Review the current values and try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Задача изменилась. Проверьте текущие значения и повторите попытку."
+          }
+        }
+      }
+    },
+    "Completing this task can stop agents and close subtasks." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершение задачи может остановить агентов и закрыть подзадачи."
+          }
+        }
+      }
+    },
+    "This replaces the local value. The tracker will not be changed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальное значение будет заменено. Данные в трекере останутся без изменений."
+          }
+        }
+      }
+    },
+    "Use tracker value" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Применить значение из трекера"
+          }
+        }
+      }
+    },
+    "Paused between steps" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза между шагами"
+          }
+        }
+      }
+    },
+    "Pausing after the current step" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пауза после текущего шага"
+          }
+        }
+      }
+    },
+    "Find a resource or status" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Найти ресурс или статус"
+          }
+        }
+      }
+    },
+    "Show all resources" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать все ресурсы"
+          }
+        }
+      }
+    },
+    "No matching resources" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ресурсы не найдены"
+          }
+        }
+      }
+    },
+    "Focus on dependencies" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать связи ресурса"
+          }
+        }
+      }
+    },
+    "The file does not declare a LoRA adapter." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файл не содержит описания адаптера LoRA."
+          }
+        }
+      }
+    },
+    "The adapter and base model use different architectures." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Архитектуры адаптера и базовой модели не совпадают."
+          }
+        }
+      }
+    },
+    "Possible secret in example %lld. Remove it before saving." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В примере %lld может быть секрет. Удалите его перед сохранением."
+          }
+        }
+      }
+    },
+    "Duplicate example at line %lld." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повтор примера в строке %lld."
+          }
+        }
+      }
+    },
+    "Different replies to the same prompt at line %lld." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В строке %lld другой ответ на тот же запрос."
+          }
+        }
+      }
+    },
+    "Invalid training example at line %lld." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Некорректный пример в строке %lld."
+          }
+        }
+      }
+    },
+    "Health Center" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диагностика"
+          }
+        }
+      }
+    },
+    "Project connections" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подключения проектов"
+          }
+        }
+      }
+    },
+    "Slow query" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Медленный запрос"
+          }
+        }
+      }
+    },
+    "Compare with the base model" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравнить с базовой моделью"
+          }
+        }
+      }
+    },
+    "Test prompt" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверочный запрос"
+          }
+        }
+      }
+    },
+    "Run both checks" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Запустить обе проверки"
+          }
+        }
+      }
+    },
+    "With adapter" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С адаптером"
+          }
+        }
+      }
+    },
+    "Paused after the same sequence of tool failures repeated three times." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одна и та же последовательность ошибок повторилась трижды. Работа приостановлена."
+          }
+        }
+      }
+    },
+    "Restore version %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вернуть версию %@"
+          }
+        }
+      }
+    },
+    "Upload a file to Jira…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить файл в Jira…"
+          }
+        }
+      }
+    },
+    "Uploaded to Jira: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправлено в Jira: %@"
+          }
+        }
+      }
+    },
+    "Upload to Jira?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить в Jira?"
+          }
+        }
+      }
+    },
+    "Upload" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить"
+          }
+        }
+      }
+    },
+    "Send %@ (%@) to %@ now? Cancelling the report won’t undo this upload." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить %@ (%@) в %@ сейчас? При отмене отчёта файл останется в Jira."
+          }
+        }
+      }
+    },
+    "Project dataset…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор проекта…"
+          }
+        }
+      }
+    },
+    "Project training dataset" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Набор для обучения по проекту"
+          }
+        }
+      }
+    },
+    "Save three files…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить три файла…"
+          }
+        }
+      }
+    },
+    "Accept answers in at least three independent tasks first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала примите ответы как минимум в трёх независимых задачах."
+          }
+        }
+      }
+    },
+    "Accepted answers only. Each task and its subtasks stay together. Check all three files for secrets before saving." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В наборе только принятые ответы. Задача и её подзадачи попадают в один файл. Перед сохранением проверьте все три файла на наличие секретов."
+          }
+        }
+      }
+    },
+    "Checked profiles" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверенные профили"
+          }
+        }
+      }
+    },
+    "Check and restore…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить и восстановить…"
+          }
+        }
+      }
+    },
+    "Check and restore" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить и восстановить"
+          }
+        }
+      }
+    },
+    "Clear saved profiles" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить сохранённые профили"
+          }
+        }
+      }
+    },
+    "Restore model settings?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить настройки модели?"
+          }
+        }
+      }
+    },
+    "Test %@ with the installed engine. This may download weights. Restore the model, context, adapter, sampling and idle timeout only if the check passes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить %@ на установленной версии движка? Может потребоваться загрузка весов. Модель, контекст, адаптер, параметры генерации и время простоя восстановятся только при успешной проверке."
+          }
+        }
+      }
+    },
+    "The model did not return text or failed its previous tool check. Settings were left unchanged." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Модель не вернула текст или не смогла повторить вызов инструмента. Настройки остались прежними."
+          }
+        }
+      }
+    },
+    "Settings changed during the check. Try again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки изменились во время проверки. Повторите попытку."
+          }
+        }
+      }
+    },
+    "Profile restored" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Профиль восстановлен"
+          }
+        }
+      }
+    },
+    "Verifying model files…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка файлов модели…"
+          }
+        }
+      }
+    },
+    "Verified files" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверенные файлы"
+          }
+        }
+      }
+    },
+    "File versions are not pinned." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Версии файлов не закреплены."
+          }
+        }
+      }
+    },
+    "Verify the local files and test the saved settings with the installed engine. The model will use its saved local path." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить локальные файлы и сохранённые настройки на установленном движке? Модель будет загружаться по сохранённому локальному пути."
+          }
+        }
+      }
+    },
+    "The weights or adapter changed. Restore the original files or check the model again." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Веса или адаптер изменились. Верните исходные файлы или проверьте модель заново."
+          }
+        }
+      }
+    },
+    "Restore from folder…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить из папки…"
+          }
+        }
+      }
+    },
+    "Back up with weights…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить с весами…"
+          }
+        }
+      }
+    },
+    "Choose the backup folder containing profile.json." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите папку резервной копии с файлом profile.json."
+          }
+        }
+      }
+    },
+    "A new folder will contain all weights, the adapter and settings. This can take several gigabytes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В новую папку сохранятся все веса, адаптер и настройки. Может потребоваться несколько гигабайт."
+          }
+        }
+      }
+    },
+    "The backup is incomplete or its files have changed." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копия неполная или её файлы изменились."
+          }
+        }
+      }
+    },
+    "Include llama.cpp in backups" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Включать llama.cpp в резервные копии"
+          }
+        }
+      }
+    },
+    "Downloads the official build from GitHub. Installing it later requires an online checksum check." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Официальная сборка загрузится с GitHub. Для сверки контрольной суммы при установке потребуется интернет."
+          }
+        }
+      }
+    },
+    "Install %@ and restore" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установить %@ и восстановить"
+          }
+        }
+      }
+    },
+    "Install the archived engine after verification with GitHub, or check the model with the installed version. The engine is shared by all local models." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Можно установить движок из копии после сверки с GitHub или проверить модель на уже установленной версии. Движок общий для всех локальных моделей."
+          }
+        }
+      }
+    },
+    "Install llama.cpp first. This backup contains no engine archive." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала установите llama.cpp. В этой копии нет архива движка."
+          }
+        }
+      }
+    },
+    "Verify the archived engine with GitHub and install it for all local models before testing this profile." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед проверкой профиля приложение сверит архив с GitHub и установит движок для всех локальных моделей."
+          }
+        }
+      }
+    },
+    "Train adapter…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучить адаптер…"
+          }
+        }
+      }
+    },
+    "Train a LoRA adapter" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение адаптера LoRA"
+          }
+        }
+      }
+    },
+    "Base GGUF…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Базовая модель GGUF…"
+          }
+        }
+      }
+    },
+    "Output folder…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Папка результата…"
+          }
+        }
+      }
+    },
+    "Rank" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ранг"
+          }
+        }
+      }
+    },
+    "Iterations: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Итерации: %lld"
+          }
+        }
+      }
+    },
+    "Show adapter in Finder" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать адаптер в Finder"
+          }
+        }
+      }
+    },
+    "Preparing and training…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Подготовка и обучение…"
+          }
+        }
+      }
+    },
+    "Start training…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать обучение…"
+          }
+        }
+      }
+    },
+    "Training cancelled." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение отменено."
+          }
+        }
+      }
+    },
+    "The adapter or base weights differ from the training record." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Адаптер или базовые веса не совпадают с записью об обучении."
+          }
+        }
+      }
+    },
+    "Open training dataset…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Открыть набор для обучения…"
+          }
+        }
+      }
+    },
+    "Choose a folder with train.jsonl, valid.jsonl and test.jsonl." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите папку с файлами train.jsonl, valid.jsonl и test.jsonl."
+          }
+        }
+      }
+    },
+    "The model learns from train.jsonl. Validation selects the checkpoint. The test set stays separate." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение идёт по train.jsonl. Лучшая версия выбирается по valid.jsonl. Тестовые примеры не используются."
+          }
+        }
+      }
+    },
+    "Start local LoRA training?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начать локальное обучение LoRA?"
+          }
+        }
+      }
+    },
+    "Use model and adapter…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать модель и адаптер…"
+          }
+        }
+      }
+    },
+    "Change the local model?" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сменить локальную модель?"
+          }
+        }
+      }
+    },
+    "Use %@ with the trained adapter for future local requests? This replaces the current adapter selection for this model." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать %@ с обученным адаптером для следующих локальных запросов? Выбранный ранее адаптер этой модели будет заменён."
+          }
+        }
+      }
+    },
+    "Install llama.cpp in Local Models first." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала установите llama.cpp в разделе локальных моделей."
+          }
+        }
+      }
+    },
+    "Training needs a single GGUF with an explicit F32, F16, BF16, Q8_0 or Q6_K output layer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нужна модель в одном файле GGUF с отдельным выходным слоем F32, F16, BF16, Q8_0 или Q6_K."
+          }
+        }
+      }
+    },
+    "The local model could not prepare training examples." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Локальная модель не смогла подготовить примеры для обучения."
+          }
+        }
+      }
+    },
+    "The chat template changed the reference answer." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шаблон чата изменил эталонный ответ."
+          }
+        }
+      }
+    },
+    "Use shorter examples. Each chat can contain up to 1,024 tokens, with 4,096 training and 1,024 validation answer tokens in total." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сократите примеры. В одном диалоге допускается до 1 024 токенов. Суммарно в ответах допускается до 4 096 токенов для обучения и 1 024 для валидации."
+          }
+        }
+      }
+    },
+    "Checking adapter…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка адаптера…"
+          }
+        }
+      }
+    },
+    "Initial validation loss: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Начальная ошибка на валидации: %@"
+          }
+        }
+      }
+    },
+    "Saved step %lld with validation loss %@." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранён шаг %lld с ошибкой на валидации %@."
+          }
+        }
+      }
+    },
+    "Validation did not improve. Compare answers before enabling the adapter." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка на валидации не снизилась. Сравните ответы перед подключением адаптера."
+          }
+        }
+      }
+    },
+    "Training runs on this Mac and preserves the base weights. Local generation pauses while llama.cpp prepares examples." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обучение проходит на этом Mac. Базовые веса сохраняются. Пока llama.cpp готовит примеры, локальная генерация приостановится."
+          }
+        }
+      }
+    },
+    "Output only" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Только выходной слой"
+          }
+        }
+      }
+    },
+    "Attention + output" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Внимание и выходной слой"
+          }
+        }
+      }
+    },
+    "Output rank" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ранг выхода"
+          }
+        }
+      }
+    },
+    "Tunes the last two attention projections on up to four examples before fitting the output layer. This takes additional passes." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перед обучением выходного слоя настраиваются проекции двух последних слоёв внимания на примере не более четырёх ответов. Для этого нужны дополнительные проходы."
+          }
+        }
+      }
+    },
+    "This model lacks two supported attention projections. Choose output only." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В модели нет двух поддерживаемых проекций внимания. Выберите только выходной слой."
+          }
+        }
+      }
+    },
+    "The installed engine cannot switch attention adapters." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Установленный движок не смог переключить адаптеры внимания."
+          }
+        }
+      }
+    },
+    "No attention update improved training loss. Saving the output layer only." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройка внимания не снизила ошибку обучения. Сохраняется только выходной слой."
+          }
+        }
+      }
+    },
+    "Checking the base model…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверка базовой модели…"
+          }
+        }
+      }
+    },
+    "Validation loss after attention: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка на валидации после настройки внимания: %@"
+          }
+        }
+      }
+    },
+    "Attention training loss: %@" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ошибка обучения при настройке внимания: %@"
+          }
+        }
+      }
+    },
+    "Compare on test set…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравнить на тестовых данных…"
+          }
+        }
+      }
+    },
+    "Blind comparison" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слепое сравнение"
+          }
+        }
+      }
+    },
+    "Both versions answer test.jsonl locally without tools. References are kept separate. Local generation waits until the comparison ends." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Обе версии ответят на вопросы из test.jsonl на этом Mac без вызова инструментов. Эталонные ответы модели не передаются. Остальные локальные запросы дождутся завершения сравнения."
+          }
+        }
+      }
+    },
+    "Keep the training record next to the adapter. Use the same train.jsonl and valid.jsonl files." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Рядом с адаптером должна быть запись об обучении. Используйте исходные файлы train.jsonl и valid.jsonl."
+          }
+        }
+      }
+    },
+    "Choose an adapter with its training record." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите адаптер, рядом с которым есть запись об обучении."
+          }
+        }
+      }
+    },
+    "The training and validation files do not match this adapter." : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Файлы обучения и валидации не совпадают с использованными для этого адаптера."
+          }
+        }
+      }
+    },
+    "Generated %lld of %lld answers" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получено ответов: %lld из %lld"
+          }
+        }
+      }
+    },
+    "Compare on %lld test examples" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравнить на тестовых примерах (%lld)"
+          }
+        }
+      }
+    },
+    "Rated %lld of %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оценено: %lld из %lld"
+          }
+        }
+      }
+    },
+    "Reference answer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эталонный ответ"
+          }
+        }
+      }
+    },
+    "Better answer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Лучший ответ"
+          }
+        }
+      }
+    },
+    "Tie" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Равноценны"
+          }
+        }
+      }
+    },
+    "Neither" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оба плохие"
+          }
+        }
+      }
+    },
+    "Base: %lld · Adapter: %lld · Ties: %lld · Neither: %lld" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "База: %lld · Адаптер: %lld · Равноценны: %lld · Оба плохие: %lld"
+          }
+        }
+      }
+    },
+    "Save metrics without text…" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить показатели без текстов…"
+          }
+        }
+      }
+    },
+    "Finish rating and reveal models" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завершить оценку и показать модели"
+          }
+        }
+      }
+    },
+    "Token limit reached" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Достигнут лимит токенов"
+          }
+        }
+      }
+    },
+    "No visible answer" : {
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответ без текста"
+          }
+        }
+      }
+    },
+    "Next unrated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующий без оценки"
+          }
+        }
+      }
+    },
+    "All answers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все ответы"
+          }
+        }
+      }
+    },
+    "Mean time": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Среднее время"
+          }
+        }
+      }
+    },
+    "Empty answers": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ответы"
+          }
+        }
+      }
+    },
+    "Finish with unrated answers?": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завершить сравнение без оценки всех ответов?"
+          }
+        }
+      }
+    },
+    "Reveal models and lock ratings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать модели и зафиксировать оценки"
+          }
+        }
+      }
+    },
+    "Exact matches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Совпадения с эталоном"
+          }
+        }
+      }
+    },
+    "Truncated": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрезано"
+          }
+        }
+      }
+    },
+    "View results without ratings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать результаты без оценок"
+          }
+        }
+      }
+    },
+    "Request direct answers without thinking when supported": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отключить рассуждения, если модель это поддерживает"
+          }
+        }
+      }
+    },
+    "Last two + output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Два последних блока и выходной слой"
+          }
+        }
+      }
+    },
+    "All supported + output": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все поддерживаемые блоки и выходной слой"
+          }
+        }
+      }
+    },
+    "Fits the supported attention output projections in two groups on up to four examples. Only groups that reduce training loss are saved.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выходные проекции внимания настраиваются в двух группах на примере до четырёх диалогов. Сохраняются только группы, снизившие ошибку обучения."
+          }
+        }
+      }
+    },
+    "Attention gradients + output (experimental)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Градиенты внимания и выходной слой (экспериментально)"
+          }
+        }
+      }
+    },
+    "Estimates gradients for both rank-4 attention matrices in all supported blocks. Three steps use the entire training set and reload the model several times.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оценка градиентов обеих матриц LoRA ранга 4 во всех поддерживаемых блоках внимания. Три шага по всей обучающей выборке требуют нескольких перезапусков модели."
+          }
+        }
+      }
+    },
+    "Bugs found": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдено"
+          }
+        }
+      }
+    },
+    "False alarms": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ложные тревоги"
+          }
+        }
+      }
+    },
+    "Missed bugs": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущено"
+          }
+        }
+      }
+    },
+    "Invalid replies": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверный формат"
+          }
+        }
+      }
+    },
+    "Review mismatches": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Следующее несовпадение"
+          }
+        }
+      }
+    },
+    "Selected attention step: %lld": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранный шаг настройки внимания: %lld"
+          }
+        }
+      }
+    },
     "By task" : {
       "localizations" : {
         "ru" : {

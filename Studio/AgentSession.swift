@@ -292,7 +292,30 @@ final class AgentSession {
     @ObservationIgnored var takenInterjections: [String] = []
     /// Whether AI Studio's own runtime is running the turn: only then do interjections wait for its next step —
     /// an external agent kept from earlier in the conversation doesn't take them meanwhile.
-    @ObservationIgnored var runtimeTurnOpen = false
+    var runtimeTurnOpen = false
+    private var pauseSignal: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)?
+    var pauseRequested: Bool { pauseSignal != nil }
+    private(set) var waitingAtStep = false
+
+    func toggleStepPause() {
+        guard runtimeTurnOpen else { return }
+        if pauseRequested { resumeSteps() }
+        else { pauseSignal = AsyncStream.makeStream(of: Void.self) }
+    }
+
+    private func resumeSteps() {
+        pauseSignal?.continuation.finish()
+        pauseSignal = nil
+    }
+
+    private func waitForStep() async throws {
+        defer { waitingAtStep = false }
+        while let signal = pauseSignal {
+            waitingAtStep = true
+            for await _ in signal.stream {}
+            try Task.checkCancellation()
+        }
+    }
     /// How many times the agent was stopped: work deferred past a stop — a message the program wouldn't take —
     /// doesn't start the agent again after it.
     @ObservationIgnored var stops = 0
@@ -325,8 +348,16 @@ final class AgentSession {
     /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = []
+    var queuePaused = false {
+        didSet { if !queuePaused { deliverQueued() } }
+    }
+    var taskLimitReached: () -> Bool = { false }
+
 
     @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
+    @ObservationIgnored var readingOffset: CGFloat?
+    @ObservationIgnored var historyLimit = 12
+    @ObservationIgnored var earlierTaskEntries = 0
     @ObservationIgnored private var visibleChats: Set<UUID> = []
 
     func showChat(_ id: UUID) {
@@ -401,7 +432,8 @@ final class AgentSession {
     func deliverQueued() {
         Task { @MainActor [weak self] in
             await Task.yield()
-            guard let self, !self.isRunning, !self.isMakingOwnCopy, !self.queued.isEmpty else { return }
+            guard let self, !self.queuePaused, !self.isRunning, !self.isMakingOwnCopy, !self.queued.isEmpty else { return }
+            guard !self.taskLimitReached() else { self.queuePaused = true; return }
             let next = self.queued.removeFirst()
             if let send = self.sendQueued { send(next) } else { self.ask(next.text, files: next.files) }
         }
@@ -494,6 +526,9 @@ final class AgentSession {
         let intel = selected == ContainerService.intel.engine.socket.path(percentEncoded: false)
         let service = intel ? ContainerService.intel : ContainerService.shared
         let socket = service.engine.socket
+        if let selected, !selected.isEmpty, selected != socket.path(percentEncoded: false) {
+            return [ExternalEngineNotice()]
+        }
         let docker = DockerTools(api: DockerAPI(socket: socket))
         var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main") {
             try await service.startForAgent()
@@ -503,7 +538,7 @@ final class AgentSession {
                                           compose: ToolUpdates.compose.installed?.executable,
                                           buildx: ToolUpdates.buildx.installed?.executable)
         }
-        return result
+        return result.map { BoundEngineTool(base: $0, selection: selected ?? "") }
     }
 
     /// The agent's memory here: the notes for everywhere and, in a project, the project's.
@@ -522,6 +557,11 @@ final class AgentSession {
     func ask(_ question: String, files: [URL] = [], byAgent: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
+        if taskLimitReached() {
+            queuePaused = true
+            queued.append(Queued(text: question, files: files))
+            return
+        }
         // Written while the working copy is being made: queued, in view at once, rather than lost.
         if isMakingOwnCopy {
             if !byAgent { queued.append(Queued(text: question, files: files)) }
@@ -692,10 +732,11 @@ final class AgentSession {
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             let projectID: UUID? = if case .project(let id) = self.scope { id } else { nil }
             runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
+            runtime.beforeStep = { try await self.waitForStep() }
             runtime.interjections = { await self.takeInterjections() }
             runtimeTurnOpen = true
             takenInterjections = []
-            defer { runtimeTurnOpen = false }
+            defer { runtimeTurnOpen = false; resumeSteps() }
             do {
                 // The text of the model turn under way: a restart takes it back from what was answered.
                 var turnText = ""
@@ -1317,4 +1358,29 @@ final class AgentSession {
     var toolsRelay: HostSocketRelay?
     /// Why the program on the project's host was started without AI Studio's tools, to say in its turn.
     var toolsProblem: String?
+}
+
+private struct ExternalEngineNotice: Tool {
+    let spec = ToolSpec(name: "docker_engine_status", description: "An external engine is selected. Studio container operations are disabled.", risk: .read)
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        ToolResult("Select a built-in engine in Containers before proceeding. Do not substitute another engine or shell commands.", isError: true)
+    }
+}
+
+private struct BoundEngineTool: Tool {
+    let base: any Tool
+    let selection: String
+    var spec: ToolSpec { base.spec }
+    var deferrable: Bool { base.deferrable }
+    func spec(for arguments: JSONValue) -> ToolSpec {
+        let original = base.spec(for: arguments)
+        return original.with(risk: original.risk, note: "Docker socket: " + (selection.isEmpty ? "AI Studio" : selection))
+    }
+    func runsAlone(_ arguments: JSONValue) -> Bool { base.runsAlone(arguments) }
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        guard (UserDefaults.standard.string(forKey: "ContainersEngine") ?? "") == selection else {
+            return ToolResult("Container engine changed. Restart the session before proceeding.", isError: true)
+        }
+        return try await base.call(arguments)
+    }
 }
