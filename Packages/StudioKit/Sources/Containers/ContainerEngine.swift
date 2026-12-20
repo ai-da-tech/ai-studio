@@ -136,3 +136,23 @@ final class OutputCollector: @unchecked Sendable {
         }
     }
 }
+
+extension ContainerEngine {
+    /// An engine can still be transitioning when Studio quits. Recheck after a failed stop.
+    @discardableResult
+    public func stopForStudioQuit() async -> Bool {
+        for attempt in 0..<3 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(500)) }
+            switch await state() {
+            case .notInstalled, .notCreated, .stopped: return true
+            case .running, .failed:
+                do { try await stop() } catch { continue }
+                switch await state() {
+                case .notCreated, .notInstalled, .stopped: return true
+                case .running, .failed: continue
+                }
+            }
+        }
+        return false
+    }
+}

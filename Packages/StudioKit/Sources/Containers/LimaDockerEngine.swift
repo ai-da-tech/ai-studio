@@ -148,9 +148,11 @@ public struct LimaDockerEngine: ContainerEngine {
     }
 
     public func state() async -> EngineState {
-        guard isReady else { return .notInstalled }
+        guard lima.installed() != nil else { return .notInstalled }
         guard let result = try? await limactl(["list", "--json"]), result.status == 0 else { return .failed("limactl list failed.") }
-        return Self.state(of: instance, in: result.output)
+        let current = Self.state(of: instance, in: result.output)
+        // A running Intel VM still needs shutdown after a Lima update replaced its guest agent.
+        return current == .running || isReady ? current : .notInstalled
     }
 
     /// The machine's state from `limactl list --json`, a JSON object per line.

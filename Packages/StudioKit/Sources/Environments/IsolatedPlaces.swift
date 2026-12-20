@@ -22,15 +22,25 @@ public enum IsolatedPlaces {
         }
     }
 
-    /// Whether quitting stops the engine itself — sandboxd — not only AI Studio's sandboxes in it (the user,
-    /// 2026-12-15).
-    public static let stopsEnginesOnQuitKey = "sandboxes.stopEnginesOnQuit"
+    /// Never take down another application's running sandboxes with the shared daemon.
+    package static func mayStopDaemon(_ data: Data) -> Bool {
+        guard let entries = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return false }
+        return entries.allSatisfy { entry in
+            guard let name = entry["name"] as? String, let status = entry["status"] as? String else { return false }
+            return status.lowercased() == "stopped" || name.hasPrefix(prefix) || name == SandboxManager.builder
+        }
+    }
 
-    /// Stops sandboxd, with everything running in it.
     public static func stopEngines(timeout: Duration = .seconds(30)) async {
         SandboxKeepAlive.shared.releaseAll()
         guard DockerSandboxes.executable != nil, await DockerSandboxes.status() == .running else { return }
-        try? await DockerSandboxes.stopDaemon(timeout: timeout)
+        if let list = try? await DockerSandboxes.json(["ls", "--json"], timeout: .seconds(15)), mayStopDaemon(list) {
+            do {
+                try await DockerSandboxes.stopDaemon(timeout: timeout)
+                return
+            } catch { /* Fall back to stopping just the managed sandboxes. */ }
+        }
+        await stopSandboxes(timeout: timeout)
     }
 
     private static func stopSandboxes(timeout: Duration) async {

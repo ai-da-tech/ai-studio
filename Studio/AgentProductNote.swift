@@ -12,7 +12,7 @@ enum AgentProductNote {
     If that status reports an external engine or changed selection, stop and ask the user to choose a built-in engine. \
     Do not substitute shell commands or another Docker context. \
     Check docker_engine_status first, even if a previous turn said Docker was unavailable. If stopped, use \
-    docker_engine_start when permitted. Check docker_containers before creating anything. For a new container \
+    docker_engine_start only if offered and permitted. In manual mode ask the user to start it in Containers. Check docker_containers before creating anything. For a new container \
     use docker_images, docker_pull only if needed, then docker_run. Verify with docker_containers and docker_logs. \
     Use docker_diagnose for health and exit reasons. For local projects prefer docker_compose or docker_build \
     when available. Use named volumes and user networks, and never put secrets in tool arguments. \

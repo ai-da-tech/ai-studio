@@ -8,9 +8,6 @@ struct SandboxSettings: View {
     @State private var allowed = SandboxDefaults.current.allowedHosts.joined(separator: "\n")
     @State private var denied = SandboxDefaults.current.deniedHosts.joined(separator: "\n")
     @State private var environment = SandboxDefaults.current.environment.joined(separator: "\n")
-    @AppStorage(AppDelegate.stopsSandboxesOnQuitKey) private var stopsSandboxes = true
-    @AppStorage(SandboxManager.startAtLaunchKey) private var startsAtLaunch = true
-    @AppStorage(IsolatedPlaces.stopsEnginesOnQuitKey) private var stopsEngines = false
 
     private static let macCores = ProcessInfo.processInfo.activeProcessorCount
     private static let macMemory = Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824)
@@ -58,17 +55,12 @@ struct SandboxSettings: View {
             } footer: {
                 Text("KEY=VALUE, one per line, given to every new sandbox. Not for secrets: they are kept in plain settings.")
             }
-            // Starting and stopping with AI Studio (the user, 2026-12-15: "a setting to start the engine when the
-            // studio starts and stop it when it quits"); Start at Launch was a checkbox in Docker Sandboxes' bar.
             Section {
-                Toggle("Start the engines when AI Studio opens", isOn: $startsAtLaunch)
-                Toggle("Stop sandboxes when AI Studio quits", isOn: $stopsSandboxes)
-                    .disabled(stopsEngines)
-                Toggle("Stop the engines too", isOn: $stopsEngines)
+                EngineStartupPicker(.sandboxes, "Engine startup")
             } header: {
                 Text("With AI Studio")
             } footer: {
-                Text("Opening starts sandboxd with every stopped sandbox of AI Studio. Quitting stops AI Studio’s Docker Sandboxes and sbx’s kit builder, so their virtual machines give back their memory; they keep their files and start again when a project needs them. Stopping the engines stops sandboxd as well, with everything running in it — your own sandboxes outside AI Studio too.")
+                Text("Automatic starts sandboxd and AI Studio’s sandboxes at launch. Manual requires Start the Daemon in Sandboxes. On quit, sandboxd stays running only if other sandboxes need it.")
             }
         }
         .formStyle(.grouped)

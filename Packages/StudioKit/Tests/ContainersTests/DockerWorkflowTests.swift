@@ -4,6 +4,16 @@ import Testing
 @testable import Containers
 
 @Suite struct DockerWorkflowTests {
+    @Test func manualEngineStillOffersContainerToolsWithoutAStartAction() {
+        let tools = DockerTools(api: DockerAPI(transport: FakeDocker([:]))).managedTools(allowsStart: false) {
+            Issue.record("Unexpected start")
+        }
+        let names = Set(tools.map { $0.spec.name })
+        #expect(names.contains("docker_engine_status"))
+        #expect(names.contains("docker_containers"))
+        #expect(!names.contains("docker_engine_start"))
+    }
+
     @Test func diagnosticsExcludeSecretsAndWritesRequireApproval() async throws {
         let docker = FakeDocker(["GET /containers/db/json": (200, #"{"State":{"Status":"exited","ExitCode":137,"OOMKilled":true,"Health":{"Status":"unhealthy","Log":["secret"]}},"Config":{"Env":["PASSWORD=secret"]}}"#)])
         let tools = DockerTools(api: DockerAPI(transport: docker)).managedTools { Issue.record("Unexpected start") }

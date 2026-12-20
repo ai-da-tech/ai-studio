@@ -41,7 +41,7 @@ final class ComponentSetup {
         components.filter { if case .failed = $0.updates.state { true } else { false } }
     }
 
-    /// Installs, one at a time, what is missing of `chosen`, then lets the Docker engine get on with starting.
+    /// Installs, one at a time, what is missing of `chosen`, then refreshes the Docker tools.
     func install(_ chosen: [Component]? = nil) async {
         guard !isRunning else { return }
         isRunning = true

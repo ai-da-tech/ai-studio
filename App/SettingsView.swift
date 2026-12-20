@@ -347,6 +347,7 @@ private struct GeneralSettings: View {
                 Text("The editor’s colours follow: JetBrains Light or Dark.")
             }
             #if !EDITOR_ONLY
+            EngineStartupSection()
             DiagnosticsSection()
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)

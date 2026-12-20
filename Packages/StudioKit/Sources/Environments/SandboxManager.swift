@@ -124,24 +124,22 @@ public enum SandboxManager {
     /// Starts the sandbox and keeps it running while AI Studio is open (`SandboxKeepAlive`).
     public static func start(_ name: String) async throws {
         try await DockerSandboxes.checked(["exec", name, "true"], timeout: .seconds(120))
+        try Task.checkCancellation()
         SandboxKeepAlive.shared.hold(name)
     }
 
-    /// Whether AI Studio starts the sandboxes when it opens (Sandboxes → Start at Launch); on unless turned off.
-    public static let startAtLaunchKey = "sandboxes.startAtLaunch"
-
-    /// Starts sbx's daemon when it doesn't run, then every stopped sandbox but the kit builder, one after another;
-    /// what didn't start is returned by name. Sandboxes stood stopped after every restart, and a task's agent had
-    /// to wait for its own (the user, 2026-12-14).
+    /// Start only Studio's project sandboxes at launch.
     @discardableResult
     public static func startAll() async -> [String: String] {
-        guard DockerSandboxes.executable != nil else { return [:] }
+        guard EngineStartup.sandboxes.automatic(), !Task.isCancelled, DockerSandboxes.executable != nil else { return [:] }
         if case .stopped = await DockerSandboxes.status() {
-            do { try await DockerSandboxes.startDaemon() } catch { return ["sandboxd": error.localizedDescription] }
+            do { try await DockerSandboxes.ensureDaemon() } catch { return ["sandboxd": error.localizedDescription] }
         }
-        guard let listed = try? await overview().sandboxes else { return [:] }
+        guard !Task.isCancelled, let list = try? await DockerSandboxes.json(["ls", "--json"]) else { return [:] }
+        let listed = parse(list: list, disk: Data()).sandboxes
         var failed: [String: String] = [:]
-        for sandbox in listed where !sandbox.isRunning && sandbox.name != builder {
+        for sandbox in listed where sandbox.status == "stopped" && sandbox.name.hasPrefix(IsolatedPlaces.prefix) {
+            guard !Task.isCancelled, EngineStartup.sandboxes.automatic() else { break }
             do { try await start(sandbox.name) } catch { failed[sandbox.name] = error.localizedDescription }
         }
         return failed

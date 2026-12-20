@@ -1,6 +1,8 @@
 import Containers
+import Environments
 import Foundation
 import Observation
+import OSLog
 
 /// The Docker Engine on this Mac, without Docker Desktop: the engine given (Lima's), its state, starting and
 /// stopping it, and the `docker` command in Terminal pointed at it.
@@ -8,12 +10,13 @@ import Observation
 final class ContainerService {
     static let shared = ContainerService(engine: LimaDockerEngine())
     /// The x86_64 machine QEMU emulates: slow, for amd64 programs to debug, as Rosetta can't stop them.
-    static let intel = ContainerService(engine: LimaDockerEngine(machine: .intel), keys: "DockerIntelEngine",
+    static let intel = ContainerService(engine: LimaDockerEngine(machine: .intel), startup: .intel,
                                         standard: EngineResources(cpus: 4, memoryGiB: 4, diskGiB: 60))
 
     let resourcesKey: String
-    let startsWithStudioKey: String
-    let stopsOnQuitKey: String
+    let startup: EngineStartup
+    private var quitting = false
+    private var starting: Task<Void, Error>?
     let standardResources: EngineResources
     /// Whether it is the emulated x86_64 machine.
     var isIntel: Bool { (engine as? LimaDockerEngine)?.machine == .intel }
@@ -32,11 +35,10 @@ final class ContainerService {
     /// Whether `docker` in Terminal goes to this engine; nil until looked at or without the docker command.
     private(set) var usedInTerminal: Bool?
 
-    init(engine: any ContainerEngine, keys: String = "DockerEngine", standard: EngineResources = .standard) {
+    init(engine: any ContainerEngine, startup: EngineStartup = .docker, standard: EngineResources = .standard) {
         self.engine = engine
-        resourcesKey = "\(keys)Resources"
-        startsWithStudioKey = "\(keys)StartsWithStudio"
-        stopsOnQuitKey = "\(keys)StopsOnQuit"
+        self.startup = startup
+        resourcesKey = startup == .intel ? "DockerIntelEngineResources" : "DockerEngineResources"
         standardResources = standard
     }
 
@@ -47,19 +49,21 @@ final class ContainerService {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: resourcesKey) }
     }
 
-    var startsWithStudio: Bool {
-        get { UserDefaults.standard.bool(forKey: startsWithStudioKey) }
-        set { UserDefaults.standard.set(newValue, forKey: startsWithStudioKey) }
-    }
-
-    /// At launch: what the engine needs comes from its releases if it isn't here yet, and the engine starts if
-    /// the user asked for that.
+    /// Install CLI components without changing the state of either VM.
     func prepare() async {
         await ToolUpdates.lima.installIfMissing()
         await ToolUpdates.compose.installIfMissing()
         await ToolUpdates.buildx.installIfMissing()
         await refresh()
-        if startsWithStudio, state == .stopped || state == .notCreated { await start() }
+    }
+
+    func startAtLaunch() async {
+        guard startup.automatic(in: .standard), !quitting else { return }
+        await refresh()
+        // Never install Homebrew packages or provision a new Intel VM in the background.
+        if isIntel, state != .stopped || LimaDockerEngine.qemu == nil { return }
+        guard state == .stopped || state == .notCreated else { return }
+        await start(manual: false)
     }
 
     func refresh() async {
@@ -68,20 +72,31 @@ final class ContainerService {
         usedInTerminal = await DockerCommand.currentContext().map { $0 == Self.contextName }
     }
 
-    func start() async {
+    func start(manual: Bool = true) async {
+        guard startup.allowsStart(manual: manual, quitting: quitting) else { return }
         if state == .notInstalled { await ToolUpdates.lima.installIfMissing() }
+        guard !quitting else { return }
         if isIntel, LimaDockerEngine.qemu == nil {
+            guard manual else { return }
             await installQEMU()
             guard LimaDockerEngine.qemu != nil else { return }
         }
         if isIntel, let lima = engine as? LimaDockerEngine, !lima.isReady {
+            guard manual else { return }
             await perform(String(localized: "Downloading Lima’s x86_64 guest agent…")) { try await lima.installGuestAgent() }
             guard lima.isReady else { return }
         }
         await perform(state == .notCreated ? String(localized: "Making the machine…") : String(localized: "Starting…")) {
-            try await self.engine.start(self.resources) { line in
-                Task { @MainActor in self.hear(line) }
+            guard self.startup.allowsStart(manual: manual, quitting: self.quitting) else { return }
+            let launch = Task {
+                try Task.checkCancellation()
+                try await self.engine.start(self.resources) { line in
+                    Task { @MainActor in self.hear(line) }
+                }
             }
+            self.starting = launch
+            defer { self.starting = nil }
+            try await launch.value
         }
     }
 
@@ -96,7 +111,11 @@ final class ContainerService {
         case .running: return
         case .failed(let reason): throw EngineError(reason)
         case .notInstalled: throw EngineError("Install AI Studio’s engine in Components, then retry docker_engine_start.")
-        case .stopped, .notCreated: await start()
+        case .stopped, .notCreated:
+            guard startup.allowsStart(manual: false, quitting: quitting) else {
+                throw EngineError(String(localized: "Manual startup is enabled. Ask the user to start the engine in Containers."))
+            }
+            await start(manual: false)
         }
         if let problem { throw EngineError(problem) }
     }
@@ -105,22 +124,17 @@ final class ContainerService {
         await perform(String(localized: "Stopping…")) { try await self.engine.stop() }
     }
 
-    var stopsOnQuit: Bool {
-        get { UserDefaults.standard.object(forKey: stopsOnQuitKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: stopsOnQuitKey) }
+    func beginShutdown() {
+        quitting = true
+        starting?.cancel()
     }
 
-    /// Stops the engine as AI Studio quits, if it runs; a minute at most, so quitting doesn't hang on it.
     func stopForQuit() async {
-        guard await engine.state() == .running else { return }
-        let engine = engine
-        let stopping = Task { try? await engine.stop() }
-        let deadline = Task {
-            try? await Task.sleep(for: .seconds(60))
-            stopping.cancel()
+        beginShutdown()
+        _ = await starting?.result
+        if !(await engine.stopForStudioQuit()) {
+            Logger(subsystem: "tech.ai-da.studio", category: "Containers").error("Could not stop \(self.startup.rawValue, privacy: .public) at quit")
         }
-        await stopping.value
-        deadline.cancel()
     }
 
     /// QEMU from Homebrew, which the x86_64 machine needs; its lines shown as it installs.

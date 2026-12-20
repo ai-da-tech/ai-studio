@@ -3,13 +3,16 @@ import Foundation
 
 extension DockerTools {
     /// Registration never probes or starts the VM. Only the explicit start tool may change its state.
-    public func managedTools(engineName: String = "default", start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
-        [Status(api: api, engineName: engineName), Start(api: api, start: start), Images(api: api), Pull(api: api), Run(api: api)] + tools + resourceTools
+    public func managedTools(engineName: String = "default", allowsStart: Bool = true, start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
+        var managed: [any Tool] = [Status(api: api, engineName: engineName, allowsStart: allowsStart)]
+        if allowsStart { managed.append(Start(api: api, start: start)) }
+        return managed + [Images(api: api), Pull(api: api), Run(api: api)] + tools + resourceTools
     }
 
     private struct Status: Tool {
         let api: DockerAPI
         let engineName: String
+        let allowsStart: Bool
         var spec: ToolSpec { ToolSpec(name: "docker_engine_status",
                             description: "First check for local container work. Tests AI Studio’s built-in Docker API on this Mac without starting it or using a CLI. Target: \(engineName).",
                             risk: .read) }
@@ -19,6 +22,9 @@ extension DockerTools {
                 return ToolResult("AI Studio’s local Docker Engine (\(engineName)) is ready, version \(try await api.probe()).")
             } catch {
                 try Task.checkCancellation()
+                if !allowsStart {
+                    return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Manual startup is enabled. Ask the user to start it in Containers. Do not start it through the shell or switch engines.", isError: true)
+                }
                 return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Use docker_engine_start if permitted or open Containers in AI Studio. \(error.localizedDescription)", isError: true)
             }
         }

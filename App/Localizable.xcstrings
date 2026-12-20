@@ -61153,6 +61153,76 @@
         }
       }
     },
+    "Container and sandbox engines": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Движки контейнеров и песочниц"
+          }
+        }
+      }
+    },
+    "Engine startup": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запуск движка"
+          }
+        }
+      }
+    },
+    "Intel · QEMU": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intel · QEMU"
+          }
+        }
+      }
+    },
+    "Automatic starts the engine when AI Studio opens. Manual requires you to press Start. Set up QEMU in Containers first. Quitting AI Studio stops its engines and running workloads. Images and volumes are kept.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматический запуск — при открытии AI Studio. Для ручного запуска нажмите «Запустить». QEMU нужно сначала настроить в разделе «Контейнеры». При выходе из AI Studio её движки и запущенные в них процессы останавливаются. Образы и тома сохраняются."
+          }
+        }
+      }
+    },
+    "Automatic starts sandboxd and AI Studio’s sandboxes at launch. Manual requires Start the Daemon in Sandboxes. On quit, sandboxd stays running only if other sandboxes need it.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При автоматическом запуске AI Studio запускает sandboxd и свои песочницы. Для ручного запуска используйте кнопку запуска службы в разделе «Песочницы». При выходе sandboxd продолжает работать, только если он нужен другим песочницам."
+          }
+        }
+      }
+    },
+    "Manual startup is enabled. Ask the user to start the engine in Containers.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён ручной запуск. Попросите пользователя запустить движок в разделе «Контейнеры»."
+          }
+        }
+      }
+    },
+    "Manual startup is enabled. Start the daemon in Sandboxes first.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён ручной запуск. Сначала запустите службу в разделе «Песочницы»."
+          }
+        }
+      }
+    },
     "No response through SSH. Check that the model has loaded, the remote port is correct and SSH allows TCP forwarding. Retrying…": {
       "localizations": {
         "ru": {

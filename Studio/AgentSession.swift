@@ -556,7 +556,7 @@ final class AgentSession {
             return [ExternalEngineNotice()]
         }
         let docker = DockerTools(api: DockerAPI(socket: socket))
-        var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main") {
+        var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main", allowsStart: service.startup.automatic()) {
             try await service.startForAgent()
         }
         if let location = place(), location.host is LocalHost, location.folder.hasPrefix("/") {

@@ -160,3 +160,27 @@ final class FakeRunner: CommandRunning {
         #expect(!FileManager.default.fileExists(atPath: agent.deletingLastPathComponent().appending(path: "lima-guestagent.Linux-riscv64.gz").path(percentEncoded: false)))
     }
 }
+
+extension LimaDockerEngineTests {
+    @Test(arguments: [LimaDockerEngine.Machine.appleSilicon, .intel])
+    func quitStopsOnlyTheSelectedMachineAndRetries(_ machine: LimaDockerEngine.Machine) async throws {
+        let (lima, root) = try Self.installedLima()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let attempts = Mutex(0)
+        let runner = FakeRunner { args in
+            if args == ["list", "--json"] {
+                let status = attempts.withLock { $0 < 2 ? "Running" : "Stopped" }
+                return (0, "{\"name\":\"\(machine.instance)\",\"status\":\"\(status)\"}")
+            }
+            #expect(args == ["stop", machine.instance])
+            return attempts.withLock { count in
+                count += 1
+                return count == 1 ? (1, "busy") : (0, "")
+            }
+        }
+        let engine = LimaDockerEngine(lima: lima, home: root.appending(path: "lima"), machine: machine, runner: runner)
+        #expect(await engine.stopForStudioQuit())
+        #expect(await engine.stopForStudioQuit())
+        #expect(attempts.withLock { $0 } == 2)
+    }
+}

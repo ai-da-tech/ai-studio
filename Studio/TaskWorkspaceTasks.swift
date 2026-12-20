@@ -776,9 +776,9 @@ extension TaskWorkspace {
         guard let folder = folders(for: taskID).first else { throw HostFailure(String(localized: "The project has no repository.")) }
         guard project.environment.kind == .sandbox else { return (ProjectHosts.host(for: project), folder, false) }
         let sandbox = ProjectSandbox(project: project, agentKit: agent.kit)
+        try await DockerSandboxes.ensureDaemon()
         if try await sandbox.state() == .notCreated {
             note(String(localized: "Creating \(agent.name)’s sandbox…"))
-            try await DockerSandboxes.startDaemon()
             try await sandbox.create { _ in }
         }
         return (SandboxHost(name: sandbox.name), sandbox.hostFolders[0].path(percentEncoded: false), true)

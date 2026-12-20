@@ -171,3 +171,26 @@ func everythingOfAIStudiosStops() async throws {
     let sandboxes = try await DockerSandboxes.json(["ls", "--json"])
     #expect(IsolatedPlaces.sandboxesToStop(inList: sandboxes).isEmpty)
 }
+
+@Test func engineStartupChoicesAreIndependent() throws {
+    let name = "engine-test-" + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    for engine in EngineStartup.allCases {
+        #expect(!engine.allowsStart(manual: false, quitting: false, defaults: defaults))
+        #expect(engine.allowsStart(manual: true, quitting: false, defaults: defaults))
+        defaults.set(true, forKey: engine.rawValue)
+        #expect(engine.allowsStart(manual: false, quitting: false, defaults: defaults))
+        #expect(!engine.allowsStart(manual: true, quitting: true, defaults: defaults))
+        #expect(!engine.allowsStart(manual: false, quitting: true, defaults: defaults))
+        for other in EngineStartup.allCases where other != engine { #expect(!other.automatic(in: defaults)) }
+        defaults.set(false, forKey: engine.rawValue)
+    }
+}
+
+@Test func shutdownPreservesOtherSandboxWorkloads() {
+    #expect(IsolatedPlaces.mayStopDaemon(Data("[]".utf8)))
+    #expect(IsolatedPlaces.mayStopDaemon(Data(#"[{"name":"ai-studio-test","status":"running"},{"name":"personal","status":"stopped"}]"#.utf8)))
+    #expect(!IsolatedPlaces.mayStopDaemon(Data(#"[{"name":"personal","status":"running"}]"#.utf8)))
+    #expect(!IsolatedPlaces.mayStopDaemon(Data("unknown".utf8)))
+}

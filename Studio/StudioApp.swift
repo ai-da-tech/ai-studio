@@ -391,13 +391,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         callWatcher = watcher
         calls.stateChanged = { [weak watcher] in watcher?.update() }
         watcher.start()
-        // The engine and the Docker Sandboxes, started with AI Studio unless turned off in Sandboxes → For New
-        // Sandboxes; not by a check copy, nor by one started for screenshots, which shares the real one's settings.
         let isDemo = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
-        if !isDemo, Bundle.main.bundleIdentifier?.hasSuffix(".check") != true, UserDefaults.standard.object(forKey: SandboxManager.startAtLaunchKey) as? Bool ?? true {
-            Task.detached(priority: .utility) {
+        let managesEngines = !isDemo && Bundle.main.bundleIdentifier?.hasSuffix(".check") != true
+        if managesEngines, EngineStartup.sandboxes.automatic() {
+            sandboxLaunch = Task {
                 _ = await SandboxManager.startAll()
-                await SandboxesModel.shared.refresh()
+                if !Task.isCancelled { await SandboxesModel.shared.refresh() }
             }
         }
         if UserDefaults.standard.bool(forKey: DockPresence.defaultsKey) { DockPresence.apply() }
@@ -407,15 +406,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let isScreenshotCopy = UserDefaults.standard.bool(forKey: "StudioDemo") || UserDefaults.standard.string(forKey: "StudioSection") != nil
         if !isScreenshotCopy {
             MessengerService.shared.startAll()
-            Task {
-                // What AI Studio needs comes on its first run, from the tools' releases, in the Components window;
-                // the local model engine, large and optional, only when chosen.
-                await ComponentSetup.shared.install()
-            }
+            installComponents(startEngines: managesEngines)
         }
         #else
         MessengerService.shared.startAll()
-        Task { await ComponentSetup.shared.install() }
+        installComponents(startEngines: managesEngines)
         #endif
         #if DEBUG
         // `-StudioAppearance light|dark` overrides the system appearance, to check both themes.
@@ -447,38 +442,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
-    /// Whether quitting stops AI Studio's sandboxes and containers.
-    static let stopsSandboxesOnQuitKey = "StopsSandboxesOnQuit"
+    private var sandboxLaunch: Task<Void, Never>?
+
+    private func installComponents(startEngines: Bool) {
+        Task {
+            await ComponentSetup.shared.install()
+            guard startEngines else { return }
+            async let native: Void = ContainerService.shared.startAtLaunch()
+            async let intel: Void = ContainerService.intel.startAtLaunch()
+            _ = await (native, intel)
+        }
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // The model's memory goes with AI Studio.
         LocalEngine.llama.stop()
-        // The sessions that kept the sandboxes running end: those quitting doesn't stop, stop by themselves.
-        SandboxKeepAlive.shared.releaseAll()
-        let defaults = UserDefaults.standard
-        let stopsSandboxes = defaults.object(forKey: Self.stopsSandboxesOnQuitKey) as? Bool ?? true
-        // The engines themselves, sandboxd and Apple's services: off unless turned on, as they run the user's own
-        // sandboxes and containers too.
-        let stopsEngines = defaults.bool(forKey: IsolatedPlaces.stopsEnginesOnQuitKey)
-        let stopsDocker = ContainerService.shared.stopsOnQuit
-        let stopsIntel = ContainerService.intel.stopsOnQuit
-        guard stopsSandboxes || stopsEngines || stopsDocker || stopsIntel else { return .terminateNow }
         #if DEBUG
-        // A copy started for a screenshot leaves the real one's sandboxes and engine alone.
-        if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil { return .terminateNow }
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "StudioDemo") || defaults.string(forKey: "StudioSection") != nil
+            || Bundle.main.bundleIdentifier?.hasSuffix(".check") == true { return .terminateNow }
         #endif
-        // The sandboxes', containers' and Docker Engine's VMs would keep their memory after AI Studio is gone.
-        // Quitting never waits on them for long: a check that hangs kept AI Studio open, and an update waiting.
+        ContainerService.shared.beginShutdown()
+        ContainerService.intel.beginShutdown()
+        DockerSandboxes.beginShutdown()
+        sandboxLaunch?.cancel()
+        SandboxKeepAlive.shared.releaseAll()
         let quit = QuitReply()
         Task {
-            // Stopping an engine stops what runs in it: AI Studio's sandboxes aren't stopped one by one first.
-            if stopsEngines { await IsolatedPlaces.stopEngines() } else if stopsSandboxes { await IsolatedPlaces.stopAll() }
-            if stopsDocker { await ContainerService.shared.stopForQuit() }
-            if stopsIntel { await ContainerService.intel.stopForQuit() }
+            async let native: Void = ContainerService.shared.stopForQuit()
+            async let intel: Void = ContainerService.intel.stopForQuit()
+            await DockerSandboxes.waitForLaunch()
+            await sandboxLaunch?.value
+            await IsolatedPlaces.stopEngines()
+            _ = await (native, intel)
             quit.send()
         }
         Task {
-            try? await Task.sleep(for: .seconds(stopsEngines ? 35 : 20))
+            try? await Task.sleep(for: .seconds(90))
             quit.send()
         }
         return .terminateLater

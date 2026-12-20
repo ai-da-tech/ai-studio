@@ -84,9 +84,40 @@ public enum DockerSandboxes {
         return jsonPart(of: result.output)
     }
 
-    /// Starts `sandboxd`.
-    public static func startDaemon() async throws {
-        try await checked(["daemon", "start"], timeout: .seconds(120))
+    /// Background operations can use an already running daemon in either startup mode.
+    public static func ensureDaemon() async throws {
+        if await status() == .running { return }
+        try Task.checkCancellation()
+        guard EngineStartup.sandboxes.automatic() else {
+            throw HostFailure(String(localized: "Manual startup is enabled. Start the daemon in Sandboxes first."))
+        }
+        try await startDaemon()
+    }
+
+    @MainActor private static var daemonLaunch: Task<Void, Error>?
+    @MainActor private static var quitting = false
+
+    @MainActor public static func beginShutdown() {
+        quitting = true
+        daemonLaunch?.cancel()
+    }
+
+    @MainActor public static func waitForLaunch() async {
+        _ = await daemonLaunch?.result
+    }
+
+    /// Coalesce launches requested by the app, a project and the Start button.
+    @MainActor public static func startDaemon() async throws {
+        try Task.checkCancellation()
+        guard !quitting else { throw CancellationError() }
+        if let daemonLaunch { return try await daemonLaunch.value }
+        let launch = Task {
+            try Task.checkCancellation()
+            _ = try await checked(["daemon", "start"], timeout: .seconds(120))
+        }
+        daemonLaunch = launch
+        defer { daemonLaunch = nil }
+        try await launch.value
     }
 
     /// Stops `sandboxd`, and with it every sandbox it runs.
@@ -157,7 +188,7 @@ public enum DockerSandboxes {
     public static let claudeLoginSandbox = "ai-studio-claude-login"
 
     public static func prepareClaudeLogin() async throws {
-        try await startDaemon()
+        try await ensureDaemon()
         let list = try await json(["ls", "--json"], timeout: .seconds(20))
         if ProjectSandbox.state(of: claudeLoginSandbox, inList: list) == .notCreated {
             try await checked(["create", "--name", claudeLoginSandbox, "--no-progress", "claude"], timeout: .seconds(900))

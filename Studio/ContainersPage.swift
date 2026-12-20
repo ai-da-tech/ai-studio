@@ -356,7 +356,7 @@ struct ContainersPage: View {
                         Button("Use AI Studio’s Engine") {
                             chosenEngine = studio.id
                             picked = nil
-                            if service.state != .running { Task { await service.start() } }
+                            if service.state != .running { Task { await service.start(manual: false) } }
                         }
                         .help("AI Studio’s own Docker Engine, set up with it: nothing else to install")
                     }

@@ -6,8 +6,6 @@ import SwiftUI
 struct DockerSettings: View {
     @State private var service = ContainerService.shared
     @State private var resources = ContainerService.shared.resources
-    @State private var startsWithStudio = ContainerService.shared.startsWithStudio
-    @State private var stopsOnQuit = ContainerService.shared.stopsOnQuit
     @State private var confirmsRemoval = false
 
     var body: some View {
@@ -33,10 +31,7 @@ struct DockerSettings: View {
                 } else if let problem = service.problem {
                     Text(verbatim: problem).foregroundStyle(.red).textSelection(.enabled)
                 }
-                Toggle("Start when AI Studio opens", isOn: $startsWithStudio)
-                    .onChange(of: startsWithStudio) { service.startsWithStudio = startsWithStudio }
-                Toggle("Stop when AI Studio quits", isOn: $stopsOnQuit)
-                    .onChange(of: stopsOnQuit) { service.stopsOnQuit = stopsOnQuit }
+                EngineStartupPicker(.docker, "Engine startup")
             } header: {
                 // Whose it is, in every header: "Docker Engine" alone read as Colima's (the user, 2026-12-13).
                 Text("AI Studio’s Docker Engine")
@@ -115,7 +110,6 @@ struct DockerSettings: View {
 private struct IntelEngineSection: View {
     @State private var service = ContainerService.intel
     @State private var resources = ContainerService.intel.resources
-    @State private var stopsOnQuit = ContainerService.intel.stopsOnQuit
     @State private var confirmsRemoval = false
 
     var body: some View {
@@ -150,8 +144,7 @@ private struct IntelEngineSection: View {
             }
             Stepper("Processors: \(resources.cpus)", value: $resources.cpus, in: 1...ProcessInfo.processInfo.activeProcessorCount)
             Stepper("Memory: \(resources.memoryGiB) GB", value: $resources.memoryGiB, in: 2...max(4, Int(ProcessInfo.processInfo.physicalMemory / 1_073_741_824) - 2))
-            Toggle("Stop when AI Studio quits", isOn: $stopsOnQuit)
-                .onChange(of: stopsOnQuit) { service.stopsOnQuit = stopsOnQuit }
+            EngineStartupPicker(.intel, "Engine startup")
             if service.state == .stopped || service.state == .running {
                 Button("Remove the x86_64 Machine…", role: .destructive) { confirmsRemoval = true }
                     .disabled(service.activity != nil)
