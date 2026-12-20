@@ -347,7 +347,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Aggregate task tree usage in one database read and check the totals against explicit descendant IDs.
 - [x] Preview the main sidebar divider during drag and resize once on release. Check resize, Escape and collapse with `bash scripts/check-sidebar.sh`.
 - [x] Keep sidebar subtasks collapsible without a numeric counter, show progress in task details and preserve the board’s completed-task retention setting.
-- [x] Group Kanban cards and sidebar activity by root task. Keep the selected root visible and expand nested tasks at any depth.
+- [x] Group Kanban cards and sidebar activity by root task. Highlight the selected task or its closest visible ancestor in collapsed branches.
 - [x] Roll back attachment changes on failed saves and clean up files only after successful task deletion.
 - [x] Observe history while task and chat views are open and refresh edited tracker comments even when their length stays the same.
 - [x] Cancel pending run preparation on Stop or restart before launching a command.
@@ -388,7 +388,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 
 - [x] Use the same cache preference in the task header, participation panel and project report. Offer monthly and rolling periods.
 - [x] Read a task tree in one recursive query, count answers in SQLite and surface report failures.
-- [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Expand older board tasks from the sidebar.
+- [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Use the same root tasks and retention settings for sidebar counts and the board, independent of selection.
 - [x] Open Mission Control from the command palette to inspect open projects, source errors, active sessions, recent tool output, usage and engine logs.
 - [x] Pause and reorder queued messages, enforce a per-task limit before new turns and interrupt repeated identical tool failures.
 - [x] Bind container operations to the chosen built-in engine. Show CPU, memory and navigable Compose service dependencies for a selected project.

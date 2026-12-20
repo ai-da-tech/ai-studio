@@ -2,16 +2,36 @@ import Foundation
 import Store
 import Testing
 
-@Test func sidebarKeepsAllVisibleRootsAndTheSelectedRoot() {
-    let project = UUID()
-    var roots = (0..<8).map { index in
-        ProjectTask(projectID: project, title: String(index), createdAt: Date(timeIntervalSince1970: Double(index)))
+@Test func readingTasksKeepsBoardAndSidebarOrderAndCounts() throws {
+    let database = try StudioDatabase()
+    let owner = try database.projects.addLocal(folder: URL(filePath: "/tmp/sidebar-\(UUID().uuidString)"))
+    let store = database.tasks
+    let old = Date.now.addingTimeInterval(-30 * 86400)
+    let first = try store.add(ProjectTask(projectID: owner.id, title: "Old", createdAt: old))
+    let second = try store.add(ProjectTask(projectID: owner.id, title: "New"))
+    _ = try store.add(ProjectTask(projectID: owner.id, title: "Child", parentID: second.id))
+    _ = try store.add(ProjectTask(projectID: owner.id, title: "Expired", status: .done, createdAt: old))
+    let hidden = try store.add(ProjectTask(projectID: owner.id, title: "Disabled source"))
+    for id in [first.id, second.id, first.id] {
+        _ = try store.transition(.review, of: id, origin: .opened)
+        let roots = KanbanSettings.boardRoots(try store.tasks(in: owner.id), keepsDoneDays: 7) { $0.id != hidden.id }
+        #expect(roots.map(\.id) == [second.id, first.id])
     }
-    roots[1].status = .waiting
-    let child = ProjectTask(projectID: project, title: "Child", parentID: roots[0].id)
-    let selected = KanbanSettings.root(of: child) { id in roots.first { $0.id == id } }
-    let visible = KanbanSettings.sidebarRoots(roots + [child], selected: selected.id) { $0.id != selected.id }
-    #expect(visible.map(\.title) == ["7", "6", "5", "4", "3", "2", "1", "0"])
+}
+
+@Test func sidebarSelectionOnlyMovesUpWhenCollapsed() {
+    let root = ProjectTask(projectID: UUID(), title: "Root")
+    let middle = ProjectTask(projectID: root.projectID, title: "Group", parentID: root.id)
+    let child = ProjectTask(projectID: root.projectID, title: "Child", parentID: middle.id)
+    func selected(_ expanded: Set<UUID>) -> UUID {
+        KanbanSettings.sidebarSelection(child, expanded: expanded) { id in
+            [root, middle, child].first { $0.id == id }
+        }
+    }
+    #expect(selected([root.id, middle.id]) == child.id)
+    #expect(selected([root.id]) == middle.id)
+    #expect(selected([middle.id]) == root.id)
+    #expect(selected([]) == root.id)
 }
 
 @Test func expandedBranchesKeepTheirOrderAndStopAtCycles() throws {
@@ -46,8 +66,8 @@ import Testing
     #expect(activity[root.id] == .init(working: true, waiting: true, finished: true, news: 5))
     #expect(activity[middle.id] == .init(working: true, news: 2))
     #expect(activity[other.id] == nil)
-    let visible = KanbanSettings.sidebarRoots(tasks, selected: nil) { activity[$0.id] != nil }
-    #expect(visible.map(\.id) == [root.id])
+    let visible = KanbanSettings.boardRoots(tasks, keepsDoneDays: 0) { _ in true }
+    #expect(visible.map(\.id) == [other.id, root.id])
     let families = KanbanSettings.families([(root.projectID, question), (root.projectID, work)]) { _, id in
         tasks.first { $0.id == id }
     }

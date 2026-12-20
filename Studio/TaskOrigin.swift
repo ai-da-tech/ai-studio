@@ -106,33 +106,18 @@ extension TaskWorkspace {
         return TaskOrigin(root, sources: project.taskSources)?.tracker ?? ""
     }
 
-    /// Whether the board and the sidebar show the task: not from a source that is turned off, and of the chosen
-    /// tracker.
-    func isShown(_ task: ProjectTask, hasActivity: Bool) -> Bool {
-        isVisibleBeforeTrackerFilter(task, sidebar: !hasActivity) && (trackerFilter.map { tracker(of: task) == $0 } ?? true)
+    func boardRoots(keepsDoneDays: Int) -> [ProjectTask] {
+        KanbanSettings.boardRoots(tasks, keepsDoneDays: keepsDoneDays) { task in
+            if task.status == .done, SourceItem.namesCancelling(task.trackerState) { return false }
+            if case .item(let sourceID, _, _) = task.source,
+               project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false { return false }
+            return true
+        }
     }
 
-    func isVisibleBeforeTrackerFilter(_ task: ProjectTask, sidebar: Bool = false) -> Bool {
-        // Done a day ago or more: out of the way, unless it's the one open.
-        if sidebar, task.status == .done, task.updatedAt < Date.now.addingTimeInterval(-Self.doneStaysFor), shownTask != task.id { return false }
-        // Nothing happened on it for two weeks (the user, 2026-12-14): out of view, kept in the store — unless an agent
-        // works on it, its tracker has news for it, or it is the one open.
-        if sidebar, task.updatedAt < Date.now.addingTimeInterval(-Self.staleAfter), shownTask != task.id, !isWorking(task.id), trackerNews[task.id] == nil {
-            return false
-        }
-        // Cancelled in its tracker before such tasks were taken away: hidden at once.
-        if task.status == .done, SourceItem.namesCancelling(task.trackerState), shownTask != task.id { return false }
-        let root = KanbanSettings.root(of: task, lookup: self.task)
-        if case .item(let sourceID, _, _) = root.source, project.taskSources.first(where: { $0.id == sourceID })?.isEnabled == false {
-            return false
-        }
-        return true
+    func matchesTracker(_ task: ProjectTask) -> Bool {
+        trackerFilter.map { tracker(of: task) == $0 } ?? true
     }
-
-    /// How long a done task stays in the sidebar: a day.
-    static let doneStaysFor: TimeInterval = 24 * 60 * 60
-    /// How long a task untouched stays in view: two weeks.
-    static let staleAfter: TimeInterval = 14 * 24 * 60 * 60
 
     /// The trackers the tasks came from, with how many each, AI Studio's own last.
     func trackerCounts(for tasks: [ProjectTask]) -> [(tracker: String, count: Int)] {

@@ -563,6 +563,7 @@ private struct Sidebar: View {
     let chats: ChatList
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
+    @State private var expandedTasks = Set<UUID>()
     @State private var collapsed: Set<Project.ID> = []
     /// The tab each Setup row showed last, so coming back to the row opens it again.
     @State private var lastTab: [SetupGroup: SidebarItem] = [:]
@@ -595,7 +596,8 @@ private struct Sidebar: View {
                     // Each project opens into its tasks, as worktrees do in Orca.
                     ForEach(projects.projects) { project in
                         DisclosureGroup(isExpanded: expansion(of: project.id)) {
-                            ProjectTaskRows(workspace: workspaces.workspace(for: project), selected: selectedRoot)
+                            ProjectTaskRows(workspace: workspaces.workspace(for: project), expanded: $expandedTasks)
+                                .transaction { $0.animation = nil }
                         } label: {
                             ProjectLabel(project: project)
                                 // The same row clicked again changes no selection: the board comes back all the same.
@@ -678,18 +680,18 @@ private struct Sidebar: View {
         }
     }
 
-    /// Keep a subtask open in the detail view while highlighting its root in the list.
-    private var selectedRoot: UUID? {
+    /// Keep selection on the deepest visible row of the open branch.
+    private var selectedRow: UUID? {
         guard case .task(let project, let id) = selection,
               let workspace = workspaces.workspaces[project], let task = workspace.task(id) else { return nil }
-        return KanbanSettings.root(of: task, lookup: workspace.task).id
+        return KanbanSettings.sidebarSelection(task, expanded: expandedTasks, lookup: workspace.task)
     }
 
     /// Chat and setup pages share a sidebar row with their siblings.
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
             get: {
-                if case .task(let project, _) = selection, let selectedRoot { return .task(project, selectedRoot) }
+                if case .task(let project, _) = selection, let selectedRow { return .task(project, selectedRow) }
                 if case .chat = selection { return .section(.chats) }
                 if case .section(let item) = selection, let group = item.setupGroup { return .section(group.items[0]) }
                 return selection
@@ -725,15 +727,8 @@ private struct Sidebar: View {
 // highlighted its tasks with it (the user, 2026-12-14).
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
-    let selected: UUID?
-    @State private var expanded = Set<UUID>()
-
-    @State private var showsHiddenTasks = false
+    @Binding var expanded: Set<UUID>
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
-
-    static func isFinishedRun(_ task: ProjectTask) -> Bool {
-        if case .automation = task.source { task.status == .done } else { false }
-    }
 
     /// Top tasks by tracker — Jira, GitLab, AI Studio's own — newest first, each followed by its subtasks and theirs,
     /// indented by depth.
@@ -744,26 +739,8 @@ private struct ProjectTaskRows: View {
 
     var body: some View {
         let activity = workspace.branchActivity
-        let top = KanbanSettings.sidebarRoots(workspace.tasks, selected: selected) {
-            workspace.isShown($0, hasActivity: activity[$0.id] != nil) && !Self.isFinishedRun($0)
-        }
-        let shown = Set(top.map(\.id))
-        let older = workspace.tasks.filter { task in
-            !shown.contains(task.id) && KanbanSettings.isShown(task, keepsDoneDays: keepsDoneDays)
-                && workspace.isVisibleBeforeTrackerFilter(task)
-                && (workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true)
-        }
-        if !older.isEmpty {
-            Button {
-                showsHiddenTasks.toggle()
-            } label: {
-                HStack {
-                    Text(showsHiddenTasks ? "Hide extra tasks" : "Show hidden tasks")
-                    Text(verbatim: older.count.formatted())
-                }.font(.caption)
-            }.buttonStyle(.link).selectionDisabled()
-        }
-        let groups = groups(showsHiddenTasks ? top + older : top)
+        let roots = workspace.boardRoots(keepsDoneDays: keepsDoneDays).filter { workspace.matchesTracker($0) }
+        let groups = groups(roots)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
                 Text(verbatim: "\(group.tracker.isEmpty ? String(localized: "AI Studio") : group.tracker) · \(group.rows.filter { $0.depth == 0 }.count)")
@@ -809,28 +786,9 @@ private struct ProjectTaskRows: View {
             let finished = row.depth == 0 && activity.finished
             let news = row.depth == 0 ? activity.news : 0
             TaskActivityDot(status: task.status, isWorking: working, finished: finished)
-            let title = Text(verbatim: task.title)
-                .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
-                .font(row.depth > 0 ? .callout : .body)
-                .fontWeight((finished && !working) || news > 0 ? .semibold : nil)
-            let waiting = row.depth == 0 && activity.waiting && (task.status != .waiting || working || finished)
-            let origin = TaskOrigin(task, sources: workspace.project.taskSources)
-            if waiting || news > 0 || origin != nil {
-                let badges = HStack(spacing: 6) {
-                    if waiting {
-                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
-                    }
-                    if news > 0 { TrackerNewsBadge(count: news, compact: true) }
-                    if let origin { TaskOriginBadge(origin: origin, compact: true).fixedSize() }
-                }
-                ViewThatFits(in: .horizontal) {
-                    HStack { title.fixedSize(); Spacer(minLength: 4); badges }
-                    VStack(alignment: .leading, spacing: 3) { title; badges }
-                }
-            } else {
-                title
-            }
+            SidebarTaskTitle(title: task.title, nested: row.depth > 0,
+                             waiting: row.depth == 0 && activity.waiting && (task.status != .waiting || working),
+                             news: news, origin: TaskOrigin(task, sources: workspace.project.taskSources))
         }
         .help(activity.working && !workspace.isWorking(task.id)
               ? Text("An agent is working")
@@ -846,6 +804,49 @@ private struct ProjectTaskRows: View {
             NotificationCenter.default.post(name: ProjectView.showTaskNotification, object: task.id)
         })
         .modifier(TaskRowMenu(task: task, workspace: workspace))
+    }
+}
+
+/// Keep the same line breaks when opening a task clears its unread count.
+private struct SidebarTaskTitle: View {
+    let title: String
+    let nested: Bool
+    let waiting: Bool
+    let news: Int
+    let origin: TaskOrigin?
+    @State private var lastNews = 0
+
+    var body: some View {
+        let label = Text(verbatim: title)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .font(nested ? .callout : .body)
+        let count = news > 0 ? news : lastNews
+        Group {
+            if waiting || count > 0 || origin != nil {
+                let badges = HStack(spacing: 6) {
+                    if waiting {
+                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+                    }
+                    if let origin { TaskOriginBadge(origin: origin, compact: true).fixedSize() }
+                    if count > 0 {
+                        TrackerNewsBadge(count: count, compact: true)
+                            .opacity(news > 0 ? 1 : 0)
+                            .accessibilityHidden(news == 0)
+                            .allowsHitTesting(news > 0)
+                    }
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack { label.fixedSize(); Spacer(minLength: 4); badges }
+                    VStack(alignment: .leading, spacing: 3) { label; badges }
+                }
+            } else {
+                label
+            }
+        }
+        .onChange(of: news, initial: true) { _, value in
+            if value > 0 { lastNews = value }
+        }
     }
 }
 

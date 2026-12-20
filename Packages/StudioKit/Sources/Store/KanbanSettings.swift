@@ -25,14 +25,23 @@ public enum KanbanSettings {
         return current
     }
 
-    /// Keep every visible root and the open task's root, even when hidden by age.
-    public static func sidebarRoots(_ tasks: [ProjectTask], selected: UUID?,
-                                    visible: (ProjectTask) -> Bool) -> [ProjectTask] {
-        let ids = Set(tasks.map(\.id))
-        return tasks.filter { task in
-            if task.parentID.map(ids.contains) == true { return false }
-            return task.id == selected || visible(task)
-        }.sorted { $0.createdAt != $1.createdAt ? $0.createdAt > $1.createdAt : $0.id.uuidString < $1.id.uuidString }
+    /// Both views receive the store's newest-first order. Reading a task never changes membership.
+    public static func boardRoots(_ tasks: [ProjectTask], keepsDoneDays: Int, now: Date = .now,
+                                  visible: (ProjectTask) -> Bool) -> [ProjectTask] {
+        tasks.filter { isShown($0, keepsDoneDays: keepsDoneDays, now: now) && visible($0) }
+    }
+
+    /// Highlight the task itself unless a collapsed ancestor hides it.
+    public static func sidebarSelection(_ task: ProjectTask, expanded: Set<UUID>,
+                                        lookup: (UUID) -> ProjectTask?) -> UUID {
+        var current = task
+        var selected = task.id
+        var seen = Set<UUID>()
+        while let id = current.parentID, seen.insert(current.id).inserted, let parent = lookup(id) {
+            if !expanded.contains(id) { selected = id }
+            current = parent
+        }
+        return selected
     }
 
     /// Traverse expanded branches in display order without recursion or a depth limit.

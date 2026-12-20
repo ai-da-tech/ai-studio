@@ -32,16 +32,13 @@ struct TaskBoard: View {
 
     var body: some View {
         let activity = workspace.branchActivity
-        let cards = workspace.tasks.filter {
-            Self.columns.contains($0.status) && KanbanSettings.isShown($0, keepsDoneDays: keepsDoneDays)
-                && workspace.isVisibleBeforeTrackerFilter($0)
-        }
+        let cards = workspace.boardRoots(keepsDoneDays: keepsDoneDays)
         let matches = cards.filter { task in
             query.isEmpty || task.title.localizedCaseInsensitiveContains(query)
                 || (task.source.label ?? "").localizedCaseInsensitiveContains(query)
                 || ("@" + (task.assignee ?? "")).localizedCaseInsensitiveContains(query)
         }
-        let visible = matches.filter { task in workspace.trackerFilter.map { workspace.tracker(of: task) == $0 } ?? true }
+        let visible = matches.filter { workspace.matchesTracker($0) }
         let columns = Dictionary(grouping: visible, by: \.status)
         VStack(alignment: .leading, spacing: 0) {
             HStack {
