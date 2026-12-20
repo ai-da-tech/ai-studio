@@ -289,11 +289,24 @@ final class FakeColima: @unchecked Sendable {
     }
 
     @Test func stoppingWhileTheEngineIsAwaitedEndsThePolling() async throws {
-        // colima is done; the engine never answers.
+        actor Probe {
+            private(set) var count = 0
+            func ping() -> Bool {
+                count += 1
+                return false
+            }
+        }
+        let probe = Probe()
         let colima = try FakeColima("echo started")
-        let engines = engines(colima)
+        let engines = engines(colima, ping: { _ in await probe.ping() })
         let waiting = Task { await engines.ensure(target) }
-        try await Task.sleep(for: .milliseconds(400))
+        defer { waiting.cancel() }
+        // The first ping precedes launch. Only the second proves that polling has begun.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while await probe.count < 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(await probe.count >= 2)
         waiting.cancel()
         #expect(await waiting.value == .cancelled)
         try await Task.sleep(for: .milliseconds(200))
