@@ -341,6 +341,14 @@ final class AgentSession {
             for await _ in signal.stream {}
             try Task.checkCancellation()
         }
+        try checkBudget()
+    }
+
+    private func checkBudget() throws {
+        if let reason = taskLimitReason() {
+            queuePaused = true
+            throw BudgetStop(reason: reason)
+        }
     }
     /// How many times the agent was stopped: work deferred past a stop — a message the program wouldn't take —
     /// doesn't start the agent again after it.
@@ -377,7 +385,12 @@ final class AgentSession {
     var queuePaused = false {
         didSet { if !queuePaused { deliverQueued() } }
     }
-    var taskLimitReached: () -> Bool = { false }
+    struct BudgetStop: LocalizedError {
+        let reason: String
+        var errorDescription: String? { reason }
+    }
+    var taskLimitReason: () -> String? = { nil }
+    func taskLimitReached() -> Bool { taskLimitReason() != nil }
 
 
     @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
@@ -694,6 +707,7 @@ final class AgentSession {
         task = Task {
             var answered = ""
             var finished = false
+            var pausedForReads = false
             await checkpoint()
             if loadedInstructions == nil {
                 let read = await instructions()
@@ -712,7 +726,11 @@ final class AgentSession {
             // Subagents for any model that calls tools: fresh copies of this agent, their steps in this turn's
             // transcript in the order they happen.
             let (subagentEvents, subagentSink) = AsyncStream.makeStream(of: AgentEvent.self)
-            let (subagentSpend, spendSink) = AsyncStream.makeStream(of: (TokenUsage, String).self)
+            let profileID = profile.id
+            let account: @MainActor @Sendable (TokenUsage, String) -> Void = { [self] usage, spentBy in
+                onUsage(profileID, provider.rawValue, spentBy, usage, false)
+                turns[index].usage = turns[index].usage + usage
+            }
             let (subagentProgress, progressSink) = AsyncStream.makeStream(of: SubagentTool.Progress.self)
             var subagents: [any Tool] = []
             if Self.offersSubagents(provider: provider, tools: tools) {
@@ -723,29 +741,23 @@ final class AgentSession {
                 lean.maxSteps = min(lean.maxSteps, Self.subagentSteps)
                 var fast = ProviderSettings.subagentProfile(lean, provider: provider)
                 if let model = fast?.model { fast?.window = await ProviderSettings.window(for: provider, model: model) }
-                subagents.append(SubagentTool(
+                var helper = SubagentTool(
                     SubagentTool.Setup(backend: backend, profile: lean, tools: tools, gate: gate, fast: fast, hooks: hooks()),
                     report: { subagentSink.yield($0) },
-                    onUsage: { usage, model in spendSink.yield((usage, model)) },
                     progress: { progressSink.yield($0) }
-                ))
+                )
+                helper.accountUsage = { usage, model in await account(usage, model) }
+                helper.beforeStep = { try await self.checkBudget() }
+                subagents.append(helper)
             }
-            let profileID = profile.id
             Task {
                 for await event in subagentEvents { record(event, in: index) }
             }
             Task {
                 for await progress in subagentProgress { helpers.apply(progress) }
             }
-            // Each subagent's tokens at the price of the model that spent them.
-            Task {
-                for await (usage, spentBy) in subagentSpend {
-                    onUsage(profileID, provider.rawValue, spentBy, usage, false)
-                    turns[index].usage = turns[index].usage + usage
-                }
-            }
             defer {
-                subagentSink.finish(); spendSink.finish(); progressSink.finish()
+                subagentSink.finish(); progressSink.finish()
                 // Stopped: its subagents' ends would come into a stream already finished, and they would show at
                 // work for good — and keep the task "running" with them (a review, 2026-12-17).
                 if Task.isCancelled {
@@ -759,6 +771,7 @@ final class AgentSession {
             let projectID: UUID? = if case .project(let id) = self.scope { id } else { nil }
             runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
             runtime.beforeStep = { try await self.waitForStep() }
+            runtime.accountUsage = { usage, model in await account(usage, model) }
             runtime.interjections = { await self.takeInterjections() }
             runtimeTurnOpen = true
             takenInterjections = []
@@ -780,22 +793,23 @@ final class AgentSession {
                         }
                         answered.removeLast(min(turnText.count, answered.count))
                         turnText = ""
-                    case .usage(let usage):
-                        onUsage(profile.id, provider.rawValue, model, usage, false)
-                        turns[index].usage = turns[index].usage + usage
-                    case .usageOf(let spentBy, let usage):
-                        onUsage(profile.id, provider.rawValue, spentBy, usage, false)
-                        turns[index].usage = turns[index].usage + usage
                     case .finished(let all): messages = all; finished = true
                     default: break
                     }
                 }
             } catch is CancellationError {
+            } catch let pause as RepeatedFileChecks {
+                if generation == conversationGeneration {
+                    messages = pause.messages
+                    pausedForReads = true
+                    queuePaused = true
+                }
+                turns[index].errorMessage = pause.localizedDescription
             } catch {
                 turns[index].errorMessage = error.localizedDescription
             }
             if generation == conversationGeneration { lastAnswering = self.agent.id }
-            if !finished, generation == conversationGeneration {
+            if !finished, !pausedForReads, generation == conversationGeneration {
                 // The question stays in the conversation, with what came of it, so a follow-up has its context;
                 // the steps' tool calls are left out, since some have no results.
                 let note = turns[index].errorMessage.map { "[The answer stopped: \($0)]" } ?? "[The user stopped the answer.]"
@@ -889,6 +903,7 @@ final class AgentSession {
 
     /// `ask_agent`, kept on the agent map: who was asked what, its steps and tokens as it answers, the answer.
     func askColleague(_ handle: String, _ question: String) async throws -> String {
+        try checkBudget()
         let id = UUID()
         let engine = consultants().first { $0.id == handle }.map { policy($0).summary } ?? ""
         helpers.append(AgentHelper(id: id, kind: .colleague, title: handle, prompt: question, model: engine, startedAt: .now))
@@ -940,7 +955,7 @@ final class AgentSession {
         profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
         let memory = memory(for: other)
         if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
-        let runtime = AgentRuntime(
+        var runtime = AgentRuntime(
             backend: provider.backend(apiKey: apiKey),
             tools: rules.allowed(baseTools() + extraTools(other) + (memory?.tools ?? []) + dockerTools),
             gate: RiskPolicy { [weak self] call, spec in
@@ -948,13 +963,16 @@ final class AgentSession {
             },
             hooks: hooks()
         )
+        runtime.beforeStep = { try await self.checkBudget() }
+        runtime.accountUsage = { usage, spentBy in
+            await MainActor.run {
+                self.onUsage(other.id, provider.rawValue, spentBy, usage, false)
+                self.runningTurn { $0.usage = $0.usage + usage }
+            }
+        }
         var answer = ""
         for try await event in runtime.run(profile, messages: [.user(question)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
-            if case .usage(let usage) = event {
-                onUsage(other.id, provider.rawValue, model, usage, false)
-                runningTurn { $0.usage = $0.usage + usage }
-            }
             showTeammate(other.id, event)
         }
         return answer
@@ -1026,6 +1044,7 @@ final class AgentSession {
                     runningTurn { $0.usage = $0.usage + usage }
                     // Into the project's spend too: the colleague's program spends the user's subscription.
                     onUsage(other.id, "cli:" + program.rawValue, program.name, usage, false)
+                    if session is CodexAppServerSession { try checkBudget() }
                 default:
                     break
                 }

@@ -427,12 +427,26 @@ extension TaskWorkspace {
         session.runsOnThisMac = project.environment.kind == .local
         session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
-        session.taskLimitReached = { [weak self] in
-            let limit = UserDefaults.standard.integer(forKey: "tokenLimit." + task.id.uuidString)
-            guard limit > 0, let self else { return false }
-            guard let usage = self.usage else { return true }
-            do { return try usage.spend(ofTask: task.id).reduce(0) { $0 + $1.tokens } >= limit }
-            catch { return true }
+        let goalID = (try? store?.goalID(for: task)) ?? task.parentID ?? task.id
+        session.taskLimitReason = { [weak self] in
+            let goalLimit = UserDefaults.standard.integer(forKey: TaskTokenMetric.goalKey(goalID))
+            let limits = TaskTokenMetric.allCases.map { ($0, UserDefaults.standard.integer(forKey: $0.key(task.id))) }
+            let local = limits.contains(where: { $0.1 > 0 })
+            guard goalLimit > 0 || local, let self else { return nil }
+            guard let usage = self.usage else { return String(localized: "Cannot check token usage") }
+            do {
+                if try usage.goalLimitReached(goalLimit, root: goalID) { return String(localized: "Goal token limit reached") }
+                guard local else { return nil }
+                let spend = try usage.spend(ofTask: task.id)
+                guard let metric = limits.first(where: { $0.0.reached($0.1, spend: spend) })?.0 else { return nil }
+                switch metric {
+                case .total: return String(localized: "Task token limit reached")
+                case .uncached: return String(localized: "Uncached input limit reached")
+                case .cached: return String(localized: "Cache read limit reached")
+                case .output: return String(localized: "Output token limit reached")
+                }
+            }
+            catch { return String(localized: "Cannot check token usage") }
         }
         session.onUsage = { [weak self] agentID, provider, model, tokens, estimated in
             guard let self else { return }
@@ -480,9 +494,13 @@ extension TaskWorkspace {
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
-            var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? (try? self.store?.entries(of: taskID)) ?? [])
+            let leading = self.isLead(task.assignee)
+            var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? (try? self.store?.entries(of: taskID)) ?? [],
+                                         limit: leading ? 6_000 : 12_000, compactSteps: leading)
             if let lead = self.leadID, task.assignee == lead {
-                let pending = self.subtasks(of: taskID).filter {
+                let children = self.subtasks(of: taskID)
+                if !children.isEmpty { briefing += "\n\n" + LeadTools.overview(children) }
+                let pending = children.filter {
                     $0.createdByLead == lead && $0.assignee == nil && ($0.status == .queued || $0.status == .review)
                 }
                 if !pending.isEmpty {
@@ -529,7 +547,9 @@ extension TaskWorkspace {
         session.extraTools = { [weak self, weak session] agent in
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
-            let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
+            let diff = TaskDiffTool(changesSinceReview: { [weak self] in
+                await self?.taskDiff(taskID, sinceReviewBy: agent.id)
+            }) { [weak self] in await self?.taskDiff(taskID) }
             // A colleague consulted via ask_agent gets extraTools too. Consulting the lead
             // must not let another agent create or dispatch tasks through that conversation.
             let leadsSession = self.isLead(agent.id) && session?.agent.id == agent.id
@@ -588,7 +608,9 @@ extension TaskWorkspace {
         setStatus(.running, of: task)
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         let asked = note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note
-        session.ask(back ? "The task is back with you after other agents worked on it; what they did is in its history and its diff. Their note:\n\n" + asked : asked, byAgent: byAgent)
+        let followUp = agent.id == "review" && TaskDiffTool.reviewBaseline(entries[task.id] ?? [], reviewer: agent.id) != nil
+        let hint = followUp ? "For this follow-up, start with task_diff(since_review: true). Check the full task patch if the scope changed or you need earlier context.\n\n" : ""
+        session.ask(hint + (back ? "The task is back with you after other agents worked on it; what they did is in its history and its diff. Their note:\n\n" + asked : asked), byAgent: byAgent)
     }
 
     /// Follows the session: waiting while it asks the user, running again once answered.
@@ -657,16 +679,28 @@ extension TaskWorkspace {
     }
 
     /// What the task has changed since its first checkpoint, per repository, as a patch; nil when it has none.
-    func taskDiff(_ taskID: ProjectTask.ID) async -> String? {
-        let first = (entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []).first { if case .checkpoint = $0.kind { true } else { false } }
-        guard case .checkpoint(let trees)? = first?.kind else { return nil }
+    func taskDiff(_ taskID: ProjectTask.ID, sinceReviewBy reviewer: String? = nil) async -> String? {
+        let history = entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []
+        let first = history.first { if case .checkpoint = $0.kind { true } else { false } }
+        guard case .checkpoint(let original)? = first?.kind else { return nil }
+        let trees: [String: String]
+        if let reviewer {
+            guard let baseline = TaskDiffTool.reviewBaseline(history, reviewer: reviewer),
+                  Set(baseline.keys) == Set(original.keys), Set(baseline.keys) == Set(folders(for: taskID)) else { return nil }
+            trees = baseline
+        } else { trees = original }
         let host = ProjectHosts.host(for: project)
         var parts: [String] = []
         for (folder, tree) in trees.sorted(by: { $0.key < $1.key }) {
-            guard let patch = await Checkpoints.diff(since: tree, in: folder, on: host) else { continue }
+            guard let patch = await Checkpoints.diff(since: tree, in: folder, on: host) else {
+                if reviewer != nil { return nil }
+                parts.append("[Could not compare \(folder). Check this repository separately.]")
+                continue
+            }
+            if patch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
             parts.append(trees.count > 1 ? "# " + (folder as NSString).lastPathComponent + "\n" + patch : patch)
         }
-        return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
+        return parts.joined(separator: "\n\n")
     }
 
     /// What bringing back a checkpoint would change, per repository: `git diff --name-status` lines.
@@ -983,7 +1017,7 @@ extension TaskWorkspace {
         }
         let session = session(for: goal)
         guard !session.isRunning, session.approval == nil else { return }
-        let next = queue.removeFirst()
+        guard let next = ContextBudget.takeReports(from: &queue) else { return }
         pendingReports[goalID] = queue
         if let lead = agents.first(where: { isLead($0.id) }) { session.agent = lead }
         ask(next, about: goal)

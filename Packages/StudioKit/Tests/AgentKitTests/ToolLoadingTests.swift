@@ -2,6 +2,15 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ToolLoadingTests {
+    @Test func idleSchemasCanBeLoadedAgain() {
+        let tools = [Server("old", size: 15_000)]
+        let call = ToolCall(id: "1", name: "old", arguments: .object([:]))
+        let used = ModelMessage(role: .assistant, parts: [.toolCall(call)])
+        let history = [used] + Array(repeating: ModelMessage.user("next"), count: 8)
+        #expect(ToolLoading.specs(tools, conversation: history).map(\.name) == ["load_tools"])
+        #expect(ToolLoading.specs(tools, conversation: history + [used]).map(\.name) == ["load_tools", "old"])
+    }
+
     /// An MCP-like tool with a schema of some `size` bytes.
     struct Server: Tool {
         let spec: ToolSpec

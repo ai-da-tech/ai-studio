@@ -39,6 +39,13 @@ public enum RestartReason: Sendable, Equatable {
     case contextFull
 }
 
+public struct RepeatedFileChecks: LocalizedError {
+    public let messages: [ModelMessage]
+    public var errorDescription: String? {
+        String(localized: "Paused after three identical file checks. Change the path or line range to continue.")
+    }
+}
+
 public enum AgentError: Error, Equatable {
     /// The output limit cut a turn off in the middle of a tool call.
     case outputLimitReached
@@ -59,6 +66,8 @@ public struct AgentRuntime: Sendable {
     public var pause: @Sendable (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
     /// Suspend at a safe boundary before a model request or tool batch.
     public var beforeStep: (@Sendable () async throws -> Void)?
+    /// Await accounting before the next request or tool batch. Stream events can lag behind.
+    public var accountUsage: (@Sendable (TokenUsage, String) async -> Void)?
 
     /// What the user wrote while the agent worked, taken between its steps: each joins the conversation before the
     /// next call to the model, and an answer about to end the run goes on with it instead (the user, 2026-12-16: a
@@ -101,12 +110,18 @@ public struct AgentRuntime: Sendable {
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
         // How far the estimate is from the provider's own count, from the last step: tokens per estimated token.
         var scale = 1.0
-        struct Failure: Equatable {
+        struct Observation: Equatable {
             let name: String
             let arguments: JSONValue
             let message: String
+            let failed: Bool
+
+            static func == (lhs: Self, rhs: Self) -> Bool {
+                lhs.name == rhs.name && lhs.arguments == rhs.arguments && lhs.failed == rhs.failed
+                    && lhs.message.utf8.elementsEqual(rhs.message.utf8)
+            }
         }
-        var failures: [Failure] = []
+        var recent: [[Observation]] = []
         var activeModel = profile.model
         for _ in 0..<profile.maxSteps {
             try Task.checkCancellation()
@@ -172,7 +187,10 @@ public struct AgentRuntime: Sendable {
             // A turn that spent it all thinking, with nothing said, is asked again the same way.
             if turn.stopReason == .maxTokens, !turn.toolCalls.isEmpty || !Self.saysSomething(turn.parts),
                profile.maxTokens < Self.retryOutputLimit {
-                if let usage = turn.usage { emit(activeModel == profile.model ? .usage(usage) : .usageOf(model: activeModel, usage)) }
+                if let usage = turn.usage {
+                    await accountUsage?(usage, activeModel)
+                    emit(activeModel == profile.model ? .usage(usage) : .usageOf(model: activeModel, usage))
+                }
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
                 do {
                     turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
@@ -182,6 +200,7 @@ public struct AgentRuntime: Sendable {
                 }
             }
             if let usage = turn.usage {
+                await accountUsage?(usage, activeModel)
                 emit(activeModel == profile.model ? .usage(usage) : .usageOf(model: activeModel, usage))
                 if usage.input > 0, estimate > 0 { scale = max(1, Double(usage.input) / Double(estimate)) }
             }
@@ -236,6 +255,14 @@ public struct AgentRuntime: Sendable {
                 }
                 next += batch.count
             }
+            let observations = zip(calls, results).compactMap { call, part -> Observation? in
+                guard case .toolResult(_, let result) = part else { return nil }
+                // A server log, a job status or an approval can legitimately stay the same.
+                guard result.isError || (["read_file", "list_files"].contains(call.name) && result.images.isEmpty
+                    && readsOnly(call, among: available)) else { return nil }
+                return Observation(name: call.name, arguments: call.arguments, message: result.content, failed: result.isError)
+            }
+            results = ContextBudget.referencingReads(calls, results: results, in: sent)
             transcript.append(ModelMessage(role: .tool, parts: results))
             sent.append(ModelMessage(role: .tool, parts: results))
             if let added = await interjections?(), !added.isEmpty {
@@ -243,19 +270,20 @@ public struct AgentRuntime: Sendable {
                 transcript.append(message)
                 sent.append(message)
             }
-            if calls.count == 1, case .toolResult(_, let failure)? = results.first, failure.isError,
-               transcript.last?.role == .tool {
-                let call = calls[0]
-                failures.append(Failure(name: call.name, arguments: call.arguments, message: failure.content))
-                if failures.count > 9 { failures.removeFirst() }
+            if observations.count == calls.count, transcript.last?.role == .tool {
+                recent.append(observations)
+                if recent.count > 9 { recent.removeFirst() }
                 let cycle = (1...3).first { length in
-                    guard failures.count >= length * 3 else { return false }
-                    let recent = failures.suffix(length)
-                    return recent.elementsEqual(failures.dropLast(length).suffix(length))
-                        && recent.elementsEqual(failures.dropLast(length * 2).suffix(length))
+                    guard recent.count >= length * 3 else { return false }
+                    let tail = recent.suffix(length)
+                    return tail.elementsEqual(recent.dropLast(length).suffix(length))
+                        && tail.elementsEqual(recent.dropLast(length * 2).suffix(length))
                 }
                 if let cycle {
-                    let note = cycle == 1
+                    if recent.suffix(cycle).contains(where: { $0.contains { !$0.failed } }) {
+                        throw RepeatedFileChecks(messages: ContextBudget.withoutImages(transcript))
+                    }
+                    let note = cycle == 1 && calls.count == 1
                         ? String(localized: "Paused after three identical tool failures. Check the arguments before continuing.")
                         : String(localized: "Paused after the same sequence of tool failures repeated three times.")
                     transcript.append(ModelMessage(role: .assistant, parts: [.text(note)]))
@@ -263,7 +291,7 @@ public struct AgentRuntime: Sendable {
                     return transcript
                 }
             } else {
-                failures.removeAll(keepingCapacity: true)
+                recent.removeAll(keepingCapacity: true)
             }
             transcript = ContextBudget.keepingLatestImages(transcript)
             sent = ContextBudget.keepingLatestImages(sent)
@@ -358,10 +386,14 @@ public struct AgentRuntime: Sendable {
     func compacted(_ messages: [ModelMessage], profile: AgentProfile, tools: [ToolSpec], force: Bool = false,
                    emit: (AgentEvent) -> Void) async throws -> [ModelMessage] {
         let budget = profile.budget ?? (force ? 200_000 : 0)
-        guard budget > 0, force || ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4,
-              let cut = ContextBudget.compactionCut(messages, keep: force ? 0 : budget / 4) else { return messages }
+        let window = ContextBudget.historyWindow(budget)
+        guard budget > 0 else { return messages }
+        let nearLimit = force || ContextBudget.size(messages, system: profile.systemPrompt, tools: tools) > budget * 3 / 4
+        guard nearLimit || (budget > window && ContextBudget.size(messages, system: "", tools: []) > window * 3 / 4),
+              let cut = ContextBudget.compactionCut(messages, keep: force ? 0 : window / 4) else { return messages }
         // On the cheaper model when the part to fold fits its window with room to spare, else the agent's own.
         let folded = ContextBudget.size(Array(messages[..<cut]), system: "", tools: [])
+        guard nearLimit || folded >= window / 4 else { return messages }
         // A window not known is taken as 128K, which today's cheaper models all have.
         let cheaper = profile.summaryModel.flatMap { model in
             folded <= (profile.summaryWindow ?? 128_000) * 3 / 4 ? model : nil
@@ -383,7 +415,10 @@ public struct AgentRuntime: Sendable {
             context: cheaper == nil ? profile.context : nil
         )
         let turn = try await ask(request, show: false, emit: emit)
-        if let usage = turn.usage { emit(cheaper.map { .usageOf(model: $0, usage) } ?? .usage(usage)) }
+        if let usage = turn.usage {
+            await accountUsage?(usage, request.model)
+            emit(cheaper.map { .usageOf(model: $0, usage) } ?? .usage(usage))
+        }
         let summary = turn.parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
         guard !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return messages }
         emit(.compacted(summary))

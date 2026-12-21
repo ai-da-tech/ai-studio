@@ -73,7 +73,30 @@ struct TaskPanel: View {
                 Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
                     .buttonStyle(.link)
                     .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
-                TaskBudget(task: task, used: spend.reduce(0) { $0 + $1.tokens })
+                if task.parentID == nil {
+                    DisclosureGroup("Goal budget including subtasks") {
+                        TaskBudget(task: task, metric: .total, used: (data?.records ?? []).reduce(0) {
+                            $0 + $1.inputTokens + $1.outputTokens
+                        }, goal: true)
+                        Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+                    }.id(task.id)
+                }
+                DisclosureGroup("Task token budget") {
+                    ForEach(TaskTokenMetric.allCases, id: \.self) { metric in
+                        TaskBudget(task: task, metric: metric, used: metric.used(spend))
+                    }
+                    Text("This task only. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+                    let records = (data?.records ?? []).filter { $0.taskID == task.id }
+                    if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
+                        LabeledContent("Usage records", value: records.count.formatted())
+                        Text("Largest input record").font(.headline)
+                        Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
+                        LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
+                        LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
+                        LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
+                        Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
+                    }
+                }.id(task.id)
                 TaskReplay(entries: entries).id(task.id)
                 TaskConnections(workspace: workspace, task: task).id(task.id)
                 TaskReviews(workspace: workspace, task: task)
@@ -167,20 +190,29 @@ struct TaskPanel: View {
 
 private struct TaskBudget: View {
     let used: Int
+    let metric: TaskTokenMetric
     @AppStorage private var limit: Int
-    init(task: ProjectTask, used: Int) {
+    init(task: ProjectTask, metric: TaskTokenMetric, used: Int, goal: Bool = false) {
         self.used = used
-        _limit = AppStorage(wrappedValue: 0, "tokenLimit." + task.id.uuidString)
+        self.metric = metric
+        _limit = AppStorage(wrappedValue: 0, goal ? TaskTokenMetric.goalKey(task.id) : metric.key(task.id))
+    }
+    private var title: LocalizedStringKey {
+        switch metric {
+        case .total: "Total tokens"
+        case .uncached: "Uncached input"
+        case .cached: "Cache reads"
+        case .output: "Generated tokens"
+        }
     }
     var body: some View {
-        DisclosureGroup("Task token budget") {
-            VStack(alignment: .leading) {
-                TextField("Tokens", value: $limit, format: .number)
-                Text("Includes cache reads. Checked before each turn. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-                if limit > 0 {
-                    ProgressView(value: Double(min(limit, used)), total: Double(limit))
-                    Text(verbatim: used.formatted() + " / " + limit.formatted()).monospacedDigit()
-                }
+        VStack(alignment: .leading) {
+            LabeledContent { Text(used.formatted()).monospacedDigit() } label: { Text(title) }
+            TextField("Token limit", value: Binding(get: { limit }, set: { limit = max(0, $0) }), format: .number)
+                .accessibilityLabel(Text(title))
+            if limit > 0 {
+                ProgressView(value: Double(min(limit, used)), total: Double(limit))
+                    .tint(used >= limit ? .red : .accentColor)
             }
         }
     }

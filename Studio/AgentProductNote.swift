@@ -53,7 +53,12 @@ enum AgentProductNote {
             ? "\nKeep the conversation small: every line in it is read again at every later step. Read files with your Read tool — the lines you need of a long one — and change them with Edit, not with cat, sed or scripts that rewrite them; hand wide searches and reading through many files to an Explore subagent, which brings back only what it found."
             : "\nKeep the conversation small: every line in it is read again at every later step. Read the lines you need of a long file, and change files with the edit tool, not with scripts that rewrite them."
         if !groups.isEmpty {
-            text += "\nAI Studio's tools you have here:\n" + groups.map { "- \($0.title): \($0.names.joined(separator: ", "))" }.joined(separator: "\n")
+            text += "\nAI Studio's tools you have here:\n" + groups.map { group in
+                if group.names.count > 12, group.title.hasPrefix("The project's MCP server") {
+                    return "- \(group.title) (\(group.names.count) tools, see the tool catalog)"
+                }
+                return "- \(group.title): \(group.names.joined(separator: ", "))"
+            }.joined(separator: "\n")
         }
         return text
     }

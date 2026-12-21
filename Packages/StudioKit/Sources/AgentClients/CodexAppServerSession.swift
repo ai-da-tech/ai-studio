@@ -2,6 +2,31 @@ import AgentKit
 import Environments
 import Foundation
 
+/// A resumed thread may already have spent tokens in an earlier process.
+struct ThreadUsageMeter {
+    private var previous: TokenUsage?
+
+    init(resumed: Bool = false) {
+        previous = resumed ? nil : TokenUsage(input: 0, output: 0)
+    }
+
+    mutating func update(total: TokenUsage?, last: TokenUsage?) -> TokenUsage? {
+        guard let total else {
+            if let previous, let last { self.previous = previous + last }
+            return last
+        }
+        defer { previous = total }
+        // Without a baseline only the last request is attributable to this run.
+        guard let previous else { return last }
+        guard total != previous else { return nil }
+        let input = total.input - previous.input
+        let output = total.output - previous.output
+        let cached = total.cached - previous.cached
+        guard input >= 0, output >= 0, cached >= 0, cached <= input else { return last }
+        return TokenUsage(input: input, output: output, cached: cached)
+    }
+}
+
 /// OpenAI's Codex through its own `codex app-server` — the JSON-RPC protocol Codex's IDE extensions speak, one
 /// message per line on its standard input and output — on the project's host. This is what the codex-acp adapter
 /// does in TypeScript, done here without Node: a thread per session, a turn per prompt, the turn's items as updates,
@@ -27,7 +52,7 @@ public actor CodexAppServerSession: CodingAgentSession {
     /// What went wrong in the last turn of a model thread.
     private(set) var lastError: String?
     /// The thread's tokens so far: each update gives what was spent since the one before.
-    private var total = TokenUsage(input: 0, output: 0)
+    private var meter = ThreadUsageMeter()
     /// Whether the app-server is gone, and who wants to know when it goes.
     private var gone = false
     private var onEnd: (@Sendable () -> Void)?
@@ -100,6 +125,7 @@ public actor CodexAppServerSession: CodingAgentSession {
     public func startSession(freely: Bool = false) async throws {
         let result = try await connection.request("thread/start", .object(threadSettings(freely: freely).merging(["serviceName": .string("ai_studio")]) { old, _ in old }))
         guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
+        meter = ThreadUsageMeter()
         threadID = id
     }
 
@@ -109,6 +135,7 @@ public actor CodexAppServerSession: CodingAgentSession {
     public func resumeSession(_ id: String, freely: Bool = false) async throws {
         let result = try await connection.request("thread/resume", .object(threadSettings(freely: freely).merging(["threadId": .string(id)]) { old, _ in old }))
         guard let resumed = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex resumed no thread.") }
+        meter = ThreadUsageMeter(resumed: true)
         threadID = resumed
     }
 
@@ -250,12 +277,8 @@ public actor CodexAppServerSession: CodingAgentSession {
                 guard let count, let output = count["outputTokens"]?.intValue else { return nil }
                 return TokenUsage(input: count["inputTokens"]?.intValue ?? 0, output: output, cached: count["cachedInputTokens"]?.intValue ?? 0)
             }
-            if let now = usage(params["tokenUsage"]?["total"]) {
-                let before = total
-                total = now
-                updates?.yield(.usage(TokenUsage(input: now.input - before.input, output: now.output - before.output, cached: now.cached - before.cached)))
-            } else if let last = usage(params["tokenUsage"]?["last"]) {
-                updates?.yield(.usage(last))
+            if let delta = meter.update(total: usage(params["tokenUsage"]?["total"]), last: usage(params["tokenUsage"]?["last"])) {
+                updates?.yield(.usage(delta))
             }
         case "turn/plan/updated":
             let steps = (params["plan"]?.arrayValue ?? []).map { step in

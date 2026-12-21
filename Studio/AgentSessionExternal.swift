@@ -175,20 +175,37 @@ extension AgentSession {
         // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
         let overBudget = { @MainActor [self] (spent: TokenUsage) in
             meterCounted.turn = meterCounted.turn + spent
-            guard budget > 0, !meterCounted.stopped, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
+            guard !meterCounted.stopped, !meterCounted.ended else { return }
+            if let reason = taskLimitReason() {
+                meterCounted.stopped = true
+                meterCounted.limitReason = reason
+                queuePaused = true
+                pendingHandOff = nil
+                turns[index].errorMessage = reason
+                Task {
+                    guard !meterCounted.ended else { return }
+                    try? await session.cancel()
+                }
+                return
+            }
+            guard budget > 0, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
             meterCounted.stopped = true
             let limit = "\(budget / 1_000_000)M"
             record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
-            Task { try? await session.cancel() }
+            Task {
+                guard !meterCounted.ended else { return }
+                try? await session.cancel()
+            }
         }
         let meter = claudeMeter(session) { [self] spent in
+            guard !meterCounted.ended else { return }
             meterCounted.usage = meterCounted.usage + spent
             turns[index].usage = turns[index].usage + spent
             let spend = externalSpend
             onUsage(agent.id, spend.provider, spend.model, spent, false)
             overBudget(spent)
         }
-        defer { meter?.cancel() }
+        defer { meterCounted.ended = true; meter?.cancel() }
         for await update in updates {
             switch update {
             case .message(let text):
@@ -245,8 +262,15 @@ extension AgentSession {
                 // tokens — most of a project's — were in no spend at all.
                 let spend = externalSpend
                 onUsage(agent.id, spend.provider, spend.model, usage, false)
-                overBudget(usage)
+                // Other adapters publish this count with their final result. The next
+                // turn sees it, but a completed answer must not become a failed one.
+                if session is CodexAppServerSession { overBudget(usage) }
             case .finished(let reason):
+                meterCounted.ended = true
+                if reason == "end_turn", let limit = meterCounted.limitReason, turns[index].errorMessage == limit {
+                    // A normal finish beat the interrupt. Keep the successful answer.
+                    turns[index].errorMessage = nil
+                }
                 // No count of its own came: the guess goes into the project's spend, as it was shown.
                 if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
                     let spend = externalSpend
@@ -394,7 +418,7 @@ extension AgentSession {
                                  model: model, effort: effort, resume: resume, ultracode: agent == .claude && ProviderSettings.ultracode(for: self.agent.id),
                                  tools: await studioTools(on: place.host),
                                  subagentModel: agent == .claude ? ProviderSettings.subagentModel(for: .claudeSubscription) : nil,
-                                 compactWindow: agent == .claude ? ProviderSettings.compactWindow : nil)
+                                 compactWindow: ProviderSettings.compactWindow)
     }
 
 
@@ -765,6 +789,8 @@ extension AgentSession {
 /// What a turn's transcript reading has counted so far, kept between its readings and the turn's end.
 @MainActor
 private final class MeterTally {
+    var limitReason: String?
+    var ended = false
     var usage = TokenUsage(input: 0, output: 0)
     /// What an ACP agent's turn was guessed to take, until the agent tells its own count.
     var estimate = TokenUsage(input: 0, output: 0)

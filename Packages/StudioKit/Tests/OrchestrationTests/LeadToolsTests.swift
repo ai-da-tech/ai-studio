@@ -146,6 +146,39 @@ private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any
     #expect(await dispatches.calls.isEmpty)
 }
 
+@Test func incrementalReviewUsesSnapshotBeforeLastCompletedCheck() async throws {
+    let id = UUID()
+    func entry(_ kind: TaskEntry.Kind) -> TaskEntry { TaskEntry(taskID: id, kind: kind) }
+    let history = [
+        entry(.checkpoint(trees: ["repo": "start"])),
+        entry(.checkpoint(trees: ["repo": "reviewed"])),
+        entry(.turn(agentID: "review", prompt: "", answer: "Fix this", steps: ["task_diff"], error: nil)),
+        entry(.checkpoint(trees: ["repo": "latest"])),
+        entry(.turn(agentID: "review", prompt: "", answer: "Stopped", steps: ["task_diff"], error: "cancelled")),
+        entry(.turn(agentID: "dev", prompt: "", answer: "Done", steps: ["task_diff"], error: nil)),
+    ]
+    #expect(TaskDiffTool.reviewBaseline(history, reviewer: "review") == ["repo": "reviewed"])
+    #expect(TaskDiffTool.reviewBaseline(history, reviewer: "other") == nil)
+    let tool = TaskDiffTool(changesSinceReview: { "delta" }) { "full" }
+    let request = JSONValue.object(["since_review": .bool(true)])
+    #expect(try await tool.call(request).content.hasSuffix("delta"))
+    #expect(try await tool.call(.object([:])).content == "full")
+    let fallback = TaskDiffTool(changesSinceReview: { nil }) { "full" }
+    #expect(try await fallback.call(request).content.hasSuffix("full"))
+    let unchanged = TaskDiffTool(changesSinceReview: { "" }) { "full" }
+    #expect(try await unchanged.call(request).content.contains("No file changes"))
+}
+
+@Test func compactOverviewKeepsOpenWorkAndCountsFinishedTasks() {
+    let project = UUID()
+    let tasks = [ProjectTask(projectID: project, title: "Closed", status: .done),
+                 ProjectTask(projectID: project, title: "Verify", status: .review, assignee: "review")]
+    let text = LeadTools.overview(tasks)
+    #expect(text.contains("1 done, 1 open"))
+    #expect(text.contains("[review] @review Verify"))
+    #expect(!text.contains("Closed"))
+}
+
 @Test func reportsSayWhoFinishedWhat() {
     let task = ProjectTask(projectID: UUID(), title: "GitHub source")
     let report = task.report(agent: "dev", answer: "Done, tests pass.", error: nil)

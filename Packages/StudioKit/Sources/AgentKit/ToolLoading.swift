@@ -33,7 +33,10 @@ public enum ToolLoading {
     /// The names loaded or called in the conversation, and those a summary says were.
     static func loadedNames(in conversation: [ModelMessage]) -> Set<String> {
         var names: Set<String> = []
-        for message in conversation {
+        // Retire idle schemas in batches at user boundaries to avoid invalidating the
+        // prompt cache in the middle of a tool loop. They remain in load_tools.
+        let start = conversation.indices.reversed().lazy.filter { conversation[$0].role == .user }.dropFirst(7).first ?? 0
+        for message in conversation[start...] {
             for part in message.parts {
                 switch part {
                 case .toolCall(let call):
@@ -65,7 +68,7 @@ public enum ToolLoading {
             name: name,
             description: """
             Load tools of the project's MCP servers before using them; from the next step they are among your tools. \
-            Load only what the work needs. The tools:
+            Load only what the work needs. Reload tools after eight user turns without use. The tools:
             \(lines.joined(separator: "\n"))
             """,
             inputSchema: .object([

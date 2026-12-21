@@ -38,6 +38,13 @@ def run_turn(thread_id, turn_id, text):
     turn = {"id": turn_id, "items": [], "status": "inProgress"}
     notify("turn/started", {"threadId": thread_id, "turn": turn})
     base = {"threadId": thread_id, "turnId": turn_id}
+    if text == "usage after resume":
+        last = {"inputTokens": 100, "cachedInputTokens": 80, "outputTokens": 5}
+        for n in (1, 1, 2):
+            total = {"inputTokens": 900000 + n * 100, "cachedInputTokens": 800000 + n * 80, "outputTokens": 5000 + n * 5}
+            notify("thread/tokenUsage/updated", dict(base, tokenUsage={"total": total, "last": last}))
+        notify("turn/completed", {"threadId": thread_id, "turn": dict(turn, status="completed")})
+        return
     if text == "wait":
         interrupted.wait(10)
         notify("turn/completed", {"threadId": thread_id, "turn": dict(turn, status="interrupted")})

@@ -66,6 +66,17 @@ public struct LeadTools: Sendable {
     }
 
     /// A task in one line, as list_tasks shows it.
+    public static func overview(_ tasks: [ProjectTask]) -> String {
+        guard !tasks.isEmpty else { return "" }
+        let open = tasks.filter { $0.status != .done }
+        var lines = ["Subtasks: \(tasks.count - open.count) done, \(open.count) open. Use list_tasks for the full list."]
+        for task in open.prefix(12) {
+            let title = task.title.replacingOccurrences(of: "\n", with: " ")
+            lines.append("\(shortID(task.id)) [\(task.status.rawValue)] @\(task.assignee ?? "unassigned") \(title.prefix(100))")
+        }
+        return lines.joined(separator: "\n")
+    }
+
     static func line(_ task: ProjectTask) -> String {
         "\(shortID(task.id)) [\(task.status.rawValue)] \(task.title)" + (task.assignee.map { " — @\($0)" } ?? "")
     }
@@ -203,9 +214,9 @@ extension ProjectTask {
     /// What `@lead` is told when an agent finishes one of the goal's tasks.
     public func report(agent: String, answer: String, error: String?) -> String {
         var text = "Report: @\(agent) finished task \(LeadTools.shortID(id)) “\(title)”."
-        if let error { text += "\nIt failed: \(error)" }
+        if let error { text += "\nIt failed: \(ContextBudget.report(error, limit: 1500))" }
         let answer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !answer.isEmpty { text += "\nIts answer:\n\(answer.count > 3000 ? String(answer.prefix(3000)) + "…" : answer)" }
+        if !answer.isEmpty { text += "\nIts answer:\n\(ContextBudget.report(answer, limit: 3000))" }
         text += "\nReview the report. If complete, call set_status with done and your verification in result. Otherwise hand it on or ask the user. Leave the goal waiting unless you verified a requested deployment by @devops."
         return text
     }

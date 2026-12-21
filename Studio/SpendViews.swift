@@ -183,7 +183,7 @@ struct TokenReport: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
             if summary {
                 metric("Agents' answers", answers)
-                metric("Model calls", records.count)
+                metric("Usage records", records.count)
             }
             metric("Read anew", counts.fresh)
             metric("Written to the cache", counts.written)
@@ -369,6 +369,7 @@ struct TokenReport: View {
         let models = groups(records, by: \.model)
         let tasksByID = Dictionary(grouping: records, by: \.taskID).mapValues(TokenBreakdown.init)
         let agents = Dictionary(grouping: records, by: \.agentID)
+        let ranked = groups(records, by: \.agentID)
         return VStack(alignment: .leading, spacing: 12) {
             metrics(counts, summary: true)
             if tasks.count > 1 {
@@ -392,14 +393,30 @@ struct TokenReport: View {
             modelBars(models)
             timeline(models.sorted { $0.id < $1.id })
             Divider()
-            ForEach(groups(records, by: \.agentID)) { agent in
-                ForEach(groups(agents[agent.id] ?? [], by: \.model)) { model in
-                    agentRow(agent.id, model: model)
+            Text("By agent").font(.subheadline.weight(.semibold))
+            ForEach(ranked) { agent in
+                let share = Double(total(agent.counts)) / Double(max(1, total(counts)))
+                row(agent.counts, maxValue: total(counts), goal: true) {
+                    HStack {
+                        AgentAvatar(agentID: agent.id, size: 18)
+                        VStack(alignment: .leading) {
+                            Text(verbatim: "@\(agent.id) · " + share.formatted(.percent.precision(.fractionLength(1))))
+                            if let rows = agents[agent.id], let first = rows.first, rows.allSatisfy({ $0.model == first.model }) {
+                                Text(verbatim: first.model).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if let rows = agents[agent.id], Set(rows.map(\.model)).count > 1 {
+                    ForEach(groups(rows, by: \.model)) { model in
+                        agentRow(agent.id, model: model)
+                    }
                 }
             }
             Divider()
-            DisclosureGroup("Model call history", isExpanded: $showCalls) {
+            DisclosureGroup("Usage history", isExpanded: $showCalls) {
                 if showCalls {
+                    Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
                     let titles = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.title) })
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(records) { record in

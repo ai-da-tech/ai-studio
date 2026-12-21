@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Paused after three identical file checks. Change the path or line range to continue.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Проверка файлов трижды дала одинаковый результат. Для продолжения измените путь или диапазон строк." } } } },
+    "Cannot check token usage": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось проверить расход токенов" } } } },
+    "Goal token limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит токенов всей цели" } } } },
+    "Uncached input limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит входных токенов вне кэша" } } } },
+    "Cache read limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит чтения из кэша" } } } },
+    "Output token limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит выходных токенов" } } } },
+    "Usage history": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "История расхода" } } } },
+    "Includes cache reads. Checked as usage arrives. Zero means unlimited.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Включает чтение из кэша. Проверка по мере поступления данных. Ноль — без ограничений." } } } },
+    "This task only. Checked as usage arrives. Zero means unlimited.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Только эта задача. Проверка по мере поступления данных. Ноль — без ограничений." } } } },
+    "Goal budget including subtasks": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Бюджет цели с подзадачами" } } } },
+    "Token limit": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Лимит токенов" } } } },
+    "Generated tokens": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Сгенерированные токены" } } } },
+    "Usage records": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Записи расхода" } } } },
+    "Uncached input": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Вход вне кэша" } } } },
+    "Largest input record": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Запись с наибольшим входом" } } } },
+    "This task only. Checked before each turn. Zero means unlimited.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Только эта задача. Проверка перед каждым ходом. Ноль — без ограничений." } } } },
+    "A record may combine multiple requests.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Одна запись может объединять несколько запросов." } } } },
     "The changed file can’t be loaded as text.": {
       "localizations": {
         "ru": {

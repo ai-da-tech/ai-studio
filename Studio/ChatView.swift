@@ -81,8 +81,8 @@ struct ChatView<History: View>: View {
                         // conversation at once, queued, and still to be taken back.
                         if !session.queued.isEmpty {
                             HStack {
-                                if session.taskLimitReached() {
-                                    Label("Task token limit reached", systemImage: "gauge.with.dots.needle.100percent")
+                                if let reason = session.taskLimitReason() {
+                                    Label(reason, systemImage: "gauge.with.dots.needle.100percent")
                                 }
                                 Button(session.queuePaused ? "Resume queue" : "Pause queue") {
                                     session.queuePaused.toggle()

@@ -239,7 +239,8 @@ final class ExternalAgents {
     ) async throws -> CodexAppServerSession {
         let program = try await codexProgram(on: host, in: folder, progress: progress)
         progress(String(localized: "Starting Codex…"))
-        let session = try CodexAppServerSession(launch: host.launch("\(program) app-server" + (tools?.codexOptions ?? ""), in: folder), folder: folder, permission: permission)
+        let command = "\(program) app-server" + CodexSession.compactOption(ProviderSettings.compactWindow) + (tools?.codexOptions ?? "")
+        let session = try CodexAppServerSession(launch: host.launch(command, in: folder), folder: folder, permission: permission)
         try await session.connect()
         return session
     }

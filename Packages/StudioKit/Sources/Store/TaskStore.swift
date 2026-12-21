@@ -364,6 +364,16 @@ public struct TaskStore: Sendable {
         try writer.read { db in try ProjectTask.filter(Column("parentID") == id).order(Column("createdAt"), Column("rowid")).fetchAll(db) }
     }
 
+    public func goalID(for task: ProjectTask) throws -> UUID {
+        var current = task
+        var seen = Set<UUID>()
+        while let parent = current.parentID, seen.insert(parent).inserted,
+              let next = try self.task(parent), next.projectID == task.projectID {
+            current = next
+        }
+        return current.id
+    }
+
     public func task(_ id: ProjectTask.ID) throws -> ProjectTask? {
         try writer.read { db in try ProjectTask.fetchOne(db, key: id) }
     }

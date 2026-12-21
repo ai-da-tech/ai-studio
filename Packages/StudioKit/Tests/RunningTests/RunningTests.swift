@@ -315,6 +315,27 @@ actor FakeRuns: RunController {
 }
 
 @Suite struct RunToolsTests {
+    @Test func verboseRunsKeepEarlyErrorsAndOfferRawOutput() {
+        let warning = "a.swift:1: warning: repeated\n"
+        let output = String(repeating: warning, count: 100) + "b.swift:9: error: missing symbol\n"
+            + String(repeating: "compiling\n", count: 2_000) + "BUILD FAILED"
+        let status = RunStatus(state: .exited(1), output: output)
+        let text = RunTools.describe(status)
+        #expect(text.count < 4_800)
+        #expect(text.contains("L101 b.swift:9: error: missing symbol\n  compiling"))
+        #expect(text.components(separatedBy: "warning: repeated").count == 2)
+        #expect(text.hasSuffix("BUILD FAILED"))
+        #expect(RunTools.describe(status, raw: true).hasSuffix(String(output.suffix(12_000))))
+        let page = RunTools.describe(status, startLine: 101)
+        #expect(page.contains("\n\nb.swift:9: error: missing symbol\ncompiling"))
+        #expect(page.contains("continue with start_line="))
+    }
+
+    @Test func compactOutputPreservesShortLogsAndBoundsLongLines() {
+        #expect(RunTools.excerpt("ok\n") == "ok\n")
+        #expect(RunTools.excerpt(String(repeating: "я", count: 50_000)).count < 4_800)
+    }
+
     func tool(_ name: String, _ tools: RunTools) -> any AgentKit.Tool {
         tools.all.first { $0.spec.name == name }!
     }

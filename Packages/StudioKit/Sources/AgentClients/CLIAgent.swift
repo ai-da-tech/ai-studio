@@ -70,7 +70,7 @@ public enum CLIAgent: String, CaseIterable, Sendable, Identifiable {
                                                     ultracode: ultracode, tools: tools)
             return try ClaudeCodeSession(launch: host.launch(token + CLIAgent.claude.found(running: command), in: folder))
         case .codex:
-            return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools)
+            return CodexSession(host: host, folder: folder, skipApprovals: freely, tools: tools, compactWindow: compactWindow)
         case .opencode, .kiro, .cursor:
             throw HostFailure("\(name) runs over ACP; start it with acpCommand.")
         }

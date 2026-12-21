@@ -1,6 +1,32 @@
 import Foundation
 import GRDB
 
+public enum TaskTokenMetric: String, CaseIterable, Sendable {
+    case total, uncached, cached, output
+
+    public static func goalKey(_ id: UUID) -> String { "goalTokenLimit." + id.uuidString }
+
+    public func key(_ task: UUID) -> String {
+        let prefix = self == .total ? "tokenLimit." : "tokenLimit.\(rawValue)."
+        return prefix + task.uuidString
+    }
+
+    public func used(_ spend: [AgentSpend]) -> Int {
+        spend.reduce(0) { sum, row in
+            switch self {
+            case .total: sum + row.tokens
+            case .uncached: sum + max(0, row.inputTokens - row.cachedTokens)
+            case .cached: sum + row.cachedTokens
+            case .output: sum + row.outputTokens
+            }
+        }
+    }
+
+    public func reached(_ limit: Int, spend: [AgentSpend]) -> Bool {
+        limit > 0 && used(spend) >= limit
+    }
+}
+
 /// Tokens one model turn took, and for whom: the agent, its model and the task or chat it worked on.
 public struct UsageRecord: Identifiable, Hashable, Sendable, Codable {
     public var id: UUID
@@ -76,6 +102,11 @@ public struct TaskSpend: Hashable, Sendable, Identifiable {
 
 /// Spend: every model turn's tokens, summed by agent for a task, a chat or a project.
 public struct UsageStore: Sendable {
+    public func goalLimitReached(_ limit: Int, root: UUID) throws -> Bool {
+        guard limit > 0 else { return false }
+        return try TaskTokenMetric.total.reached(limit, spend: spend(inTaskTree: root))
+    }
+
     let writer: any DatabaseWriter
 
     /// Keeps a turn's tokens; a record of none is left out — Claude Code's turn end told 0/0 as a row of its own.

@@ -28,7 +28,8 @@ public actor CodexSession: CodingAgentSession {
 
     /// `skipApprovals` runs commands without asking and without Codex's own sandbox, which only a Docker
     /// Sandbox around it allows; otherwise Codex only reads.
-    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil) {
+    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil) {
+        self.compactWindow = compactWindow
         self.tools = tools
         self.host = host
         self.folder = folder
@@ -36,14 +37,21 @@ public actor CodexSession: CodingAgentSession {
         self.program = program
     }
 
+    private let compactWindow: Int?
+
+    public static func compactOption(_ window: Int?) -> String {
+        guard let window, window > 0 else { return "" }
+        return " -c model_auto_compact_token_limit=\(window)"
+    }
+
     static func quote(_ word: String) -> String {
         "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// The command line of a turn: a new thread, or the one before resumed.
-    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil) -> String {
+    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil) -> String {
         let options = "--json --skip-git-repo-check" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
-            + (tools?.codexOptions ?? "")
+            + compactOption(compactWindow) + (tools?.codexOptions ?? "")
         if let thread {
             return "\(program) exec resume \(options) \(quote(thread)) \(quote(prompt)) < /dev/null"
         }
@@ -57,7 +65,7 @@ public actor CodexSession: CodingAgentSession {
         updates = continuation
         answered = false
         failure = nil
-        let command = Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools)
+        let command = Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools, compactWindow: compactWindow)
         // Codex where it is — on the PATH, in ~/.local/bin, in an editor's extension — not only on the PATH.
         let channel = try ProcessChannel(host.launch(program == "codex" ? CLIAgent.codex.found(running: command) : command, in: folder))
         self.channel = channel

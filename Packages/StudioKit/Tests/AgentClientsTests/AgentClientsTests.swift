@@ -5,6 +5,15 @@ import Foundation
 import Testing
 
 @Suite struct ExternalAgentSessionTests {
+    @Test func codexCompactionFollowsTheChosenWindow() {
+        #expect(CodexSession.compactOption(nil).isEmpty)
+        #expect(CodexSession.compactOption(0).isEmpty)
+        for thread: String? in [nil, "resume-id"] {
+            let command = CodexSession.command(prompt: "go", thread: thread, skipApprovals: false, compactWindow: 100_000)
+            #expect(command.contains(" -c model_auto_compact_token_limit=100000 "))
+        }
+    }
+
     static let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_acp_agent.py").path(percentEncoded: false)
 
     /// The fake agent able to continue a session by `way` (resume, load, or not at all).
@@ -460,6 +469,30 @@ struct LiveSandboxAgentTests {
 /// Codex's own app-server, without Node: a stand-in speaking its protocol checks the handshake, the login with a
 /// key, the thread's settings, a turn's items and both approvals, and an interrupted turn.
 @Suite struct CodexAppServerSessionTests {
+    @Test func resumedThreadChargesOnlyNewRequests() async throws {
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { _ in nil }
+        try await session.connect()
+        try await session.logIn(apiKey: "sk-test")
+        try await session.resumeSession("thread-1")
+        var charges: [TokenUsage] = []
+        for await update in try await session.prompt("usage after resume") {
+            if case .usage(let usage) = update { charges.append(usage) }
+        }
+        await session.close()
+        #expect(charges == Array(repeating: TokenUsage(input: 100, output: 5, cached: 80), count: 2))
+    }
+
+    @Test func meterHandlesMissingTotalsAndCounterResets() {
+        let step = TokenUsage(input: 10, output: 2, cached: 8)
+        var meter = ThreadUsageMeter()
+        #expect(meter.update(total: nil, last: step) == step)
+        #expect(meter.update(total: step + step, last: step) == step)
+        #expect(meter.update(total: step, last: step) == step)
+        var resumed = ThreadUsageMeter(resumed: true)
+        #expect(resumed.update(total: step + step, last: nil) == nil)
+        #expect(resumed.update(total: step + step + step, last: nil) == step)
+    }
+
     static let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_codex_app_server.py").path(percentEncoded: false)
 
     /// A thread Codex kept goes on in a new app-server; one it no longer has is an error, so a new one is started.

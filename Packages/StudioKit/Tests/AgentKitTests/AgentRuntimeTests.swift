@@ -1,4 +1,5 @@
 import Synchronization
+import Foundation
 import Testing
 @testable import AgentKit
 
@@ -298,12 +299,105 @@ struct PrintingTool: Tool {
     #expect(answered.first?.content == "ok")
 }
 
+private final class FileProbe: Tool {
+    let spec: ToolSpec
+    let calls = Mutex(0)
+    let values: [String]
+
+    init(_ values: [String], name: String = "read_file") {
+        spec = ToolSpec(name: name, description: "Test file reads", risk: .read)
+        self.values = values
+    }
+
+    func call(_ arguments: JSONValue) async throws -> ToolResult {
+        let index = calls.withLock { count in defer { count += 1 }; return count }
+        return ToolResult(values[min(index, values.count - 1)])
+    }
+}
+
+@Test func unchangedFileIsReadAgainButSentOnce() async throws {
+    let source = try String(contentsOfFile: #filePath, encoding: .utf8)
+    let probe = FileProbe([source])
+    let steps = (1...3).map { use(ToolCall(id: String($0), name: "read_file", arguments: .object([:]))) }
+    let backend = ScriptedBackend(steps)
+    var events: [AgentEvent] = []
+    do {
+        for try await event in AgentRuntime(backend: backend, tools: [probe]).run(profile, messages: [.user("check")]) {
+            events.append(event)
+        }
+        Issue.record("A read loop must not finish successfully")
+    } catch let pause as RepeatedFileChecks {
+        #expect(pause.messages.last?.role == .tool)
+    }
+    #expect(probe.calls.withLock { $0 } == 3)
+    #expect(backend.recorded.count == 3)
+    let messages = try #require(backend.recorded.last?.messages)
+    let texts = messages.flatMap(\.parts).compactMap { part -> String? in
+        if case .toolResult(_, let result) = part { return result.content }
+        return nil
+    }
+    #expect(texts.first == source)
+    #expect(texts.last?.contains("unchanged") == true)
+    #expect(texts.joined().utf8.count < source.utf8.count + 200)
+    #expect(events.filter { if case .toolFinished = $0 { true } else { false } }.count == 3)
+}
+
+@Test func changesAndPollingDoNotStopTheRun() async throws {
+    let first = String(repeating: "a", count: 2_000)
+    for name in ["read_file", "read_run_output"] {
+        let probe = FileProbe(name == "read_file" ? [first, first, first + "changed"] : [first], name: name)
+        let steps = (1...3).map { use(ToolCall(id: String($0), name: name, arguments: .object([:]))) }
+        let backend = ScriptedBackend(steps + [reply("done")])
+        _ = try await collect(AgentRuntime(backend: backend, tools: [probe]).run(profile, messages: [.user("check")]))
+        #expect(backend.recorded.count == 4)
+        let parts = try #require(backend.recorded.last?.messages.last?.parts)
+        guard case .toolResult(_, let result) = parts.first else { Issue.record("Missing read"); return }
+        #expect(result.content == probe.values.last)
+    }
+}
+
+@Test func repeatedFailedBatchesStopWithoutDependingOnCallIDs() async throws {
+    let turns = (0..<4).map { index in
+        use(ToolCall(id: "a\(index)", name: "missingA", arguments: .object([:])),
+            ToolCall(id: "b\(index)", name: "missingB", arguments: .object([:])))
+    }
+    let backend = ScriptedBackend(turns)
+    _ = try await collect(AgentRuntime(backend: backend, tools: []).run(profile, messages: [.user("Look")]))
+    #expect(backend.recorded.count == 3)
+}
+
 @Test func repeatingTheSameFailureStopsBeforeTheStepLimit() async throws {
     let backend = ScriptedBackend([use(ToolCall(id: "1", name: "missing", arguments: .object([:])))])
     let runtime = AgentRuntime(backend: backend, tools: [])
     let events = try await collect(runtime.run(profile, messages: [.user("Look")]))
     #expect(backend.recorded.count == 3)
     #expect(events.contains { if case .finished = $0 { true } else { false } })
+}
+
+@Test func budgetAccountingFinishesBeforeAnyToolStarts() async throws {
+    let spent = Mutex(0)
+    let call = ToolCall(id: "1", name: "missing", arguments: .object([:]))
+    let turn = ModelTurn(parts: [.toolCall(call)], stopReason: .toolUse, usage: TokenUsage(input: 90, output: 10))
+    let backend = ScriptedBackend([[.finished(turn)]])
+    var runtime = AgentRuntime(backend: backend, tools: [])
+    runtime.accountUsage = { usage, _ in
+        await Task.yield()
+        spent.withLock { $0 += usage.input + usage.output }
+    }
+    runtime.beforeStep = {
+        if spent.withLock({ $0 }) >= 100 { throw CancellationError() }
+    }
+    var events = 0
+    do {
+        for try await event in runtime.run(profile, messages: [.user("Look")]) {
+            if case .usage = event { events += 1 }
+            if case .toolStarted = event { Issue.record("Tool ran after exhausting the budget") }
+        }
+        Issue.record("Expected to stop")
+    } catch is CancellationError {}
+    #expect(events == 1)
+    #expect(spent.withLock { $0 } == 100)
+    #expect(backend.recorded.count == 1)
 }
 
 @Test func stepGateCanCancelBeforeAToolBatch() async throws {

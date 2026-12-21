@@ -3,6 +3,56 @@ import Foundation
 /// Keeps a conversation within the context the user chose for its model: the oldest turns go first, whole —
 /// a cut falls only before one of the user's messages, so a tool call never loses its result.
 public enum ContextBudget {
+    /// Only refer to a complete result still present in the request, after executing
+    /// the new call normally. The transcript UI receives the original tool events.
+    static func referencingReads(_ calls: [ToolCall], results: [MessagePart], in messages: [ModelMessage]) -> [MessagePart] {
+        guard calls.contains(where: { $0.name == "read_file" }) else { return results }
+        var originals: [(ToolCall, String)] = []
+        var pending: [String: ToolCall] = [:]
+        for message in messages.reversed().prefix(24).reversed() {
+            for part in message.parts {
+                switch part {
+                case .toolCall(let call) where call.name == "read_file":
+                    pending[call.id] = call
+                case .toolResult(let id, let result):
+                    if let call = pending.removeValue(forKey: id), !result.isError, result.images.isEmpty,
+                       !result.content.hasPrefix(clearedMark), result.content.utf8.count >= 1024 {
+                        originals.append((call, result.content))
+                    }
+                default: break
+                }
+            }
+        }
+        var compact = results
+        for (index, call) in calls.enumerated() where call.name == "read_file" {
+            guard case .toolResult(_, let result) = results[index], !result.isError, result.images.isEmpty,
+                  result.content.utf8.count >= 1024 else { continue }
+            if let match = originals.last(where: { $0.0.arguments == call.arguments }),
+               match.1.utf8.elementsEqual(result.content.utf8) {
+                compact[index] = .toolResult(callID: call.id, result: ToolResult(
+                    "[Read again, unchanged. See read_file result \(match.0.id) above. If cleared, request a narrower range.]"))
+            } else {
+                originals.append((call, result.content))
+            }
+        }
+        return compact
+    }
+
+    // A large model window is headroom for a single job. Fold older turns in batches.
+    static func historyWindow(_ budget: Int) -> Int { min(budget, 128_000) }
+
+    public static func takeReports(from queue: inout [String]) -> String? {
+        guard let first = queue.first else { return nil }
+        var batch = first
+        var count = 1
+        while count < queue.count, batch.utf8.count + 2 + queue[count].utf8.count <= 12_000 {
+            batch += "\n\n" + queue[count]
+            count += 1
+        }
+        queue.removeFirst(count)
+        return batch
+    }
+
     /// A rough count that errs high: a token for every three bytes of UTF-8, which Cyrillic and code reach
     /// sooner than English does.
     static func tokens(_ text: String) -> Int { text.utf8.count / 3 + 1 }

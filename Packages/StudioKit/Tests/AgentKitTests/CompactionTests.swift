@@ -2,6 +2,17 @@ import Testing
 @testable import AgentKit
 
 @Suite struct CompactionTests {
+    @Test func largeWindowFoldsHistoryButKeepsTheLatestQuestion() async throws {
+        let backend = ScriptedBackend([answer("Summary"), answer("Done")])
+        var profile = AgentProfile(id: "lead", displayName: "Lead", systemPrompt: "", model: "m")
+        profile.window = 500_000
+        let history: [ModelMessage] = [.user(String(repeating: "abc", count: 100_000)), .user("latest")]
+        for try await _ in AgentRuntime(backend: backend, tools: []).run(profile, messages: history) {}
+        #expect(backend.recorded.count == 2)
+        #expect(backend.recorded.last?.messages.last == .user("latest"))
+        #expect(backend.recorded.last?.messages.first?.text.hasPrefix(ContextBudget.summaryHeading) == true)
+    }
+
     private func answer(_ text: String) -> [ModelEvent] {
         [.finished(ModelTurn(parts: [.text(text)], stopReason: .endTurn, usage: TokenUsage(input: 10, output: 5)))]
     }

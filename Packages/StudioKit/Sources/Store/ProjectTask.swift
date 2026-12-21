@@ -197,7 +197,7 @@ extension TaskEntry: FetchableRecord, PersistableRecord {
 extension ProjectTask {
     /// What an agent taking the task needs to know: the task and what happened on it so far, as plain text,
     /// so it reads the same whatever the model or the tools of the agents before.
-    public func briefing(projectName: String, entries: [TaskEntry], limit: Int = 12_000) -> String {
+    public func briefing(projectName: String, entries: [TaskEntry], limit: Int = 12_000, compactSteps: Bool = false) -> String {
         var text = "You are working on a task in the project \(projectName).\nTask: \(title)\n"
         let details = details.trimmingCharacters(in: .whitespacesAndNewlines)
         if !details.isEmpty { text += "\n\(details)\n" }
@@ -209,7 +209,9 @@ extension ProjectTask {
             switch entry.kind {
             case .turn(let agent, let prompt, let answer, let steps, let error, _):
                 var line = "- @\(agent) was asked: \(Self.clip(prompt, 600))"
-                if !steps.isEmpty { line += "\n  It used: \(steps.joined(separator: "; "))" }
+                if !steps.isEmpty {
+                    line += compactSteps ? "\n  Tool steps: \(steps.count)." : "\n  It used: \(steps.joined(separator: "; "))"
+                }
                 if !answer.isEmpty { line += "\n  It answered: \(Self.clip(answer, 2000))" }
                 if let error { line += "\n  It failed: \(Self.clip(error, 300))" }
                 history.append(line)

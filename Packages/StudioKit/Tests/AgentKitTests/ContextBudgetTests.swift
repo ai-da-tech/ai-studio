@@ -2,6 +2,15 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ContextBudgetTests {
+    @Test func reportBatchesPreserveOrderAndNeverSplitReports() {
+        let large = String(repeating: "я", count: 6_001)
+        var queue = ["one", "two", large, "last"]
+        #expect(ContextBudget.takeReports(from: &queue) == "one\n\ntwo")
+        #expect(ContextBudget.takeReports(from: &queue) == large)
+        #expect(ContextBudget.takeReports(from: &queue) == "last")
+        #expect(ContextBudget.takeReports(from: &queue) == nil)
+    }
+
     let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking"), "signature": .string("s")]))
 
     private func conversation() -> [ModelMessage] {

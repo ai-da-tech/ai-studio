@@ -367,6 +367,11 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Apply the strictest shared, project and environment rule to Studio-mediated actions on local, SSH and sandbox projects.
 - [x] Allow an optional backup model on the same backend after transient provider retries in the main built-in run.
 - [x] Report saved turns, errors, task counts and measured tokens by agent, project and period.
+- [x] Batch queued reports for the lead, summarize long native conversations earlier on large windows, and show task limits for total tokens, uncached input, cache reads and output alongside the largest input record.
+- [x] Share the compaction setting with Codex, shorten the lead’s briefing, retire idle MCP schemas after eight user turns, detect repeated batches of tool failures and check the whole goal’s budget before each turn.
+- [x] Account for usage before the next native model request or tool batch, check task and goal limits during external turns as usage arrives, and show each agent’s share of recorded tokens.
+- [x] Exclude historical usage when resuming Codex threads. Show concise build diagnostics with line numbers and allow paging through the retained run output.
+- [x] Reference unchanged file reads in native model requests, pause repeated file checks and offer follow-up diffs from the snapshot before a previous review.
 - [x] Rate individual answers, revise ratings and report acceptance among rated answers separately from errors.
 - [x] Build read-only migration checklists for columns and indexes, flag conversions, null checks and destructive changes.
 - [x] Compare desired Deployment specs, labels and annotations across allowed contexts, with optional name filtering and redacted field changes.

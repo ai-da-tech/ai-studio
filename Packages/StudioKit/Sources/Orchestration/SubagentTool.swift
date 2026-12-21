@@ -69,6 +69,8 @@ public struct SubagentTool: Tool {
     /// Tokens spent, with the model that spent them.
     let onUsage: @Sendable (TokenUsage, _ model: String) -> Void
     let progress: @Sendable (Progress) -> Void
+    public var beforeStep: (@Sendable () async throws -> Void)?
+    public var accountUsage: (@Sendable (TokenUsage, String) async -> Void)?
 
     public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in },
                 onUsage: @escaping @Sendable (TokenUsage, _ model: String) -> Void = { _, _ in },
@@ -167,7 +169,9 @@ public struct SubagentTool: Tool {
         tools, then report what you found or did — concise, specific, with paths and lines where they help. \
         \(job.writes ? "You may change files for this job; keep to what it asks." : "Only read: don't change anything.")
         """
-        let runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate, hooks: setup.hooks)
+        var runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate, hooks: setup.hooks)
+        runtime.beforeStep = beforeStep
+        runtime.accountUsage = accountUsage
         var finished = false
         var answer = ""
         var paused: Int?
