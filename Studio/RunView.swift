@@ -24,7 +24,6 @@ struct RunView: View {
             }
             if !transcript.text.isEmpty {
                 answer
-                    .answerLinks()
                     .font(.body)
                     .lineSpacing(3)
                     .textSelection(.enabled)
@@ -119,35 +118,70 @@ private struct RunHistory: View, Equatable {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var answerRoots: [URL] = []
+}
+
 extension View {
-    func answerLinks() -> some View { modifier(AnswerLinkHandler()) }
+    func answerLinks(_ text: AttributedString) -> some View { modifier(AnswerLinkHandler(text: text)) }
 }
 
 private struct AnswerLinkHandler: ViewModifier {
+    let text: AttributedString
+    @Environment(\.answerRoots) private var roots
+    @State private var choices: [URL] = []
+    @State private var reveal = false
     @State private var problem: String?
+
+    private func show(_ file: URL, inFinder: Bool) {
+        if inFinder || file.pathExtension.lowercased() == "apk" {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+            return
+        }
+        let target = file.resolvingSymlinksInPath()
+        let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey, .contentTypeKey])
+        if values?.isRegularFile == true, values?.isExecutable == false,
+           let type = values?.contentType, !type.conforms(to: .executable), !type.conforms(to: .script) {
+            if !NSWorkspace.shared.open(target) { problem = file.path }
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        }
+    }
+
+    private func follow(_ link: URL, inFinder: Bool) {
+        switch AnswerLink(link) {
+        case .relative(let path):
+            let found = AnswerLink.matches(path, roots: roots)
+            if let file = found.first, found.count == 1 { show(file, inFinder: inFinder) }
+            else if found.isEmpty {
+                problem = (roots.isEmpty ? String(localized: "No local project folder") : String(localized: "File not found in the project")) + "\n" + path
+            } else { reveal = inFinder; choices = found }
+        case .document(let url):
+            guard FileManager.default.fileExists(atPath: url.path) else { problem = url.path; return }
+            show(url, inFinder: inFinder)
+        default: problem = link.absoluteString
+        }
+    }
 
     func body(content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { link in
-            switch AnswerLink(link) {
-            case .external: return .systemAction
-            case .unavailable: problem = link.absoluteString
-            case .document(let url):
-                let path = url.path(percentEncoded: false)
-                guard FileManager.default.fileExists(atPath: path) else {
-                    problem = path
-                    return .handled
-                }
-                let target = url.resolvingSymlinksInPath()
-                let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey, .contentTypeKey])
-                if values?.isRegularFile == true, values?.isExecutable == false,
-                   let type = values?.contentType, !type.conforms(to: .executable), !type.conforms(to: .script) {
-                    if !NSWorkspace.shared.open(target) { problem = path }
-                } else {
-                    NSWorkspace.shared.activateFileViewerSelecting([url])
-                }
-            }
+            if AnswerLink(link) == .external { return .systemAction }
+            follow(link, inFinder: false)
             return .handled
         })
+        .contextMenu {
+            let links = Array(Set(text.runs.compactMap(\.link))).filter { AnswerLink($0) != .external }
+            ForEach(links.sorted(by: { $0.absoluteString < $1.absoluteString }), id: \.self) { link in
+                Button { follow(link, inFinder: true) } label: {
+                    Label(String(localized: "Show in Finder") + " · " + link.lastPathComponent, systemImage: "folder")
+                }
+            }
+        }
+        .confirmationDialog("Choose a file", isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
+            ForEach(choices, id: \.self) { file in
+                Button(file.path) { show(file, inFinder: reveal) }
+            }
+        }
         .alert("Could not open the file", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") { problem = nil }
         } message: { Text(verbatim: problem ?? "") }
@@ -159,12 +193,13 @@ extension RunView {
     @ViewBuilder private var answer: some View {
         if transcript.isFinished {
             // Keep selection across the entire answer once streaming ends.
-            Text(AnswerText.finished(transcript.text, stream: rendering))
+            let text = AnswerText.finished(transcript.text, stream: rendering)
+            Text(text).answerLinks(text)
         } else {
             let blocks = rendering.blocks(transcript.text)
             AnswerLayout {
                 ForEach(blocks.indices, id: \.self) { index in
-                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable()
+                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable().answerLinks(blocks[index].text)
                 }
             }
         }
@@ -895,6 +930,7 @@ enum AnswerText {
     }
 
     private static func inline(_ line: String) -> AttributedString {
-        (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line)
+        let parsed = (try? AttributedString(markdown: line, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(line)
+        return AnswerLink.linkingPaths(parsed)
     }
 }

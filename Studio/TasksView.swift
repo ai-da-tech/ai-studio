@@ -127,6 +127,8 @@ struct TaskDetail: View {
             SubtaskRequests(root: task.id, workspace: workspace, open: open)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
+                    .environment(\.answerRoots, workspace.project.environment.kind == .local
+                        ? workspace.folders(for: task.id).map { URL(filePath: $0, directoryHint: .isDirectory) } : [])
             } trailing: {
                 if showsPanel { TaskPanel(task: task, workspace: workspace) }
             }
@@ -1005,7 +1007,8 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        let rendered = Text(AnswerText.finished(answer)).lineSpacing(3).textSelection(.enabled).answerLinks()
+                        let text = AnswerText.finished(answer)
+                        let rendered = Text(text).lineSpacing(3).textSelection(.enabled).answerLinks(text)
                         if answer.utf8.count > 6_000 {
                             LongReplyLayout { rendered }
                         } else { rendered }

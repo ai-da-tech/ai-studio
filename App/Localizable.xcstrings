@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Choose a file": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Выберите файл" } } } },
+    "No local project folder": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Нет локальной папки проекта" } } } },
+    "File not found in the project": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Файл не найден в проекте" } } } },
     "Could not open the file": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось открыть файл" } } } },
     "Learn role workflows automatically from completed turns": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Автоматически обучать роли по завершённым шагам диалога" } } } },
     "Only tool names are learned. Edit the project-workflow skill to keep your version.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Сохраняются только названия инструментов. Измените навык project-workflow вручную, чтобы закрепить свою версию." } } } },
