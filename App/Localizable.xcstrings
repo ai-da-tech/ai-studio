@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Could not open the file": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось открыть файл" } } } },
     "Learn role workflows automatically from completed turns": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Автоматически обучать роли по завершённым шагам диалога" } } } },
     "Only tool names are learned. Edit the project-workflow skill to keep your version.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Сохраняются только названия инструментов. Измените навык project-workflow вручную, чтобы закрепить свою версию." } } } },
     "Could not save the working copy. Task stopped.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось сохранить рабочую копию. Задача остановлена." } } } },

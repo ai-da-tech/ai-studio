@@ -133,7 +133,8 @@ final class MessengerService {
               let project = workspaces.projects().first(where: { $0.id == id }) else { return "Project unavailable." }
         do {
             if let title {
-                let task = try store.add(ProjectTask(projectID: id, title: title))
+                let assignee = workspaces.workspace(for: project).initialAgent().id
+                let task = try store.add(ProjectTask(projectID: id, title: title, assignee: assignee))
                 return project.name + " · " + task.id.uuidString.prefix(8) + " · " + task.title
             }
             let tasks = try store.tasks(in: id).lazy.filter { $0.status != .done }.prefix(10)

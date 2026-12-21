@@ -1,4 +1,6 @@
 import AgentKit
+import CodeEditing
+import UniformTypeIdentifiers
 import Orchestration
 import StudioArt
 import SwiftUI
@@ -22,6 +24,7 @@ struct RunView: View {
             }
             if !transcript.text.isEmpty {
                 answer
+                    .answerLinks()
                     .font(.body)
                     .lineSpacing(3)
                     .textSelection(.enabled)
@@ -113,6 +116,41 @@ private struct RunHistory: View, Equatable {
         }
         flush()
         return entries
+    }
+}
+
+extension View {
+    func answerLinks() -> some View { modifier(AnswerLinkHandler()) }
+}
+
+private struct AnswerLinkHandler: ViewModifier {
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { link in
+            switch AnswerLink(link) {
+            case .external: return .systemAction
+            case .unavailable: problem = link.absoluteString
+            case .document(let url):
+                let path = url.path(percentEncoded: false)
+                guard FileManager.default.fileExists(atPath: path) else {
+                    problem = path
+                    return .handled
+                }
+                let target = url.resolvingSymlinksInPath()
+                let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey, .contentTypeKey])
+                if values?.isRegularFile == true, values?.isExecutable == false,
+                   let type = values?.contentType, !type.conforms(to: .executable), !type.conforms(to: .script) {
+                    if !NSWorkspace.shared.open(target) { problem = path }
+                } else {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            }
+            return .handled
+        })
+        .alert("Could not open the file", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") { problem = nil }
+        } message: { Text(verbatim: problem ?? "") }
     }
 }
 

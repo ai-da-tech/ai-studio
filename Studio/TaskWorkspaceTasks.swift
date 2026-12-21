@@ -42,6 +42,12 @@ extension TaskWorkspace {
         return agents.contains { $0.id == "lead" } ? "lead" : nil
     }
 
+    func initialAgent(assigned: String? = nil) -> AgentProfile {
+        let profiles = agents
+        let preferred = ProjectTask.initialAgent(available: profiles.map(\.id), coordinator: leadID, assigned: assigned)
+        return profiles.first { $0.id == preferred } ?? .general
+    }
+
     func isLead(_ agentID: String?) -> Bool {
         agentID != nil && agentID == leadID
     }
@@ -57,7 +63,8 @@ extension TaskWorkspace {
     func create(title: String, details: String, source: TaskSource = .user, parent: ProjectTask.ID? = nil, files: [URL] = []) -> ProjectTask? {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return nil }
-        let task = ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, parentID: parent)
+        let assignee = parent == nil && source == .user ? initialAgent().id : nil
+        let task = ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, assignee: assignee, parentID: parent)
         guard !files.isEmpty, let store else { return perform { try $0.add(task) } }
         var saved: ProjectTask?
         guard TaskAttachments.set(files, of: task.id, commit: { saved = try store.add(task) }) else { return nil }
@@ -415,7 +422,7 @@ extension TaskWorkspace {
     func session(for task: ProjectTask) -> AgentSession {
         if let session = sessions[task.id] { return session }
         // A team's tasks start with its coordinator.
-        let agent = agents.first { $0.id == task.assignee } ?? (project.team.isEmpty ? agents.first(where: { $0.id == "dev" }) : nil) ?? agents[0]
+        let agent = initialAgent(assigned: task.assignee)
         let session = AgentSession(agent: agent)
         session.keptSessionsKey = "task." + task.id.uuidString
         session.scope = .project(project.id)

@@ -78,6 +78,13 @@ public enum TaskStatus: String, Hashable, Sendable, Codable, CaseIterable {
     public var putsAside: Bool { self == .queued || self == .review }
 }
 
+extension ProjectTask {
+    public static func initialAgent(available: [String], coordinator: String?, assigned: String? = nil) -> String? {
+        let priority = [assigned, coordinator, "lead", "architect", "dev"].compactMap { $0 }
+        return priority.first(where: available.contains) ?? available.first
+    }
+}
+
 /// Where a task came from.
 public enum TaskSource: Hashable, Sendable, Codable {
     /// The user wrote it.

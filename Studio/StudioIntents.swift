@@ -186,7 +186,7 @@ struct GiveTaskIntent: AppIntent {
         }
         let workspace = delegate.workspaces.workspace(for: found)
         let handle = agent?.trimmingCharacters(in: CharacterSet(charactersIn: "@ "))
-        guard let profile = handle.flatMap({ handle in workspace.agents.first { $0.id == handle } }) ?? (handle == nil || handle == "" ? workspace.agents.first : nil) else {
+        guard let profile = handle.flatMap({ handle in workspace.agents.first { $0.id == handle } }) ?? (handle == nil || handle == "" ? workspace.initialAgent() : nil) else {
             throw QuickAskFailure(String(localized: "\(found.name) has no agent @\(handle ?? "").") )
         }
         let text = task.trimmingCharacters(in: .whitespacesAndNewlines)

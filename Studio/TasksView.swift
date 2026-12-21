@@ -1005,7 +1005,7 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        let rendered = Text(AnswerText.finished(answer)).lineSpacing(3).textSelection(.enabled)
+                        let rendered = Text(AnswerText.finished(answer)).lineSpacing(3).textSelection(.enabled).answerLinks()
                         if answer.utf8.count > 6_000 {
                             LongReplyLayout { rendered }
                         } else { rendered }
