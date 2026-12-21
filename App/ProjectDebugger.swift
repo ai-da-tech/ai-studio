@@ -344,8 +344,8 @@ final class ProjectDebugger {
     /// Starts a configuration or compound as `start` does and returns its session — a compound's first —
     /// once there is one, after the pre-launch task.
     @discardableResult
-    func launch(_ name: String, runs: ProjectRuns) async throws -> DebugRun {
-        chosenName = name
+    func launch(_ name: String, runs: ProjectRuns, reveal: Bool = true) async throws -> DebugRun {
+        if reveal { chosenName = name }
         let members: [DebugConfiguration]
         let first: String?
         if let compound = compounds.first(where: { $0.name == name }) {
@@ -357,7 +357,7 @@ final class ProjectDebugger {
         } else {
             throw HostFailure("There is no debug configuration “\(name)”; list_debug_configurations gives their names.")
         }
-        guard await runFirst(first, runs: runs) else {
+        guard await runFirst(first, runs: runs, reveal: reveal) else {
             if let failed = sessions.last, failed.name == first, !failed.isLive { return failed }
             throw HostFailure("The task “\(first ?? "")” to run first failed; read_run_output shows why.")
         }
@@ -472,7 +472,7 @@ final class ProjectDebugger {
     }
 
     /// Runs a `tasks.json` task and waits for it; false when it fails or isn't there.
-    private func runFirst(_ label: String?, runs: ProjectRuns) async -> Bool {
+    private func runFirst(_ label: String?, runs: ProjectRuns, reveal: Bool) async -> Bool {
         guard let label else { return true }
         guard let task = runs.configurations.first(where: { $0.source == .vscode && $0.name == label }) else {
             let run = DebugRun(configuration: nil, name: label)
@@ -481,7 +481,7 @@ final class ProjectDebugger {
             shownSessionID = run.id
             return false
         }
-        runs.run(task)
+        runs.run(task, reveal: reveal)
         guard let session = runs.session(for: task) else { return false }
         while session.state == .running {
             do { try await Task.sleep(for: .milliseconds(200)) }
@@ -1112,10 +1112,8 @@ struct AgentDebugController: DebugController {
     }
 
     @MainActor func start(_ target: DebugTarget) async throws -> String {
-        runs.panelTab = .debug
-        runs.showsPanel = true
         let run = switch target {
-        case .configuration(let name): try await debugger.launch(name, runs: runs)
+        case .configuration(let name): try await debugger.launch(name, runs: runs, reveal: false)
         case .entry(let file, let function): try await debugger.launchEntry(file: file, function: function)
         case .xcode(let folder, let scheme, let simulator): try debugger.launchXcode(folder: folder, scheme: scheme, simulator: simulator)
         case .android(let folder, let device): try debugger.launchAndroid(folder: folder, device: device)

@@ -40,7 +40,7 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
 
 @Test func gitHubToolsAreReadOnly() {
     let tools = GitHubTools(token: "").tools
-    #expect(tools.map(\.name) == ["github_ci_status", "github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs", "github_releases", "github_job_log", "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments"])
+    #expect(tools.map(\.name) == ["github_ci_status", "github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs", "github_releases", "github_job_log", "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments", "github_review_threads", "github_review_status"])
     #expect(tools.allSatisfy { $0.annotations.readOnlyHint == true })
     for name in ["github_ci_errors", "github_slow_jobs", "github_ci_stats", "github_runs"] {
         guard case .object(let schema)? = tools.first(where: { $0.name == name })?.inputSchema, case .object(let properties)? = schema["properties"] else {

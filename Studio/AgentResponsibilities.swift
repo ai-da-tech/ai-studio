@@ -123,6 +123,9 @@ private struct AgentActionPicker: View {
         switch action {
         case .delegation: "Subtasks"
         case .review: "MR and PR approvals"
+        case .merge: "Merge and auto-merge (always confirm)"
+        case .pipeline: "Retry or cancel CI"
+        case .release: "Publish tags and releases"
         case .tracker: "Tracker updates"
         case .infrastructure: "Infrastructure"
         case .commands: "Shell commands"

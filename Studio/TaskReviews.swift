@@ -14,7 +14,8 @@ struct TaskReviews: View {
             if case .published(_, _, let url) = $0.kind { return url }
             return nil
         }
-        return (published + [task.source.url].compactMap { $0 }).filter { seen.insert($0).inserted }.compactMap(TaskReviewLink.init)
+        let links = [workspace.deliveryCycles[task.id]?.link?.url, task.source.url].compactMap { $0 }
+        return (published + links).filter { seen.insert($0).inserted }.compactMap(TaskReviewLink.init)
     }
 
     var body: some View {
@@ -43,6 +44,23 @@ private struct ReviewInspector: View {
     @State private var reviewedSHA: String?
     @State private var confirming = false
     @State private var page = 1
+    @State private var status = ""
+    @State private var annotated: String?
+    @State private var runs: [ReviewReport.Run] = []
+    @State private var pending: Write?
+    @State private var showThreads = true
+
+    private struct Write: Identifiable {
+        let id = UUID()
+        let server: String
+        let name: String
+        let arguments: [String: JSONValue]
+        let target: String
+    }
+
+    private var prefix: String { link.gitLab ? "gitlab_" : "github_" }
+    private var merge: String { link.gitLab ? "gitlab_merge_merge_request" : "github_merge_pull_request" }
+    private var ci: String { link.gitLab ? "gitlab_pipeline_status" : "github_ci_status" }
 
     private var server: String? {
         let matches = workspace.mcp.servers.filter(link.matches)
@@ -60,21 +78,45 @@ private struct ReviewInspector: View {
         VStack(alignment: .leading, spacing: 12) {
             Link(link.url.absoluteString, destination: link.url).lineLimit(1)
             if let server {
-                Text(verbatim: server).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(verbatim: server).foregroundStyle(.secondary)
+                    Text(verbatim: status).lineLimit(2).textSelection(.enabled)
+                    Spacer()
+                    Button("Refresh status", systemImage: "arrow.clockwise") { Task { await refresh() } }
+                }.font(.caption)
                 HStack {
                     Button("Overview") { read(link.gitLab ? "gitlab_get_merge_request" : "github_get_pull_request") }
                     Button("Changes") { read(link.gitLab ? "gitlab_merge_request_diff" : "github_pull_request_files", diff: true) }
                     Button("Comments") { read(link.gitLab ? "gitlab_get_merge_request" : "github_pull_request_comments") }
-                    Button("CI") { read(link.gitLab ? "gitlab_pipeline_status" : "github_ci_status") }
+                    Button("CI") { read(ci) }
+                    if annotated != nil { Toggle("Inline discussions", isOn: $showThreads).toggleStyle(.checkbox) }
                     if !link.gitLab {
                         Stepper("Page \(page)", value: $page, in: 1...100)
-                            .onChange(of: page) { reviewedSHA = nil; output = ""; showsCI = false }
+                            .onChange(of: page) { reviewedSHA = nil; output = ""; showsCI = false; annotated = nil; runs = [] }
                     }
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
                 }
+                if showsCI && !runs.isEmpty {
+                    ScrollView(.horizontal) {
+                        HStack {
+                            ForEach(runs) { run in
+                                let action = prefix + (run.failed ? "retry_failed_jobs" : "cancel_pipeline")
+                                if (run.failed || run.active) && tool(action) != nil {
+                                    Button {
+                                        pending = Write(server: server, name: action,
+                                            arguments: [link.gitLab ? "pipeline_id" : "run_id": .number(Double(run.id))], target: run.label)
+                                    } label: {
+                                        Label(run.label, systemImage: run.failed ? "arrow.clockwise" : "stop.circle")
+                                    }
+                                    .help(run.failed ? "Retry failed jobs" : "Cancel pipeline")
+                                } else { Text(verbatim: run.label) }
+                            }
+                        }
+                    }.font(.caption)
+                }
                 ScrollView {
-                    Text(verbatim: output).font(.system(.callout, design: .monospaced))
+                    Text(verbatim: showThreads ? annotated ?? output : output).font(.system(.callout, design: .monospaced))
                         .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(10).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
@@ -96,6 +138,18 @@ private struct ReviewInspector: View {
                 if reviewedSHA != nil {
                     Button("Add training example…") { addingExample = true }
                 }
+                if let sha = reviewedSHA, let server, tool(merge) != nil {
+                    Menu("Merge…") {
+                        Button("Merge") { prepareMerge(server, sha, method: nil) }
+                        if !link.gitLab {
+                            Button("Squash") { prepareMerge(server, sha, method: "squash") }
+                            Button("Rebase") { prepareMerge(server, sha, method: "rebase") }
+                        }
+                        if tool(prefix + "enable_auto_merge") != nil {
+                            Button("Enable auto-merge") { prepareMerge(server, sha, method: "auto") }
+                        }
+                    }.fixedSize()
+                }
                 if let sha = reviewedSHA, tool(approval) != nil {
                     Text(verbatim: String(sha.prefix(12))).font(.caption.monospaced())
                     Button("Approve…") { confirming = true }
@@ -107,7 +161,72 @@ private struct ReviewInspector: View {
         }
         .padding(18).frame(width: 720, height: 560).disabled(busy)
         .sheet(isPresented: $addingExample) { ReviewExampleSheet(diff: output, gitLab: link.gitLab) }
-        .task { await workspace.mcp.ready() }
+        .task {
+            await workspace.mcp.ready()
+            await refresh()
+            while workspace.deliveryCycles[task.id]?.phase == .confirmation,
+                  workspace.deliveryCycles[task.id]?.link == link {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if !busy { await refresh() }
+            }
+        }
+        .alert("Confirm repository action", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { action in
+            Button("Confirm", role: .destructive) { execute(action) }
+            Button("Cancel", role: .cancel) {}
+        } message: { action in
+            Text(verbatim: [link.url.absoluteString, action.server, action.name, action.target].joined(separator: "\n"))
+        }
+    }
+
+    private func prepareMerge(_ server: String, _ sha: String, method: String?) {
+        var args: [String: JSONValue] = ["sha": .string(sha), link.gitLab ? "iid" : "pull_request": .number(Double(link.number))]
+        if let method, method != "auto" { args["merge_method"] = .string(method) }
+        pending = Write(server: server, name: method == "auto" ? prefix + "enable_auto_merge" : merge,
+                        arguments: args, target: (method ?? "merge") + "\n" + sha)
+    }
+
+    private func execute(_ action: Write) {
+        guard !busy, server == action.server, let operation = tool(action.name), operation.spec.risk == .external,
+              [merge, prefix + "enable_auto_merge", prefix + "retry_failed_jobs", prefix + "cancel_pipeline"].contains(action.name) else {
+            output = ReviewFailure.unavailable.localizedDescription
+            return
+        }
+        var args = action.arguments
+        args[link.gitLab ? "project" : "repo"] = .string(link.repository)
+        busy = true
+        reviewedSHA = nil
+        annotated = nil
+        runs = []
+        Task {
+            defer { busy = false }
+            do {
+                let result = try await operation.call(.object(args))
+                output = result.content
+                if showsCI && !result.isError {
+                    let report = try await invoke(ci)
+                    runs = ReviewReport.runs(try JSONValue(json: Data(report.utf8)))
+                    output += "\n\n" + report
+                }
+            } catch { output = error.localizedDescription }
+            await refresh()
+        }
+    }
+
+    private func refresh() async {
+        let name = prefix + "review_status"
+        guard tool(name) != nil else { return }
+        do {
+            let raw = try await invoke(name)
+            let state = try JSONValue(json: Data(raw.utf8))
+            status = ReviewReport.summary(state)
+            if let remaining = state["approvals"]?["approvals_left"]?.intValue {
+                status += " · " + String(localized: "Approvals remaining: \(remaining)")
+            }
+            if state["has_conflicts"] == .bool(true) { status += " · " + String(localized: "Merge conflicts") }
+            if state["merged"] == .bool(true) || state["state"]?.stringValue == "merged" {
+                workspace.deliveryMerged(link, task: task)
+            }
+        } catch { status = error.localizedDescription }
     }
 
     private func invoke(_ name: String, sha: String? = nil) async throws -> String {
@@ -132,6 +251,8 @@ private struct ReviewInspector: View {
     }
 
     private func read(_ name: String, diff: Bool = false) {
+        annotated = nil
+        runs = []
         showsCI = false
         reviewedSHA = nil
         busy = true
@@ -141,6 +262,7 @@ private struct ReviewInspector: View {
                 let before = diff ? try await head() : nil
                 output = try await invoke(name)
                 showsCI = name == "github_ci_status" || name == "gitlab_pipeline_status"
+                if showsCI, let value = try? JSONValue(json: Data(output.utf8)) { runs = ReviewReport.runs(value) }
                 if let before {
                     let after = try await head()
                     guard before.sha == after.sha else { throw ReviewFailure.unavailable }
@@ -159,6 +281,11 @@ private struct ReviewInspector: View {
                             output = files.map { ($0["filename"]?.stringValue ?? "") + "\n" + ($0["patch"]?.stringValue ?? "") }.joined(separator: "\n\n")
                         }
                     }
+                    if reviewedSHA != nil, let raw = try? await invoke(prefix + "review_threads"),
+                       let threads = try? JSONValue(json: Data(raw.utf8)) {
+                        let text = ReviewReport.annotatedDiff(output, threads: threads)
+                        if text != output { annotated = text }
+                    }
                     if reviewedSHA == nil {
                         output = String(localized: "Incomplete diff. Review and approve on the original site.") + "\n\n" + output
                     }
@@ -168,12 +295,14 @@ private struct ReviewInspector: View {
     }
 
     private func submit(_ sha: String) {
+        annotated = nil
         busy = true
         reviewedSHA = nil
         Task {
             defer { busy = false }
             do { output = try await invoke(approval, sha: sha) }
             catch { output = error.localizedDescription }
+            await refresh()
         }
     }
 

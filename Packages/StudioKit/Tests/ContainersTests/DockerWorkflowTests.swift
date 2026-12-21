@@ -4,6 +4,30 @@ import Testing
 @testable import Containers
 
 @Suite struct DockerWorkflowTests {
+    @Test func explicitStartRecoversOnlyTheSelectedEngine() async throws {
+        actor Engine: DockerTransport {
+            var starts = 0
+            func start() { starts += 1 }
+            func send(_ method: String, _ path: String, body: Data?) async throws -> (status: Int, body: Data) {
+                guard starts > 0 else { throw EngineError("Stopped") }
+                return (200, Data(#"{"Version":"28"}"#.utf8))
+            }
+        }
+        let main = Engine(), intel = Engine()
+        let tools = DockerTools(api: DockerAPI(transport: intel)).managedTools(engineName: "Intel x86_64") { await intel.start() }
+        let status = try #require(tools.first { $0.spec.name == "docker_engine_status" })
+        let start = try #require(tools.first { $0.spec.name == "docker_engine_start" })
+        let before = try await status.call(.object([:]))
+        #expect(before.isError && before.content.contains("Intel x86_64") && before.content.contains("docker_engine_start"))
+        #expect(start.spec.alwaysAsks && start.spec.description.contains("Intel x86_64"))
+        #expect(await intel.starts == 0)
+        _ = try await start.call(.object([:]))
+        _ = try await start.call(.object([:]))
+        #expect(try await !status.call(.object([:])).isError)
+        #expect(await intel.starts == 1)
+        #expect(await main.starts == 0)
+    }
+
     @Test func discoveryDoesNotProbeAndGuidanceArrivesOnDemand() async throws {
         let transport = FakeDocker(["GET /version": (200, #"{"Version":"28"}"#)])
         let tools = DockerTools(api: DockerAPI(transport: transport)).managedTools(allowsStart: false) {

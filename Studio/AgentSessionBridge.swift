@@ -42,7 +42,9 @@ extension AgentSession {
     /// Share descriptions across clients. Calls still resolve the current tool and check permissions each time.
     private func listedTools() -> [ToolSpec] {
         guard let token = bridgeToken else { return [] }
-        if let bridgeSpecs { return bridgeSpecs }
+        let engine = UserDefaults.standard.string(forKey: "ContainersEngine") ?? ""
+        if let bridgeSpecs, bridgeEngine == engine { return bridgeSpecs }
+        bridgeEngine = engine
         let specs = withObservationTracking {
             bridgedTools().map(\.spec)
         } onChange: { [weak self] in
@@ -91,6 +93,12 @@ extension AgentSession {
     static let programsOwn: Set<String> = HostTools.names
 
     func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        if name.hasPrefix("docker_"), let bridgeEngine,
+           bridgeEngine != (UserDefaults.standard.string(forKey: "ContainersEngine") ?? "") {
+            bridgeSpecs = nil
+            if let bridgeToken { ToolBridge.shared.toolsChanged(bridgeToken) }
+            return ToolResult("The selected container engine changed. Refresh the tool list and check docker_engine_status before continuing.", isError: true)
+        }
         guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
             return ToolResult("There is no tool named \(name) here.", isError: true)
         }

@@ -1,8 +1,7 @@
 import AgentKit
 import Foundation
 
-/// What agents may do with a project's runs; the app's run panel does it, so the user sees every run an agent
-/// starts.
+/// Agent runs keep their output in the project's run sessions without opening the panel.
 public protocol RunController: Sendable {
     func configurations() async -> [RunConfiguration]
     /// Starts a configuration by name, or the one already running restarts.
@@ -145,7 +144,7 @@ private struct ListRuns: AgentKit.Tool {
 private struct StartRun: AgentKit.Tool {
     let tools: RunTools
     var spec: ToolSpec {
-        let description = "Run one of the project's run configurations by the name list_run_configurations gives, in the run panel the user sees. Waits up to wait_seconds (30 when left out) and returns its output; a server keeps running — read it later with read_run_output, end it with stop_run."
+        let description = "Run a project configuration in the background by name. Waits up to wait_seconds (30 by default) and returns its output. Use read_run_output or stop_run for a running server."
         let schema: JSONValue = .object([
             "type": .string("object"),
             "properties": .object([

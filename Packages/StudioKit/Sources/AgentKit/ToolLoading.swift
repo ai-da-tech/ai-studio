@@ -24,6 +24,9 @@ public enum ToolLoading {
     their tools are available. Routine source edits, native builds, tests, Git operations and app releases \
     require no service checks unless a requested step depends on one. Use the project's tools for service \
     operations. Never substitute shell commands, install clients, seek credentials or switch engines or targets. \
+    For container isolation, recovery or integration tests, discover the built-in docker_* tools first. \
+    Check the selected engine through its status tool before reporting it unavailable. Request its approved \
+    start if needed, then verify readiness. A missing terminal client does not indicate engine state. \
     If a necessary tool is missing, ask the user.
     """
 

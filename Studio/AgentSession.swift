@@ -569,7 +569,7 @@ final class AgentSession {
             return [ExternalEngineNotice()]
         }
         let docker = DockerTools(api: DockerAPI(socket: socket))
-        var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main", allowsStart: service.startup.automatic()) {
+        var result = docker.managedTools(engineName: intel ? "Intel x86_64" : "main", allowsStart: true) {
             try await service.startForAgent()
         }
         if let location = place(), location.host is LocalHost, location.folder.hasPrefix("/") {
@@ -1282,6 +1282,7 @@ final class AgentSession {
     func closeExternal() {
         if let bridgeToken { ToolBridge.shared.unregister(bridgeToken) }
         bridgeToken = nil
+        bridgeEngine = nil
         bridgeSpecs = nil
         if let external { Task { await external.close() } }
         toolsRelay?.stop()
@@ -1399,6 +1400,7 @@ final class AgentSession {
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
     var bridgeToken: String?
     @ObservationIgnored var bridgeSpecs: [ToolSpec]?
+    @ObservationIgnored var bridgeEngine: String?
     /// The relay carrying AI Studio's tools to a project's host elsewhere, kept while the agent's program runs there.
     var toolsRelay: HostSocketRelay?
     /// Why the program on the project's host was started without AI Studio's tools, to say in its turn.

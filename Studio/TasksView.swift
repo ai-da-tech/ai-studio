@@ -245,20 +245,18 @@ struct TaskDetail: View {
     /// The task's conversation, under its history.
     private var conversation: some View {
         let comments = laterComments
+        let children = workspace.subtasks(of: task.id)
         return ChatView(session: session, agents: workspace.agents, send: { workspace.ask($0, files: $1, about: task) },
                  startSubtask: { workspace.startSubtask($0, files: $1, of: task) },
-                 subtasks: workspace.subtasks(of: task.id).map { subtask in
+                 subtasks: children.map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
                  }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
                  afterTurn: { start, end in self.comments(comments, from: start, until: end) }) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = session.completedKeys
-            let later = Set(comments.map(\.id))
-            TaskTimeline(task: task, entries: TaskTimeline.collapsingStatusFlips((workspace.entries[task.id] ?? []).filter { entry in
-                guard case .turn(_, let prompt, let answer, _, _, _) = entry.kind else { return !later.contains(entry.id) }
-                return !live.contains(ChatList.KeptKey(prompt: prompt, answer: answer))
-            }), subtasks: workspace.subtasks(of: task.id), parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
+            TaskTimeline(task: task, entries: TaskTimeline.timeline(workspace.entries[task.id] ?? [], live: live, since: session.firstQuestionAt),
+                         subtasks: children, parent: task.parentID.flatMap(workspace.task), open: open, workspace: workspace,
                          tracker: tracker) { addingSubtask = true }
                 .equatable()
         }
@@ -279,7 +277,8 @@ struct TaskDetail: View {
 
     /// The comments that came after the turn and before the next one.
     private func comments(_ entries: [TaskEntry], from start: Date, until next: Date?) -> AnyView? {
-        let shown = entries.filter { entry in entry.at >= start && next.map { entry.at < $0 } ?? true }
+        guard !entries.isEmpty else { return nil }
+        let shown = entries.drop(while: { $0.at < start }).prefix { entry in next.map { entry.at < $0 } ?? true }
         guard !shown.isEmpty else { return nil }
         return AnyView(VStack(alignment: .leading, spacing: 22) {
             ForEach(shown) { entry in
@@ -691,11 +690,22 @@ private struct TaskTimeline: View, Equatable {
 
     /// Of statuses that follow one another with nothing between — Running, Waiting, Running as an agent asks and is
     /// answered — only the last is shown: the pairs flooded the history.
-    static func collapsingStatusFlips(_ entries: [TaskEntry]) -> [TaskEntry] {
-        entries.enumerated().filter { index, entry in
-            guard case .status = entry.kind, entries.indices.contains(index + 1), case .status = entries[index + 1].kind else { return true }
-            return false
-        }.map(\.element)
+    static func timeline(_ entries: [TaskEntry], live: Set<ChatList.KeptKey>, since: Date?) -> [TaskEntry] {
+        var kept: [TaskEntry] = []
+        kept.reserveCapacity(entries.count)
+        for entry in entries {
+            switch entry.kind {
+            case .turn(_, let prompt, let answer, _, _, _) where !live.isEmpty:
+                if live.contains(ChatList.KeptKey(prompt: prompt, answer: answer)) { continue }
+            case .trackerComment:
+                if let since, entry.at >= since { continue }
+            case .status:
+                if case .status = kept.last?.kind { kept.removeLast() }
+            default: break
+            }
+            kept.append(entry)
+        }
+        return kept
     }
 
     /// The entries drawn: those that fit, and the earlier ones asked for.

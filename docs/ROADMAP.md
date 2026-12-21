@@ -362,6 +362,10 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Run a sequence of reviewed handovers with reusable project templates and explicit stage acceptance.
 - [x] Save selected answers as categorized project notes and search the notes from a task.
 - [x] Inspect linked GitHub and GitLab reviews, inspect CI and ask an agent for analysis. Require confirmation and pin approvals to a revision.
+- [x] Manage review threads, reviewers, request state, CI retries and cancellation, tags, releases and automatic merging on both Git hosts. Confirm merges from the reviewed diff.
+- [x] Offer an optional development and review cycle with bounded fixes, user-confirmed merging and a read-only release check.
+- [x] Keep agent runs and debugger pre-launch tasks in the background. Offer Git below the editor in all layouts.
+- [x] Expose the selected built-in container engine for isolation tests and require separate consent for an agent-requested start.
 - [x] Add opt-in responsiveness diagnostics, read-only Prometheus, Grafana and Sentry tools, table column comparisons and Kubernetes deployment image and replica comparisons.
 - [x] Queue reviewed repositories in the publication window, show per-repository results and resume failed pushes or review requests while the window stays open.
 - [x] Apply the strictest shared, project and environment rule to Studio-mediated actions on local, SSH and sandbox projects.

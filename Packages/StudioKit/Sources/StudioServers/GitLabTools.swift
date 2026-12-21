@@ -137,7 +137,7 @@ public struct GitLabTools: Sendable {
                      annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
             ]
         }
-        return tools
+        return tools + ForgeAction.tools(gitLab: true, writes: allowsWrites)
     }
 
     public func call(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
@@ -153,6 +153,9 @@ public struct GitLabTools: Sendable {
     typealias JSON = [String: Any]
 
     private func answer(_ name: String, _ arguments: [String: Value]) async throws -> Any {
+        if let action = ForgeAction.lookup(name, gitLab: true, writes: allowsWrites) {
+            return try await perform(action, Arguments(arguments))
+        }
         func text(_ key: String) -> String? {
             let value = arguments[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
             return value?.isEmpty == false ? value : nil
@@ -347,8 +350,9 @@ public struct GitLabTools: Sendable {
     }
 
     func request(_ method: String, _ path: String, query: [String: String] = [:], body: JSON? = nil,
-                 headers: [String: String] = [:]) async throws -> Data {
-        guard var components = URLComponents(string: base.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
+                 headers: [String: String] = [:], pinned: Bool = false) async throws -> Data {
+        let root = path == "graphql" ? base.deletingLastPathComponent() : base
+        guard var components = URLComponents(string: root.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
         // Escaped as GitLab reads them: a `+` left bare is a space to it, and `v1.2.3+45` would match no tag.
         if !query.isEmpty { components.percentEncodedQuery = Self.query(query) }
         guard components.url != nil else { throw KafkaTools.Problem("Bad path \(path).") }
@@ -362,7 +366,7 @@ public struct GitLabTools: Sendable {
         let approving = method == "POST" && path.hasSuffix("/approve")
         let creatingMR = method == "POST" && path.hasSuffix("/merge_requests")
         let merging = method == "PUT" && path.hasSuffix("/merge")
-        let fixedAccount = approving || creatingMR || merging
+        let fixedAccount = pinned || method != "GET"
         var data = Data(), status = 0
         // The token, then git's sign-in for the host: the next is tried when GitLab turns one down.
         while true {

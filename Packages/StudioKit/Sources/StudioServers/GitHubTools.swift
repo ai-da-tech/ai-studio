@@ -192,7 +192,7 @@ public struct GitHubTools: Sendable {
                 annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)
             ))
         }
-        return tools
+        return tools + ForgeAction.tools(gitLab: false, writes: allowsWrites)
     }
 
     public func call(_ name: String, _ arguments: [String: Value]) async -> CallTool.Result {
@@ -205,7 +205,10 @@ public struct GitHubTools: Sendable {
     }
 
     private func answer(_ name: String, _ args: Arguments) async throws -> Any {
-        switch name {
+        if let action = ForgeAction.lookup(name, gitLab: false, writes: allowsWrites) {
+            return try await perform(action, args)
+        }
+        return switch name {
         case "github_create_pull_request" where allowsWrites: try await createPullRequest(args)
         case "github_merge_pull_request" where allowsWrites: try await merge(args)
         case "github_approve_pull_request" where allowsApprovals: try await approve(args)
@@ -254,7 +257,7 @@ public struct GitHubTools: Sendable {
         return result
     }
 
-    private func reviewedPullRequest(_ args: Arguments) throws -> (String, Int, String) {
+    func reviewedPullRequest(_ args: Arguments) throws -> (String, Int, String) {
         let repo = try repository(args)
         let value = args.values["pull_request"]
         guard let number = value?.intValue ?? value?.doubleValue.flatMap({ Int(exactly: $0) }), number > 0 else {
@@ -760,7 +763,7 @@ public struct GitHubTools: Sendable {
         }
         let name = given.contains("://") || given.hasPrefix("git@") ? GitSignIn.repository(ofRemote: given) ?? given : given
         let parts = name.split(separator: "/")
-        guard parts.count == 2 else { throw KafkaTools.Problem("Give repo as owner/name, such as octo-org/app; \(given) isn't one.") }
+        guard parts.count == 2, !parts.contains("."), !parts.contains("..") else { throw KafkaTools.Problem("Give repo as owner/name, such as octo-org/app; \(given) isn't one.") }
         return parts.map { GitLabTools.segment(String($0)) }.joined(separator: "/")
     }
 
@@ -858,7 +861,8 @@ public struct GitHubTools: Sendable {
     /// Reads can fall back to another token. Writes and approval checks stay on one account and reject redirects.
     func send(_ path: String, query: [String: String] = [:], following: Bool = true,
               account: Credentials.Way? = nil, payload: Data? = nil, method: String = "POST") async throws -> (Data, HTTPURLResponse) {
-        guard var components = URLComponents(string: api.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
+        let root = path == "graphql" && api.path.hasSuffix("/v3") ? api.deletingLastPathComponent() : api
+        guard var components = URLComponents(string: root.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
         if !query.isEmpty { components.percentEncodedQuery = GitLabTools.query(query) }
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
         var request = URLRequest(url: url)
@@ -877,8 +881,12 @@ public struct GitHubTools: Sendable {
             let (data, response) = try await fetch(request, following: following && account == nil)
             if account != nil {
                 if response.statusCode == 401 || response.statusCode == 403 && response.value(forHTTPHeaderField: "x-ratelimit-remaining") != "0" {
-                    let permission = request.httpMethod == "PUT" ? "Contents" : "Pull requests"
-                    throw KafkaTools.Problem("GitHub refused the request (\(response.statusCode)). Check the signed-in account’s \(permission) write access.")
+                    let permission: String
+                    if path.contains("/actions/runs/") { permission = "Actions write access" }
+                    else if path.contains("/git/") || path.hasSuffix("/releases") || path.hasSuffix("/merge") { permission = "Contents write access" }
+                    else if path == "graphql" { permission = "GraphQL permissions for this repository" }
+                    else { permission = "Pull requests write access" }
+                    throw KafkaTools.Problem("GitHub refused the request (\(response.statusCode)). Check the signed-in account’s \(permission).")
                 }
                 guard (200..<300).contains(response.statusCode) else { throw problem(response, data, path: path, signedIn: true) }
                 return (data, response)

@@ -7,6 +7,7 @@ struct TaskWorkflowSheet: View {
     let workspace: TaskWorkspace
     @Environment(\.dismiss) private var dismiss
     @State private var flow: TaskWorkflow
+    @State private var startsDelivery = false
     @AppStorage private var saved: Data
     @AppStorage private var template: Data
 
@@ -29,6 +30,37 @@ struct TaskWorkflowSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Task workflow").font(.title2.bold())
             Text(verbatim: task.title).foregroundStyle(.secondary).lineLimit(2)
+            if task.parentID == nil {
+                if let cycle = workspace.deliveryCycles[task.id] {
+                    HStack {
+                        if let worker = cycle.agent {
+                            Text(verbatim: "@" + worker + " · \(cycle.fixes)/2")
+                        } else if cycle.phase == .confirmation {
+                            Text("Review the diff and confirm the merge in Code review.")
+                        } else if cycle.phase == .finished {
+                            Text("Release check completed")
+                        } else { Text("Automatic handoff stopped") }
+                        Spacer()
+                        Button("End automatic handoffs") { workspace.deliveryCycles[task.id] = nil }
+                    }
+                } else {
+                    Button("Develop, review and track release…") { startsDelivery = true }
+                        .disabled(busy || task.status == .done || !flow.stages.isEmpty || workspace.leadID == nil ||
+                                  !Set(["dev", "review", "devops"]).isSubset(of: Set(agents)))
+                        .help("Requires a lead, @dev, @review and @devops, and an empty workflow.")
+                        .confirmationDialog("Start automatic handoffs?", isPresented: $startsDelivery) {
+                            Button("Start") {
+                                guard let lead = workspace.leadID else { return }
+                                let cycle = DeliveryCycle(lead: lead)
+                                workspace.deliveryCycles[task.id] = cycle
+                                workspace.runDeliveryStage(task, cycle: cycle)
+                                dismiss()
+                            }
+                        } message: {
+                            Text("Open a PR or MR, review CI and allow up to two fixes. You confirm the merge. Then check release and deployment status without publishing.")
+                        }
+                }
+            }
             HStack {
                 Menu("Templates") {
                     Button("Develop and review") {
@@ -62,7 +94,7 @@ struct TaskWorkflowSheet: View {
                     flow.stages.append(.init(agent: agents.first ?? "", instructions: ""))
                 }
             }
-            .disabled(busy)
+            .disabled(busy || workspace.deliveryCycles[task.id] != nil)
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach($flow.stages) { $stage in

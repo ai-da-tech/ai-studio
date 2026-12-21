@@ -102,6 +102,7 @@ package enum Variables {
     package static func expand(_ text: String, workspace: String) -> String {
         guard text.contains("${") else { return text }
         var result = text
+            .replacingOccurrences(of: "${workspaceFolder:\((workspace as NSString).lastPathComponent)}", with: workspace)
             .replacingOccurrences(of: "${workspaceFolder}", with: workspace)
             .replacingOccurrences(of: "${workspaceRoot}", with: workspace)
             .replacingOccurrences(of: "${workspaceFolderBasename}", with: (workspace as NSString).lastPathComponent)

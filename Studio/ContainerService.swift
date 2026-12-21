@@ -112,10 +112,12 @@ final class ContainerService {
         case .failed(let reason): throw EngineError(reason)
         case .notInstalled: throw EngineError("Install AI Studio’s engine in Components, then retry docker_engine_start.")
         case .stopped, .notCreated:
-            guard startup.allowsStart(manual: false, quitting: quitting) else {
-                throw EngineError(String(localized: "Manual startup is enabled. Ask the user to start the engine in Containers."))
+            // This action has a one-time user approval, independent of automatic startup at launch.
+            guard !quitting else { throw CancellationError() }
+            if isIntel, LimaDockerEngine.qemu == nil || (engine as? LimaDockerEngine)?.isReady == false {
+                throw EngineError("Finish setting up the Intel engine in Containers before starting it.")
             }
-            await start(manual: false)
+            await start(manual: true)
         }
         if let problem { throw EngineError(problem) }
     }

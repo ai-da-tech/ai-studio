@@ -17,6 +17,10 @@ enum AgentProductNote {
         for tool in tools {
             let name = tool.spec.name
             let source = (tool as? MCPTool)?.server
+            if source == nil, name == "docker_engine_status" {
+                add("For container-dependent tests only, use AI Studio’s built-in engine", name)
+                continue
+            }
             guard !ToolLoading.isService(server: source ?? "", tool: name) else { continue }
             if let server = source {
                 add("The project's MCP server “\(server)”" + (what(server: server, tool: name).map { " — " + $0 } ?? ""), name)

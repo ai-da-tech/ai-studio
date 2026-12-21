@@ -199,7 +199,7 @@ extension ProjectView {
 
     /// ⌘9: Git's tab among the code's; again, back to the file it was opened over.
     func toggleGit() {
-        if codeLayout == .ide, gitDockOpen, !mode.isResource {
+        if gitDockOpen, !mode.isResource {
             gitDockOpen = false
         } else if workspace.git.showsPage, shownTab == .git {
             returnToCode()
@@ -222,7 +222,7 @@ extension ProjectView {
         if layout == .modes || mode.isResource { mode = layout == .modes ? .editor : modeBeforeGit }
         if mode.isResource { mode = Self.home }
         if let part { workspace.git.part = part }
-        if codeLayout == .ide {
+        if codeLayout == .ide || gitDockOpen {
             if activeTab == .git || activeTab == .tasks { activeTab = fileToShow.map(Tab.file) ?? .tasks }
             workspace.runs.showsPanel = false
             gitDockOpen = true

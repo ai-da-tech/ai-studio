@@ -169,19 +169,21 @@ final class ProjectRuns {
     var macCopy: (@Sendable (String) async throws -> String)?
 
     /// Runs a configuration in its own session; one already running is restarted there.
-    func run(_ configuration: RunConfiguration) {
-        // A Flutter app of a project elsewhere on a device of this Mac's runs from a copy here.
-        if let macCopy, configuration.goesToMacDevice,
-           let repository = folders.first(where: { RepositoryScope.contains($0, configuration.folder) }) ?? folders.first {
-            let session = self.session(for: configuration) ?? {
-                let new = RunSession(configuration: configuration)
-                sessions.append(new)
-                return new
-            }()
+    func run(_ configuration: RunConfiguration, reveal: Bool = true) {
+        let session = self.session(for: configuration) ?? {
+            let new = RunSession(configuration: configuration)
+            sessions.append(new)
+            return new
+        }()
+        if reveal {
             chosenID = configuration.id
             shownSessionID = session.id
             showsPanel = true
             panelTab = .run
+        }
+        // A Flutter app of a project elsewhere on a device of this Mac's runs from a copy here.
+        if let macCopy, configuration.goesToMacDevice,
+           let repository = folders.first(where: { RepositoryScope.contains($0, configuration.folder) }) ?? folders.first {
             let host = self.host
             session.prepare(String(localized: "Bringing the working copy to this Mac…")) {
                 let copy = try await macCopy(repository)
@@ -193,15 +195,6 @@ final class ProjectRuns {
             }
             return
         }
-        chosenID = configuration.id
-        let session = self.session(for: configuration) ?? {
-            let new = RunSession(configuration: configuration)
-            sessions.append(new)
-            return new
-        }()
-        shownSessionID = session.id
-        showsPanel = true
-        panelTab = .run
         // Docker's plugins the run uses and docker lacks — compose, buildx — are installed first, on this Mac.
         let missing = host is LocalHost ? DockerPlugins.needed(by: configuration.script).filter { DockerPlugins.found($0) == nil } : []
         // A credential helper docker's config names and that is gone — Docker Desktop's, once it is removed —
@@ -557,7 +550,7 @@ struct AgentRunController: RunController {
             guard let configuration = runs.configuration(named: name) else {
                 throw HostFailure("There is no run configuration “\(name)”; list_run_configurations gives their names.")
             }
-            runs.run(configuration)
+            runs.run(configuration, reveal: false)
         }
     }
 

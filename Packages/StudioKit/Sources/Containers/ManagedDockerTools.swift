@@ -14,7 +14,7 @@ extension DockerTools {
     /// Registration never probes or starts the VM. Only the explicit start tool may change its state.
     public func managedTools(engineName: String = "default", allowsStart: Bool = true, start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
         var managed: [any Tool] = [Status(api: api, engineName: engineName, allowsStart: allowsStart)]
-        if allowsStart { managed.append(Start(api: api, start: start)) }
+        if allowsStart { managed.append(Start(api: api, start: start, engineName: engineName)) }
         return managed + [Images(api: api), Pull(api: api), Run(api: api)] + tools + resourceTools
     }
 
@@ -23,7 +23,7 @@ extension DockerTools {
         let engineName: String
         let allowsStart: Bool
         var spec: ToolSpec { ToolSpec(name: "docker_engine_status",
-                            description: "Only for a required local container operation on this Mac, check this first. Never probe for routine builds, tests or releases. Read-only, no startup. Target: \(engineName).",
+                            description: "Check first for container-dependent operations, including isolation and recovery tests. Skip unrelated native tests, builds and releases. Read-only, no startup. Target: \(engineName).",
                             risk: .read) }
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
@@ -42,9 +42,10 @@ extension DockerTools {
     private struct Start: Tool {
         let api: DockerAPI
         let start: @Sendable () async throws -> Void
-        let spec = ToolSpec(name: "docker_engine_start",
-                            description: "Starts AI Studio’s Docker Engine on this Mac, creating its local VM on first use. Waits for the API without changing the terminal’s Docker context.",
-                            risk: .write, alwaysAsks: true)
+        let engineName: String
+        var spec: ToolSpec { ToolSpec(name: "docker_engine_start",
+                            description: "Request one-time approval to start AI Studio’s \(engineName) engine, creating its VM on first use. Leaves automatic startup and terminal context unchanged.",
+                            risk: .write, alwaysAsks: true) }
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
             if let version = try? await api.probe() {

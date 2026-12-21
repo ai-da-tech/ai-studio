@@ -2,6 +2,29 @@ import AgentKit
 import Foundation
 import Testing
 
+@Test func forgeRestrictionsRequireConsentAndPreserveExternalDenials() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    for name in ["gitlab_merge_merge_request", "github_merge_pull_request", "github_enable_auto_merge"] {
+        let spec = ToolSpec(name: "mcp__team__" + name, description: "", risk: .external)
+        #expect(AgentAction.restriction(for: spec, handle: "dev", project: nil, defaults: defaults) == .ask)
+        defaults.set("deny", forKey: AgentAction.external.key("dev"))
+        #expect(AgentAction.restriction(for: spec, handle: "dev", project: nil, defaults: defaults) == .deny)
+        defaults.removeObject(forKey: AgentAction.external.key("dev"))
+    }
+}
+
+@Test func engineStartupRequiresOneTimeConsentEvenWhenNoRuleWasConfigured() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let spec = ToolSpec(name: "docker_engine_start", description: "", risk: .write, alwaysAsks: true)
+    #expect(AgentAction.restriction(for: spec, handle: "dev", project: nil, defaults: defaults) == .ask)
+    defaults.set("deny", forKey: AgentAction.infrastructure.key("dev"))
+    #expect(AgentAction.restriction(for: spec, handle: "dev", project: nil, defaults: defaults) == .deny)
+}
+
 @Test func restrictionsAreScopedAndCannotLoosenSharedRules() throws {
     let suite = UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))

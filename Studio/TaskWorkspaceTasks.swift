@@ -177,7 +177,10 @@ extension TaskWorkspace {
             session.isRunning || session.approval != nil || session.worksInBackground ? id : nil
         }) : []
         guard let result = try store.transition(status, of: task.id, origin: origin, activeSessions: active) else { return }
-        if status == .done { Task { await releaseOwnCopy(task.id) } }
+        if status == .done {
+            deliveryCycles[task.id] = nil
+            Task { await releaseOwnCopy(task.id) }
+        }
         statusChanges[task.id, default: 0] += 1
         if inTracker { pushStatus(status, of: task) }
         closedWithGoal(result.closed, inTracker: inTracker)
@@ -195,6 +198,7 @@ extension TaskWorkspace {
     /// queued; tasks under it at work are put aside with it. A pause that only changed the status let @dev go on to
     /// the end and @lead hear of it (the user, 2026-12-17: "it must stop at once").
     private func putAside(_ taskID: ProjectTask.ID) {
+        deliveryCycles[taskID] = nil
         if let session = sessions[taskID] {
             // What the agent hadn't read yet goes with what was queued: a stop sends it on as the next turn.
             if let last = session.turns.indices.last {
@@ -763,6 +767,23 @@ extension TaskWorkspace {
         // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
         // Workflow worked) — it is the user's once they end, in `backgroundEnded(of:)`.
         let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true) || inBackground
+        if var cycle = deliveryCycles[taskID], cycle.agent != nil {
+            cycle.complete(agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text,
+                           clean: clean && saved && !goesOn && task.status == .running && !turn.added.hasPending)
+            if let link = cycle.link, mcp.servers.filter(link.matches).count != 1 {
+                deliveryCycles[taskID] = nil
+                errorMessage = String(localized: "Configure one built-in Git server with a matching host to review here.")
+            } else {
+                deliveryCycles[taskID] = cycle
+                if cycle.agent != nil {
+                    Task { @MainActor in
+                        await Task.yield()
+                        self.runDeliveryStage(task, cycle: cycle)
+                    }
+                    return
+                }
+            }
+        }
         if !goesOn, clean, saved, let review, review.turn == turn.id, isLead(turn.agentID),
            pendingReports[taskID]?.isEmpty != false,
            (perform { try $0.finishAfterDeployment(taskID, deployment: review.child, lead: turn.agentID,
@@ -986,6 +1007,27 @@ extension TaskWorkspace {
         return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, deploymentReviewed: reviewed, setStatus: setStatus) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
+    }
+
+    func runDeliveryStage(_ task: ProjectTask, cycle: DeliveryCycle) {
+        guard deliveryCycles[task.id] == cycle, let id = cycle.agent else { return }
+        guard let current = perform({ try $0.task(task.id) }) ?? nil, current.parentID == nil,
+              current.status != .done, (cycle.phase == .develop || !current.status.putsAside),
+              !isWorking(task.id), sessions[task.id]?.worksInBackground != true,
+              sessions[task.id]?.queued.isEmpty != false, pendingReports[task.id]?.isEmpty != false,
+              let worker = agents.first(where: { $0.id == id }) else {
+            deliveryCycles[task.id] = nil
+            errorMessage = String(localized: "Automatic handoff stopped. Check the task and available agents.")
+            return
+        }
+        handOff(current, to: worker, note: cycle.instructions, byAgent: true)
+    }
+
+    func deliveryMerged(_ link: TaskReviewLink, task: ProjectTask) {
+        guard var cycle = deliveryCycles[task.id], cycle.phase == .confirmation, cycle.link == link else { return }
+        cycle.merged(link)
+        deliveryCycles[task.id] = cycle
+        runDeliveryStage(task, cycle: cycle)
     }
 
     func dispatch(_ taskID: ProjectTask.ID, to agentID: String, note: String) -> String? {

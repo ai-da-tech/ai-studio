@@ -278,7 +278,7 @@ private struct SetBreakpoint: AgentKit.Tool {
 private struct StartDebugging: AgentKit.Tool {
     let tools: DebugTools
     var spec: ToolSpec {
-        let description = "Start debugging in the debug panel the user sees, with the breakpoints set: a launch.json configuration by name, or a file's main or test (file, and function for a test). Waits up to wait_seconds (60 when left out) for the program to stop at a breakpoint or end, then shows where it stopped, the stack and the variables. A session of the same name starts over."
+        let description = "Start debugging in the background, with the breakpoints set: a launch.json configuration by name, or a file's main or test (file, and function for a test). Waits up to wait_seconds (60 when left out) for the program to stop at a breakpoint or end, then shows where it stopped, the stack and the variables. A session of the same name starts over."
         let schema = object([
             "name": ("string", "A launch.json configuration or compound."),
             "file": ("string", "Instead of name: a Go, Python (a script or a pytest test), Rust, C, C++, Objective-C, Swift, Dart or Flutter, JavaScript or TypeScript file to debug — it is built first where it must be; relative paths start at \(tools.root)."),

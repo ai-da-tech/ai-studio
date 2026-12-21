@@ -90,7 +90,7 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
     }
     // The same with writes on: the new ones read only, so the permission gate never asks for them.
     let writable = GitLabTools(host: "", token: "t", allowsWrites: true).tools
-    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue", "gitlab_create_merge_request", "gitlab_merge_merge_request"])
+    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == (["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue", "gitlab_create_merge_request", "gitlab_merge_merge_request"] + ForgeAction.allCases.filter { !$0.readOnly }.map { $0.name(true) }).sorted())
     #expect(Set(writable.map(\.name)).count == writable.count)
 }
 

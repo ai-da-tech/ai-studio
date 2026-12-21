@@ -49,7 +49,7 @@ extension ProjectView {
                 RememberedVSplit(storageKey: "CodeGitDock", minTop: 140, minBottom: 250, defaultFraction: 0.46) {
                     layoutBody
                 } bottom: {
-                    if codeVisible && codeLayout == .ide && hasGit && gitDockOpen {
+                    if codeVisible && shownTab != .git && hasGit && gitDockOpen {
                         gitWorkspace
                     }
                 }
@@ -60,7 +60,7 @@ extension ProjectView {
             }
         }
         .onChange(of: codeLayout) { old, new in
-            let wasGit = old == .ide ? gitDockOpen : activeTab == .git
+            let wasGit = gitDockOpen || activeTab == .git
             gitDockOpen = false
             changesNavigator = false
             if wasGit && hasGit {
@@ -204,6 +204,13 @@ extension ProjectView {
             Spacer(minLength: 4)
             if codeLayout == .studio {
                 Button { toggleRunPanel(.terminal) } label: { Label("Terminal", systemImage: "terminal") }
+            }
+            if hasGit && !gitDockOpen && codeLayout != .ide {
+                Button {
+                    if shownTab == .git { returnToCode() }
+                    workspace.runs.showsPanel = false
+                    gitDockOpen = true
+                } label: { Label("Show Git below editor", systemImage: "rectangle.bottomthird.inset.filled") }
             }
             if gitDockOpen {
                 Button { gitDockOpen = false } label: { Label("Hide Git panel", systemImage: "xmark") }

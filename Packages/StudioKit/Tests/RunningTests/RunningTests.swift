@@ -50,6 +50,8 @@ import Testing
     }
 
     @Test func variables() {
+        #expect(Variables.expand("${workspaceFolder:ai-studio}/build", workspace: "/a/ai-studio") == "/a/ai-studio/build")
+        #expect(Variables.expand("${workspaceFolder:other}", workspace: "/a/proj") == "${workspaceFolder:other}")
         #expect(Variables.expand("${workspaceFolderBasename}:${env:HOME}/x", workspace: "/a/proj") == "proj:${HOME}/x")
     }
 }
