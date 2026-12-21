@@ -10,6 +10,7 @@ public struct LeadTools: Sendable {
     public typealias Dispatch = @Sendable (_ task: ProjectTask.ID, _ agent: String, _ note: String) async -> String?
 
     let goal: ProjectTask
+    let handle: String
     let agents: [String]
     let store: TaskStore
     let dispatch: Dispatch
@@ -29,6 +30,7 @@ public struct LeadTools: Sendable {
                 setStatus: (@Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void)? = nil,
                 dispatch: @escaping Dispatch) {
         self.goal = goal
+        self.handle = lead
         self.agents = agents.filter { $0 != lead }
         self.store = store
         self.closes = closes
@@ -49,9 +51,10 @@ public struct LeadTools: Sendable {
     func task(_ reference: String) throws -> ProjectTask {
         let reference = reference.trimmingCharacters(in: .whitespaces).lowercased()
         let tasks = try store.subtasks(of: goal.id)
-        if let task = tasks.first(where: { Self.shortID($0.id) == reference || $0.id.uuidString.lowercased() == reference || $0.title.lowercased() == reference }) {
-            return task
-        }
+        let ids = tasks.filter { Self.shortID($0.id) == reference || $0.id.uuidString.lowercased() == reference }
+        let matches = ids.isEmpty ? tasks.filter { $0.title.lowercased() == reference } : ids
+        if matches.count == 1, let task = matches.first { return task }
+        if matches.count > 1 { throw LeadFailure("Ambiguous task. Use its unique id from list_tasks.") }
         throw LeadFailure("No task \(reference) in this goal. Call list_tasks to see them.")
     }
 
@@ -104,7 +107,7 @@ private struct CreateTask: Tool {
     var spec: ToolSpec {
         ToolSpec(
             name: "create_task",
-            description: "Add a task to this goal. Give it to an agent at once by naming one (\(lead.agents.map { "@" + $0 }.joined(separator: ", "))); its details become the agent's instructions.",
+            description: "Add a subtask to this goal. For work you do yourself omit agent, then report each completed task with set_status(task, status: done, result). " + (lead.agents.isEmpty ? "No other agents are configured." : "Delegate by naming one of: \(lead.agents.map { "@" + $0 }.joined(separator: ", "))."),
             inputSchema: object([
                 ("title", "string", "What should be done, in a few words."),
                 ("details", "string", "What the agent needs to know: the change, where, how to check it."),
@@ -122,8 +125,10 @@ private struct CreateTask: Tool {
         // Models often send an empty string for a field they leave out: that keeps the task queued too.
         let named = arguments["agent"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
         let agent = try named.flatMap { $0.isEmpty ? nil : $0 }.map(lead.checkAgent)
-        let task = try lead.store.add(ProjectTask(projectID: lead.goal.projectID, title: title, details: details, parentID: lead.goal.id))
-        guard let agent else { return ToolResult("Created \(LeadTools.line(task)).") }
+        var draft = ProjectTask(projectID: lead.goal.projectID, title: title, details: details, parentID: lead.goal.id)
+        draft.createdByLead = lead.handle
+        let task = try lead.store.add(draft)
+        guard let agent else { return ToolResult("Created \(LeadTools.line(task)). If you do this yourself, call set_status with status done and a result describing the work and checks before your final reply.") }
         if let error = await lead.dispatch(task.id, agent, details) { return ToolResult(error, isError: true) }
         return ToolResult("Created \(LeadTools.shortID(task.id)) and gave it to @\(agent). Its result comes back to you when it is done.")
     }
@@ -157,10 +162,11 @@ private struct SetStatus: Tool {
     let lead: LeadTools
     let spec = ToolSpec(
         name: "set_status",
-        description: "Set a task's status: waiting when the user must decide or look, queued to put it aside, done only where this tool allows it — otherwise done is the user's to set, so say in your answer that the task is finished.",
+        description: "For each unassigned subtask you created and completed yourself, send done with a result. This records your report and closes that subtask. Leave delegated work for the user unless its tracker allows closing. Use waiting for a decision or queued to put work aside.",
         inputSchema: object([
             ("task", "string", "The task's id from list_tasks."),
             ("status", "string", "One of: queued, waiting, review, done."),
+            ("result", "string", "For your own completed subtask only: what you changed and how you verified it, in the user's language."),
         ], required: ["task", "status"]),
         risk: .write
     )
@@ -169,6 +175,15 @@ private struct SetStatus: Tool {
         let task = try lead.task(arguments["task"]?.stringValue ?? "")
         guard let status = (arguments["status"]?.stringValue).flatMap(TaskStatus.init(rawValue:)), status != .running else {
             throw LeadFailure("The status must be one of: queued, waiting, review, done.")
+        }
+        if let result = arguments["result"]?.stringValue, !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard status == .done, try lead.store.recordLeadResult(result, for: task.id, goal: lead.goal.id, lead: lead.handle) else {
+                throw LeadFailure("Only your own unassigned, completed subtasks without outstanding work can be closed with a result. Check list_tasks.")
+            }
+            return ToolResult("Recorded @\(lead.handle)'s result and closed \(LeadTools.shortID(task.id)).")
+        }
+        if status == .done, task.createdByLead == lead.handle, task.assignee == nil, !lead.closes(task) {
+            throw LeadFailure("For work you completed yourself, include result with what you did and verified.")
         }
         if status == .done, !lead.closes(task) {
             throw LeadFailure("Done is the user's to set for \(LeadTools.shortID(task.id)): leave it waiting and say in your answer that it is finished.")

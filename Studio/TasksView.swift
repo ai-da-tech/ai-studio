@@ -925,13 +925,15 @@ struct KeptTurn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: prompt)
-                .textSelection(.enabled)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 80)
+            if !prompt.isEmpty {
+                Text(verbatim: prompt)
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.leading, 80)
+            }
             HStack(alignment: .top, spacing: 10) {
                 AgentAvatar(agentID: agent, size: 24)
                 VStack(alignment: .leading, spacing: 8) {

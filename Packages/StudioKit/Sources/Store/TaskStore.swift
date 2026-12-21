@@ -147,6 +147,28 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Recording a lead's own result completes just that child. Recheck ownership and work in the same transaction.
+    public func recordLeadResult(_ result: String, for id: UUID, goal: UUID, lead: String) throws -> Bool {
+        let report = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !report.isEmpty, !lead.isEmpty else { return false }
+        return try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id),
+                  task.parentID == goal, task.createdByLead == lead, task.source == .user,
+                  let parent = try ProjectTask.fetchOne(db, key: goal), parent.projectID == task.projectID,
+                  parent.assignee == lead, parent.status != .done,
+                  task.assignee == nil, task.status == .queued || task.status == .review,
+                  try Self.allSubtasks(of: id, db: db).allSatisfy({ $0.status == .done }),
+                  try Int.fetchOne(db, sql: """
+                    SELECT COUNT(*) FROM taskDependency d JOIN task t ON t.id = d.prerequisite
+                    WHERE d.taskID = ? AND t.status != 'done'
+                    """, arguments: [id]) == 0 else { return false }
+            task.assignee = lead
+            try TaskEntry(taskID: id, kind: .turn(agentID: lead, prompt: "", answer: report, steps: [], error: nil)).insert(db)
+            try Self.recordStatus(.done, task: &task, db: db)
+            return true
+        }
+    }
+
     private static func recordStatus(_ status: TaskStatus, task: inout ProjectTask, db: Database) throws {
         task.status = status
         task.updatedAt = .now

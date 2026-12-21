@@ -516,6 +516,15 @@ extension TaskWorkspace {
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
             var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? (try? self.store?.entries(of: taskID)) ?? [])
+            if let lead = self.leadID, task.assignee == lead {
+                let pending = self.subtasks(of: taskID).filter {
+                    $0.createdByLead == lead && $0.assignee == nil && ($0.status == .queued || $0.status == .review)
+                }
+                if !pending.isEmpty {
+                    briefing += "\n\nYour unassigned subtasks: " + pending.map { LeadTools.shortID($0.id) }.joined(separator: ", ")
+                    briefing += ". Check list_tasks. For each one you have completed yourself, call set_status with status done and a result describing the work and verification. Keep unfinished work open."
+                }
+            }
             if let rules = self.rules.briefing(key: task.source.label, title: task.title, id: task.id) {
                 briefing += "\n\n" + rules
             }

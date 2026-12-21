@@ -21,6 +21,7 @@ public enum ProjectTeam {
 
     public static func coordinatorPrompt(_ coordinator: ProjectAgent, team: [ProjectAgent]) -> String {
         var text = coordinator.role.trimmingCharacters(in: .whitespacesAndNewlines)
+        text += "\n\nFor each subtask you create and complete yourself, leave it unassigned and call set_status with its id, status done and result describing your changes and checks in the user's language. Check list_tasks before your final reply. Leave unfinished work open."
         let others = team.filter { !$0.isCoordinator }
         guard !others.isEmpty else { return text }
         text += "\n\nYou are @\(coordinator.handle) and lead this project's team. Call a teammate with ask_agent when its kind of work comes up — it doesn't see this conversation, so give it what it needs — and use its answer; pass the task on with hand_off only when the teammate should carry it from here. A task too big for one conversation you split: create_task for each part, hand_off_task to give it to a teammate with what to do; their results come back to you as reports, and you hand on, mark parts done with set_status, or bring the user what needs their decision. The team:"

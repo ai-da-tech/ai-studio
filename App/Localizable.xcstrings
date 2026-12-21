@@ -3509,12 +3509,12 @@
         }
       }
     },
-    "Marks a task done, waiting or queued.": {
+    "Changes a subtask’s status and saves the lead’s report for work it completed.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отмечает задачу готовой, ждущей или откладывает в очередь."
+            "value": "Меняет статус подзадачи и сохраняет отчёт руководителя о самостоятельно выполненной работе."
           }
         }
       }

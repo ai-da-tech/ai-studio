@@ -374,6 +374,9 @@ public final class StudioDatabase: Sendable {
                 CREATE INDEX taskDependencyReverse ON taskDependency(prerequisite);
                 """)
         }
+        migrator.registerMigration("v37: lead-created subtasks") { db in
+            try db.execute(sql: "ALTER TABLE task ADD COLUMN createdByLead TEXT")
+        }
         return migrator
     }
 }

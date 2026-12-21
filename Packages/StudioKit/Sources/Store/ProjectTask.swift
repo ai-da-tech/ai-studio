@@ -14,6 +14,8 @@ public struct ProjectTask: Identifiable, Hashable, Sendable, Codable {
     public var assignee: String?
     /// The goal this task is part of, when `@lead` split one into tasks.
     public var parentID: UUID?
+    /// Kept separate from the current assignee. Older and manually added tasks have no recorded creator.
+    public var createdByLead: String?
     /// Its item's state in the tracker, as last read — "В разработке" — for a task brought in from one.
     public var trackerState: String?
     /// Whether its item was the user's own in the tracker (assigned to them), as last read; nil where the tracker

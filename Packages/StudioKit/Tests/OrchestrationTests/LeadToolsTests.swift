@@ -21,6 +21,48 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     return (database.tasks, goal, dispatches, Dictionary(uniqueKeysWithValues: tools.all.map { ($0.spec.name, $0) }))
 }
 
+@Test func leadResultClosesOnlyItsOwnFinishedSubtaskAndKeepsTheReport() async throws {
+    let (store, goal, _, tools) = try setUp(closes: false)
+    _ = try await tools["create_task"]!.call(.object(["title": .string("Editor")]))
+    let task = try #require(try store.subtasks(of: goal.id).first)
+    #expect(task.createdByLead == "lead")
+    let result = "Обновил редактор. Проверил на временном файле."
+    let args: JSONValue = .object(["task": .string(LeadTools.shortID(task.id)), "status": .string("done"), "result": .string(result)])
+    _ = try await tools["set_status"]!.call(args)
+    #expect(try store.task(task.id)?.status == .done)
+    #expect(try store.task(task.id)?.assignee == "lead")
+    #expect(try store.task(goal.id)?.status == goal.status)
+    await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(args) }
+    let entries = try store.entries(of: task.id)
+    #expect(entries.count == 2)
+    #expect(entries.first?.kind == .turn(agentID: "lead", prompt: "", answer: result, steps: [], error: nil))
+    #expect(entries.last?.kind == .status(.done))
+}
+
+@Test func leadResultRejectsManualDelegatedBlockedAndUnfinishedWork() async throws {
+    let (store, goal, _, tools) = try setUp(closes: false)
+    let manual = try store.add(ProjectTask(projectID: goal.projectID, title: "Manual", parentID: goal.id))
+    func finish(_ id: UUID, _ report: String = "Done") throws -> Bool {
+        try store.recordLeadResult(report, for: id, goal: goal.id, lead: "lead")
+    }
+    #expect(try !finish(manual.id))
+    _ = try await tools["create_task"]!.call(.object(["title": .string("Own")]))
+    let task = try #require(try store.subtasks(of: goal.id).first { $0.title == "Own" })
+    #expect(try !finish(task.id, "  "))
+    try store.link(task.id, after: manual.id)
+    #expect(try !finish(task.id))
+    try store.setStatus(.done, of: manual.id)
+    let child = try store.add(ProjectTask(projectID: goal.projectID, title: "Nested", parentID: task.id))
+    #expect(try !finish(task.id))
+    try store.setStatus(.done, of: child.id)
+    try store.setStatus(.waiting, of: task.id)
+    #expect(try !finish(task.id))
+    try store.setStatus(.review, of: task.id)
+    try store.handOff(task.id, to: "dev", note: "Check")
+    #expect(try !finish(task.id))
+    #expect(try store.task(task.id)?.assignee == "dev")
+}
+
 @Test func leadSplitsAGoalAndStartsAgents() async throws {
     let (store, goal, dispatches, tools) = try setUp()
     #expect(tools["create_task"]?.spec.risk == .write)

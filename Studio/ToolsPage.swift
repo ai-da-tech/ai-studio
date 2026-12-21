@@ -78,7 +78,7 @@ struct ToolsPage: View {
         ToolSpec(name: "list_tasks", description: String(localized: "Lists the goal’s tasks, their status and agents."), risk: .read),
         ToolSpec(name: "create_task", description: String(localized: "Adds a task to the goal, and can give it to an agent at once."), risk: .write),
         ToolSpec(name: "hand_off_task", description: String(localized: "Gives a task with its history to another agent, with a note."), risk: .write),
-        ToolSpec(name: "set_status", description: String(localized: "Marks a task done, waiting or queued."), risk: .write),
+        ToolSpec(name: "set_status", description: String(localized: "Changes a subtask’s status and saves the lead’s report for work it completed."), risk: .write),
     ]
 
     /// Every task's agent has it when there is another project.
