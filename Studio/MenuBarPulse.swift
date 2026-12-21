@@ -43,7 +43,7 @@ final class MenuBarPulse {
                     let active = items.contains(where: \.running)
                     if active != animating { animating = active }
                     let working = items.filter(\.runningOnly).count
-                    let waiting = items.filter(\.waiting).count
+                    let waiting = items.count - working
                     if working != self.working { self.working = working }
                     if waiting != self.waiting { self.waiting = waiting }
                 }

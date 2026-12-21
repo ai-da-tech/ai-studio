@@ -415,6 +415,21 @@ public struct TaskStore: Sendable {
         }
     }
 
+    /// Fetch only the latest turn's error flag, without loading conversations into the sidebar.
+    public func failedTurns(in ids: [UUID]) throws -> Set<UUID> {
+        guard !ids.isEmpty else { return [] }
+        return try writer.read { db in
+            let query: SQL = """
+                SELECT id FROM task WHERE id IN \(ids) AND (
+                    SELECT json_extract(CAST(kind AS TEXT), '$.turn.error') IS NOT NULL
+                    FROM taskEntry WHERE taskID = task.id AND json_type(CAST(kind AS TEXT), '$.turn') = 'object'
+                    ORDER BY at DESC, rowid DESC LIMIT 1
+                )
+                """
+            return Set(try SQLRequest<UUID>(literal: query).fetchAll(db))
+        }
+    }
+
     /// The project's tasks now and after every change, newest first.
     public func changes(in projectID: Project.ID) -> AsyncValueObservation<[ProjectTask]> {
         ValueObservation.tracking { db in try Self.tasks(in: projectID).fetchAll(db) }.values(in: writer)

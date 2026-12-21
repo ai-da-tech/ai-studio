@@ -72,10 +72,45 @@ import Testing
         tasks.first { $0.id == id }
     }
     #expect(families.count == 1)
-    #expect(families.filter(\.runningOnly).isEmpty)
+    #expect(families.filter(\.runningOnly).count == 1)
+    let approving = KanbanSettings.families([(root.projectID, question), (root.projectID, work)], approvals: [question.id]) { _, id in
+        tasks.first { $0.id == id }
+    }
+    #expect(approving.first?.runningOnly == false)
+    #expect(approving.first?.hasApproval == true)
+    #expect(approving.first?.approvalIDs == [question.id])
     #expect(families.filter(\.waiting).count == 1)
     #expect(families.first?.members.map(\.id) == [question.id, work.id])
     #expect(KanbanSettings.activity(tasks) { _ in .init() }.isEmpty)
+}
+
+@Test func reportsDoNotLookLikeApprovals() {
+    let project = UUID()
+    let root = ProjectTask(projectID: project, title: "Root", status: .running)
+    let child = ProjectTask(projectID: project, title: "Review", status: .waiting, parentID: root.id)
+    let nested = ProjectTask(projectID: project, title: "Test", status: .waiting, parentID: child.id)
+    func signal(_ approval: String?) -> KanbanSettings.Activity.Indicator? {
+        KanbanSettings.activity([root, child, nested]) { task in
+            .init(working: task.id == root.id, waiting: task.status == .waiting, finished: task.id == child.id,
+                  approval: task.id == nested.id ? approval : nil)
+        }[root.id]?.indicator(for: root.status)
+    }
+    #expect(signal(nil) == .working)
+    #expect(KanbanSettings.Activity(finished: true).indicator(for: .running) == .working)
+    #expect(signal("Run tests") == .approval("Run tests"))
+    #expect(KanbanSettings.Activity(waiting: true).indicator(for: .waiting) == .finished)
+    #expect(KanbanSettings.Activity(finished: true, failed: true).indicator(for: .waiting) == .failed)
+    #expect(KanbanSettings.Activity(finished: true).indicator(for: .done) == .status(.done))
+}
+
+@Test func latestTurnDeterminesFailureAfterReopening() throws {
+    let db = try StudioDatabase()
+    let project = try db.projects.addLocal(folder: URL(filePath: "/tmp/failure-\(UUID().uuidString)"))
+    let task = try db.tasks.add(ProjectTask(projectID: project.id, title: "Test"))
+    for error in ["Build failed", nil] as [String?] {
+        try db.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Run", answer: "", steps: [], error: error)))
+        #expect(try db.tasks.failedTurns(in: [task.id]).contains(task.id) == (error != nil))
+    }
 }
 
 @Test func activeBranchesResolveEachAncestorOncePerSnapshot() {

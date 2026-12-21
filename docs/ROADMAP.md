@@ -372,6 +372,8 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Account for usage before the next native model request or tool batch, check task and goal limits during external turns as usage arrives, and show each agent’s share of recorded tokens.
 - [x] Exclude historical usage when resuming Codex threads. Show concise build diagnostics with line numbers and allow paging through the retained run output.
 - [x] Reference unchanged file reads in native model requests, pause repeated file checks and offer follow-up diffs from the snapshot before a previous review.
+- [x] Keep infrastructure instructions out of routine task prompts. Return local container guidance on demand and keep tool discovery independent of engine startup.
+- [x] Show a single task indicator for active work, approval requests, errors or completed answers waiting for the user. Pending reports no longer override a running branch.
 - [x] Rate individual answers, revise ratings and report acceptance among rated answers separately from errors.
 - [x] Build read-only migration checklists for columns and indexes, flag conversions, null checks and destructive changes.
 - [x] Compare desired Deployment specs, labels and annotations across allowed contexts, with optional name filtering and redacted field changes.

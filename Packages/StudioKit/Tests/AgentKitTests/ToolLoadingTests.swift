@@ -2,6 +2,16 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ToolLoadingTests {
+    @Test func serviceInstructionsDoNotRequestStartupChecks() {
+        #expect(!ToolLoading.serviceScope.contains("docker_engine_status"))
+        #expect(ToolLoading.serviceScope.contains("Never probe"))
+        #expect(ToolLoading.isService(server: "", tool: "docker_engine_status"))
+        #expect(ToolLoading.isService(server: "Production K8s", tool: "list_pods"))
+        #expect(ToolLoading.isService(server: "project", tool: "postgres_query"))
+        #expect(!ToolLoading.isService(server: "github", tool: "github_get_latest_release"))
+        #expect(!ToolLoading.isService(server: "", tool: "run_configuration"))
+    }
+
     @Test func idleSchemasCanBeLoadedAgain() {
         let tools = [Server("old", size: 15_000)]
         let call = ToolCall(id: "1", name: "old", arguments: .object([:]))

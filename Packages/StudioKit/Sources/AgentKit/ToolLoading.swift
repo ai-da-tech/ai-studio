@@ -7,6 +7,26 @@ import Foundation
 /// `load_tools` calls and the tools called — so it holds across turns, and the tools stay the same bytes between
 /// loads for the prompt cache.
 public enum ToolLoading {
+    /// Omit infrastructure listings from the opening note only. Discovery and permissions
+    /// remain available if a later request needs the service.
+    public static func isService(server: String, tool: String) -> Bool {
+        let parts = (server + " " + tool).lowercased().split { !$0.isLetter && !$0.isNumber }
+        return parts.contains { serviceNames.contains(String($0)) }
+    }
+
+    private static let serviceNames: Set<String> = [
+        "kube", "k8s", "kubernetes", "helm", "docker", "postgres", "postgresql", "mysql", "mongo",
+        "mongodb", "redis", "sql", "clickhouse", "database", "databases", "kafka", "rabbitmq", "vault"
+    ]
+
+    public static let serviceScope = """
+    Use project services only when the current task needs them. Never probe or start services merely because \
+    their tools are available. Routine source edits, native builds, tests, Git operations and app releases \
+    require no service checks unless a requested step depends on one. Use the project's tools for service \
+    operations. Never substitute shell commands, install clients, seek credentials or switch engines or targets. \
+    If a necessary tool is missing, ask the user.
+    """
+
     public static let name = "load_tools"
     /// Deferrable tools at most this size, in tokens, are all sent as they are.
     static let threshold = 4_000

@@ -223,28 +223,27 @@ private struct BoardCard: View {
     /// The project's task sources, which tell where the task came from.
     var sources: [TaskSourceConfig] = []
     var activity = KanbanSettings.Activity()
-    private var isWorking: Bool { activity.working }
-    private var finished: Bool { activity.finished }
+    private var indicator: KanbanSettings.Activity.Indicator { activity.indicator(for: task.status) }
+    private var isWorking: Bool { indicator == .working }
+    private var finished: Bool { indicator == .finished }
+    private var hasSignal: Bool { isWorking || finished || indicator == .failed || activity.approval != nil }
     private var news: Int { activity.news }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if isWorking || finished || news > 0 || activity.waiting {
+            if hasSignal || news > 0 {
                 HStack(spacing: 5) {
-                    if isWorking || finished {
-                        TaskActivityDot(status: task.status, isWorking: isWorking, finished: finished)
-                        Text(isWorking ? "Working…" : "Finished — open to see")
+                    if hasSignal {
+                        TaskActivityDot(indicator: indicator)
+                        Text(indicator.title)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(isWorking ? StudioColor.accent : StudioColor.success)
-                    }
-                    if activity.waiting {
-                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
+                            .foregroundStyle(indicator.tint)
                     }
                     if news > 0 {
-                        if isWorking || finished { Spacer(minLength: 4) }
-                        TrackerNewsBadge(count: news, compact: isWorking || finished)
+                        if hasSignal { Spacer(minLength: 4) }
+                        TrackerNewsBadge(count: news, compact: hasSignal)
                     }
                 }
             }
@@ -271,14 +270,14 @@ private struct BoardCard: View {
             // The card's ground, tinted while an agent works on it or has finished unseen.
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             shape.fill(.background)
-            shape.fill((finished && !isWorking ? StudioColor.success : StudioColor.accent).opacity(isWorking || finished ? 0.08 : 0))
+            shape.fill(indicator.tint.opacity(hasSignal ? 0.08 : 0))
         }
         .overlay {
             let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             if isWorking {
                 PulseBorder(color: StudioColor.accent, cornerRadius: 8)
-            } else if finished {
-                shape.strokeBorder(StudioColor.success.opacity(0.8), lineWidth: 1.5)
+            } else if hasSignal {
+                shape.strokeBorder(indicator.tint.opacity(0.8), lineWidth: 1.5)
             } else if news > 0 {
                 shape.strokeBorder(StudioColor.spark.opacity(0.8), lineWidth: 1.5)
             } else {

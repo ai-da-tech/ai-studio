@@ -384,11 +384,14 @@ extension TaskWorkspace {
         #endif
         return KanbanSettings.activity(tasks) { task in
             let waiting = task.status == .waiting && (task.assignee != nil || task.trackerState == nil)
+            let session = sessions[task.id]
+            let request = session?.approval.map { "@\($0.requester) · \(task.title) · \($0.spec.name)" }
             return KanbanSettings.Activity(
                 working: working.contains(task.id) || (demo && task.status == .running),
                 waiting: waiting,
                 finished: unread.contains(task.id) || (demo && waiting && shownTask != task.id),
-                news: news[task.id] ?? 0
+                news: news[task.id] ?? 0, approval: request,
+                failed: waiting && (session?.turns.last?.errorMessage != nil || failedTurns.contains(task.id))
             )
         }
     }

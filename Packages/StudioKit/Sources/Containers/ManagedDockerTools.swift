@@ -2,6 +2,15 @@ import AgentKit
 import Foundation
 
 extension DockerTools {
+    private static let readyGuidance = """
+    Use only the selected built-in engine on this Mac for local containers. Never substitute a CLI, another \
+    context, an SSH host or a sandbox. Respect the requested target. Check docker_containers before creating \
+    anything. Prefer docker_compose or docker_build for local projects when available. For a new container \
+    check docker_images, use docker_pull only if needed, then docker_run. Verify with docker_containers and \
+    docker_logs. Use docker_diagnose for health and exit reasons. Use named volumes and user networks. \
+    Never put secrets in tool arguments or bypass a denied operation.
+    """
+
     /// Registration never probes or starts the VM. Only the explicit start tool may change its state.
     public func managedTools(engineName: String = "default", allowsStart: Bool = true, start: @escaping @Sendable () async throws -> Void) -> [any Tool] {
         var managed: [any Tool] = [Status(api: api, engineName: engineName, allowsStart: allowsStart)]
@@ -14,18 +23,18 @@ extension DockerTools {
         let engineName: String
         let allowsStart: Bool
         var spec: ToolSpec { ToolSpec(name: "docker_engine_status",
-                            description: "First check for local container work. Tests AI Studio’s built-in Docker API on this Mac without starting it or using a CLI. Target: \(engineName).",
+                            description: "Only for a required local container operation on this Mac, check this first. Never probe for routine builds, tests or releases. Read-only, no startup. Target: \(engineName).",
                             risk: .read) }
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
             do {
-                return ToolResult("AI Studio’s local Docker Engine (\(engineName)) is ready, version \(try await api.probe()).")
+                return ToolResult("AI Studio’s local Docker Engine (\(engineName)) is ready, version \(try await api.probe()).\n" + DockerTools.readyGuidance)
             } catch {
                 try Task.checkCancellation()
                 if !allowsStart {
-                    return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Manual startup is enabled. Ask the user to start it in Containers. Do not start it through the shell or switch engines.", isError: true)
+                    return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Manual startup is enabled. Only if the requested operation requires local containers, ask the user to start it in Containers. Otherwise continue without Docker. Do not start it through the shell or switch engines.", isError: true)
                 }
-                return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Use docker_engine_start if permitted or open Containers in AI Studio. \(error.localizedDescription)", isError: true)
+                return ToolResult("AI Studio’s Docker API (\(engineName)) is unavailable. Only for required local container work, use docker_engine_start if permitted. Otherwise continue without Docker. Never substitute a CLI or switch engines. \(error.localizedDescription)", isError: true)
             }
         }
     }
@@ -39,7 +48,7 @@ extension DockerTools {
 
         func call(_ arguments: JSONValue) async throws -> ToolResult {
             if let version = try? await api.probe() {
-                return ToolResult("AI Studio’s Docker Engine is already running, version \(version).")
+                return ToolResult("AI Studio’s Docker Engine is already running, version \(version).\n" + DockerTools.readyGuidance)
             }
             try Task.checkCancellation()
             try await start()
@@ -47,7 +56,7 @@ extension DockerTools {
             while ContinuousClock.now < deadline {
                 try Task.checkCancellation()
                 if let version = try? await api.probe(until: deadline) {
-                    return ToolResult("AI Studio’s Docker Engine is ready, version \(version). Continue with docker_containers.")
+            return ToolResult("AI Studio’s Docker Engine is ready, version \(version).\n" + DockerTools.readyGuidance)
                 }
                 try await Task.sleep(until: min(deadline, .now + .seconds(1)), clock: .continuous)
             }

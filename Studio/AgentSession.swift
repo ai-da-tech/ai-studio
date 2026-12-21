@@ -532,7 +532,7 @@ final class AgentSession {
     var external: (any CodingAgentSession)? {
         didSet {
             guard (external as AnyObject?) !== (oldValue as AnyObject?) else { return }
-            sentDockerGuidance = false
+            sentServiceScope = false
             stopListening()
             stopListening = {}
             if let external { listen(to: external) }
@@ -541,7 +541,7 @@ final class AgentSession {
     var externalAgentID: String?
     /// Whether the external session has had a question yet.
     var externalAsked = false
-    var sentDockerGuidance = false
+    var sentServiceScope = false
     /// How the external agent's last turn ended (`end_turn`, `cancelled`, `budget`…): only one that finished starts
     /// the next in a new session when its conversation grew large.
     var lastExternalFinish: String?
@@ -660,7 +660,7 @@ final class AgentSession {
             profile.systemPrompt += "\n\n" + workplace
         }
         if let own = roleRules(agent.id) { profile.systemPrompt += "\n\n" + own }
-        if rules.tools != .none { profile.systemPrompt += "\n\n" + AgentProductNote.containers }
+        if rules.tools != .none { profile.systemPrompt += "\n\n" + ToolLoading.serviceScope }
         // Subagents' instructions: the role, the workplace, its rules and the project's AGENTS.md — not the memory
         // notes or the skills list, which a one-job copy doesn't use and pays for on every one of its steps.
         var subagentPrompt = profile.systemPrompt
@@ -948,7 +948,7 @@ final class AgentSession {
         profile.window = await ProviderSettings.window(for: provider, model: model)
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
-        if rules.tools != .none { profile.systemPrompt += "\n\n" + AgentProductNote.containers }
+        if rules.tools != .none { profile.systemPrompt += "\n\n" + ToolLoading.serviceScope }
         if let own = roleRules(other.id) { profile.systemPrompt += "\n\n" + own }
         // A condensed context: what the task is and what happened on it, not the whole conversation.
         if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
@@ -1416,7 +1416,8 @@ private struct BoundEngineTool: Tool {
     let base: any Tool
     let selection: String
     var spec: ToolSpec { base.spec }
-    var deferrable: Bool { base.deferrable }
+    // Keep the entry point available while letting large catalogues defer the operation schemas.
+    var deferrable: Bool { base.spec.name != "docker_engine_status" }
     func spec(for arguments: JSONValue) -> ToolSpec {
         let original = base.spec(for: arguments)
         return original.with(risk: original.risk, note: "Docker socket: " + (selection.isEmpty ? "AI Studio" : selection))

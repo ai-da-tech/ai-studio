@@ -4,6 +4,32 @@ import Testing
 @testable import Containers
 
 @Suite struct DockerWorkflowTests {
+    @Test func discoveryDoesNotProbeAndGuidanceArrivesOnDemand() async throws {
+        let transport = FakeDocker(["GET /version": (200, #"{"Version":"28"}"#)])
+        let tools = DockerTools(api: DockerAPI(transport: transport)).managedTools(allowsStart: false) {
+            Issue.record("Unexpected start")
+        }
+        let catalog = ToolLoading.specs(tools, conversation: [.user("Build the Swift release")])
+        #expect(!catalog.contains { $0.description.contains("Check docker_containers before creating") })
+        #expect(transport.asked.withLock { $0.isEmpty })
+        let status = try #require(tools.first { $0.spec.name == "docker_engine_status" })
+        let ready = try await status.call(.object([:]))
+        #expect(ready.content.contains("Check docker_containers before creating"))
+        #expect(transport.asked.withLock { $0 } == ["GET /version"])
+    }
+
+    @Test func unavailableManualEngineDoesNotBlockUnrelatedWork() async throws {
+        let transport = FakeDocker([:])
+        let tools = DockerTools(api: DockerAPI(transport: transport)).managedTools(allowsStart: false) {
+            Issue.record("Unexpected start")
+        }
+        let status = try #require(tools.first { $0.spec.name == "docker_engine_status" })
+        let result = try await status.call(.object([:]))
+        #expect(result.isError && result.content.contains("Otherwise continue without Docker"))
+        #expect(!result.content.contains("docker_engine_start"))
+        #expect(transport.asked.withLock { $0 } == ["GET /version"])
+    }
+
     @Test func manualEngineStillOffersContainerToolsWithoutAStartAction() {
         let tools = DockerTools(api: DockerAPI(transport: FakeDocker([:]))).managedTools(allowsStart: false) {
             Issue.record("Unexpected start")

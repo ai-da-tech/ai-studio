@@ -19,28 +19,46 @@ struct StatusDot: View {
     }
 }
 
-/// A task's dot with what its agent does: a ring pulsing out while it works, a check once it finished unseen.
+extension KanbanSettings.Activity.Indicator {
+    var title: LocalizedStringKey {
+        switch self {
+        case .working: "An agent is working"
+        case .approval: "Waiting for your approval"
+        case .failed: "Agent stopped with an error"
+        case .finished: "Waiting for You"
+        case .status(let status): status.title
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .working: StudioColor.accent
+        case .approval: .yellow
+        case .failed: .orange
+        case .finished: StudioColor.waiting
+        case .status(let status): status.color
+        }
+    }
+}
+
 struct TaskActivityDot: View {
-    let status: TaskStatus
-    let isWorking: Bool
-    let finished: Bool
+    let indicator: KanbanSettings.Activity.Indicator
 
     var body: some View {
-        if finished, !isWorking {
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(StudioColor.success)
-                .frame(width: 8, height: 8)
-                .accessibilityLabel(Text("The agent finished"))
-        } else if isWorking {
-            Circle()
-                .fill(StudioColor.accent)
-                .frame(width: 8, height: 8)
-                .background { PulseRing(color: StudioColor.accent) }
-                .accessibilityLabel(Text("An agent is working"))
-        } else {
-            StatusDot(status: status)
+        Group {
+            switch indicator {
+            case .approval(let request):
+                Image(systemName: "hand.raised.fill").help(Text(verbatim: request))
+            case .failed: Image(systemName: "exclamationmark.triangle.fill")
+            case .finished: Image(systemName: "checkmark.circle.fill")
+            case .working: Circle().background { PulseRing(color: StudioColor.accent) }
+            case .status(let status): StatusDot(status: status)
+            }
         }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(indicator.tint)
+        .frame(width: 8, height: 8)
+        .accessibilityLabel(Text(indicator.title))
     }
 }
 
@@ -758,11 +776,8 @@ private struct TaskTimeline: View, Equatable {
                             Button { open(subtask.id) } label: {
                                 HStack(spacing: 8) {
                                     let branch = activity[subtask.id] ?? .init()
-                                    TaskActivityDot(status: subtask.status, isWorking: branch.working, finished: branch.finished)
+                                    TaskActivityDot(indicator: branch.indicator(for: subtask.status))
                                     Text(verbatim: subtask.title).lineLimit(1)
-                                    if branch.waiting {
-                                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
-                                    }
                                     if branch.news > 0 { TrackerNewsBadge(count: branch.news, compact: true) }
                                     Spacer()
                                     if let agent = subtask.assignee { Text(verbatim: "@\(agent)").font(.caption).foregroundStyle(.secondary) }
@@ -1513,7 +1528,7 @@ private struct SubtaskRequests: View {
         let pending = workspace.pendingRequests(under: root)
         if let first = pending.first {
             HStack(spacing: 10) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting)
+                Image(systemName: "hand.raised.fill").foregroundStyle(.yellow)
                 Button { open(first.task.id) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "@\(first.approval.requester) · \(first.task.title)")

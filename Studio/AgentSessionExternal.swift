@@ -128,13 +128,13 @@ extension AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let product = bridgeToken == nil ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
+                let product = bridgeToken == nil || externalAsked ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
                 let map = externalAsked ? nil : await projectMap()
                 try Task.checkCancellation()
                 var opening = externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }
-                if !sentDockerGuidance, product?.contains(AgentProductNote.containers) == true {
-                    if externalAsked { opening.append(AgentProductNote.containers) }
-                    sentDockerGuidance = true
+                if !sentServiceScope, bridgeToken != nil {
+                    if externalAsked { opening.append(ToolLoading.serviceScope) }
+                    sentServiceScope = true
                 }
                 if let note = modeNote(presentsPlan: bridgeToken != nil) { opening.append(note) }
                 externalAsked = true

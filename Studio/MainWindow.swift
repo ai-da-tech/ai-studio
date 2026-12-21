@@ -801,21 +801,20 @@ private struct ProjectTaskRows: View {
                 Color.clear.frame(width: 14, height: 18)
                     .accessibilityHidden(true)
             }
-            let working = row.depth == 0 && activity.working
-            let finished = row.depth == 0 && activity.finished
             let news = row.depth == 0 ? activity.news : 0
-            TaskActivityDot(status: task.status, isWorking: working, finished: finished)
+            TaskActivityDot(indicator: activity.indicator(for: task.status))
             SidebarTaskTitle(title: task.title, nested: row.depth > 0,
-                             waiting: row.depth == 0 && activity.waiting && (task.status != .waiting || working),
                              news: news, origin: TaskOrigin(task, sources: workspace.project.taskSources))
         }
-        .help(activity.working && !workspace.isWorking(task.id)
+        .help(activity.approval.map { Text(verbatim: $0) } ?? (activity.failed && !activity.working
+              ? Text("Agent stopped with an error")
+              : activity.working && !workspace.isWorking(task.id)
               ? Text("An agent is working")
               : workspace.isWorking(task.id)
               ? Text("\(task.title) — @\(task.assignee ?? "agent") is working")
               : workspace.finishedUnseen(task.id)
               ? Text("\(task.title) — the agent finished; open it to see")
-              : Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title))
+              : Text(verbatim: task.assignee.map { "\(task.title) — @\($0)" } ?? task.title)))
         .opacity(task.status == .done ? 0.55 : 1)
         .tag(SidebarSelection.task(workspace.project.id, task.id))
         // Clicked even when it is already the one chosen: its project shows it on Tasks, from Code or Git too.
@@ -830,7 +829,6 @@ private struct ProjectTaskRows: View {
 private struct SidebarTaskTitle: View {
     let title: String
     let nested: Bool
-    let waiting: Bool
     let news: Int
     let origin: TaskOrigin?
     @State private var lastNews = 0
@@ -842,11 +840,8 @@ private struct SidebarTaskTitle: View {
             .font(nested ? .callout : .body)
         let count = news > 0 ? news : lastNews
         Group {
-            if waiting || count > 0 || origin != nil {
+            if count > 0 || origin != nil {
                 let badges = HStack(spacing: 6) {
-                    if waiting {
-                        Image(systemName: "hand.raised.fill").foregroundStyle(StudioColor.waiting).help("Waits for you")
-                    }
                     if let origin { TaskOriginBadge(origin: origin, compact: true).fixedSize() }
                     if count > 0 {
                         TrackerNewsBadge(count: count, compact: true)
@@ -939,7 +934,8 @@ private struct GroupLabel: View {
 @MainActor
 enum AgentActivity {
     static func families(projects: ProjectList, workspaces: TaskWorkspaces) -> [KanbanSettings.Family<Project>] {
-        KanbanSettings.families(items(projects: projects, workspaces: workspaces)) { project, id in
+        let approvals = Set(workspaces.workspaces.values.flatMap { $0.pendingRequests().map(\.task.id) })
+        return KanbanSettings.families(items(projects: projects, workspaces: workspaces), approvals: approvals) { project, id in
             workspaces.workspaces[project.id]?.task(id)
         }
     }
@@ -1012,7 +1008,7 @@ private struct ActivityCard: View {
                     }
                 } label: {
                     Label { Text(verbatim: count.formatted()) } icon: { Image(systemName: "hand.raised.fill") }
-                        .foregroundStyle(StudioColor.waiting)
+                        .foregroundStyle(.yellow)
                 }
                 .help("Requests (\(count))")
                 .accessibilityLabel(Text("Requests (\(count))"))
@@ -1025,7 +1021,7 @@ private struct ActivityCard: View {
                             Label {
                                 Text(verbatim: item.task.title + " — " + item.project.name)
                             } icon: {
-                                Image(systemName: item.waiting ? "hand.raised.fill" : "play.fill")
+                                Image(systemName: item.hasApproval ? "hand.raised.fill" : item.runningOnly ? "play.fill" : "checkmark.circle.fill")
                             }
                         }
                     }

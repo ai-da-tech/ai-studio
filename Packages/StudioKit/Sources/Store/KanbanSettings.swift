@@ -62,16 +62,34 @@ public enum KanbanSettings {
 
     /// A signal belongs to its original task. Its ancestors show it until that task is read.
     public struct Activity: Sendable, Equatable {
+        public enum Indicator: Sendable, Equatable {
+            case approval(String), working, failed, finished, status(TaskStatus)
+        }
+
         public var working: Bool
         public var waiting: Bool
         public var finished: Bool
         public var news: Int
+        public var approval: String?
+        public var failed: Bool
 
-        public init(working: Bool = false, waiting: Bool = false, finished: Bool = false, news: Int = 0) {
+        public init(working: Bool = false, waiting: Bool = false, finished: Bool = false, news: Int = 0,
+                    approval: String? = nil, failed: Bool = false) {
             self.working = working
             self.waiting = waiting
             self.finished = finished
             self.news = news
+            self.approval = approval
+            self.failed = failed
+        }
+
+        public func indicator(for status: TaskStatus) -> Indicator {
+            if let approval { return .approval(approval) }
+            if working || status == .running { return .working }
+            if failed && status == .waiting { return .failed }
+            if status == .done { return .status(.done) }
+            if finished || status == .waiting { return .finished }
+            return .status(status)
         }
     }
 
@@ -94,6 +112,7 @@ public enum KanbanSettings {
             if let child = result[id] {
                 var total = result[parent] ?? Activity()
                 total.working = total.working || child.working
+                if total.approval == nil { total.approval = child.approval }
                 total.waiting = total.waiting || child.waiting
                 total.finished = total.finished || child.finished
                 total.news += child.news
@@ -112,12 +131,14 @@ public enum KanbanSettings {
         public fileprivate(set) var members: [ProjectTask] = []
         public fileprivate(set) var running = false
         public fileprivate(set) var waiting = false
-        /// A branch with both kinds of activity appears once, under Waiting.
-        public var runningOnly: Bool { running && !waiting }
+        public fileprivate(set) var approvalIDs: Set<UUID> = []
+        public var hasApproval: Bool { !approvalIDs.isEmpty }
+        /// A report can wait for the coordinator while the branch continues to run.
+        public var runningOnly: Bool { running && !hasApproval }
     }
 
     public static func families<Project>(
-        _ active: [(project: Project, task: ProjectTask)], lookup: (Project, UUID) -> ProjectTask?
+        _ active: [(project: Project, task: ProjectTask)], approvals: Set<UUID> = [], lookup: (Project, UUID) -> ProjectTask?
     ) -> [Family<Project>] {
         var rows: [Family<Project>] = []
         var indices: [UUID: Int] = [:]
@@ -142,6 +163,7 @@ public enum KanbanSettings {
                 for id in path { resolved[id] = index }
             }
             rows[index].members.append(task)
+            if approvals.contains(task.id) { rows[index].approvalIDs.insert(task.id) }
             if task.status == .running { rows[index].running = true }
             if task.status == .waiting { rows[index].waiting = true }
         }

@@ -131,6 +131,7 @@ final class TaskWorkspace {
     #endif
     /// Tasks whose agent finished while they weren't open: highlighted in the sidebar and on the board until opened.
     var finishedUnseen: Set<ProjectTask.ID> = []
+    var failedTurns: Set<ProjectTask.ID> = []
     /// Tasks whose tracker items got comments since the user last opened them, with how many — kept across
     /// launches (the user, 2026-12-14: a task commented on in Jira should stand out).
     var trackerNews: [ProjectTask.ID: Int] = [:] {
@@ -223,7 +224,12 @@ final class TaskWorkspace {
                     // The store speaks after every write to its tasks — a sync, an entry — mostly with nothing
                     // changed; a real change moves the board's cards and the sidebar's rows rather than jumping.
                     guard let self, self.tasks != tasks else { continue }
-                    withAnimation(.snappy) { self.tasks = tasks }
+                    let waiting = tasks.filter { $0.status == .waiting }.map(\.id)
+                    let failed = await Task.detached(priority: .utility) { try? store.failedTurns(in: waiting) }.value
+                    withAnimation(.snappy) {
+                        self.tasks = tasks
+                        self.failedTurns = failed ?? []
+                    }
                     #if DEBUG
                     // `-StudioTrackerNews YES` marks the tasks as commented on in their trackers, for screenshots.
                     if UserDefaults.standard.bool(forKey: "StudioTrackerNews"), self.trackerNews.isEmpty {

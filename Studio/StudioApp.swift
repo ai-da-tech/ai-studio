@@ -179,18 +179,20 @@ private struct StatusMenu: View {
 
     @ViewBuilder private func familyButton(_ item: Item, symbol: String) -> some View {
         let children = item.members.filter { $0.id != item.task.id }
+        let familySymbol = item.hasApproval ? "hand.raised.fill" : symbol
         if children.isEmpty {
-            taskButton((item.project, item.task), symbol: symbol)
+            taskButton((item.project, item.task), symbol: familySymbol)
         } else {
             Menu {
-                taskButton((item.project, item.task), symbol: symbol)
+                taskButton((item.project, item.task), symbol: item.approvalIDs.contains(item.task.id) ? "hand.raised.fill" : symbol)
                 Divider()
                 ForEach(children) { child in
-                    taskButton((item.project, child), symbol: child.status == .waiting ? "hand.raised.fill" : "play.fill")
+                    taskButton((item.project, child), symbol: item.approvalIDs.contains(child.id) ? "hand.raised.fill"
+                               : child.status == .waiting ? "checkmark.circle.fill" : "play.fill")
                 }
             } label: {
                 Label { Text(verbatim: Self.menuTitle(item.task.title, width: 200) + " — " + Self.menuTitle(item.project.name, width: 110)) }
-                    icon: { Image(systemName: symbol) }
+                    icon: { Image(systemName: familySymbol) }
             }
         }
     }
@@ -247,13 +249,13 @@ private struct StatusMenu: View {
         }
         if let app = AppDelegate.current {
             let items = AgentActivity.families(projects: app.projects, workspaces: app.workspaces)
-            let waiting = items.filter(\.waiting)
+            let waiting = items.filter { !$0.runningOnly }
             let running = items.filter(\.runningOnly)
             if items.isEmpty {
                 Divider()
                 Text("No agents running")
             }
-            taskGroup(waiting, title: "Waiting for you: \(waiting.count)", symbol: "hand.raised.fill")
+            taskGroup(waiting, title: "Waiting for you: \(waiting.count)", symbol: "checkmark.circle.fill")
             taskGroup(running, title: "Working now: \(running.count)", symbol: "play.fill")
             // What else runs for the agents now: the projects' MCP servers that are connected. Xcode's bridge puts a
             // hammer of its own in the menu bar, Xcode's and not to be renamed: said here what it is (the user,

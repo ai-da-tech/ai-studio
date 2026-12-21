@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Agent stopped with an error": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Агент остановился из-за ошибки" } } } },
     "Paused after three identical file checks. Change the path or line range to continue.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Проверка файлов трижды дала одинаковый результат. Для продолжения измените путь или диапазон строк." } } } },
     "Cannot check token usage": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось проверить расход токенов" } } } },
     "Goal token limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит токенов всей цели" } } } },
