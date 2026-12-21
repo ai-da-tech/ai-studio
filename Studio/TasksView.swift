@@ -110,7 +110,7 @@ struct TaskDetail: View {
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
             } trailing: {
-                TaskPanel(task: task, workspace: workspace)
+                if showsPanel { TaskPanel(task: task, workspace: workspace) }
             }
         }
         .onChange(of: task.id, initial: true) { _, id in
@@ -647,7 +647,7 @@ private struct TaskTimeline: View, Equatable {
     private static let budget = 12_000
 
     /// How many of the last entries fit `budget`.
-    static func fitting(_ entries: [TaskEntry]) -> Int {
+    static func fitting(_ entries: ArraySlice<TaskEntry>) -> Int {
         var size = 0
         var count = 0
         for entry in entries.reversed() {
@@ -682,7 +682,7 @@ private struct TaskTimeline: View, Equatable {
 
     /// The entries drawn: those that fit, and the earlier ones asked for.
     private var shown: Int {
-        min(entries.count, Self.fitting(entries) + max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0))
+        min(entries.count, Self.fitting(entries[...]) + max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0))
     }
 
     /// Drawn again when the task or its history changes, not for each word an agent streams in the conversation
@@ -697,7 +697,12 @@ private struct TaskTimeline: View, Equatable {
     var body: some View {
         content
             // Editing attachments updates the task without adding a history entry.
-            .task(id: "\(task.id)-\(task.updatedAt.timeIntervalSinceReferenceDate)-\(entries.count)") { files = TaskAttachments.files(of: task.id) }
+            .task(id: "\(task.id)-\(task.updatedAt.timeIntervalSinceReferenceDate)-\(entries.count)") {
+                let id = task.id
+                let attachments = await Task.detached(priority: .utility) { TaskAttachments.files(of: id) }.value
+                guard !Task.isCancelled else { return }
+                files = attachments
+            }
             // Another task opens with what fits of its own history.
             .onChange(of: task.id) { earlier = 0 }
     }
@@ -785,11 +790,12 @@ private struct TaskTimeline: View, Equatable {
             }
             .padding(.bottom, 4)
             if entries.count > shown {
+                let nextPage = Self.fitting(entries.dropLast(shown))
                 Button {
-                    earlier = max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0) + Self.page
+                    earlier = max(earlier, workspace?.sessions[task.id]?.earlierTaskEntries ?? 0) + nextPage
                     workspace?.sessions[task.id]?.earlierTaskEntries = earlier
                 } label: {
-                    Label("Show \(min(entries.count - shown, Self.page)) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
+                    Label("Show \(nextPage) Earlier of \(entries.count - shown)", systemImage: "chevron.up")
                 }
                 .buttonStyle(.link)
                 .font(.callout)

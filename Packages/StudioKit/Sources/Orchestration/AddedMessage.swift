@@ -17,6 +17,9 @@ public struct AddedMessage: Sendable, Equatable, Identifiable {
     /// The names of the files that went with it, shown when there is no text.
     public let fileNames: [String]
     public var state: State
+    /// Position when sent, independent of when the program acknowledges delivery.
+    public var afterSteps = 0
+    public var afterThoughts = 0
 
     public init(id: UUID = UUID(), text: String, fileNames: [String] = [], state: State = .pending) {
         self.id = id

@@ -96,7 +96,7 @@ struct TaskSpendDetail: View {
     }
 }
 
-private struct TokenReport: View {
+struct TokenReport: View {
     let tasks: [ProjectTask]
     let records: [UsageRecord]
     let answers: Int
@@ -498,11 +498,19 @@ struct ProjectSpendCard: View {
     @State private var showsAll = false
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var days = 0
+    private struct Refresh: Equatable {
+        let project: Project.ID
+        let days: Int
+        let version: Int
+    }
+    @State private var loaded: Refresh?
+    @State private var result: Result<([AgentSpend], [TaskSpend]), Error>?
     static let fewTasks = 6
 
     private func count(_ total: Int, _ cached: Int) -> Int { total - (includeCache ? 0 : cached) }
 
     var body: some View {
+        let key = Refresh(project: workspace.project.id, days: days, version: workspace.spendVersion)
         VStack(alignment: .leading, spacing: 8) {
             Picker("Period", selection: $days) {
                 Text("This month").tag(0)
@@ -511,10 +519,29 @@ struct ProjectSpendCard: View {
                 Text("Last 90 days").tag(90)
             }
             Toggle("Include tokens read from cache", isOn: $includeCache).toggleStyle(.checkbox)
-            switch Result(catching: { try workspace.projectUsage(days: days) }) {
-            case .success(let data): rows(data.0, data.1)
-            case .failure(let error): Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+            if loaded?.project == key.project, loaded?.days == key.days, let result {
+                switch result {
+                case .success(let data): rows(data.0, data.1)
+                case .failure(let error): Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                }
+            } else {
+                ProgressView().controlSize(.small)
             }
+        }
+        .task(id: key) {
+            let usage = workspace.usage
+            let snapshot = await Task.detached(priority: .utility) {
+                Result {
+                    let calendar = Calendar.current
+                    let start = key.days == 0 ? calendar.dateInterval(of: .month, for: .now)?.start
+                        : calendar.date(byAdding: .day, value: -key.days, to: .now)
+                    return (try usage?.spend(ofProject: key.project, since: start ?? .now) ?? [],
+                            try usage?.spendByTask(ofProject: key.project, since: start ?? .now) ?? [])
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            result = snapshot
+            loaded = key
         }
     }
 

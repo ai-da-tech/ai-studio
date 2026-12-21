@@ -76,7 +76,7 @@ struct TurnView: View, Equatable {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                RunView(transcript: turn.transcript)
+                RunView(transcript: turn.transcript, added: turn.added)
                     .modifier(StreamingHeight(active: !turn.transcript.isFinished && turn.errorMessage == nil))
                 if let steps = turn.transcript.pausedAfter {
                     HStack(spacing: 10) {
@@ -101,13 +101,6 @@ struct TurnView: View, Equatable {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            // What the user wrote while it worked: here at the end, where the reader is, from the moment it was sent.
-            ForEach(turn.added) { message in
-                SentWhileWorking(text: message.shown, caption: message.state == .taken
-                                 ? String(localized: "Added while it worked")
-                                 : String(localized: "Sent: the agent reads it at its next step"),
-                                 symbol: message.state == .taken ? "text.badge.plus" : "paperplane")
             }
         }
     }

@@ -140,20 +140,6 @@ extension TaskWorkspace {
         (try? store?.allSubtasks(of: taskID)) ?? []
     }
 
-    /// A goal's tokens with all its subtasks' (the user, 2026-12-16: "the main task sums up its subtasks").
-    func totalSpend(of taskID: ProjectTask.ID) throws -> [AgentSpend] {
-        _ = spendVersion
-        return try usage?.spend(inTaskTree: taskID) ?? []
-    }
-
-    func projectUsage(days: Int) throws -> ([AgentSpend], [TaskSpend]) {
-        _ = spendVersion
-        let calendar = Calendar.current
-        let start = days == 0 ? calendar.dateInterval(of: .month, for: .now)?.start
-            : calendar.date(byAdding: .day, value: -days, to: .now)
-        return (try usage?.spend(ofProject: project.id, since: start ?? .now) ?? [],
-                try usage?.spendByTask(ofProject: project.id, since: start ?? .now) ?? [])
-    }
 
     /// What the agents last answered on a task, for the feed.
     func latestAnswer(of id: ProjectTask.ID) -> String? {

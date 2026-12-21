@@ -564,6 +564,7 @@ private struct Sidebar: View {
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
     @State private var expandedTasks = Set<UUID>()
+    @State private var keyboardTarget: SidebarSelection?
     @State private var collapsed: Set<Project.ID> = []
     /// The tab each Setup row showed last, so coming back to the row opens it again.
     @State private var lastTab: [SetupGroup: SidebarItem] = [:]
@@ -643,7 +644,18 @@ private struct Sidebar: View {
             // ⌥⌘← folds every project, ⌥⌘→ opens them all; ⌘⇧E comes here from a page without a navigator.
             .treeKeys(all: { open in withAnimation(.snappy) { collapsed = open ? [] : Set(projects.projects.map(\.id)) } })
             .navigatorFocusTarget(sidebar: true)
+            // Move the highlight on every key press. Only open a conversation once key repeat settles.
+            .task(id: keyboardTarget) {
+                guard let target = keyboardTarget, case .task(let project, let id) = target else { return }
+                let previous = selection
+                do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                guard !Task.isCancelled, keyboardTarget == target else { return }
+                keyboardTarget = nil
+                guard selection == previous, workspaces.workspaces[project]?.task(id) != nil else { return }
+                selection = target
+            }
             .onChange(of: selection) { old, new in
+                keyboardTarget = nil
                 if case .section(let item) = new, let group = item.setupGroup { lastTab[group] = item }
                 if case .project(let id) = new, old.projectID != id { showBoard(of: id) }
             }
@@ -691,6 +703,7 @@ private struct Sidebar: View {
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
             get: {
+                if let keyboardTarget { return keyboardTarget }
                 if case .task(let project, _) = selection, let selectedRow { return .task(project, selectedRow) }
                 if case .chat = selection { return .section(.chats) }
                 if case .section(let item) = selection, let group = item.setupGroup { return .section(group.items[0]) }
@@ -698,6 +711,12 @@ private struct Sidebar: View {
             },
             set: { new in
                 guard let new else { return }
+                if case .task = new, let event = NSApp.currentEvent, event.type == .keyDown,
+                   [125, 126].contains(event.keyCode) {
+                    keyboardTarget = new
+                    return
+                }
+                keyboardTarget = nil
                 if new == .section(.chats), case .chat = selection { return }
                 if case .section(let item) = new, let group = item.setupGroup {
                     if case .section(let shown) = selection, shown.setupGroup == group { return }

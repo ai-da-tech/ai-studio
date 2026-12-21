@@ -139,7 +139,10 @@ extension AgentSession {
     func interject(_ text: String, files: [URL]) {
         guard isRunning, let index = turns.indices.last else { return queue(text, files: files) }
         let message = Queued(text: text, files: files)
-        let shown = AddedMessage(id: message.id, text: text, fileNames: files.map(\.lastPathComponent))
+        flushStream()
+        var shown = AddedMessage(id: message.id, text: text, fileNames: files.map(\.lastPathComponent))
+        shown.afterSteps = turns[index].transcript.steps.count
+        shown.afterThoughts = turns[index].transcript.thoughts.count
         if runtimeTurnOpen {
             pendingInterjections.append(message)
             turns[index].added.append(shown)

@@ -61493,22 +61493,22 @@
         }
       }
     },
-    "Sent: the agent reads it at its next step" : {
+    "Awaiting receipt" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отправлено: агент прочитает на следующем шаге"
+            "value" : "Ожидает подтверждения доставки"
           }
         }
       }
     },
-    "Added while it worked" : {
+    "Received by agent" : {
       "localizations" : {
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добавлено во время работы"
+            "value" : "Получено агентом"
           }
         }
       }

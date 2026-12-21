@@ -9,6 +9,20 @@ struct TaskPanel: View {
     let workspace: TaskWorkspace
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var ratesAnswers = false
+    @State private var snapshot: Result<Snapshot, Error>?
+
+    private struct Snapshot: Sendable {
+        let spend: [AgentSpend]
+        let tasks: [ProjectTask]
+        let records: [UsageRecord]
+        let answers: Int
+    }
+
+    private struct Refresh: Equatable {
+        let id: UUID
+        let version: Int
+        let entries: Int
+    }
 
     /// One agent's part in the task.
     struct Part: Identifiable, Equatable {
@@ -49,15 +63,18 @@ struct TaskPanel: View {
     }
 
     var body: some View {
-        let spend = workspace.spend(of: task.id)
-        let parts = Self.parts(entries: workspace.entries[task.id] ?? [], spend: spend, assignee: task.assignee, includeCache: includeCache)
+        let entries = workspace.entries[task.id] ?? []
+        let key = Refresh(id: task.id, version: workspace.spendVersion, entries: entries.count)
+        let data = try? snapshot?.get()
+        let spend = data?.spend ?? []
+        let parts = Self.parts(entries: entries, spend: spend, assignee: task.assignee, includeCache: includeCache)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
                     .buttonStyle(.link)
                     .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
-                TaskBudget(task: task, workspace: workspace)
-                TaskReplay(entries: workspace.entries[task.id] ?? []).id(task.id)
+                TaskBudget(task: task, used: spend.reduce(0) { $0 + $1.tokens })
+                TaskReplay(entries: entries).id(task.id)
                 TaskConnections(workspace: workspace, task: task).id(task.id)
                 TaskReviews(workspace: workspace, task: task)
                 Text("Who took part").font(.subheadline.weight(.semibold))
@@ -72,15 +89,34 @@ struct TaskPanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            if (try? workspace.totalSpend(of: task.id).isEmpty) != true {
+            if let data, !data.records.isEmpty {
                 Divider()
-                TaskSpendDetail(workspace: workspace, task: task, width: nil)
+                TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, sheet: false)
                     .padding(-4)
+            } else if case .failure(let error) = snapshot {
+                Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
             }
         }
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))
         .accessibilityLabel("Task")
+        .task(id: key) {
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            let store = workspace.store
+            let usage = workspace.usage
+            let current = task
+            let result = await Task.detached(priority: .utility) {
+                Result {
+                    let tasks = [current] + (try store?.allSubtasks(of: current.id) ?? [])
+                    let ids = tasks.map(\.id)
+                    return Snapshot(spend: try usage?.spend(ofTask: current.id) ?? [], tasks: tasks,
+                                    records: try usage?.records(ofTasks: ids) ?? [],
+                                    answers: try store?.answerCount(in: ids) ?? 0)
+                }
+            }.value
+            guard !Task.isCancelled else { return }
+            snapshot = result
+        }
     }
 
     private func row(_ part: Part, hasIt: Bool) -> some View {
@@ -130,12 +166,10 @@ struct TaskPanel: View {
 }
 
 private struct TaskBudget: View {
-    let workspace: TaskWorkspace
-    let task: ProjectTask
+    let used: Int
     @AppStorage private var limit: Int
-    init(task: ProjectTask, workspace: TaskWorkspace) {
-        self.task = task
-        self.workspace = workspace
+    init(task: ProjectTask, used: Int) {
+        self.used = used
         _limit = AppStorage(wrappedValue: 0, "tokenLimit." + task.id.uuidString)
     }
     var body: some View {
@@ -144,7 +178,6 @@ private struct TaskBudget: View {
                 TextField("Tokens", value: $limit, format: .number)
                 Text("Includes cache reads. Checked before each turn. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
                 if limit > 0 {
-                    let used = workspace.spend(of: task.id).reduce(0) { $0 + $1.tokens }
                     ProgressView(value: Double(min(limit, used)), total: Double(limit))
                     Text(verbatim: used.formatted() + " / " + limit.formatted()).monospacedDigit()
                 }

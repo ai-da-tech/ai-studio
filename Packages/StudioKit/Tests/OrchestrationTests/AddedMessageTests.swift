@@ -4,6 +4,20 @@ import Testing
 
 @Suite("Messages added while an agent works")
 struct AddedMessageTests {
+    @Test func acknowledgementsKeepTheOriginalPositions() {
+        var messages = [AddedMessage(text: "first"), AddedMessage(text: "second")]
+        messages[0].afterSteps = 2
+        messages[0].afterThoughts = 1
+        messages[1].afterSteps = 2
+        messages[1].afterThoughts = 3
+        messages.markTaken([messages[1].id])
+        messages.markTaken([messages[0].id])
+        #expect(messages.map(\.shown) == ["first", "second"])
+        #expect(messages.map(\.afterSteps) == [2, 2])
+        #expect(messages.map(\.afterThoughts) == [1, 3])
+        #expect(!messages.hasPending)
+    }
+
     @Test func startsPending() {
         let message = AddedMessage(text: "and the old rows too")
         #expect(message.state == .pending)

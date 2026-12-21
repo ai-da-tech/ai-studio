@@ -1,4 +1,5 @@
 import AgentKit
+import Orchestration
 import StudioArt
 import SwiftUI
 
@@ -6,13 +7,14 @@ import SwiftUI
 /// the files it changed, a live clock while it runs, a line saying what the agent is at between steps, then the answer.
 struct RunView: View {
     let transcript: RunTranscript
+    var added: [AddedMessage] = []
     @State private var rendering = AnswerText.Stream()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if !transcript.steps.isEmpty || !transcript.thoughts.isEmpty || transcript.isThinking {
+            if !transcript.steps.isEmpty || !transcript.thoughts.isEmpty || transcript.isThinking || !added.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    RunHistory(steps: transcript.steps, thoughts: transcript.thoughts).equatable()
+                    RunHistory(steps: transcript.steps, thoughts: transcript.thoughts, added: added).equatable()
                     if transcript.isThinking {
                         ThinkingRow(thought: transcript.currentThought, restart: transcript.restart, since: transcript.lastActivity)
                     }
@@ -35,6 +37,7 @@ struct RunView: View {
 private struct RunHistory: View, Equatable {
     let steps: [RunTranscript.Step]
     let thoughts: [RunTranscript.Thought]
+    let added: [AddedMessage]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -46,6 +49,12 @@ private struct RunHistory: View, Equatable {
                     QuietStepsRow(steps: steps).equatable()
                 case .thought(let thought):
                     ThoughtRow(thought: thought).equatable()
+                case .message(let message):
+                    SentWhileWorking(text: message.shown, caption: message.state == .taken
+                                     ? String(localized: "Received by agent")
+                                     : String(localized: "Awaiting receipt"),
+                                     symbol: message.state == .taken ? "checkmark.circle.fill" : "clock")
+                        .padding(.vertical, 6)
                 }
             }
         }
@@ -57,12 +66,14 @@ private struct RunHistory: View, Equatable {
         /// Steps in a row that went well and changed no file, folded into one line.
         case quiet([RunTranscript.Step])
         case thought(RunTranscript.Thought)
+        case message(AddedMessage)
 
         var id: String {
             switch self {
             case .step(let step): "step-" + step.id
             case .quiet(let steps): "quiet-" + (steps.first?.id ?? "")
             case .thought(let thought): "thought-\(thought.id)"
+            case .message(let message): "message-\(message.id)"
             }
         }
     }
@@ -76,6 +87,7 @@ private struct RunHistory: View, Equatable {
     /// The steps with the thoughts that came between them; one still streaming shows in the thinking line instead.
     var entries: [Entry] {
         let thoughts = Dictionary(grouping: self.thoughts.filter { $0.duration != nil }, by: \.afterSteps)
+        let messages = Dictionary(grouping: added) { min($0.afterSteps, steps.count) }
         var entries: [Entry] = []
         var quiet: [RunTranscript.Step] = []
         func flush() {
@@ -84,8 +96,17 @@ private struct RunHistory: View, Equatable {
         }
         for index in 0...steps.count {
             let between = thoughts[index] ?? []
-            if !between.isEmpty { flush() }
-            entries += between.map(Entry.thought)
+            let sent = messages[index] ?? []
+            if !between.isEmpty || !sent.isEmpty { flush() }
+            var remaining = between[...]
+            for message in sent {
+                while let thought = remaining.first, thought.id < message.afterThoughts {
+                    entries.append(.thought(thought))
+                    remaining.removeFirst()
+                }
+                entries.append(.message(message))
+            }
+            entries += remaining.map(Entry.thought)
             guard index < steps.count else { break }
             let step = steps[index]
             if Self.isQuiet(step) { quiet.append(step) } else { flush(); entries.append(.step(step)) }
