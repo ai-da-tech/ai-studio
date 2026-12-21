@@ -793,6 +793,10 @@ private struct ExternalEditorPreferences: View {
         Section {
             Picker("Open files in", selection: $externalEditor) {
                 Text("Only AI Studio").tag("")
+                Text("macOS default").tag(ExternalEditor.system)
+                if !externalEditor.isEmpty && externalEditor != ExternalEditor.system && !editors.contains(where: { $0.id == externalEditor }) {
+                    Text(verbatim: externalEditor).tag(externalEditor)
+                }
                 if !editors.isEmpty { Divider() }
                 ForEach(editors) { app in
                     Label {
@@ -810,7 +814,7 @@ private struct ExternalEditorPreferences: View {
         } header: {
             Text("Another editor")
         } footer: {
-            Text("A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.")
+            Text("Text files in answers and attachments open in the selected editor. External editors also appear above files and diffs.")
         }
     }
 }

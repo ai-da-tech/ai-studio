@@ -126,8 +126,26 @@ extension View {
     func answerLinks(_ text: AttributedString) -> some View { modifier(AnswerLinkHandler(text: text)) }
 }
 
+struct AnswerAttachment<Label: View>: View {
+    let file: URL
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        HStack {
+            Link(destination: file, label: label)
+            Button { NSWorkspace.shared.activateFileViewerSelecting([file]) } label: {
+                Image(systemName: "folder")
+            }.help("Show in Finder").accessibilityLabel("Show in Finder")
+        }.modifier(AnswerLinkHandler(text: AttributedString(), controls: false))
+    }
+}
+
 private struct AnswerLinkHandler: ViewModifier {
     let text: AttributedString
+    var controls = true
+    @AppStorage(ExternalEditor.key) private var editor = ""
+    @State private var editing: URL?
+    @State private var line: Int?
     @Environment(\.answerRoots) private var roots
     @State private var choices: [URL] = []
     @State private var reveal = false
@@ -141,14 +159,30 @@ private struct AnswerLinkHandler: ViewModifier {
         let target = file.resolvingSymlinksInPath()
         let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isExecutableKey, .contentTypeKey])
         if values?.isRegularFile == true, values?.isExecutable == false,
-           let type = values?.contentType, !type.conforms(to: .executable), !type.conforms(to: .script) {
-            if !NSWorkspace.shared.open(target) { problem = file.path }
+           let type = values?.contentType, !type.conforms(to: .executable) {
+            if type.conforms(to: .text) || type.conforms(to: .sourceCode) || type.conforms(to: .json)
+                || type.conforms(to: .xml) || type.isDynamic || type == .data || type.conforms(to: .yaml) {
+                if editor.isEmpty {
+                    editing = target
+                } else if editor == ExternalEditor.system {
+                    if !NSWorkspace.shared.open(target) { problem = file.path }
+                } else if let app = ExternalEditor.app(editor) {
+                    let location = EditorTarget(path: target.path, line: line, environment: .local)
+                    Task { problem = await ExternalEditor.open(location, in: app) }
+                } else {
+                    problem = String(localized: "Selected editor unavailable") + "\n" + editor
+                }
+            } else if !NSWorkspace.shared.open(target) { problem = file.path }
         } else {
             NSWorkspace.shared.activateFileViewerSelecting([file])
         }
     }
 
-    private func follow(_ link: URL, inFinder: Bool) {
+    private func follow(_ link: URL, inFinder explicitReveal: Bool = false) {
+        // Capture the gesture before a project-folder chooser can dismiss the event.
+        let inFinder = explicitReveal || NSEvent.modifierFlags.contains(.command)
+            || NSApp.currentEvent?.modifierFlags.contains(.command) == true
+        line = AnswerLink.line(link)
         switch AnswerLink(link) {
         case .relative(let path):
             let found = AnswerLink.matches(path, roots: roots)
@@ -163,18 +197,32 @@ private struct AnswerLinkHandler: ViewModifier {
         }
     }
 
-    func body(content: Content) -> some View {
+    @ViewBuilder private func linked(_ content: Content) -> some View {
         content.environment(\.openURL, OpenURLAction { link in
             if AnswerLink(link) == .external { return .systemAction }
-            follow(link, inFinder: false)
+            follow(link)
             return .handled
         })
-        .contextMenu {
+        if controls {
             let links = Array(Set(text.runs.compactMap(\.link))).filter { AnswerLink($0) != .external }
             ForEach(links.sorted(by: { $0.absoluteString < $1.absoluteString }), id: \.self) { link in
-                Button { follow(link, inFinder: true) } label: {
-                    Label(String(localized: "Show in Finder") + " · " + link.lastPathComponent, systemImage: "folder")
-                }
+                HStack {
+                    Button { follow(link) } label: {
+                        Label(link.lastPathComponent, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                    }.help("Open")
+                    Button("Show in Finder", systemImage: "folder") { follow(link, inFinder: true) }
+                }.controlSize(.small).help(link.path(percentEncoded: false))
+            }
+        }
+    }
+
+    func body(content: Content) -> some View {
+        VStack(alignment: .leading, spacing: 4) { linked(content) }
+        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            if let editing {
+                SingleFileEditor(url: editing, line: line, close: { self.editing = nil }) {
+                    NSWorkspace.shared.activateFileViewerSelecting([editing])
+                }.frame(minWidth: 720, minHeight: 480)
             }
         }
         .confirmationDialog("Choose a file", isPresented: Binding(get: { !choices.isEmpty }, set: { if !$0 { choices = [] } })) {
@@ -199,7 +247,7 @@ extension RunView {
             let blocks = rendering.blocks(transcript.text)
             AnswerLayout {
                 ForEach(blocks.indices, id: \.self) { index in
-                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable().answerLinks(blocks[index].text)
+                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable().modifier(AnswerLinkHandler(text: blocks[index].text, controls: false))
                 }
             }
         }
@@ -896,7 +944,7 @@ enum AnswerText {
             if lines.inCode {
                 var code = AttributedString(line)
                 code.font = .code()
-                lines.result += code
+                lines.result += AnswerLink.linkingPaths(code)
                 continue
             }
             if let heading = trimmed.firstMatch(of: /^#{1,6}\s+(.*)$/) {

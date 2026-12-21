@@ -21,10 +21,13 @@ enum ExternalEditor {
     }
 
     static let key = "editor.externalEditor"
+    static let system = "system-default"
     static let gram = "gram"
 
     /// Known editors: bundle identifier, name, and the scheme of their `<scheme>://file/<path>:<line>` links.
     private static let known: [(id: String, name: String, scheme: String?)] = [
+        ("tech.ai-da.studio.code", "AI Studio Code", nil),
+        ("com.apple.TextEdit", "TextEdit", nil),
         ("com.microsoft.VSCode", "Visual Studio Code", "vscode"),
         ("com.microsoft.VSCodeInsiders", "Visual Studio Code Insiders", "vscode-insiders"),
         ("com.todesktop.230313mzl4w4u92", "Cursor", "cursor"),
@@ -78,22 +81,25 @@ enum ExternalEditor {
     }
 
     /// Opens the file; says why not.
-    @MainActor static func open(_ target: EditorTarget, in app: App) -> String? {
+    @MainActor static func open(_ target: EditorTarget, in app: App) async -> String? {
+        let destination: URL
         if app.id == gram {
             guard let link = EditorLink.url(path: target.path, line: target.line, environment: target.environment) else {
                 return String(localized: "ai-editor can’t reach this file.")
             }
-            NSWorkspace.shared.open(link)
-            return nil
-        }
-        let file = URL(filePath: target.path)
-        if let scheme = known.first(where: { $0.id == app.id })?.scheme,
+            destination = link
+        } else if let scheme = known.first(where: { $0.id == app.id })?.scheme,
            let link = URL(string: "\(scheme)://file\(target.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? target.path)" + (target.line.map { ":\($0)" } ?? "")) {
-            NSWorkspace.shared.open(link)
-            return nil
+            destination = link
+        } else {
+            destination = URL(filePath: target.path)
         }
-        NSWorkspace.shared.open([file], withApplicationAt: app.url, configuration: NSWorkspace.OpenConfiguration())
-        return nil
+        do {
+            _ = try await NSWorkspace.shared.open([destination], withApplicationAt: app.url, configuration: NSWorkspace.OpenConfiguration())
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 }
 
@@ -106,7 +112,7 @@ struct ExternalEditorButton: View {
     var body: some View {
         if let target, let app = ExternalEditor.app(chosen), ExternalEditor.reaches(app, target) {
             Button {
-                problem = ExternalEditor.open(target, in: app)
+                Task { problem = await ExternalEditor.open(target, in: app) }
             } label: {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path(percentEncoded: false)))
                     .resizable()

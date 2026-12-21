@@ -30,7 +30,7 @@ struct TurnView: View, Equatable {
             if !turn.files.isEmpty {
                 HStack(spacing: 8) {
                     ForEach(turn.files, id: \.self) { file in
-                        Button { NSWorkspace.shared.open(file) } label: {
+                        AnswerAttachment(file: file) {
                             VStack(spacing: 4) {
                                 FileThumbnail(file: file, side: 64)
                                 Text(verbatim: file.lastPathComponent).font(.caption2).lineLimit(1).truncationMode(.middle).frame(maxWidth: 80)

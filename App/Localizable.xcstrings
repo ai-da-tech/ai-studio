@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "macOS default": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "По умолчанию в macOS" } } } },
+    "Selected editor unavailable": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Выбранный редактор недоступен" } } } },
     "Choose a file": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Выберите файл" } } } },
     "No local project folder": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Нет локальной папки проекта" } } } },
     "File not found in the project": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Файл не найден в проекте" } } } },
@@ -11583,12 +11585,12 @@
         }
       }
     },
-    "A button over each file and diff opens it there; editors with links open it at the line. Only the editors installed on this Mac are listed.": {
+    "Text files in answers and attachments open in the selected editor. External editors also appear above files and diffs.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кнопка над каждым файлом и изменением открывает его там; редакторы со ссылками открывают на нужной строке. В списке только редакторы, установленные на этом Mac."
+            "value": "Текстовые файлы из ответов и вложений открываются в выбранном редакторе. Кнопка внешнего редактора также доступна над файлами и изменениями."
           }
         }
       }

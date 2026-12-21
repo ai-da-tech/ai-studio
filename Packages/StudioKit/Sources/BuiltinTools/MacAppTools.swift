@@ -129,6 +129,17 @@ final class UIRefs: Sendable {
 }
 
 enum AXTree {
+    static func geometry(_ frame: CGRect, sizeOnly: Bool = false) -> String {
+        guard !frame.isNull, !frame.isInfinite,
+              let width = Int(exactly: frame.width.rounded(.towardZero)),
+              let height = Int(exactly: frame.height.rounded(.towardZero)) else { return "" }
+        let size = " \(width)×\(height)"
+        if sizeOnly { return size }
+        guard let x = Int(exactly: frame.minX.rounded(.towardZero)),
+              let y = Int(exactly: frame.minY.rounded(.towardZero)) else { return "" }
+        return " \(x),\(y)" + size
+    }
+
     /// Roles worth a line even without words: what a person acts on.
     static let actionable: Set<String> = [
         "AXButton", "AXCheckBox", "AXRadioButton", "AXPopUpButton", "AXMenuButton", "AXComboBox", "AXTextField", "AXTextArea",
@@ -214,7 +225,7 @@ enum AXTree {
         if node.focused { flags.append("focused") }
         if node.selected { flags.append("selected") }
         if !flags.isEmpty { line += " {" + flags.joined(separator: ", ") + "}" }
-        if let frame = node.frame { line += " \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))" }
+        if let frame = node.frame { line += geometry(frame) }
         return line
     }
 }
@@ -253,7 +264,7 @@ struct AppWindowsTool: Tool {
         let windows = (AppWindows.attribute(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
         return windows.map { window in
             let title = AppWindows.attribute(window, kAXTitleAttribute) as? String ?? ""
-            let size = AppWindows.frame(window).map { " \(Int($0.width))×\(Int($0.height))" } ?? ""
+            let size = AppWindows.frame(window).map { AXTree.geometry($0, sizeOnly: true) } ?? ""
             return "  window “\(title)”\(size)"
         }
     }
@@ -419,7 +430,7 @@ enum AppControl {
     }
 
     static func element(_ arguments: JSONValue, of app: NSRunningApplication) throws -> AXUIElement {
-        guard let ref = arguments["ref"]?.intValue ?? arguments["ref"]?.numberValue.map({ Int($0) }) ?? arguments["ref"]?.stringValue.flatMap({ Int($0) }) else {
+        guard let ref = arguments["ref"]?.intValue ?? arguments["ref"]?.numberValue.flatMap({ Int(exactly: $0) }) ?? arguments["ref"]?.stringValue.flatMap({ Int($0) }) else {
             throw ToolFailure("Give ref, the control's number from app_ui.")
         }
         guard let element = UIRefs.shared.element(ref, of: app.processIdentifier) else {

@@ -749,7 +749,7 @@ private struct TaskTimeline: View, Equatable {
                 if !files.isEmpty {
                     FlowLayout(spacing: 6) {
                         ForEach(files, id: \.self) { file in
-                            Button { NSWorkspace.shared.open(file) } label: {
+                            AnswerAttachment(file: file) {
                                 Label(file.lastPathComponent, systemImage: "paperclip").lineLimit(1)
                             }
                             .buttonStyle(.glass)
@@ -1382,7 +1382,7 @@ private struct TrackerPicture: View {
     var body: some View {
         Group {
             if let image {
-                Button { NSWorkspace.shared.open(file) } label: {
+                AnswerAttachment(file: file) {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fit)

@@ -6,6 +6,21 @@ import Testing
 @testable import BuiltinTools
 
 @Suite struct MacAppToolsTests {
+    @Test func invalidGeometryKeepsControls() {
+        let child = UINode(role: "AXButton", title: "Save", ref: 2)
+        var root = UINode(role: "AXWindow", title: "Files", children: [child], ref: 1)
+        let baseline = AXTree.lines(root)
+        for value in [CGFloat.nan, .infinity, -.infinity, .greatestFiniteMagnitude, CGFloat(Int.max)] {
+            root.frame = CGRect(x: value, y: 1, width: 10, height: 20)
+            #expect(AXTree.lines(root) == baseline)
+            let rect = CGRect(x: 0, y: 1, width: 10, height: value)
+            #expect(AXTree.geometry(rect, sizeOnly: true).isEmpty)
+        }
+        #expect(AXTree.geometry(.null).isEmpty)
+        #expect(AXTree.geometry(.infinite).isEmpty)
+        #expect(AXTree.geometry(CGRect(x: -3.7, y: 0, width: 12.9, height: 42)) == " -3,0 12×42")
+    }
+
     @Test func keysAreReadAsAPersonWritesThem() throws {
         #expect(try Keys.parse("cmd+s") == Keys.Combo(code: CGKeyCode(kVK_ANSI_S), flags: .maskCommand))
         #expect(try Keys.parse("Cmd+Shift+K") == Keys.Combo(code: CGKeyCode(kVK_ANSI_K), flags: [.maskCommand, .maskShift]))
