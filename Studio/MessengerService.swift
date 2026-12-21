@@ -5,6 +5,7 @@ import Messengers
 import Observation
 import Providers
 import Secrets
+import Store
 
 /// The bots the user connected, each answering through its own gateway while AI Studio runs. What it needs comes
 /// from outside: where the connections are kept, the vault with their tokens, and the agent that answers.
@@ -15,6 +16,7 @@ final class MessengerService {
     static let connectionsKey = "MessengerConnections"
 
     private(set) var connections: [MessengerConnection] = []
+    weak var workspaces: TaskWorkspaces?
     private(set) var states: [MessengerConnection.ID: MessengerGateway.Status] = [:]
     /// Chats not allowed that wrote since AI Studio started, per connection, to allow from Settings.
     private(set) var strangers: [MessengerConnection.ID: [(id: String, name: String)]] = [:]
@@ -119,8 +121,24 @@ final class MessengerService {
             engine: connection.kind.engine(token: token), allowed: Set(connection.chats), asks: connection.asks,
             onStatus: { [weak self] status in Task { @MainActor in self?.show(status, for: id) } },
             onStranger: { [weak self] chat, name in Task { @MainActor in self?.met(chat, name, in: id) } },
-            agent: agent)
+            projectCommand: { [weak self] title in
+                await self?.projectReply(connection, title: title) ?? "Unavailable"
+            }, agent: agent)
         running[id] = Task { await gateway.run() }
+    }
+
+    private func projectReply(_ connection: MessengerConnection, title: String?) -> String {
+        guard connections.contains(connection), connection.isEnabled, let id = connection.projectID,
+              let workspaces, let store = workspaces.store,
+              let project = workspaces.projects().first(where: { $0.id == id }) else { return "Project unavailable." }
+        do {
+            if let title {
+                let task = try store.add(ProjectTask(projectID: id, title: title))
+                return project.name + " · " + task.id.uuidString.prefix(8) + " · " + task.title
+            }
+            let tasks = try store.tasks(in: id).lazy.filter { $0.status != .done }.prefix(10)
+            return ([project.name] + tasks.map { $0.status.rawValue + " · " + $0.title.prefix(160) }).joined(separator: "\n")
+        } catch { return "Task operation failed." }
     }
 
     private func show(_ status: MessengerGateway.Status, for id: MessengerConnection.ID) {

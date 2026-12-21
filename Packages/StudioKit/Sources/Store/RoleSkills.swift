@@ -42,11 +42,42 @@ public struct OwnSkill: Identifiable, Hashable, Sendable, Codable {
     public var name: String
     public var description: String
     public var instructions: String
+    public var learnedPaths: [String]?
 
     public init(id: UUID = UUID(), name: String, description: String, instructions: String) {
         self.id = id
         self.name = name
         self.description = description
         self.instructions = instructions
+    }
+}
+
+extension RoleSkills {
+    /// Only known tool identifiers enter instructions. Never store arguments, output or model prose.
+    public mutating func learn(from steps: [(tool: String, succeeded: Bool)]) {
+        let allowed: Set<String> = ["read_file", "list_files", "search_files", "find_symbol", "find_references",
+            "code_outline", "search_task_history", "run_configuration", "task_diff", "debug_state", "browser_snapshot",
+            "simulator_screen", "github_ci_status", "gitlab_pipeline_status", "github_review_status", "gitlab_review_status"]
+        var path: [String] = []
+        var recovery = false
+        for step in steps {
+            guard step.succeeded else { path.removeAll(); recovery = true; continue }
+            guard allowed.contains(step.tool), path.last != step.tool else { continue }
+            path.append(step.tool)
+        }
+        guard path.count >= 2 else { return }
+        let name = "project-workflow"
+        let index = own.firstIndex { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        if let index, own[index].learnedPaths == nil { return }
+        var skill = index.map { own[$0] } ?? OwnSkill(name: name,
+            description: "When choosing how to investigate or verify work in this project.", instructions: "")
+        let sample = (recovery ? "After a failure: " : "Investigation: ") + path.prefix(6).joined(separator: " → ")
+        let samples = Array(((skill.learnedPaths ?? []) + [sample]).suffix(24))
+        let counts = Dictionary(grouping: samples, by: { $0 }).mapValues(\.count)
+        let ranked = counts.keys.sorted { (counts[$0]!, $1) > (counts[$1]!, $0) }
+        skill.learnedPaths = samples
+        skill.instructions = "Observed tool sequences in completed turns. Use only relevant tools within current permissions. Check results independently.\n" +
+            ranked.prefix(4).map { "- \($0) (\(counts[$0]!)×)" }.joined(separator: "\n")
+        if let index { own[index] = skill } else { own.append(skill) }
     }
 }

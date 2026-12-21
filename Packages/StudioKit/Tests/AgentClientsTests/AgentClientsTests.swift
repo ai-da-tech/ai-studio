@@ -469,6 +469,18 @@ struct LiveSandboxAgentTests {
 /// Codex's own app-server, without Node: a stand-in speaking its protocol checks the handshake, the login with a
 /// key, the thread's settings, a turn's items and both approvals, and an interrupted turn.
 @Suite struct CodexAppServerSessionTests {
+    @Test(arguments: [1, 2]) func boundedRoutingRetry(failures: Int) async throws {
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)' \(failures)", in: "/tmp"), folder: "/w") { _ in nil }
+        try await session.connect()
+        do {
+            let loggedIn = try await session.isLoggedIn()
+            #expect(failures == 1 && !loggedIn)
+        } catch {
+            #expect(failures == 2 && CodexAppServerSession.routingFailed(error))
+        }
+        await session.close()
+    }
+
     @Test func resumedThreadChargesOnlyNewRequests() async throws {
         let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { _ in nil }
         try await session.connect()

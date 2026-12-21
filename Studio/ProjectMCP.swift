@@ -19,6 +19,8 @@ final class ProjectMCP {
     private(set) var statuses: [String: MCPHub.Status] = [:]
     /// Every connected server's tools, as agents get them.
     private(set) var tools: [any AgentKit.Tool] = []
+    private(set) var revision = UUID()
+    private var loading = false
     private var hub: MCPHub?
     private(set) var servers: [MCPServerConfig] {
         didSet { if servers != oldValue { readKinds() } }
@@ -102,17 +104,17 @@ final class ProjectMCP {
     /// before them saw none of their tools (Codex without Figma, 2026-12-14), and it reads its list once.
     func ready(within limit: Duration = .seconds(20)) async {
         connectIfNeeded()
-        guard let connecting else { return }
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await connecting.value }
-            group.addTask { try? await Task.sleep(for: limit) }
-            await group.next()
-            group.cancelAll()
+        // Waiting for a task's value in a task group also waits for it when the timeout wins.
+        let deadline = ContinuousClock.now.advanced(by: limit)
+        while loading, !Task.isCancelled, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
     /// Stops the servers and connects them again, as now configured.
     func reconnect() {
+        revision = UUID()
+        loading = true
         connecting?.cancel()
         let old = hub
         let servers = servers
@@ -158,6 +160,8 @@ final class ProjectMCP {
             let tools = await hub.connect(report: report, arrived: arrived)
             guard !Task.isCancelled else { return }
             take(tools, from: hub)
+            loading = false
+            revision = UUID()
         }
     }
 
@@ -325,6 +329,8 @@ final class ProjectMCP {
     }
 
     func stop() {
+        revision = UUID()
+        loading = false
         connecting?.cancel()
         connecting = nil
         let old = hub

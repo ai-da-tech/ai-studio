@@ -44,7 +44,8 @@ public struct HistorySearch: Sendable {
 
     /// The chats and tasks where every word of `text` is found — a word also as the start of a longer one —
     /// best match first, each once with its best passage.
-    public func search(_ text: String, limit: Int = 100) throws -> [HistoryHit] {
+    public func search(_ text: String, limit: Int = 100, projectID: UUID? = nil, excluding: UUID? = nil) throws -> [HistoryHit] {
+        guard limit > 0 else { return [] }
         guard let pattern = Self.pattern(for: text) else { return [] }
         return try writer.read { db in
             let rows = try Row.fetchAll(db, sql: """
@@ -56,9 +57,11 @@ public struct HistorySearch: Sendable {
                 LEFT JOIN chat ON historyText.kind = 'chat' AND chat.id = historyText.ownerID
                 LEFT JOIN task ON historyText.kind = 'task' AND task.id = historyText.ownerID
                 WHERE historySearch MATCH ?
+                  AND (? IS NULL OR task.projectID = ?)
+                  AND (? IS NULL OR historyText.ownerID <> ?)
                 ORDER BY bm25(historySearch)
                 LIMIT ?
-                """, arguments: [Self.matchStart, Self.matchEnd, pattern, limit * 10])
+                """, arguments: [Self.matchStart, Self.matchEnd, pattern, projectID, projectID, excluding, excluding, min(limit, 10000) * 10])
             var hits: [HistoryHit] = []
             var seen: Set<UUID> = []
             for row in rows {

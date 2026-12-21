@@ -258,7 +258,7 @@ public struct AgentRuntime: Sendable {
             let observations = zip(calls, results).compactMap { call, part -> Observation? in
                 guard case .toolResult(_, let result) = part else { return nil }
                 // A server log, a job status or an approval can legitimately stay the same.
-                guard result.isError || (["read_file", "list_files"].contains(call.name) && result.images.isEmpty
+                guard result.isError || (["read_file", "list_files", "find_symbol", "find_references", "code_outline", "search_task_history"].contains(call.name) && result.images.isEmpty
                     && readsOnly(call, among: available)) else { return nil }
                 return Observation(name: call.name, arguments: call.arguments, message: result.content, failed: result.isError)
             }

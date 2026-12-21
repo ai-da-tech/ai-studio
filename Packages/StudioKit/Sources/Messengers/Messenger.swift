@@ -155,6 +155,7 @@ public struct MessengerConnection: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var tokenAccount: String { "messenger-\(id.uuidString)" }
+    public var projectID: UUID?
 
     /// Ids written separated by commas or spaces.
     public static func chats(from text: String) -> [String] {

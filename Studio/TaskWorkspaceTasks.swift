@@ -427,7 +427,13 @@ extension TaskWorkspace {
         session.needsOwnCopy = { [weak self] in self?.needsOwnCopy(task.id) ?? false }
         session.makeOwnCopy = { [weak self] in await self?.makeOwnCopy(task.id) }
         session.consultants = { [weak self] in self?.agents ?? [] }
-        session.basePolicy = { [weak self] agent in self?.policy(for: agent) ?? .standard(agent) }
+        session.basePolicy = { [weak self] agent in
+            guard let self else { return .standard(agent) }
+            guard self.project.team.isEmpty, let base = self.project.engines[agent.id],
+                  let target = UserDefaults.standard.string(forKey: "ExtendedModel." + task.projectID.uuidString),
+                  let extended = self.project.engines[target] else { return self.policy(for: agent) }
+            return .standard(agent, project: base.routed(for: self.task(task.id) ?? task, extended: extended))
+        }
         session.projectEngine = { [weak self] agentID in self?.project.engines[agentID] }
         session.setProjectEngine = { [weak self] engine, agentID in self?.setEngine(engine, for: agentID) }
         session.projectName = project.name
@@ -529,8 +535,18 @@ extension TaskWorkspace {
         }
         // An agent at work is a task at work, whatever started its turn (the user, 2026-12-15: a task waited for
         // them while its agent worked).
+        session.saveInterruptedDraft = { [weak self, weak session] in
+            guard let self, let session, let turn = session.turns.last, !turn.unprompted else { return }
+            let parts = [turn.question] + turn.added.map(\.text) + session.queued.map(\.text)
+            let files = turn.files + turn.added.flatMap { session.addedFiles[$0.id] ?? [] } + session.queued.flatMap(\.files)
+            let draft = TaskStore.Draft(text: parts.filter { !$0.isEmpty }.joined(separator: "\n\n"), files: files)
+            self.perform { try $0.stagePrompt(turn.question, for: taskID, draft: draft) }
+        }
         session.onTurnStarted = { [weak self, weak session] in
-            guard let self, let session, let task = self.task(taskID), task.status != .running else { return }
+            guard let self, let session, let task = self.task(taskID) else { return }
+            session.addedFiles.removeAll()
+            session.saveInterruptedDraft()
+            guard task.status != .running else { return }
             // A turn the program took by itself — its background work came back — doesn't take up a task put aside:
             // it stops, as the task did (a review, 2026-12-17: a paused task came back to work on its own).
             if task.status.putsAside, session.turns.last?.unprompted == true {
@@ -551,6 +567,7 @@ extension TaskWorkspace {
         // opened in the Tasks window had none, and an agent there no Figma.
         mcp.connectIfNeeded()
         session.prepareTools = { [weak self] in await self?.mcp.ready() }
+        session.projectToolRevision = { [weak self] in self?.mcp.revision }
         session.extraTools = { [weak self, weak session] agent in
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
@@ -762,6 +779,16 @@ extension TaskWorkspace {
         let entry = TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question),
                                                         answer: turn.transcript.text, steps: steps, error: turn.errorMessage, cost: cost))
         let saved = perform { try $0.append(entry) } != nil
+        if saved, clean, !inBackground, !turn.unprompted,
+           UserDefaults.standard.object(forKey: "LearnWorkflows." + project.id.uuidString) as? Bool ?? true {
+            var settings = project.roleSkills[turn.agentID] ?? RoleSkills()
+            let previous = settings
+            settings.learn(from: turn.transcript.steps.map { (tool: $0.tool, succeeded: $0.state == .done) })
+            if settings != previous {
+                changeProject { $0.roleSkills[turn.agentID] = settings }
+                for session in sessions.values { session.loadedSkills = nil }
+            }
+        }
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         // The user's next message, queued while the agent worked, starts the next turn at once: still at work. So is
         // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
@@ -895,7 +922,9 @@ extension TaskWorkspace {
         // A task is the project's work: the Mac's calendar, reminders and clipboard stay with the chats.
         let builtin = BuiltinTools.all().filter { !HostTools.names.contains($0.spec.name) && !Self.personalTools.contains($0.spec.name) }
         // The Mac's apps' windows, to look at an app as it runs and go through its screens, wherever the project is.
-        return builtin + host.all + runTools.all + debugTools.all + simulators + android + MacAppTools.all
+        var tools: [any AgentKit.Tool] = builtin + host.all + runTools.all + debugTools.all + simulators + android + MacAppTools.all
+        if let store, let task { tools.append(TaskHistoryTool(store: store, task: task)) }
+        return tools
     }
 
     /// For a project in a sandbox, a container or on an SSH host, the Mac copy Xcode builds: the task's working copy

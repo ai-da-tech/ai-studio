@@ -129,6 +129,14 @@ private struct MessengerEditor: View {
                         }
                     }
                     Toggle("Answer messages", isOn: $connection.isEnabled)
+                    Picker("Project for direct messages", selection: $connection.projectID) {
+                        Text("Off").tag(UUID?.none)
+                        ForEach(MessengerService.shared.workspaces?.projects() ?? []) { project in
+                            Text(verbatim: project.name).tag(Optional(project.id))
+                        }
+                    }
+                    Text("Allowed direct chats can use /tasks for status and /task title to queue work after approval.")
+                        .font(.caption).foregroundStyle(.secondary)
                     LabeledContent("Status") { MessengerStatusText(connection: connection, service: service) }
                     if let problem {
                         Text(verbatim: problem).foregroundStyle(.red)

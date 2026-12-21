@@ -136,9 +136,18 @@ extension AgentSession {
     /// conversation at once, pending until the agent has it; where the turn can't take it (`codex exec`, a program
     /// still starting, an agent asking for approval in plan…) it is queued at once, to go when the turn ends. Never
     /// waits on the agent: what the user sent shows before anything is awaited.
+    func retainedAttachments(_ files: [URL]) -> [URL] {
+        guard !files.isEmpty else { return [] }
+        let folder = UUID()
+        guard TaskAttachments.set(files, of: folder) else { return files }
+        return TaskAttachments.files(of: folder)
+    }
+
     func interject(_ text: String, files: [URL]) {
         guard isRunning, let index = turns.indices.last else { return queue(text, files: files) }
+        let files = retainedAttachments(files)
         let message = Queued(text: text, files: files)
+        addedFiles[message.id] = files
         flushStream()
         var shown = AddedMessage(id: message.id, text: text, fileNames: files.map(\.lastPathComponent))
         shown.afterSteps = turns[index].transcript.steps.count
@@ -146,10 +155,12 @@ extension AgentSession {
         if runtimeTurnOpen {
             pendingInterjections.append(message)
             turns[index].added.append(shown)
+            saveInterruptedDraft()
         } else if let external, externalTurnOpen || turns[index].unprompted {
             let turnID = turns[index].id
             let stopsBefore = stops
             turns[index].added.append(shown)
+            saveInterruptedDraft()
             let prompt = MessageAttachments.prompt(text, files: files.map(TaskAttachments.forAgent))
             Task { @MainActor [weak self] in
                 let taken = (try? await external.steer(Interjection.text(prompt))) ?? false

@@ -18,6 +18,12 @@ public struct AgentEngine: Codable, Hashable, Sendable {
     }
 
     public var isEmpty: Bool { provider.isEmpty && model.isEmpty && effort.isEmpty }
+
+    public func routed(for task: ProjectTask, extended: AgentEngine?) -> AgentEngine {
+        guard let extended, !provider.isEmpty, provider == extended.provider, !extended.model.isEmpty,
+              task.title.count + task.details.count >= 2000 else { return self }
+        return AgentEngine(provider: provider, model: extended.model, effort: effort)
+    }
 }
 
 /// Where an agent's engine is set, the nearest first.

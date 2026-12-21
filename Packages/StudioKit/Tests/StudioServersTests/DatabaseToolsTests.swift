@@ -16,6 +16,11 @@ private func text(_ result: CallTool.Result) -> String {
     let mongo = MongoTools(uri: "mongodb://127.0.0.1:1", readOnly: true).tools
     #expect(mongo.allSatisfy { $0.annotations.readOnlyHint == true } && !mongo.contains { $0.name == "mongodb_delete" })
     #expect(MongoTools(uri: "mongodb://127.0.0.1:1", readOnly: false).tools.contains { $0.name == "mongodb_update" })
+    let writes = MongoTools(uri: "mongodb://127.0.0.1:1", readOnly: false).tools.filter { $0.annotations.readOnlyHint == false }
+    #expect(Set(writes.map(\.name)).isSuperset(of: ["mongodb_insert", "mongodb_update", "mongodb_delete"]))
+    let redis = SQLConnection(engine: .redis, host: "127.0.0.1")
+    #expect(!RedisTools(connection: redis, allowsWrites: false).tools.contains { $0.name == "redis_execute" })
+    #expect(RedisTools(connection: redis, allowsWrites: true).tools.contains { $0.name == "redis_execute" && $0.annotations.readOnlyHint == false })
 }
 
 @Test func sqlServersReadTheEnvironmentToolboxUsed() {

@@ -2,6 +2,19 @@ import AgentKit
 import Foundation
 import Testing
 
+@Test func guidedMergeRequiresSuccessfulChecksOnReviewedCommit() throws {
+    let sha = String(repeating: "a", count: 40)
+    let github = #"{"headRefOid":"\#(sha)","state":"OPEN","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}"#
+    let gitlab = #"{"sha":"\#(sha)","state":"opened","has_conflicts":false,"detailed_merge_status":"mergeable","pipeline":{"status":"success"},"approvals":{"approvals_left":0}}"#
+    for (lab, text) in [(true, gitlab), (false, github)] {
+        let data = try JSONValue(json: Data(text.utf8))
+        #expect(ReviewReport.verified(data, gitLab: lab, sha: sha))
+        #expect(!ReviewReport.verified(data, gitLab: lab, sha: String(repeating: "b", count: 40)))
+        let failed = try JSONValue(json: Data(text.replacing(lab ? "success" : "SUCCESS", with: "failed").utf8))
+        #expect(!ReviewReport.verified(failed, gitLab: lab, sha: sha))
+    }
+}
+
 @Test func reviewThreadsFollowTheNewSideOfEachHunk() throws {
     let threads = try JSONValue(json: Data(#"{"threads":[{"path":"Foo","line":4,"comments":[{"body":"note","author":{"username":"dev"}}]}]}"#.utf8))
     for header in ["Foo", "diff --git a/Foo b/Foo\n--- a/Foo\n+++ b/Foo"] {

@@ -4,6 +4,7 @@ import Containers
 import BuiltinTools
 import Environments
 import Foundation
+import MCPKit
 import Observation
 import Orchestration
 import Store
@@ -232,6 +233,8 @@ final class AgentSession {
     /// Waits for what `extraTools` gives to be there — the project's MCP servers connected — before an agent's own
     /// program starts and reads its tools.
     var prepareTools: () async -> Void = {}
+    var projectToolRevision: () -> UUID? = { nil }
+    @ObservationIgnored var bridgedRevision: UUID?
     /// The project's host and main folder, where an external agent runs; nil outside projects.
     var place: () -> (host: any ProjectHost, folder: String)? = { nil }
     /// Where a command-line agent runs: its own sandbox in a sandbox project (made if missing), or the
@@ -381,7 +384,11 @@ final class AgentSession {
     var onTurnStarted: () -> Void = {}
     /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
-    var queued: [Queued] = []
+    var queued: [Queued] = [] {
+        didSet { if isRunning { saveInterruptedDraft() } }
+    }
+    @ObservationIgnored var addedFiles: [UUID: [URL]] = [:]
+    var saveInterruptedDraft: () -> Void = {}
     var queuePaused = false {
         didSet { if !queuePaused { deliverQueued() } }
     }
@@ -462,7 +469,7 @@ final class AgentSession {
     }
 
     func queue(_ text: String, files: [URL]) {
-        queued.append(Queued(text: text, files: files))
+        queued.append(Queued(text: text, files: retainedAttachments(files)))
         // The turn ended while it was being given to it: nothing else would send it.
         if !isRunning { deliverQueued() }
     }
@@ -718,6 +725,11 @@ final class AgentSession {
                 subagentPrompt += "\n\n" + text
             }
             // An agent kept from tools gets no skills either: they would have it act.
+            if projectToolRevision() != nil, rules.tools != .none {
+                await prepareTools()
+                tools.removeAll { $0 is MCPTool }
+                tools += rules.allowed(extraTools(agent).filter { $0 is MCPTool })
+            }
             let book = tools.isEmpty ? nil : await skillBook()
             if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
             let tools = tools + (book?.tools ?? [])
@@ -1282,6 +1294,7 @@ final class AgentSession {
     func closeExternal() {
         if let bridgeToken { ToolBridge.shared.unregister(bridgeToken) }
         bridgeToken = nil
+        bridgedRevision = nil
         bridgeEngine = nil
         bridgeSpecs = nil
         if let external { Task { await external.close() } }

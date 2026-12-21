@@ -9,6 +9,7 @@ import threading
 lock = threading.Lock()
 pending = {}
 logged_in = False
+routing_failures = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 0
 thread_settings = {}
 
 
@@ -70,7 +71,7 @@ def run_turn(thread_id, turn_id, text):
 
 
 def main():
-    global logged_in, thread_settings
+    global logged_in, thread_settings, routing_failures
     initialized = False
     for line in sys.stdin:
         message = json.loads(line)
@@ -91,6 +92,10 @@ def main():
         elif not initialized:
             send({"id": request_id, "error": {"code": -32600, "message": "Not initialized"}})
         elif method == "account/read":
+            if routing_failures:
+                routing_failures -= 1
+                send({"id": request_id, "error": {"code": -32603, "message": "workspace routing discovery failed"}})
+                continue
             account = {"type": "apiKey"} if logged_in else None
             send({"id": request_id, "result": {"account": account, "requiresOpenaiAuth": True}})
         elif method == "account/login/start":

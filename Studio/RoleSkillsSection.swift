@@ -109,7 +109,8 @@ struct RoleSkillsSection: View {
         .sheet(item: $editing) { skill in
             OwnSkillSheet(skill: skill, role: shown) { saved in
                 editing = nil
-                guard let saved else { return }
+                guard var saved else { return }
+                saved.learnedPaths = nil
                 var current = settings.wrappedValue
                 if let index = current.own.firstIndex(where: { $0.id == saved.id }) { current.own[index] = saved } else { current.own.append(saved) }
                 settings.wrappedValue = current

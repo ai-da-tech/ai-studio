@@ -2,6 +2,22 @@ import Foundation
 
 /// A display-only summary. Merge authorization always uses the separately verified diff revision.
 public enum ReviewReport {
+    /// Only immediate merges in a guided delivery require a positive check on the reviewed commit.
+    public static func verified(_ state: JSONValue, gitLab: Bool, sha: String) -> Bool {
+        guard sha.count == 40, sha.allSatisfy(\.isHexDigit) else { return false }
+        if gitLab {
+            return state["sha"]?.stringValue == sha && state["state"]?.stringValue == "opened"
+                && state["has_conflicts"] == .bool(false) && state["detailed_merge_status"]?.stringValue == "mergeable"
+                && state["pipeline"]?["status"]?.stringValue == "success"
+                && state["approvals"]?["approvals_left"]?.intValue == 0
+        }
+        let commit = state["commits"]?["nodes"]?.arrayValue?.last?["commit"]
+        return state["headRefOid"]?.stringValue == sha && state["state"]?.stringValue == "OPEN"
+            && state["mergeable"]?.stringValue == "MERGEABLE" && state["mergeStateStatus"]?.stringValue == "CLEAN"
+            && commit?["statusCheckRollup"]?["state"]?.stringValue == "SUCCESS"
+            && !["REVIEW_REQUIRED", "CHANGES_REQUESTED"].contains(state["reviewDecision"]?.stringValue ?? "")
+    }
+
     public struct Run: Identifiable, Sendable {
         public let id: Int
         public let label: String

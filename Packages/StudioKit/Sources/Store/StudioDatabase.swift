@@ -377,6 +377,17 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v37: lead-created subtasks") { db in
             try db.execute(sql: "ALTER TABLE task ADD COLUMN createdByLead TEXT")
         }
+        migrator.registerMigration("v38: interrupted task prompts") { db in
+            try db.execute(sql: """
+                CREATE TABLE pendingPrompt (
+                    taskID BLOB PRIMARY KEY NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    prompt TEXT NOT NULL
+                )
+                """)
+        }
+        migrator.registerMigration("v39: interrupted messages and attachments") { db in
+            try db.execute(sql: "ALTER TABLE pendingPrompt ADD COLUMN draft BLOB")
+        }
         return migrator
     }
 }

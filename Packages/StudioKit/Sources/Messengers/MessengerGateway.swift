@@ -17,6 +17,7 @@ public actor MessengerGateway {
 
     let engine: any MessengerEngine
     let allowed: Set<String>
+    let projectCommand: (@Sendable (String?) async -> String)?
     let asks: Bool
     let agent: Agent
     let onStatus: @Sendable (Status) -> Void
@@ -39,7 +40,9 @@ public actor MessengerGateway {
                 approvalWait: Duration = .seconds(600), retryWait: Duration = .seconds(15),
                 onStatus: @escaping @Sendable (Status) -> Void = { _ in },
                 onStranger: @escaping @Sendable (String, String) -> Void = { _, _ in },
+                projectCommand: (@Sendable (String?) async -> String)? = nil,
                 agent: @escaping Agent) {
+        self.projectCommand = projectCommand
         self.engine = engine
         self.allowed = allowed
         self.asks = asks
@@ -82,7 +85,24 @@ public actor MessengerGateway {
                 return
             }
             let command = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if command == "/new" {
+            if command == "/tasks" || command == "/task" || command.hasPrefix("/task ") {
+                guard direct, let projectCommand, !busy.contains(chat) else { return }
+                let title = command == "/tasks" ? nil : String(command.dropFirst(5)).trimmingCharacters(in: .whitespacesAndNewlines)
+                busy.insert(chat)
+                Task {
+                    defer { busy.remove(chat) }
+                    if let title {
+                        guard asks, !title.isEmpty, title.utf8.count <= 400 else {
+                            say("Enable approvals and use /task followed by a short title.", to: chat)
+                            return
+                        }
+                        let call = ToolCall(id: UUID().uuidString, name: "create_queued_task", arguments: .object(["title": .string(title)]))
+                        guard case .allow = await approve(call, in: chat) else { return }
+                    }
+                    let reply = await projectCommand(title)
+                    say(reply, to: chat)
+                }
+            } else if command == "/new" {
                 conversations[chat] = nil
                 say("A new conversation starts with the next message.", to: chat)
             } else if command == "/start" {

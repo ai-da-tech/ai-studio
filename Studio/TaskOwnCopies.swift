@@ -47,7 +47,12 @@ extension TaskWorkspace {
                 return String(localized: "The task’s own working copy couldn’t be made in \((folder as NSString).lastPathComponent): \(error.localizedDescription)")
             }
         }
-        perform { try $0.append(TaskEntry(taskID: taskID, kind: .worktree(branch: branch, folders: made))) }
+        let entry = TaskEntry(taskID: taskID, kind: .worktree(branch: branch, folders: made))
+        guard perform({ try $0.append(entry) }) != nil else {
+            for (repository, worktree) in made { await TaskWorktrees.remove(worktree, of: repository, branch: branch, on: host) }
+            return String(localized: "Could not save the working copy. Task stopped.")
+        }
+        entries[taskID] = perform { try $0.entries(of: taskID) } ?? ((entries[taskID] ?? []) + [entry])
         return nil
     }
 

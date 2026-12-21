@@ -342,6 +342,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         super.init()
         workspaces.projects = { [weak projects] in projects?.projects ?? [] }
+        MessengerService.shared.workspaces = workspaces
         Self.current = self
         workspaces.saveProject = { [projects] in projects.update($0) }
         #if DEBUG

@@ -70,6 +70,7 @@ struct TaskPanel: View {
         let parts = Self.parts(entries: entries, spend: spend, assignee: task.assignee, includeCache: includeCache)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                TaskActivitySummary(task: task, workspace: workspace, entries: entries).id(task.id)
                 Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
                     .buttonStyle(.link)
                     .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }

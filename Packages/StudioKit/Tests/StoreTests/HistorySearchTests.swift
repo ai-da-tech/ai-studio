@@ -4,6 +4,55 @@ import Secrets
 import Store
 import Testing
 
+@Test func learningKeepsOnlyKnownPathsAndRespectsManualSkills() throws {
+    var skills = RoleSkills()
+    for _ in 0..<30 {
+        skills.learn(from: [("read_file", false), ("private text", true), ("find_symbol", true), ("read_file", true)])
+    }
+    let skill = try #require(skills.own.first)
+    #expect(skill.learnedPaths?.count == 24)
+    #expect(skill.instructions.contains("After a failure: find_symbol → read_file"))
+    #expect(!skill.instructions.contains("private text"))
+    skills.own[0].learnedPaths = nil
+    skills.own[0].instructions = "manual"
+    skills.learn(from: [("list_files", true), ("read_file", true)])
+    #expect(skills.own[0].instructions == "manual")
+}
+
+@Test func extendedModelKeepsRoleProviderAndEffort() {
+    let base = AgentEngine(provider: "local", model: "small", effort: "high")
+    let larger = AgentEngine(provider: "local", model: "large")
+    var task = ProjectTask(projectID: UUID(), title: "Short")
+    #expect(base.routed(for: task, extended: larger) == base)
+    task.details = String(repeating: "a", count: 2000)
+    #expect(base.routed(for: task, extended: larger) == AgentEngine(provider: "local", model: "large", effort: "high"))
+    #expect(base.routed(for: task, extended: AgentEngine(provider: "remote", model: "large")) == base)
+}
+
+@Test func interruptedPromptSurvivesStatusChangesUntilAnswerIsStored() throws {
+    let db = try StudioDatabase()
+    let task = try db.tasks.add(ProjectTask(projectID: project(in: db).id, title: "Restart"))
+    let draft = TaskStore.Draft(text: "Run checks\n\nCheck logs", files: [URL(filePath: "/tmp/example.png")])
+    try db.tasks.stagePrompt("Run checks", for: task.id, draft: draft)
+    #expect(try db.tasks.interruptedDraft(for: task.id) == draft)
+    _ = try db.tasks.interruptRunning(in: task.projectID)
+    #expect(try db.tasks.pendingPrompt(for: task.id) == "Run checks")
+    try db.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "Run checks", answer: "OK", steps: [], error: nil)))
+    #expect(try db.tasks.pendingPrompt(for: task.id) == nil)
+}
+
+@Test func relatedTasksOnlyIncludeOtherTasksInThisProject() throws {
+    let db = try StudioDatabase()
+    let p = try project(in: db)
+    let other = try project(in: db)
+    let current = try db.tasks.add(ProjectTask(projectID: p.id, title: "Терминал"))
+    let prior = try db.tasks.add(ProjectTask(projectID: p.id, title: "Терминал проекта"))
+    _ = try db.tasks.add(ProjectTask(projectID: other.id, title: "Терминал"))
+    _ = try db.chats.add(Chat(title: "Терминал"))
+    let hits = try db.tasks.relatedTasks("термин", projectID: p.id, excluding: current.id)
+    #expect(hits.map(\.id) == [prior.id])
+}
+
 private func project(in database: StudioDatabase) throws -> Project {
     try database.projects.addLocal(folder: URL(filePath: "/tmp/search-\(UUID().uuidString)"))
 }

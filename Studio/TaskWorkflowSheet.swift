@@ -1,4 +1,5 @@
 import AgentKit
+import Environments
 import Store
 import SwiftUI
 
@@ -10,10 +11,12 @@ struct TaskWorkflowSheet: View {
     @State private var startsDelivery = false
     @AppStorage private var saved: Data
     @AppStorage private var template: Data
+    @AppStorage private var extendedModel: String
 
     init(task: ProjectTask, workspace: TaskWorkspace) {
         self.task = task
         self.workspace = workspace
+        _extendedModel = AppStorage(wrappedValue: "", "ExtendedModel." + task.projectID.uuidString)
         let key = "TaskWorkflow." + task.id.uuidString
         _saved = AppStorage(wrappedValue: Data(), key)
         _template = AppStorage(wrappedValue: Data(), "ProjectWorkflow." + workspace.project.id.uuidString)
@@ -30,6 +33,16 @@ struct TaskWorkflowSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Task workflow").font(.title2.bold())
             Text(verbatim: task.title).foregroundStyle(.secondary).lineLimit(2)
+            if workspace.project.team.isEmpty, workspace.project.engines.values.contains(where: { !$0.model.isEmpty }) {
+                Picker("Project model for tasks of 2,000+ characters", selection: $extendedModel) {
+                    Text("Use role settings").tag("")
+                    ForEach(agents, id: \.self) { role in
+                        if let engine = workspace.project.engines[role], !engine.model.isEmpty, !engine.provider.isEmpty {
+                            Text(verbatim: engine.provider + " · " + engine.model + " (@" + role + ")").tag(role)
+                        }
+                    }
+                }.help("Only applies to roles with the same project provider. Chat settings take priority.")
+            }
             if task.parentID == nil {
                 if let cycle = workspace.deliveryCycles[task.id] {
                     HStack {
@@ -90,11 +103,33 @@ struct TaskWorkflowSheet: View {
                 Button("Save as project template") { template = (try? JSONEncoder().encode(flow.template)) ?? template }
                     .disabled(flow.stages.isEmpty)
                 Spacer()
-                Button("Add stage", systemImage: "plus") {
-                    flow.stages.append(.init(agent: agents.first ?? "", instructions: ""))
+                Menu("Add stage", systemImage: "plus") {
+                    ForEach(agents, id: \.self) { role in
+                        Menu("@" + role) {
+                            Button("Empty stage") { flow.stages.append(.init(agent: role, instructions: "")) }
+                            let settings = workspace.project.roleSkills[role] ?? RoleSkills()
+                            let shared = BuiltInSkills.enabled().filter { settings.gives(shared: $0.name) }
+                            ForEach((settings.own.map(\.name) + shared.map(\.name)).sorted(), id: \.self) { name in
+                                Button(name) {
+                                    flow.stages.append(.init(agent: role, instructions: String(localized: "Use skill") + " \(name). "))
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .disabled(busy || workspace.deliveryCycles[task.id] != nil)
+            if !flow.stages.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(flow.stages) { stage in
+                            if stage.id != flow.stages.first?.id { Image(systemName: "arrow.right") }
+                            Label("@" + stage.agent, systemImage: stage.accepted ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(stage.id == flow.current?.id ? Color.accentColor : Color.secondary)
+                        }
+                    }
+                }
+            }
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach($flow.stages) { $stage in

@@ -99,6 +99,9 @@ extension AgentSession {
                 // An agent being started for its options is waited for, then used.
                 await started?.value
                 if externalAgentID != self.agent.id { closeExternal() }
+                // Some clients read tools/list only at launch. Keep the saved conversation, but
+                // reconnect its program between turns when the project's MCP permissions change.
+                if external != nil, bridgedRevision != projectToolRevision() { closeExternal() }
                 await checkpoint()
                 if let size = await largeFinishedSession() {
                     // A new session for this turn, the task's history going with its first message.
@@ -503,7 +506,6 @@ extension AgentSession {
     func externalSession(_ agent: ExternalAgent, turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         guard let place = place() else { throw HostFailure(String(localized: "External agents work in a project.")) }
-        await prepareTools()
         let handle = self.agent.id
         // Downloading and starting it shows in the turn, not as thinking.
         let session = try await ExternalAgents.shared.start(agent, on: place.host, in: place.folder, progress: { [weak self] note in
@@ -549,7 +551,17 @@ extension AgentSession {
             }
             // The thread this conversation had with Codex goes on — after another agent's turn, a relaunch or a
             // failed turn — so the briefing isn't sent and read again; a new one when Codex no longer has it.
-            if let kept = keptSession, (try? await session.resumeSession(kept)) != nil {
+            var resumed = false
+            if let kept = keptSession {
+                do {
+                    try await session.resumeSession(kept)
+                    resumed = true
+                } catch {
+                    try Task.checkCancellation()
+                    if error is CancellationError || CodexAppServerSession.routingFailed(error) { throw error }
+                }
+            }
+            if resumed {
                 externalAsked = true
             } else {
                 try await session.startSession()
@@ -558,6 +570,9 @@ extension AgentSession {
             }
         } catch {
             await session.close()
+            if CodexAppServerSession.routingFailed(error), turns.indices.contains(index) {
+                turns[index].transcript = RunTranscript()
+            }
             throw error
         }
         if turns.indices.contains(index) { turns[index].transcript = RunTranscript() }

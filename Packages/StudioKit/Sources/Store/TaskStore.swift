@@ -5,6 +5,10 @@ import GRDB
 public struct TaskStore: Sendable {
     let writer: any DatabaseWriter
 
+    public func relatedTasks(_ query: String, projectID: UUID, excluding: UUID) throws -> [HistoryHit] {
+        try HistorySearch(writer: writer).search(String(query.prefix(256)), limit: 8, projectID: projectID, excluding: excluding)
+    }
+
     /// Whether a task done here was reopened in its tracker: its state there changed since it was last read, or —
     /// for a tracker without states — it was marked done here a while ago. A Done just pressed is still on its
     /// way to the tracker, which shows the item open until then.
@@ -295,9 +299,43 @@ public struct TaskStore: Sendable {
         }
     }
 
+    public struct Draft: Codable, Sendable, Equatable {
+        public let text: String
+        public let files: [URL]
+        public init(text: String, files: [URL]) {
+            self.text = text
+            self.files = files
+        }
+    }
+
+    public func interruptedDraft(for id: UUID) throws -> Draft? {
+        try writer.read { db in
+            guard let row = try Row.fetchOne(db, sql: "SELECT prompt, draft FROM pendingPrompt WHERE taskID = ?", arguments: [id]) else { return nil }
+            guard let data: Data = row["draft"] else { return Draft(text: row["prompt"], files: []) }
+            return try JSONDecoder().decode(Draft.self, from: data)
+        }
+    }
+
+    public func stagePrompt(_ prompt: String, for id: UUID, draft: Draft? = nil) throws {
+        let data = try draft.map { try JSONEncoder().encode($0) }
+        try writer.write { db in
+            try db.execute(sql: "INSERT OR REPLACE INTO pendingPrompt(taskID, prompt, draft) VALUES (?, ?, ?)", arguments: [id, prompt, data])
+        }
+    }
+
+    public func pendingPrompt(for id: UUID) throws -> String? {
+        try writer.read { db in
+            try String.fetchOne(db, sql: "SELECT prompt FROM pendingPrompt WHERE taskID = ?", arguments: [id])
+        }
+    }
+
     public func append(_ entry: TaskEntry) throws {
         try writer.write { db in
             try entry.insert(db)
+            if case .turn(_, let prompt, _, _, _, _) = entry.kind {
+                try db.execute(sql: "DELETE FROM pendingPrompt WHERE taskID = ? AND (prompt = ? OR instr(?, prompt || char(10) || char(10) || '+ ') = 1)",
+                               arguments: [entry.taskID, prompt, prompt])
+            }
             if var task = try ProjectTask.fetchOne(db, key: entry.taskID) {
                 task.updatedAt = .now
                 try task.update(db)

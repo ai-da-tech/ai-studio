@@ -110,9 +110,26 @@ public actor CodexAppServerSession: CodingAgentSession {
 
     /// Whether Codex is logged in on its host (ChatGPT or an API key), or needs no OpenAI login at all.
     public func isLoggedIn() async throws -> Bool {
-        let result = try await connection.request("account/read", .object([:]))
+        let result: JSONValue
+        do {
+            result = try await connection.request("account/read", .object([:]))
+        } catch let error as ACPConnection.RemoteError where Self.routingFailed(error) {
+            // Retry only discovery. Replaying turn/start could run user commands twice.
+            try await Task.sleep(for: .seconds(1))
+            try Task.checkCancellation()
+            do {
+                result = try await connection.request("account/read", .object([:]))
+            } catch let repeated as ACPConnection.RemoteError where Self.routingFailed(repeated) {
+                throw ACPConnection.RemoteError(code: repeated.code, message: repeated.message + "\n" +
+                    String(localized: "Codex could not verify the workspace twice. Check network access and the signed-in workspace on the project host. The request was not sent."))
+            }
+        }
         if let account = result["account"], account != .null { return true }
         return result["requiresOpenaiAuth"] == .bool(false)
+    }
+
+    public static func routingFailed(_ error: any Error) -> Bool {
+        error.localizedDescription.localizedCaseInsensitiveContains("workspace routing discovery failed")
     }
 
     /// Logs Codex in with an OpenAI API key; Codex keeps it in its own home on the host.

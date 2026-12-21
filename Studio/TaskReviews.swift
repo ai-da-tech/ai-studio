@@ -200,6 +200,16 @@ private struct ReviewInspector: View {
         Task {
             defer { busy = false }
             do {
+                if action.name == merge, let cycle = workspace.deliveryCycles[task.id], cycle.link == link {
+                    let raw = try await invoke(prefix + "review_status")
+                    let state = try JSONValue(json: Data(raw.utf8))
+                    guard cycle.phase == .confirmation, workspace.deliveryCycles[task.id] == cycle,
+                          server == action.server, let sha = args["sha"]?.stringValue,
+                          ReviewReport.verified(state, gitLab: link.gitLab, sha: sha) else {
+                        output = String(localized: "Merge stopped. Verify the current commit, CI and review status.") + "\n" + ReviewReport.summary(state)
+                        return
+                    }
+                }
                 let result = try await operation.call(.object(args))
                 output = result.content
                 if showsCI && !result.isError {

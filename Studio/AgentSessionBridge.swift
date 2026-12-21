@@ -4,6 +4,7 @@ import Containers
 import BuiltinTools
 import Environments
 import Foundation
+import MCPKit
 import Observation
 import Orchestration
 import Store
@@ -16,6 +17,10 @@ extension AgentSession {
     /// host, in a Docker Sandbox it reaches one here through `HostSocketRelay`.
     func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
         guard let executable = Bundle.main.executablePath else { return nil }
+        await prepareTools()
+        guard !Task.isCancelled else { return nil }
+        bridgedRevision = projectToolRevision()
+        bridgeSpecs = nil
         if bridgeToken == nil {
             bridgeToken = try? ToolBridge.shared.register(.init(
                 tools: { [weak self] in await self?.listedTools() ?? [] },
@@ -103,10 +108,14 @@ extension AgentSession {
             return ToolResult("There is no tool named \(name) here.", isError: true)
         }
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: arguments)
+        let revision = projectToolRevision()
         switch await decide(call, spec: tool.spec(for: arguments)) {
         case .allow: break
         case .deny: return ToolResult("The user declined this action.", isError: true)
         case .refuse(let reason): return ToolResult(reason, isError: true)
+        }
+        if tool is MCPTool, revision != projectToolRevision() {
+            return ToolResult("Project tools changed while waiting for approval. Refresh the list and request approval again.", isError: true)
         }
         do {
             let start = ProcessInfo.processInfo.systemUptime

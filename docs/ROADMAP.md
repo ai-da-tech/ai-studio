@@ -400,6 +400,15 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 
 ## Task operations and local inference
 
+- [x] Project-only history search in the knowledge sheet and the permission-gated `search_task_history` tool.
+- [x] Review a draft from a task answer and tool list before creating or updating a role skill.
+- [x] Recover an interrupted prompt into a draft, without re-running commands. Show recent tool activity by turn.
+- [x] Check provider CI and the reviewed revision again for immediate merges in guided delivery.
+- [x] Workflow stage strip, role and skill menu, optional long-task model within the same provider.
+- [x] While the app runs, allow direct messenger chats to list open tasks and queue a task after approval.
+- [x] Restore attached file references and in-flight follow-up messages to a draft after a crash.
+- [x] Learn role workflows from bounded histories of tool names, with a project switch and manual overrides.
+
 - [x] Use the same cache preference in the task header, participation panel and project report. Offer monthly and rolling periods.
 - [x] Read a task tree in one recursive query, count answers in SQLite and surface report failures.
 - [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Use the same root tasks and retention settings for sidebar counts and the board, independent of selection.

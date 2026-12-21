@@ -6,6 +6,23 @@ private func preset(_ id: String) throws -> MCPPreset {
     try #require(MCPCatalog.presets.first { $0.id == id })
 }
 
+@Test func databaseAccessSurvivesEditingAndReopening() throws {
+    for (id, key) in [("mongodb", "MDB_MCP_READ_ONLY"), ("postgres", "POSTGRES_READ_ONLY"),
+                      ("mysql", "MYSQL_READ_ONLY"), ("mssql", "MSSQL_READ_ONLY"),
+                      ("redis", "REDIS_READ_ONLY"), ("clickhouse", "CLICKHOUSE_ALLOW_WRITE_ACCESS")] {
+        let form = try preset(id)
+        let locked = form.server(named: id, values: [:])
+        var fields = try #require(form.values(of: locked))
+        let enabled = key.hasSuffix("READ_ONLY") ? "false" : "true"
+        fields[key] = enabled
+        let writable = form.server(named: id, values: fields)
+        #expect(writable != locked)
+        let reopened = try #require(form.values(of: writable))
+        #expect(reopened[key] == enabled)
+        #expect(form.server(named: id, values: reopened) == writable)
+    }
+}
+
 @Test func theCatalogCoversTheAskedForSystems() {
     #expect(Set(MCPCatalog.presets.map(\.id)) == ["xcode", "github", "github-ci", "gitlab", "figma", "atlassian", "youtrack", "openproject", "redmine", "linear", "kubernetes", "kubernetes-k8s-mcp", "vault", "apm", "prometheus", "grafana", "sentry", "kafka", "rabbitmq", "mongodb", "postgres", "mysql", "mssql", "clickhouse", "redis", "s3"])
     #expect(Set(MCPCatalog.presets.map(\.id)).count == MCPCatalog.presets.count)

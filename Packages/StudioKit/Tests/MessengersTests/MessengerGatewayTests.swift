@@ -58,6 +58,21 @@ private func reply(_ text: String, to messages: [ModelMessage]) -> AsyncThrowing
 }
 
 @Suite struct MessengerGatewayTests {
+    @Test func projectCommandsRequireDirectChatAndApproval() async throws {
+        let engine = FakeEngine()
+        let commands = Mutex<[String]>([])
+        let gateway = MessengerGateway(engine: engine, allowed: ["7"], asks: true, projectCommand: { title in
+            commands.withLock { $0.append(title ?? "list") }
+            return "OK"
+        }) { _, _ in reply("unexpected", to: []) }
+        await gateway.handle(.message(chat: "7", from: "A", text: "/tasks", direct: false))
+        await gateway.handle(.message(chat: "7", from: "A", text: "/task Fix", direct: true))
+        try await until { !engine.lastButtons.isEmpty }
+        #expect(commands.withLock { $0.isEmpty })
+        await gateway.handle(.button(id: "p", chat: "7", message: "1", data: engine.lastButtons[0].data))
+        try await until { commands.withLock { $0 == ["Fix"] } }
+    }
+
     @Test func allowedChatsTalkToTheAgentAndOnlyDirectStrangersHearBack() async throws {
         let engine = FakeEngine()
         let strangers = Mutex<[String]>([])
