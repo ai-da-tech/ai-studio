@@ -26,6 +26,7 @@ xcodebuild \
     -project AIStudio.xcodeproj \
     -scheme "$scheme" \
     -configuration Debug \
+    ARCHS=arm64 \
     -derivedDataPath "$build_dir" \
     CODE_SIGN_IDENTITY=- \
     CODE_SIGN_STYLE=Manual \

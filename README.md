@@ -65,7 +65,7 @@ Language servers, debug adapters and local model engines may require separate in
 
 ## Install
 
-Both apps run on **macOS 26 or later**, on Apple silicon and Intel. They share a local snippet library.
+Both apps require **macOS 26 or later on Apple silicon (arm64)**. They share a local snippet library.
 
 | Download | Choose it for |
 | --- | --- |

@@ -16,13 +16,10 @@ mkdir -p "$cache" "$target/Contents/Helpers" "$target/Contents/Resources"
         tar xzf source.tgz -C "$staging" --strip-components=1
         mv "$staging" src
     fi
-    for arch in arm64 x86_64; do
-        cmake -S src -B "$arch" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
-            -DCMAKE_OSX_ARCHITECTURES="$arch" -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
-            -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF -DGGML_METAL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_OPENSSL=OFF \
-            -DGGML_AVX2=OFF -DGGML_AVX=OFF -DGGML_FMA=OFF -DGGML_F16C=OFF -DGGML_BMI2=OFF
-        cmake --build "$arch" --target llama-finetune -j 6
-    done
+    cmake -S src -B arm64 -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0 \
+        -DCMAKE_OSX_ARCHITECTURES=arm64 -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF \
+        -DGGML_OPENMP=OFF -DGGML_CCACHE=OFF -DGGML_METAL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_OPENSSL=OFF
+    cmake --build arm64 --target llama-finetune -j 6
 )
-lipo -create "$cache"/{arm64,x86_64}/bin/llama-finetune -output "$target/Contents/Helpers/llama-finetune"
+install -m 755 "$cache/arm64/bin/llama-finetune" "$target/Contents/Helpers/llama-finetune"
 cp "$cache/src/LICENSE" "$target/Contents/Resources/llama.cpp-LICENSE.txt"

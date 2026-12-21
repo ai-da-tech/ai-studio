@@ -32,6 +32,10 @@ install_script() {
 # signed on its maker's Mac, not notarized by Apple, so macOS would stop it), and opens it.
 # Double-click it in Finder, or run it in Terminal: bash /Volumes/$volume/Install.command
 set -euo pipefail
+if [ "\$(sysctl -n hw.optional.arm64 2>/dev/null || true)" != 1 ]; then
+    echo "$name requires a Mac with Apple silicon."
+    exit 1
+fi
 app="$name.app"
 earlier="/Applications/$program.app"
 here="\$(cd "\$(dirname "\$0")" && pwd)"
@@ -68,6 +72,7 @@ release() {
         -project AIStudio.xcodeproj \
         -scheme "$scheme" \
         -configuration Release \
+        ARCHS=arm64 \
         -derivedDataPath "$build_dir" \
         CODE_SIGN_IDENTITY=- \
         CODE_SIGN_STYLE=Manual \
@@ -83,6 +88,14 @@ release() {
         bash "$project_dir/scripts/build-trainer.sh" "$app"
     fi
     bash "$project_dir/scripts/sign.sh" "$app"
+    [[ "$(lipo -archs "$app/Contents/MacOS/$scheme")" == arm64 ]] || { echo "Invalid $scheme architecture" >&2; exit 1; }
+    local binary
+    while IFS= read -r -d '' binary; do
+        if [[ "$(file -b "$binary")" == *Mach-O* ]] && [[ "$(lipo -archs "$binary")" != arm64 ]]; then
+            echo "Expected arm64 only: $binary" >&2
+            exit 1
+        fi
+    done < <(find "$app/Contents" -type f \( -perm -111 -o -name '*.dylib' \) -print0)
     # Read whole first: grep -q would close the pipe early, and with pipefail that reads as a failure.
     local signature
     signature="$(codesign -dvv "$app" 2>&1)"

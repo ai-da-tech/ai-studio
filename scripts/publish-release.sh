@@ -74,7 +74,7 @@ Install.command does that for you.
     cat <<NOTES
 ## Install $name $version
 
-Needs macOS 26 (Apple silicon or Intel).
+Requires macOS 26 or later on Apple silicon (arm64 only).
 
 1. Download \`$app-$version.dmg\` and open it.
 2. Double-click **Install.command**: it copies $name to Applications, takes it out of quarantine and opens it.
