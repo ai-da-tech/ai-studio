@@ -125,6 +125,11 @@ public struct GitLabTools: Sendable {
                         "project": Self.project, "iid": Self.iid, "sha": Self.string("Full head commit SHA of the reviewed revision."),
                      ], required: ["project", "iid", "sha"]),
                      annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
+                Tool(name: "gitlab_merge_merge_request", description: "Merges a reviewed merge request immediately if GitLab permits it. Use the head SHA from gitlab_get_merge_request for the revision you reviewed.",
+                     inputSchema: KafkaTools.schema([
+                        "project": Self.project, "iid": Self.iid, "sha": Self.string("Full head commit SHA of the reviewed revision."),
+                     ], required: ["project", "iid", "sha"]),
+                     annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true)),
                 Tool(name: "gitlab_comment", description: "Adds a comment to an issue or a merge request; everyone watching it is notified.",
                      inputSchema: KafkaTools.schema([
                         "project": Self.project, "kind": .object(["type": "string", "enum": ["issue", "merge_request"]]), "iid": Self.iid, "body": Self.string("Markdown."),
@@ -289,13 +294,22 @@ public struct GitLabTools: Sendable {
                 throw KafkaTools.Problem("GitLab did not confirm the merge request number and URL. Check existing merge requests before retrying.")
             }
             return Self.mergeRequest(created)
-        case "gitlab_approve_merge_request" where allowsWrites:
+        case "gitlab_approve_merge_request" where allowsWrites, "gitlab_merge_merge_request" where allowsWrites:
             let projectPath = try project()
             let iid = try number("iid")
             guard iid > 0 else { throw KafkaTools.Problem("Give a positive merge request iid.") }
             let sha = try required("sha").lowercased()
             guard [40, 64].contains(sha.utf8.count), sha.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else {
                 throw KafkaTools.Problem("Give the full reviewed head SHA from gitlab_get_merge_request.")
+            }
+            if name == "gitlab_merge_merge_request" {
+                let path = projectPath + "/merge_requests/\(iid)/merge"
+                let data = try await request("PUT", path, query: ["sha": sha])
+                guard let raw = try? JSONSerialization.jsonObject(with: data) as? JSON,
+                      raw["iid"] as? Int == iid, raw["state"] as? String == "merged" else {
+                    throw KafkaTools.Problem("GitLab did not confirm the merge. Check the merge request before retrying.")
+                }
+                return Self.pick(raw, ["iid", "state", "web_url", "merged_at", "merge_commit_sha", "squash_commit_sha"])
             }
             let path = projectPath + "/merge_requests/\(iid)/approve"
             let data = try await request("POST", path, query: ["sha": sha])
@@ -347,6 +361,8 @@ public struct GitLabTools: Sendable {
         }
         let approving = method == "POST" && path.hasSuffix("/approve")
         let creatingMR = method == "POST" && path.hasSuffix("/merge_requests")
+        let merging = method == "PUT" && path.hasSuffix("/merge")
+        let fixedAccount = approving || creatingMR || merging
         var data = Data(), status = 0
         // The token, then git's sign-in for the host: the next is tried when GitLab turns one down.
         while true {
@@ -365,7 +381,7 @@ public struct GitLabTools: Sendable {
             }
             let answer: Data, response: URLResponse
             do {
-                if approving || creatingMR {
+                if fixedAccount {
                     (answer, response) = try await session.data(for: request, delegate: GitHubTools.StayPut())
                 } else {
                     (answer, response) = try await ServerTrust.data(for: request, in: session)
@@ -376,8 +392,8 @@ public struct GitLabTools: Sendable {
             }
             data = answer
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            // Never change the author or reviewer of an MR by retrying under another account.
-            guard status == 401, !approving, !creatingMR else { break }
+            // Never retry an MR action under another account.
+            guard status == 401, !fixedAccount else { break }
             signIn.refused(way)
             guard let next = signIn.current(), next != way else { break }
         }
@@ -385,6 +401,10 @@ public struct GitLabTools: Sendable {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON
             let message = object.flatMap { $0["message"] ?? $0["error_description"] ?? $0["error"] }.map { "\($0)" }
             switch status {
+            case 401 where merging:
+                throw KafkaTools.Problem("GitLab rejected the merge (401). Check the signed-in account. No other account was tried.")
+            case 409 where merging:
+                throw KafkaTools.Problem("GitLab refused the merge (409). Review the current diff and head SHA again before merging.")
             case 401 where creatingMR:
                 throw KafkaTools.Problem("GitLab rejected merge request creation (401). Check the signed-in account. No other account was tried.")
             case 401 where approving:

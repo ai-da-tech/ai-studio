@@ -76,7 +76,8 @@ final class CIStub: URLProtocol, @unchecked Sendable {
             break
         }
         let query = (components?.queryItems ?? []).sorted { $0.name < $1.name }.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-        let key = (request.httpMethod == "POST" ? "POST " : "") + (query.isEmpty ? path : path + "?" + query)
+        let method = request.httpMethod ?? "GET"
+        let key = (method == "GET" ? "" : method + " ") + (query.isEmpty ? path : path + "?" + query)
         let host = url.host() ?? ""
         let headers = request.allHTTPHeaderFields ?? [:]
         let payload = request.capturedBody()

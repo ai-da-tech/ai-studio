@@ -327,6 +327,40 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     #expect(CIStub.requests(to: host) == [route, "POST repos/o/denied/pulls", "POST repos/o/duplicate/pulls", "POST repos/o/invalid/pulls"])
 }
 
+@Test func gitHubMergeRequiresWritesAndTheReviewedCommit() async throws {
+    let name = "github_merge_pull_request"
+    let host = "merge.gh.test"
+    let path = "PUT repos/o/app/pulls/"
+    let session = CIStub.session([host: [
+        path + "42/merge": CIReply(body: #"{"merged":true,"sha":"\#(sha2)"}"#),
+        path + "43/merge": CIReply(status: 409),
+        path + "44/merge": CIReply(body: #"{"merged":false}"#),
+        path + "45/merge": CIReply(status: 401),
+    ]])
+    let review = GitHubTools(apiURL: host, token: "t", repository: "o/app", allowsApprovals: true, session: session)
+    var args: [String: Value] = ["pull_request": 42, "sha": .string(sha1), "merge_method": "squash"]
+    #expect(!review.tools.contains { $0.name == name })
+    #expect(await review.call(name, args).isError == true)
+    let tools = GitHubTools(apiURL: host, token: "t", repository: "o/app", allowsWrites: true, session: session, savedToken: { "other" })
+    #expect(tools.tools.first { $0.name == name }?.annotations.destructiveHint == true)
+    for key in ["sha", "merge_method", "pull_request"] {
+        var invalid = args
+        invalid[key] = "bad"
+        #expect(await tools.call(name, invalid).isError == true)
+    }
+    #expect(CIStub.requests(to: host).isEmpty)
+    let result = try ciObject(await tools.call(name, args))
+    #expect(result["sha"] as? String == sha2)
+    let body = try JSONDecoder().decode([String: String].self, from: CIStub.lastBody(host))
+    #expect(body == ["sha": sha1, "merge_method": "squash"])
+    args["merge_method"] = nil
+    for number in 43...45 {
+        args["pull_request"] = .int(number)
+        #expect(await tools.call(name, args).isError == true)
+    }
+    #expect(CIStub.requests(to: host) == (42...45).map { path + String($0) + "/merge" })
+}
+
 @Test func gitHubApprovalsRequireWriteAccessAndTheReviewedCommit() async throws {
     let name = "github_approve_pull_request"
     let host = "reviews.gh.test"

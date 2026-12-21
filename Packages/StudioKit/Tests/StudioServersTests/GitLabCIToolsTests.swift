@@ -33,7 +33,8 @@ private final class GitLabStub: URLProtocol, @unchecked Sendable {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let path = (components?.percentEncodedPath ?? "").replacingOccurrences(of: "/api/v4/", with: "")
         let query = (components?.queryItems ?? []).sorted { $0.name < $1.name }.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
-        let prefix = request.httpMethod == "POST" ? "POST " : ""
+        let method = request.httpMethod ?? "GET"
+        let prefix = method == "GET" ? "" : method + " "
         let key = prefix + (query.isEmpty ? path : path + "?" + query)
         let host = url.host() ?? ""
         let payload = request.capturedBody()
@@ -89,7 +90,7 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
     }
     // The same with writes on: the new ones read only, so the permission gate never asks for them.
     let writable = GitLabTools(host: "", token: "t", allowsWrites: true).tools
-    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue", "gitlab_create_merge_request"])
+    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue", "gitlab_create_merge_request", "gitlab_merge_merge_request"])
     #expect(Set(writable.map(\.name)).count == writable.count)
 }
 
@@ -295,6 +296,33 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
 @Test func gitLabLogTailsKeepWhatAProgressBarLastShowed() {
     let log = "Downloading 10%\rDownloading 50%\rDownloading 100%\nDone\n"
     #expect(GitLabTools.tail(log, lines: 5) == "Downloading 100%\nDone")
+}
+
+@Test func gitLabMergeRequiresTheReviewedHeadAndConfirmedMerge() async throws {
+    let name = "gitlab_merge_merge_request"
+    let host = "merge.test"
+    let path = "PUT projects/group%2Frepo/merge_requests/42/merge?sha="
+    let tools = GitLabStub.serve(host: host, allowsWrites: true, [
+        path + sha1: #"{"iid":42,"state":"merged","merge_commit_sha":"abc"}"#,
+        path + sha2: "conflict",
+        path + sha3: #"{"iid":42,"state":"opened"}"#,
+    ])
+    #expect(tools.tools.first { $0.name == name }?.annotations.destructiveHint == true)
+    var args: [String: Value] = ["project": "group/repo", "iid": 42]
+    #expect(await tools.call(name, args).isError == true)
+    args["sha"] = .string(sha1)
+    let read = GitLabStub.serve(host: "merge-read.test", [:])
+    #expect(!read.tools.contains { $0.name == name })
+    #expect(await read.call(name, args).isError == true)
+    #expect(GitLabStub.requests(to: "merge-read.test").isEmpty)
+    let result = try #require(try json(await tools.call(name, args)) as? [String: Any])
+    #expect(result["merge_commit_sha"] as? String == "abc")
+    args["sha"] = .string(sha2)
+    let stale = await tools.call(name, args)
+    #expect(stale.isError == true && text(stale).contains("409"))
+    args["sha"] = .string(sha3)
+    #expect(await tools.call(name, args).isError == true)
+    #expect(GitLabStub.requests(to: host) == [sha1, sha2, sha3].map { path + $0 })
 }
 
 @Test func gitLabApprovalUsesTheReviewedRevision() async throws {

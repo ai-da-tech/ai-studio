@@ -158,6 +158,16 @@ public struct GitHubTools: Sendable {
         }
         if allowsWrites {
             tools.append(Tool(
+                name: "github_merge_pull_request",
+                description: "Merge a reviewed pull request at its exact head SHA from github_ci_status. Requires Contents write access.",
+                inputSchema: KafkaTools.schema([
+                    "repo": Self.repo, "pull_request": limit("The pull request number."),
+                    "sha": Self.string("Full SHA of the reviewed head commit."),
+                    "merge_method": .object(["type": "string", "enum": ["merge", "squash", "rebase"]]),
+                ], required: ["pull_request", "sha"]),
+                annotations: .init(readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true)
+            ))
+            tools.append(Tool(
                 name: "github_create_pull_request",
                 description: "Open a pull request from an existing branch. Returns its number and html_url. Does not push, approve or merge.",
                 inputSchema: KafkaTools.schema([
@@ -197,6 +207,7 @@ public struct GitHubTools: Sendable {
     private func answer(_ name: String, _ args: Arguments) async throws -> Any {
         switch name {
         case "github_create_pull_request" where allowsWrites: try await createPullRequest(args)
+        case "github_merge_pull_request" where allowsWrites: try await merge(args)
         case "github_approve_pull_request" where allowsApprovals: try await approve(args)
         case "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments": try await pullRequest(name, args)
         case "github_ci_status": try await status(args)
@@ -243,9 +254,7 @@ public struct GitHubTools: Sendable {
         return result
     }
 
-    /// GitHub accepts reviews of older commits. Check the head first and bind the review to the
-    /// requested commit so a concurrent push cannot move the approval to an unreviewed revision.
-    private func approve(_ args: Arguments) async throws -> JSON {
+    private func reviewedPullRequest(_ args: Arguments) throws -> (String, Int, String) {
         let repo = try repository(args)
         let value = args.values["pull_request"]
         guard let number = value?.intValue ?? value?.doubleValue.flatMap({ Int(exactly: $0) }), number > 0 else {
@@ -254,6 +263,34 @@ public struct GitHubTools: Sendable {
         guard let sha = args.text("sha")?.lowercased(), sha.count == 40, sha.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
             throw KafkaTools.Problem("Give the full reviewed head SHA from github_ci_status.")
         }
+        return (repo, number, sha)
+    }
+
+    private func merge(_ args: Arguments) async throws -> JSON {
+        let (repo, number, sha) = try reviewedPullRequest(args)
+        var body = ["sha": sha]
+        if args.values["merge_method"] != nil {
+            guard let method = args.text("merge_method"), ["merge", "squash", "rebase"].contains(method) else {
+                throw KafkaTools.Problem("Choose merge, squash or rebase.")
+            }
+            body["merge_method"] = method
+        }
+        guard let account = credentials.current() else {
+            throw KafkaTools.Problem("Sign in with a GitHub token with Contents write access.")
+        }
+        let (data, _) = try await send("repos/\(repo)/pulls/\(number)/merge", account: account,
+                                       payload: JSONEncoder().encode(body), method: "PUT")
+        guard let reply = try? JSONSerialization.jsonObject(with: data) as? JSON,
+              reply["merged"] as? Bool == true, let commit = reply["sha"] as? String, !commit.isEmpty else {
+            throw KafkaTools.Problem("GitHub did not confirm the merge. Check the pull request before retrying.")
+        }
+        return ["repo": repo, "pull_request": number, "merged": true, "sha": commit]
+    }
+
+    /// GitHub accepts reviews of older commits. Check the head first and bind the review to the
+    /// requested commit so a concurrent push cannot move the approval to an unreviewed revision.
+    private func approve(_ args: Arguments) async throws -> JSON {
+        let (repo, number, sha) = try reviewedPullRequest(args)
         guard let reviewer = credentials.current() else {
             throw KafkaTools.Problem("Sign in with a GitHub token with Pull requests write access.")
         }
@@ -820,7 +857,7 @@ public struct GitHubTools: Sendable {
 
     /// Reads can fall back to another token. Writes and approval checks stay on one account and reject redirects.
     func send(_ path: String, query: [String: String] = [:], following: Bool = true,
-              account: Credentials.Way? = nil, payload: Data? = nil) async throws -> (Data, HTTPURLResponse) {
+              account: Credentials.Way? = nil, payload: Data? = nil, method: String = "POST") async throws -> (Data, HTTPURLResponse) {
         guard var components = URLComponents(string: api.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
         if !query.isEmpty { components.percentEncodedQuery = GitLabTools.query(query) }
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
@@ -830,7 +867,7 @@ public struct GitHubTools: Sendable {
         request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
         if let payload {
             guard account != nil else { throw KafkaTools.Problem("A GitHub write requires a signed-in account.") }
-            request.httpMethod = "POST"
+            request.httpMethod = method
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = payload
         }
@@ -840,7 +877,8 @@ public struct GitHubTools: Sendable {
             let (data, response) = try await fetch(request, following: following && account == nil)
             if account != nil {
                 if response.statusCode == 401 || response.statusCode == 403 && response.value(forHTTPHeaderField: "x-ratelimit-remaining") != "0" {
-                    throw KafkaTools.Problem("GitHub refused the request (\(response.statusCode)). Check the signed-in account’s Pull requests write access.")
+                    let permission = request.httpMethod == "PUT" ? "Contents" : "Pull requests"
+                    throw KafkaTools.Problem("GitHub refused the request (\(response.statusCode)). Check the signed-in account’s \(permission) write access.")
                 }
                 guard (200..<300).contains(response.statusCode) else { throw problem(response, data, path: path, signedIn: true) }
                 return (data, response)
