@@ -16,7 +16,7 @@ struct AgentsSection: View {
 
     var body: some View {
         Section {
-            ForEach(StudioAgents.own + ExternalAgents.shared.profiles) { agent in
+            ForEach(StudioAgents.available) { agent in
                 let enabled = draft.agentIDs.contains(agent.id)
                 let external = agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:")
                 HStack(alignment: .top, spacing: 10) {
@@ -57,7 +57,12 @@ struct AgentsSection: View {
         } header: {
             Text("Agents")
         } footer: {
-            Text("Only the lead can create and assign subtasks. You choose which ones appear on the Kanban.")
+            if draft.chosenAgentIDs == ["lead"] {
+                Label("Select another agent so the lead can delegate tasks.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(StudioColor.waiting)
+            } else {
+                Text("Only the lead can create and assign subtasks. You choose which ones appear on the Kanban.")
+            }
         }
     }
 
@@ -99,7 +104,7 @@ struct MCPSection: View {
         Section {
             MCPServerList(servers: $draft.mcpServers, projectFolders: projectFolders,
                           prefill: ["atlassian": AtlassianSetup.presetValues(from: draft.taskSources)],
-                          agents: draft.team.isEmpty ? draft.agentIDs.sorted() : draft.team.map(\.handle))
+                          agents: draft.chosenAgentIDs)
         } header: {
             Text("MCP servers")
         } footer: {

@@ -76,6 +76,7 @@ struct TaskDetail: View {
     var open: (ProjectTask.ID) -> Void = { _ in }
     /// Whether the task's panel — who took part, what it spent — stands at the right (Tasks | Code, ⌥⌘0).
     var showsPanel = false
+    var closeChat: (() -> Void)?
     @State private var ratesAnswers = false
     @State private var workflowOpen = false
     @State private var knowledgeOpen = false
@@ -104,7 +105,7 @@ struct TaskDetail: View {
         VStack(spacing: 0) {
             header
                 .studioGlassBar()
-            Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                .padding(.bottom, 4)
             SubtaskRequests(root: task.id, workspace: workspace, open: open)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
@@ -301,21 +302,41 @@ struct TaskDetail: View {
         }
     }
 
-    /// Keep the tracker key visible even in the chat beside the editor.
+    private var taskTitle: some View {
+        Text(verbatim: task.title)
+            .font(.callout.weight(.semibold))
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(minWidth: 48, idealWidth: 120, maxWidth: .infinity, alignment: .leading)
+            .help(Text(verbatim: task.title))
+            .textSelection(.enabled)
+    }
+
+    @ViewBuilder private var closeButton: some View {
+        if let closeChat {
+            Button(action: closeChat) { Image(systemName: "xmark").toolbarIcon() }
+                .buttonStyle(.borderless)
+                .help("Close the task’s chat")
+                .accessibilityLabel("Close the task’s chat")
+        }
+    }
+
     private var header: some View {
         ViewThatFits(in: .horizontal) {
             headerRow(full: true).frame(height: 40)
             headerRow(full: false).frame(height: 40)
-            HStack(spacing: 6) {
-                keyChip
-                compactHeader
-            }
-            .frame(height: 40)
             VStack(alignment: .leading, spacing: 4) {
-                keyChip
+                HStack(spacing: 6) {
+                    keyChip
+                    taskTitle
+                    PreviewToggle(preview: preview)
+                    agentMapButton
+                    closeButton
+                }
+                .buttonStyle(.borderless)
                 compactHeader
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, 8)
         }
         .padding(.horizontal, 16)
     }
@@ -325,14 +346,7 @@ struct TaskDetail: View {
             statusMenu
             assigneeMenu
             keyChip
-            // The task's title stays in sight while the conversation scrolls (an audit, 2026-12-16): as much of it
-            // as there is room for, the rest on hover.
-            Text(verbatim: task.title)
-                .font(.callout.weight(.semibold))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(minWidth: 40, idealWidth: 60, maxWidth: .infinity, alignment: .leading)
-                .help(Text(verbatim: task.title))
+            taskTitle
             if full {
                 if case .passed(_, let fromTask) = task.source, let from = workspace.hub?.lookUp(fromTask) {
                     Label {
@@ -345,8 +359,7 @@ struct TaskDetail: View {
                     .help(Text(verbatim: "\(from.project.name): \(from.task.title) — \(from.task.status.title)"))
                 }
             }
-            Spacer()
-            if full { TaskSpendChip(workspace: workspace, task: task) }
+            if full { TaskSpendChip(workspace: workspace, task: task, showsCount: !showsPanel) }
             ControlGroupBox {
                 PreviewToggle(preview: preview)
                 agentMapButton
@@ -382,20 +395,17 @@ struct TaskDetail: View {
                 }
                 moreMenu(withActions: false)
             }
+            closeButton
         }
     }
 
-    /// The narrowest: who and where it stands, the Agent Map, and everything else in More.
+    /// Keep the status and assignee together below the title in a narrow split.
     private var compactHeader: some View {
         HStack(alignment: .center, spacing: 6) {
             statusMenu
             assigneeMenu
             Spacer(minLength: 0)
-            ControlGroupBox {
-                PreviewToggle(preview: preview)
-                agentMapButton
-                moreMenu(withActions: true)
-            }
+            moreMenu(withActions: true)
         }
     }
 
@@ -413,14 +423,29 @@ struct TaskDetail: View {
         .help("Change the status")
     }
 
-    private var assigneeMenu: some View {
+    @ViewBuilder private var assigneeMenu: some View {
+        let alternatives = workspace.agents.filter { $0.id != task.assignee }
+        if alternatives.isEmpty, let assignee = task.assignee {
+            AgentChip(agentID: assignee, selectable: false)
+        } else {
+            handOffMenu(alternatives)
+        }
+    }
+
+    private func handOffMenu(_ alternatives: [AgentProfile]) -> some View {
         Menu {
-            ForEach(workspace.agents.filter { $0.id != task.assignee }) { agent in
+            ForEach(alternatives) { agent in
                 Button {
                     handingOffTo = agent
                 } label: {
                     Text(verbatim: "@\(agent.id)")
-                    Text(AgentsSection.summary(agent.id))
+                    if let member = workspace.project.team.first(where: { $0.handle == agent.id }) {
+                        Text(verbatim: member.role).lineLimit(1)
+                    } else if StudioAgents.own.contains(where: { $0.id == agent.id }) {
+                        Text(AgentsSection.summary(agent.id))
+                    } else {
+                        Text(verbatim: agent.displayName)
+                    }
                 }
             }
         } label: {
@@ -433,7 +458,6 @@ struct TaskDetail: View {
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .fixedSize()
         .disabled(session.isRunning)
         .help("Hand the task with its history to another agent")
     }
@@ -489,9 +513,11 @@ struct TaskDetail: View {
                 }
                 Divider()
             }
-            Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+            if !showsPanel {
+                Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+                Button("Project memory", systemImage: "books.vertical") { knowledgeOpen = true }
+            }
             Button("Task workflow", systemImage: "list.number") { workflowOpen = true }
-            Button("Project knowledge", systemImage: "books.vertical") { knowledgeOpen = true }
             Divider()
             Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
             Button("Edit…", systemImage: "pencil") { editing = true }
@@ -560,39 +586,41 @@ struct AgentAvatar: View {
 /// Who has the task: the agent's mark and handle.
 struct AgentChip: View {
     let agentID: String
+    var selectable = true
 
     var body: some View {
         HStack(spacing: 6) {
             AgentAvatar(agentID: agentID, size: 18)
             Text(verbatim: "@\(agentID)")
                 .font(.callout.weight(.medium))
-            Image(systemName: "chevron.down")
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            if selectable {
+                Image(systemName: "chevron.down")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
         }
-        .padding(.leading, 3)
-        .padding(.trailing, 9)
         .padding(.vertical, 3)
-        .background(AgentLook.color(agentID).opacity(0.14), in: Capsule())
+        .contentShape(Rectangle())
     }
 }
 
-/// Where the task stands, as a tinted capsule.
+/// The dot carries the status colour on the shared toolbar.
 struct StatusPill: View {
     let status: TaskStatus
 
     var body: some View {
         HStack(spacing: 6) {
-            StatusDot(status: status)
+            StatusDot(status: status).accessibilityHidden(true)
             Text(status.title)
                 .font(.callout.weight(.medium))
             Image(systemName: "chevron.down")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
-        .padding(.horizontal, 10)
         .padding(.vertical, 4)
-        .background((status == .queued ? Color.secondary : status.color).opacity(0.14), in: Capsule())
+        .contentShape(Rectangle())
     }
 }
 
@@ -677,10 +705,7 @@ private struct TaskTimeline: View, Equatable {
     private var content: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: task.title)
-                    .font(.title2.weight(.semibold))
-                    .textSelection(.enabled)
-                if !task.details.isEmpty {
+                if !task.details.isEmpty && task.details != task.title {
                     // Trackers and agents write Markdown: headings, tables, code and links drawn as such.
                     MarkdownText(text: task.details)
                         .foregroundStyle(.primary.opacity(0.85))
@@ -700,13 +725,8 @@ private struct TaskTimeline: View, Equatable {
                 }
                 HStack(spacing: 6) {
                     Text("Created \(task.createdAt, format: .relative(presentation: .named))")
-                    if case .mcp(let server, let reference) = task.source {
-                        Text(verbatim: "· \(server) \(reference)")
-                    }
-                    if case .item(_, let reference, _) = task.source, let url = task.source.url {
-                        Text(verbatim: "·")
-                        Link(destination: url) { Text(verbatim: reference) }
-                            .help("Open the issue")
+                    if case .mcp(let server, _) = task.source {
+                        Text(verbatim: "· \(server)")
                     }
                 }
                 .font(.caption)
@@ -1364,10 +1384,8 @@ struct TaskKeyChip: View {
                     .foregroundStyle(copied ? StudioColor.success : .secondary)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(.quaternary, in: Capsule())
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Copy \(key)")

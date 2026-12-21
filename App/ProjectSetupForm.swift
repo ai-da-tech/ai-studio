@@ -165,7 +165,7 @@ final class ProjectDraft {
         // The editor keeps the agents AI Studio gave the project; a new one gets the built-in ones.
         return AgentProfile.builtIn.map(\.id).filter(agentIDs.contains) + agentIDs.subtracting(AgentProfile.builtIn.map(\.id)).sorted()
         #else
-        return (AgentProfile.builtIn + ExternalAgents.shared.profiles).map(\.id).filter(agentIDs.contains)
+        return StudioAgents.profiles(selected: agentIDs).map(\.id)
         #endif
     }
 

@@ -1,9 +1,14 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var insideStudioGlassBar = false
+}
+
 extension View {
     /// Keep the control strip's original layout and hit targets, including in narrow split panes.
     func studioGlassBar(active: Bool = true) -> some View {
-        background {
+        environment(\.insideStudioGlassBar, active)
+        .background {
             if active {
                 StudioGlassSurface()
                     .padding(.horizontal, 4)

@@ -147,7 +147,6 @@ struct SentWhileWorking: View {
 
 /// What the chat shows before the first question.
 struct EmptyChat: View {
-    let agents: [AgentProfile]
 
     var body: some View {
         VStack(spacing: 14) {
@@ -159,15 +158,6 @@ struct EmptyChat: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 420)
-            HStack(spacing: 6) {
-                ForEach(agents) { agent in
-                    Text(verbatim: "@\(agent.id)")
-                        .font(.caption)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 3)
-                        .background(.quaternary.opacity(0.5), in: Capsule())
-                }
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 80)
@@ -299,6 +289,8 @@ struct ComposerAgentLabel: View {
             // in the transcript (the check of 2026-12-14).
             Text(verbatim: "@\(agentID)")
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .layoutPriority(1)
                 .foregroundStyle(.primary)
             if source == .chat || source == .project {
                 Image(systemName: source == .chat ? "pin.fill" : "folder.fill")
@@ -321,7 +313,7 @@ struct ComposerAgentLabel: View {
         .padding(.leading, 3)
         .padding(.trailing, 9)
         .padding(.vertical, 3)
-        .background(.quaternary, in: Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 }
 

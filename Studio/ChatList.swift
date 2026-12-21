@@ -153,7 +153,7 @@ final class ChatList {
     }
 
     /// Who may answer in a chat: the built-in agents, then Claude Code, Codex and the agents added on the Agents page.
-    static var agents: [AgentProfile] { StudioAgents.own + ExternalAgents.shared.profiles }
+    static var agents: [AgentProfile] { StudioAgents.available }
 
     /// Where an external agent works for a chat.
     static func folder(of chat: Chat.ID) -> URL {

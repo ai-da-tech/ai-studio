@@ -27,7 +27,7 @@ struct ModeMenu: View {
             .foregroundStyle(mode.tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
-            .background(mode == .manual ? Color.clear : mode.tint.opacity(0.14), in: Capsule())
+            .glassEffect(.regular.tint(mode == .manual ? nil : mode.tint.opacity(0.14)).interactive(), in: Capsule())
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

@@ -5,7 +5,7 @@ import Synchronization
 /// AI Studio's own GitHub Actions MCP server's tools, over GitHub's REST API (github.com, or GitHub Enterprise by
 /// GITHUB_API_URL): how a branch, commit or pull request's workflow runs and checks stand, what failed in a period
 /// grouped with the failed steps and log tails, flaky jobs, the slowest workflows and jobs, the success rate against
-/// the period before, runs, releases with their tag's build, and a job's log. Pull request approvals are opt-in. GitHub's own
+/// the period before, runs, releases with their tag's build, and a job's log. Pull request writes are opt-in. GitHub's own
 /// hosted server lists runs one at a time; these sum a period up for the agent (the user, 2026-12-17: errors, slow
 /// ones and status, each its own command, for a period).
 public struct GitHubTools: Sendable {
@@ -15,6 +15,7 @@ public struct GitHubTools: Sendable {
     let trust: ServerTrust
     let credentials: Credentials
     let allowsApprovals: Bool
+    let allowsWrites: Bool
     /// `owner/name` when no `repo` is given: GITHUB_REPOSITORY, or the project folder's remote on GitHub.
     let repository: String?
 
@@ -23,9 +24,10 @@ public struct GitHubTools: Sendable {
 
     /// `savedToken`: the token AI Studio keeps for GitHub, asked when GITHUB_TOKEN is missing or turned down;
     /// `gitPassword`: what git keeps for the host, after that. `session`: for tests, a stand-in for GitHub.
-    public init(apiURL: String = "", token: String, repository: String? = nil, allowsApprovals: Bool = false, trust: ServerTrust = ServerTrust(), session: URLSession? = nil,
+    public init(apiURL: String = "", token: String, repository: String? = nil, allowsApprovals: Bool = false, allowsWrites: Bool = false, trust: ServerTrust = ServerTrust(), session: URLSession? = nil,
                 savedToken: (@Sendable () -> String?)? = nil, gitPassword: (@Sendable (String) -> String?)? = nil) {
-        self.allowsApprovals = allowsApprovals
+        self.allowsApprovals = allowsApprovals || allowsWrites
+        self.allowsWrites = allowsWrites
         api = Self.apiBase(apiURL)
         let host = Self.webHost(of: api)
         var sources: [@Sendable () -> Credentials.Way?] = []
@@ -154,6 +156,20 @@ public struct GitHubTools: Sendable {
                                                              "page": limit("Page, starting at 1. Up to 30 entries per list.")],
                                                             required: ["pull_request"]), annotations: read))
         }
+        if allowsWrites {
+            tools.append(Tool(
+                name: "github_create_pull_request",
+                description: "Open a pull request from an existing branch. Returns its number and html_url. Does not push, approve or merge.",
+                inputSchema: KafkaTools.schema([
+                    "repo": Self.repo, "title": Self.string("Pull request title."),
+                    "head": Self.string("Source branch, or owner:branch for a fork."),
+                    "base": Self.string("Target branch in the destination repository."),
+                    "body": Self.string("Optional description in Markdown."),
+                    "draft": .object(["type": "boolean", "description": "Open as a draft. Defaults to false."]),
+                ], required: ["title", "head", "base"]),
+                annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)
+            ))
+        }
         if allowsApprovals {
             tools.append(Tool(
                 name: "github_approve_pull_request",
@@ -180,6 +196,7 @@ public struct GitHubTools: Sendable {
 
     private func answer(_ name: String, _ args: Arguments) async throws -> Any {
         switch name {
+        case "github_create_pull_request" where allowsWrites: try await createPullRequest(args)
         case "github_approve_pull_request" where allowsApprovals: try await approve(args)
         case "github_get_pull_request", "github_pull_request_files", "github_pull_request_comments": try await pullRequest(name, args)
         case "github_ci_status": try await status(args)
@@ -241,7 +258,7 @@ public struct GitHubTools: Sendable {
             throw KafkaTools.Problem("Sign in with a GitHub token with Pull requests write access.")
         }
         let path = "repos/\(repo)/pulls/\(number)"
-        let (data, _) = try await send(path, reviewer: reviewer)
+        let (data, _) = try await send(path, account: reviewer)
         let pull = try JSONSerialization.jsonObject(with: data) as? JSON
         guard pull?["state"] as? String == "open" else { throw KafkaTools.Problem("The pull request is not open.") }
         guard (pull?["head"] as? JSON)?["sha"] as? String == sha else {
@@ -249,7 +266,7 @@ public struct GitHubTools: Sendable {
         }
         var body = ["event": "APPROVE", "commit_id": sha]
         body["body"] = args.text("body")
-        let (reply, _) = try await send(path + "/reviews", reviewer: reviewer, review: body)
+        let (reply, _) = try await send(path + "/reviews", account: reviewer, payload: JSONEncoder().encode(body))
         guard let review = try JSONSerialization.jsonObject(with: reply) as? JSON,
               review["state"] as? String == "APPROVED", review["commit_id"] as? String == sha else {
             throw KafkaTools.Problem("Could not confirm the approval. Check the pull request before retrying.")
@@ -671,6 +688,34 @@ public struct GitHubTools: Sendable {
 
     // MARK: - Pieces
 
+    private func createPullRequest(_ args: Arguments) async throws -> JSON {
+        if args.values["repo"] != nil, args.text("repo") == nil { throw KafkaTools.Problem("Give repo as owner/name.") }
+        let repo = try repository(args)
+        guard let title = args.text("title"), let head = args.text("head"), let base = args.text("base") else {
+            throw KafkaTools.Problem("Give title, head and base.")
+        }
+        guard head != base else { throw KafkaTools.Problem("Choose different head and base branches.") }
+        var body: JSON = ["title": title, "head": head, "base": base]
+        if let value = args.values["body"] {
+            guard case .string(let markdown) = value else { throw KafkaTools.Problem("Give body as text.") }
+            body["body"] = markdown
+        }
+        if let value = args.values["draft"] {
+            guard case .bool(let draft) = value else { throw KafkaTools.Problem("Give draft as a boolean.") }
+            body["draft"] = draft
+        }
+        guard let author = credentials.current() else {
+            throw KafkaTools.Problem("Sign in with a GitHub token with Pull requests write access.")
+        }
+        let (data, _) = try await send("repos/\(repo)/pulls", account: author, payload: JSONSerialization.data(withJSONObject: body))
+        guard let pull = try? JSONSerialization.jsonObject(with: data) as? JSON,
+              let number = pull["number"] as? Int, number > 0,
+              let url = pull["html_url"] as? String, !url.isEmpty else {
+            throw KafkaTools.Problem("Could not confirm creation. Check existing pull requests before retrying.")
+        }
+        return Self.picked(pull, ["number", "html_url", "title", "state", "draft"])
+    }
+
     /// `owner/name` from `repo`, a URL of it, or the repository the server was started for.
     func repository(_ args: Arguments) throws -> String {
         guard let given = args.text("repo") ?? repository else {
@@ -773,9 +818,9 @@ public struct GitHubTools: Sendable {
         return list
     }
 
-    /// Reads can fall back to another token. Both requests for an approval use one reviewer and reject redirects.
+    /// Reads can fall back to another token. Writes and approval checks stay on one account and reject redirects.
     func send(_ path: String, query: [String: String] = [:], following: Bool = true,
-              reviewer: Credentials.Way? = nil, review: [String: String]? = nil) async throws -> (Data, HTTPURLResponse) {
+              account: Credentials.Way? = nil, payload: Data? = nil) async throws -> (Data, HTTPURLResponse) {
         guard var components = URLComponents(string: api.absoluteString + path) else { throw KafkaTools.Problem("Bad path \(path).") }
         if !query.isEmpty { components.percentEncodedQuery = GitLabTools.query(query) }
         guard let url = components.url else { throw KafkaTools.Problem("Bad path \(path).") }
@@ -783,18 +828,19 @@ public struct GitHubTools: Sendable {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
         request.setValue("AI-Studio", forHTTPHeaderField: "User-Agent")
-        if let review {
+        if let payload {
+            guard account != nil else { throw KafkaTools.Problem("A GitHub write requires a signed-in account.") }
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(review)
+            request.httpBody = payload
         }
         while true {
-            let way = reviewer ?? credentials.current()
+            let way = account ?? credentials.current()
             request.setValue(way.map { "Bearer " + $0.token }, forHTTPHeaderField: "Authorization")
-            let (data, response) = try await fetch(request, following: following && reviewer == nil)
-            if reviewer != nil {
+            let (data, response) = try await fetch(request, following: following && account == nil)
+            if account != nil {
                 if response.statusCode == 401 || response.statusCode == 403 && response.value(forHTTPHeaderField: "x-ratelimit-remaining") != "0" {
-                    throw KafkaTools.Problem("GitHub refused the review (\(response.statusCode)). Check the reviewer’s Pull requests write access.")
+                    throw KafkaTools.Problem("GitHub refused the request (\(response.statusCode)). Check the signed-in account’s Pull requests write access.")
                 }
                 guard (200..<300).contains(response.statusCode) else { throw problem(response, data, path: path, signedIn: true) }
                 return (data, response)

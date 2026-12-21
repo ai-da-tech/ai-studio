@@ -1,0 +1,30 @@
+import Foundation
+
+public enum FileSynchronization: Equatable, Sendable {
+    case unchanged, reload, synchronized, conflict, unsupported
+
+    public static func compare(saved: String, edited: String, disk: Data) -> Self {
+        guard disk.count <= 8_000_000, !disk.prefix(8000).contains(0),
+              String(data: disk, encoding: .utf8) != nil else { return .unsupported }
+        if disk.elementsEqual(saved.utf8) { return .unchanged }
+        if disk.elementsEqual(edited.utf8) { return .synchronized }
+        return edited.utf8.elementsEqual(saved.utf8) ? .reload : .conflict
+    }
+
+    /// Also detects atomic replacement and recreation with the same size and modification date.
+    public struct Stamp: Equatable, Sendable {
+        let inode: ino_t
+        let size: off_t
+        let seconds: Int
+        let nanos: Int
+
+        public static func read(_ url: URL) async -> Self? {
+            await Task.detached(priority: .utility) {
+                var info = stat()
+                guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil as Self? }
+                return Self(inode: info.st_ino, size: info.st_size,
+                            seconds: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec)
+            }.value
+        }
+    }
+}

@@ -104,11 +104,11 @@ public enum StudioServers {
             let given = environment["GITHUB_REPOSITORY"]?.trimmingCharacters(in: .whitespaces) ?? ""
             let tools = GitHubTools(apiURL: environment["GITHUB_API_URL"] ?? "", token: environment["GITHUB_TOKEN"] ?? "",
                                     repository: given.isEmpty ? GitSignIn.repository(on: GitHubTools.webHost(of: api), around: folder) : given,
-                                    allowsApprovals: environment["GITHUB_ALLOW_WRITES"]?.lowercased() == "true",
+                                    allowsWrites: environment["GITHUB_ALLOW_WRITES"]?.lowercased() == "true",
                                     trust: ServerTrust.from(environment: environment, prefix: "GITHUB"),
                                     savedToken: { (try? KeychainSecret(account: "github-token").read()) ?? nil },
                                     gitPassword: { GitSignIn.password(for: $0, in: folder) })
-            return await serve("github", instructions: "GitHub Actions through AI Studio. When enabled, github_approve_pull_request approves a reviewed commit using its full head_sha. Status: github_ci_status (a branch, commit, pull request or run now) and github_ci_stats (a period against the one before). Errors: github_ci_errors (a period's failed jobs grouped with failed steps and log tails, flaky ones marked). Slow: github_slow_jobs. Also github_runs, github_releases and github_job_log. Repositories are owner/name, the project's own when not given; periods are since and until: 2h, 1d, 7d, a day or an ISO time.",
+            return await serve("github", instructions: "GitHub Actions through AI Studio. With writes enabled, github_create_pull_request opens a PR from head to base and github_approve_pull_request approves a reviewed commit using its full head_sha. Status: github_ci_status (a branch, commit, pull request or run now) and github_ci_stats (a period against the one before). Errors: github_ci_errors (a period's failed jobs grouped with failed steps and log tails, flaky ones marked). Slow: github_slow_jobs. Also github_runs, github_releases and github_job_log. Repositories are owner/name, the project's own when not given; periods are since and until: 2h, 1d, 7d, a day or an ISO time.",
                                tools: tools.tools) { await tools.call($0, $1) }
         case "youtrack", "redmine", "openproject":
             let prefix = kind.uppercased()

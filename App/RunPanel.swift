@@ -315,6 +315,7 @@ private struct RunOutput: NSViewRepresentable {
 
 /// A few icon buttons in one rounded box, evenly spaced, as the top bar's groups are.
 struct ControlGroupBox<Content: View>: View {
+    @Environment(\.insideStudioGlassBar) private var insideBar
     /// 10 between loose controls; 0 between icons that are `toolbarIcon()`s, which carry their own room.
     var spacing: CGFloat = 10
     @ViewBuilder let content: () -> Content
@@ -327,7 +328,7 @@ struct ControlGroupBox<Content: View>: View {
         .font(.callout)
         .padding(.horizontal, spacing < 10 ? 3 : 9)
         .frame(height: 24)
-        .background(.quaternary.opacity(0.35), in: Capsule())
+        .background(.quaternary.opacity(insideBar ? 0 : 0.35), in: Capsule())
     }
 }
 

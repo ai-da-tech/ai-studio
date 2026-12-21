@@ -111,6 +111,12 @@ final class Automations {
                 return
             }
             let workspace = workspaces.workspace(for: project)
+            guard let agent = workspace.agents.first(where: { $0.id == automation.agentID }) else {
+                record.outcome = .failed
+                record.error = String(localized: "Agent @\(automation.agentID) is unavailable")
+                perform { try $0.record(record) }
+                return
+            }
             guard let task = workspace.create(title: title, details: automation.prompt, source: .automation(id: automation.id, run: runID)) else {
                 record.outcome = .failed
                 record.error = workspace.errorMessage ?? String(localized: "The task couldn’t be made.")
@@ -119,11 +125,16 @@ final class Automations {
             }
             record.taskID = task.id
             perform { try $0.record(record) }
-            let agent = workspace.agents.first { $0.id == automation.agentID } ?? workspace.agents[0]
             workspace.automationTurns.insert(task.id)
             // A task's run can flag its answer for the user (`flag_for_user`); a chat's has nowhere to wait.
             workspace.handOff(task, to: agent, note: question + " " + AutomationTurn.flagRule, mode: .plan)
         } else {
+            guard ChatList.agents.contains(where: { $0.id == automation.agentID }) else {
+                record.outcome = .failed
+                record.error = String(localized: "Agent @\(automation.agentID) is unavailable")
+                perform { try $0.record(record) }
+                return
+            }
             let chat = chats.start(title: title, agentID: automation.agentID, question: question, mode: .plan)
             record.chatID = chat?.id
             if chat == nil {

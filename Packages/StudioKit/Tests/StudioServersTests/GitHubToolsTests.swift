@@ -290,6 +290,43 @@ private let log = "\u{FEFF}2026-12-16T10:00:20.1234567Z ##[group]Run swift test\
     #expect(GitHubTools.untilFailure("no errors here\nat all") == "no errors here\nat all")
 }
 
+@Test func gitHubCreatesPullRequestsOnlyWithWriteAccess() async throws {
+    let name = "github_create_pull_request"
+    let host = "create.gh.test"
+    let route = "POST repos/o/app/pulls"
+    let session = CIStub.session([host: [
+        route: CIReply(status: 201, body: #"{"number":42,"html_url":"https://create.gh.test/o/app/pull/42","draft":true}"#),
+        "POST repos/o/denied/pulls": CIReply(status: 401),
+        "POST repos/o/duplicate/pulls": CIReply(status: 422),
+        "POST repos/o/invalid/pulls": CIReply(status: 201, body: "{}"),
+    ]])
+    let args: [String: Value] = ["head": "author:feature/a+b", "base": "main", "title": "Fix #1", "body": "Hello\n\n  * change", "draft": true]
+    let read = GitHubTools(apiURL: host, token: "t", repository: "o/app", session: session)
+    #expect(await read.call(name, args).isError == true)
+    let tools = GitHubTools(apiURL: host, token: "t", repository: "o/app", allowsWrites: true, session: session, savedToken: { "other" })
+    let tool = try #require(tools.tools.first { $0.name == name })
+    #expect(tool.annotations.readOnlyHint == false && tool.annotations.openWorldHint == true)
+    for key in ["head", "base", "title", "repo", "draft"] {
+        var invalid = args
+        invalid[key] = " "
+        #expect(await tools.call(name, invalid).isError == true)
+    }
+    var same = args
+    same["head"] = "main"
+    #expect(await tools.call(name, same).isError == true)
+    #expect(CIStub.requests(to: host).isEmpty)
+    let result = try ciObject(await tools.call(name, args))
+    #expect(result["number"] as? Int == 42)
+    #expect(result["html_url"] as? String == "https://create.gh.test/o/app/pull/42")
+    let payload = try JSONDecoder().decode([String: Value].self, from: CIStub.lastBody(host))
+    #expect(payload == args)
+    for repo in ["denied", "duplicate", "invalid"] {
+        let response = await tools.call(name, ["repo": .string("o/" + repo), "title": "Fix", "head": "fix", "base": "main"])
+        #expect(response.isError == true)
+    }
+    #expect(CIStub.requests(to: host) == [route, "POST repos/o/denied/pulls", "POST repos/o/duplicate/pulls", "POST repos/o/invalid/pulls"])
+}
+
 @Test func gitHubApprovalsRequireWriteAccessAndTheReviewedCommit() async throws {
     let name = "github_approve_pull_request"
     let host = "reviews.gh.test"

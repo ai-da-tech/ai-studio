@@ -142,16 +142,20 @@ struct AgentsPage: View {
     private var shownPick: AgentPick? {
         if let picked {
             switch picked {
-            case .builtIn(let id) where StudioAgents.own.contains(where: { $0.id == id }): return picked
-            case .member(let project, let member) where projects.project(project)?.team.contains(where: { $0.id == member }) == true: return picked
+            case .builtIn(let id) where builtIn.contains(where: { $0.id == id }): return picked
+            case .member(let project, let member) where teams.contains(where: { team in
+                team.project.id == project && team.members.contains { $0.id == member }
+            }): return picked
             default: break
             }
         }
         #if DEBUG
         // `-StudioAgent lead` opens with that built-in agent picked, for screenshots.
-        if let id = UserDefaults.standard.string(forKey: "StudioAgent"), AgentProfile.builtIn.contains(where: { $0.id == id }) { return .builtIn(id) }
+        if let id = UserDefaults.standard.string(forKey: "StudioAgent"), builtIn.contains(where: { $0.id == id }) { return .builtIn(id) }
         #endif
-        return AgentProfile.builtIn.first.map { .builtIn($0.id) }
+        if let agent = builtIn.first { return .builtIn(agent.id) }
+        guard let team = teams.first, let member = team.members.first else { return nil }
+        return .member(project: team.project.id, member: member.id)
     }
 
     private var builtIn: [AgentProfile] {
@@ -160,7 +164,7 @@ struct AgentsPage: View {
 
     private var teams: [(project: Project, members: [ProjectAgent])] {
         projects.projects.filter { !$0.team.isEmpty }.compactMap { project in
-            let members = project.team.filter { matches($0.handle, $0.whenToCall + " " + project.name) }
+            let members = project.team.filter { matches($0.handle, $0.role + " " + $0.whenToCall + " " + project.name) }
             return members.isEmpty ? nil : (project, members)
         }
     }
@@ -179,6 +183,7 @@ struct AgentsPage: View {
                 HStack(spacing: 12) {
                     Spacer()
                     TextField("Find an agent", text: $search, prompt: Text("Find an agent"))
+                        .onChange(of: search) { picked = nil }
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 220)
                 }
@@ -189,7 +194,7 @@ struct AgentsPage: View {
                     if bounds.size.width < 720, picked != nil, let pick = shownPick {
                         VStack(alignment: .leading, spacing: 0) {
                             Button("Back", systemImage: "chevron.left") { picked = nil }
-                                .buttonStyle(.borderless)
+                                .buttonStyle(.glass)
                                 .padding(.horizontal, 16)
                                 .padding(.top, 8)
                             inspector(pick)

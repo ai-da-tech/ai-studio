@@ -40,7 +40,8 @@ struct TabBar: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 0) {
                 if showsTasks {
-                    tab(.tasks, title: task.map { Text(verbatim: $0.title) } ?? Text("Tasks"), symbol: "checklist", closable: nil)
+                    tab(.tasks, title: Text("Tasks"), symbol: "checklist", closable: nil)
+                        .help(task.map { Text(verbatim: $0.title) } ?? Text("Tasks"))
                 }
                 ForEach(shownFiles, id: \.self) { url in
                     tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)

@@ -85,7 +85,9 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 ## Stage 2 — MCP (1 week)
 
 - [x] GitHub pull request approvals in the built-in GitHub Actions server, opt-in and pinned to the reviewed commit.
+- [x] Open a pull request or draft with `github_create_pull_request` when writes are enabled on the built-in GitHub Actions server.
 - [x] GitLab merge request approvals through the built-in MCP server with write access and the reviewed head SHA.
+- [x] Create a GitLab merge request between existing branches through `gitlab_create_merge_request` when the built-in MCP server has write access.
 
 - [x] Live tool lists (2026-12-17). Agent programs subscribe over the tool bridge. Each conversation caches descriptions until its observed inputs change and checks permissions on every call.
 - `MCPKit` on the official MCP Swift SDK: stdio and Streamable HTTP.

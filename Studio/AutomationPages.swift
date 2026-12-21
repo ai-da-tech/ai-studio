@@ -364,6 +364,9 @@ struct AutomationSheet: View {
                         }
                     }
                     Picker("Agent", selection: $automation.agentID) {
+                        if !agentIDs.contains(automation.agentID) {
+                            Text("Agent @\(automation.agentID) is unavailable").tag(automation.agentID).disabled(true)
+                        }
                         ForEach(agentIDs, id: \.self) { Text(verbatim: "@\($0)").tag($0) }
                     }
                 }
@@ -474,7 +477,7 @@ struct AutomationSheet: View {
                 Button("Save") { finish(automation) }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(automation.name.trimmingCharacters(in: .whitespaces).isEmpty || automation.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!agentIDs.contains(automation.agentID) || automation.name.trimmingCharacters(in: .whitespaces).isEmpty || automation.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(16)
         }
@@ -513,8 +516,9 @@ struct AutomationSheet: View {
     }
 
     private var agentIDs: [String] {
-        guard let id = automation.projectID, let project = projects.project(id) else { return AgentProfile.builtIn.map(\.id) }
-        return project.agentIDs.isEmpty ? ["default"] : project.agentIDs
+        guard let id = automation.projectID else { return ChatList.agents.map(\.id) }
+        guard let project = projects.project(id) else { return [] }
+        return TaskWorkspace.agents(of: project).map(\.id)
     }
 
     private var kind: Binding<Kind> {

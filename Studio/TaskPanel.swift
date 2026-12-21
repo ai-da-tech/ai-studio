@@ -51,35 +51,36 @@ struct TaskPanel: View {
     var body: some View {
         let spend = workspace.spend(of: task.id)
         let parts = Self.parts(entries: workspace.entries[task.id] ?? [], spend: spend, assignee: task.assignee, includeCache: includeCache)
-        NavigatorPanel(title: "Task", symbol: "person.2") {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
-                        .buttonStyle(.link)
-                        .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
-                    TaskBudget(task: task, workspace: workspace)
-                    TaskReplay(entries: workspace.entries[task.id] ?? []).id(task.id)
-                    TaskConnections(workspace: workspace, task: task).id(task.id)
-                    TaskReviews(workspace: workspace, task: task)
-                    Text("Who took part").font(.subheadline.weight(.semibold))
-                    if parts.isEmpty {
-                        Text("No agent has worked on it yet.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    }
-                    ForEach(parts) { part in
-                        row(part, hasIt: part.agentID == task.assignee)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+                    .buttonStyle(.link)
+                    .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+                TaskBudget(task: task, workspace: workspace)
+                TaskReplay(entries: workspace.entries[task.id] ?? []).id(task.id)
+                TaskConnections(workspace: workspace, task: task).id(task.id)
+                TaskReviews(workspace: workspace, task: task)
+                Text("Who took part").font(.subheadline.weight(.semibold))
+                if parts.isEmpty {
+                    Text("No agent has worked on it yet.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                if (try? workspace.totalSpend(of: task.id).isEmpty) != true {
-                    Divider()
-                    TaskSpendDetail(workspace: workspace, task: task, width: nil)
-                        .padding(-4)
+                ForEach(parts) { part in
+                    row(part, hasIt: part.agentID == task.assignee)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            if (try? workspace.totalSpend(of: task.id).isEmpty) != true {
+                Divider()
+                TaskSpendDetail(workspace: workspace, task: task, width: nil)
+                    .padding(-4)
+            }
         }
+        .frame(maxHeight: .infinity)
+        .background(.quaternary.opacity(0.15))
+        .accessibilityLabel("Task")
     }
 
     private func row(_ part: Part, hasIt: Bool) -> some View {

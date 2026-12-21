@@ -12,6 +12,7 @@ func shortTokens(_ count: Int) -> String {
 struct TaskSpendChip: View {
     let workspace: TaskWorkspace
     let task: ProjectTask
+    var showsCount = true
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var showsDetail = false
 
@@ -52,13 +53,15 @@ struct TaskSpendChip: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "gauge.with.dots.needle.33percent")
-                    Text(verbatim: shortTokens(tokens))
+                    if showsCount { Text(verbatim: shortTokens(tokens)) }
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Spend on this task")
+            .accessibilityValue(Text(verbatim: shortTokens(tokens)))
             .help(includeCache ? "Tokens including cache reads" : "Tokens excluding cache reads")
             .sheet(isPresented: $showsDetail) {
                 TaskSpendDetail(workspace: workspace, task: task, width: nil, sheet: true)

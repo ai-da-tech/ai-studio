@@ -185,8 +185,8 @@ struct AgentAndModelMenu: View {
         guard isExternal else {
             let policy = session.policy(session.agent)
             // A subscription's "default" is its program's own choice: said so, with which program.
-            var model = policy.model
-            if model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {
+            var model = displayModel(policy.model, for: policy.provider)
+            if policy.model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {
                 model = program == .claude ? String(localized: "Claude Code’s default") : String(localized: "Codex’s default")
             }
             // The effort beside it, its own or Settings'.
@@ -202,16 +202,19 @@ struct AgentAndModelMenu: View {
 
     @State private var showsPanel = false
 
+    private var canChooseAgent: Bool {
+        agents.contains { $0.id != session.agent.id }
+    }
+
     var body: some View {
         // Read so the label follows a change made here or in Settings.
         let _ = (providerID, modelID, effort, commonProviderID)
         Button { showsPanel.toggle() } label: {
-            ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: agents.count > 1 || choosesModel || isExternal,
+            ComposerAgentLabel(agentID: session.agent.id, model: shownModel, canChange: canChooseAgent || choosesModel || isExternal,
                                source: choosesModel ? policy.source : .common)
         }
         .buttonStyle(.plain)
-        .fixedSize()
-        .disabled(session.isRunning)
+        .disabled(session.isRunning || !(canChooseAgent || choosesModel || isExternal))
         .popover(isPresented: $showsPanel, arrowEdge: .top) {
             panel
                 .frame(width: 400)
@@ -231,14 +234,23 @@ struct AgentAndModelMenu: View {
     /// Who answers, then on what: the model, its effort and where the choice is kept, each one control.
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if agents.count > 1 {
+            if canChooseAgent {
                 VStack(alignment: .leading, spacing: 2) {
                     panelTitle("Who answers")
-                    ForEach(agents) { agent in agentRow(agent) }
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            VStack(spacing: 2) {
+                                ForEach(agents) { agent in agentRow(agent).id(agent.id) }
+                            }
+                        }
+                        .onAppear { proxy.scrollTo(session.agent.id, anchor: .center) }
+                    }
+                    .frame(height: CGFloat(min(agents.count, 7) * 28 - 2))
+                    .scrollBounceBehavior(.basedOnSize)
                 }
             }
             if choosesModel {
-                if agents.count > 1 { Divider() }
+                if canChooseAgent { Divider() }
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                     GridRow {
                         Text("Model").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
@@ -266,7 +278,7 @@ struct AgentAndModelMenu: View {
                 sourceNote
             }
             if isExternal {
-                if choosesModel || agents.count > 1 { Divider() }
+                if choosesModel || canChooseAgent { Divider() }
                 externalOptions
             }
         }
@@ -283,11 +295,14 @@ struct AgentAndModelMenu: View {
         let policy = session.policy(agent)
         // An external agent runs on what it chooses itself: its name says which it is.
         let runsOn = agent.model.hasPrefix("cli:") || agent.model.hasPrefix("acp:") ? agent.displayName
-            : [policy.provider.title, policy.model == SubscriptionBackend.defaultModel ? "" : policy.model].filter { !$0.isEmpty }.joined(separator: " · ")
-        return Button { session.agent = agent } label: {
+            : engineTitle(policy.provider, model: policy.model)
+        return Button {
+            showsPanel = false
+            if !isCurrent { session.agent = agent }
+        } label: {
             HStack(spacing: 8) {
                 AgentAvatar(agentID: agent.id, size: 20)
-                Text(verbatim: "@\(agent.id)").font(.callout.weight(.medium))
+                Text(verbatim: "@\(agent.id)").font(.callout.weight(.medium)).lineLimit(1).layoutPriority(1)
                 Text(verbatim: runsOn).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 6)
                 if isCurrent { Image(systemName: "checkmark").font(.caption.weight(.semibold)).foregroundStyle(.tint) }
@@ -300,6 +315,16 @@ struct AgentAndModelMenu: View {
         .buttonStyle(.plain)
     }
 
+    private func displayModel(_ id: String, for kind: ProviderKind) -> String {
+        models.models(of: kind).first { $0.id == id }?.name ?? AgentEngineText.modelName(id)
+    }
+
+    private func engineTitle(_ kind: ProviderKind, model: String) -> String {
+        let provider = kind.subscription?.name ?? kind.title
+        guard !model.isEmpty, model != SubscriptionBackend.defaultModel else { return provider }
+        return provider + " · " + displayModel(model, for: kind)
+    }
+
     /// Every ready provider's models in one menu, by provider; what is below first.
     private var modelPicker: some View {
         let current = chosenProvider.isEmpty && chosenModel.isEmpty ? "" : "\(chosenProvider)|\(chosenModel)"
@@ -310,12 +335,12 @@ struct AgentAndModelMenu: View {
                 let parts = value.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 choose(parts.first ?? "", parts.count > 1 ? parts[1] : "")
             })) {
-                Text("\(Text(target == .agent ? "Default" : "As Below")): \(inherited.provider.title) · \(inherited.model)").tag("")
+                Text("\(Text(target == .agent ? "Default" : "As Below")): \(engineTitle(inherited.provider, model: inherited.model))").tag("")
                 ForEach(ready) { kind in
                     Section(kind.title) {
-                        Text("\(kind.title) · \(ProviderSettings.model(for: kind))").tag("\(kind.rawValue)|")
+                        Text("\(Text("Default")): \(engineTitle(kind, model: ProviderSettings.model(for: kind)))").tag("\(kind.rawValue)|")
                         ForEach(models.models(of: kind)) { model in
-                            Text(verbatim: "\(kind.title) · \(model.name ?? model.id)").tag("\(kind.rawValue)|\(model.id)")
+                            Text(verbatim: "\(kind.subscription?.name ?? kind.title) · \(model.name ?? model.id)").tag("\(kind.rawValue)|\(model.id)")
                         }
                     }
                 }

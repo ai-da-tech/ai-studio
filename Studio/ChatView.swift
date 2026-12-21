@@ -71,7 +71,7 @@ struct ChatView<History: View>: View {
                     VStack(alignment: .leading, spacing: 22) {
                         Color.clear.frame(height: 0).id("top")
                         if History.self == EmptyView.self, session.turnCount == 0 {
-                            EmptyChat(agents: agents)
+                            EmptyChat()
                         }
                         history()
                         SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn)
@@ -331,6 +331,9 @@ struct ChatComposer: View {
             .animation(.snappy, value: session.queued.map(\.id))
             .animation(.snappy, value: attachments)
             .animation(.snappy, value: commandNote)
+            .onChange(of: agents, initial: true) { refreshAgent() }
+            .onChange(of: session.isRunning) { refreshAgent() }
+            .onChange(of: ObjectIdentifier(session)) { refreshAgent() }
         .onAppear {
             voice.watchFnKey()
             // The message field takes the keys unless a list has them: going through the sidebar's tasks with the
@@ -457,22 +460,19 @@ struct ChatComposer: View {
     @ViewBuilder private var mentionList: some View {
         let matches = mentionMatches
         if !matches.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
-                    Button { complete(agent) } label: {
-                        HStack(spacing: 8) {
-                            AgentAvatar(agentID: agent.id, size: 20)
-                            Text(verbatim: "@" + agent.id).fontWeight(.medium)
-                            Text(verbatim: agent.displayName).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(matches.enumerated()), id: \.element.id) { index, agent in
+                            mentionRow(agent, selected: index == min(mentionPick, matches.count - 1))
+                                .id(agent.id)
                         }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .contentShape(Rectangle())
-                        .background(index == min(mentionPick, matches.count - 1) ? StudioColor.accent.opacity(0.18) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                }
+                .frame(height: CGFloat(min(matches.count, 5) * 30 - 2))
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: matches[min(mentionPick, matches.count - 1)].id) { _, id in
+                    proxy.scrollTo(id)
                 }
             }
             .padding(.top, 4)
@@ -480,8 +480,32 @@ struct ChatComposer: View {
         }
     }
 
+func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
+        Button { complete(agent) } label: {
+            HStack(spacing: 8) {
+                AgentAvatar(agentID: agent.id, size: 20)
+                Text(verbatim: "@" + agent.id).fontWeight(.medium).lineLimit(1)
+                if agent.displayName.caseInsensitiveCompare(agent.id) != .orderedSame {
+                    Text(verbatim: agent.displayName).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+            .background(selected ? StudioColor.accent.opacity(0.18) : .clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if !session.isRunning && !agents.contains(where: { $0.id == session.agent.id }) {
+                Label("Agent @\(session.agent.id) is unavailable", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(StudioColor.waiting)
+            }
             if let note = commandNote {
                 ChatCommandNoteView(note: note) { commandNote = nil }
             }
@@ -641,8 +665,15 @@ struct ChatComposer: View {
         }
     }
 
+    private func refreshAgent() {
+        guard !session.isRunning, let current = agents.first(where: { $0.id == session.agent.id }),
+              current != session.agent else { return }
+        session.agent = current
+    }
+
     private var canSend: Bool {
-        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+        (session.isRunning || agents.contains { $0.id == session.agent.id }) &&
+            (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty)
     }
 
     private func attach(_ files: [URL]) {

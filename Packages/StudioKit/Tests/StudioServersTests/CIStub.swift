@@ -3,6 +3,23 @@ import MCP
 @testable import StudioServers
 import Testing
 
+extension URLRequest {
+    func capturedBody() -> Data {
+        var payload = httpBody ?? Data()
+        if payload.isEmpty, let stream = httpBodyStream {
+            stream.open()
+            defer { stream.close() }
+            var bytes = [UInt8](repeating: 0, count: 4096)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&bytes, maxLength: bytes.count)
+                guard count > 0 else { break }
+                payload.append(bytes, count: count)
+            }
+        }
+        return payload
+    }
+}
+
 /// What a stand-in API answers to one request.
 struct CIReply: ExpressibleByStringInterpolation {
     var status = 200
@@ -24,6 +41,7 @@ struct CIReply: ExpressibleByStringInterpolation {
 final class CIStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var routes: [String: [String: CIReply]] = [:]
     nonisolated(unsafe) private static var tokens: [String: String] = [:]
+    nonisolated(unsafe) private static var bodies: [String: Data] = [:]
     nonisolated(unsafe) private static var asked: [String: [(key: String, headers: [String: String])]] = [:]
     private static let lock = NSLock()
 
@@ -32,6 +50,7 @@ final class CIStub: URLProtocol, @unchecked Sendable {
             for (host, routes) in routes {
                 Self.routes[host] = routes
                 asked[host] = []
+                bodies[host] = nil
             }
             if let token { tokens[token.host] = token.value }
         }
@@ -41,6 +60,7 @@ final class CIStub: URLProtocol, @unchecked Sendable {
     }
 
     static func requests(to host: String) -> [String] { lock.withLock { asked[host]?.map(\.key) ?? [] } }
+    static func lastBody(_ host: String) -> Data { lock.withLock { bodies[host] ?? Data() } }
 
     static func headers(to host: String) -> [[String: String]] { lock.withLock { asked[host]?.map(\.headers) ?? [] } }
 
@@ -59,7 +79,9 @@ final class CIStub: URLProtocol, @unchecked Sendable {
         let key = (request.httpMethod == "POST" ? "POST " : "") + (query.isEmpty ? path : path + "?" + query)
         let host = url.host() ?? ""
         let headers = request.allHTTPHeaderFields ?? [:]
+        let payload = request.capturedBody()
         let reply = Self.lock.withLock { () -> CIReply in
+            Self.bodies[host] = payload
             Self.asked[host, default: []].append((key, headers))
             if let token = Self.tokens[host], headers["Authorization"] != "Bearer " + token {
                 return CIReply(status: 401, body: #"{"message":"Bad credentials"}"#)

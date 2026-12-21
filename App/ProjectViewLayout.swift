@@ -442,20 +442,10 @@ extension ProjectView {
     var chatColumn: some View {
         VStack(spacing: 0) {
             if let task = chosenTask {
-                HStack(spacing: 8) {
-                    Image(systemName: "checklist").foregroundStyle(.secondary)
-                    Text(verbatim: task.title).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    Button { taskID = nil; codeTask = nil } label: { Image(systemName: "xmark") }
-                        .buttonStyle(.borderless)
-                        .help("Close the task’s chat")
-                        .accessibilityLabel("Close the task’s chat")
-                }
-                .padding(.horizontal, 12)
-                .frame(height: 36)
-                .studioGlassBar()
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 })
+                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, closeChat: {
+                    taskID = nil
+                    codeTask = nil
+                })
                     .id(task.id)
             }
         }

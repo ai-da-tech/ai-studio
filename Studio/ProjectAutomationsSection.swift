@@ -55,12 +55,12 @@ struct ProjectAutomationsSection: View {
     }
 
     private func draft(_ trigger: Automation.Trigger) -> Automation {
-        Automation(name: "", trigger: trigger, projectID: project.id, agentID: project.agentIDs.first ?? "default", prompt: "")
+        Automation(name: "", trigger: trigger, projectID: project.id, agentID: TaskWorkspace.agents(of: project).first?.id ?? "default", prompt: "")
     }
 
     private func teamDraft(_ kind: TeamAutomation, _ team: PeopleTeam) -> Automation {
         Automation(name: kind.name(team.name), trigger: kind.trigger, projectID: project.id,
-                   agentID: project.agentIDs.first ?? "default", prompt: kind.prompt(team.name))
+                   agentID: TaskWorkspace.agents(of: project).first?.id ?? "default", prompt: kind.prompt(team.name))
     }
 }
 

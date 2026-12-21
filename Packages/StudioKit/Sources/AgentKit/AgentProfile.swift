@@ -201,4 +201,10 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
 
     /// The agents AI Studio comes with.
     public static let builtIn: [AgentProfile] = [.general, .lead, .dev, .designer, .review, .architect, .devops]
+
+    /// Settings and execution share catalog order. The first profile owns a handle.
+    public static func catalog(_ profiles: [AgentProfile], selected: Set<String>? = nil) -> [AgentProfile] {
+        var seen = Set<String>()
+        return profiles.filter { (selected?.contains($0.id) ?? true) && seen.insert($0.id).inserted }
+    }
 }

@@ -8,12 +8,14 @@ import Testing
 private final class GitLabStub: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var routes: [String: [String: String]] = [:]
     nonisolated(unsafe) static var asked: [String: [String]] = [:]
+    nonisolated(unsafe) private static var bodies: [String: Data] = [:]
     private static let lock = NSLock()
 
     static func serve(host: String, allowsWrites: Bool = false, _ routes: [String: String]) -> GitLabTools {
         lock.withLock {
             Self.routes[host] = routes
             asked[host] = []
+            bodies[host] = nil
         }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [GitLabStub.self]
@@ -21,6 +23,7 @@ private final class GitLabStub: URLProtocol, @unchecked Sendable {
     }
 
     static func requests(to host: String) -> [String] { lock.withLock { asked[host] ?? [] } }
+    static func lastBody(_ host: String) -> Data { lock.withLock { bodies[host] ?? Data() } }
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -33,11 +36,19 @@ private final class GitLabStub: URLProtocol, @unchecked Sendable {
         let prefix = request.httpMethod == "POST" ? "POST " : ""
         let key = prefix + (query.isEmpty ? path : path + "?" + query)
         let host = url.host() ?? ""
+        let payload = request.capturedBody()
         let body = Self.lock.withLock { () -> String? in
+            Self.bodies[host] = payload
             Self.asked[host, default: []].append(key)
             return Self.routes[host]?[key]
         }
-        let response = HTTPURLResponse(url: url, statusCode: body == nil ? 404 : (body == "conflict" ? 409 : 200), httpVersion: nil, headerFields: nil)!
+        let status = switch body {
+        case nil: 404
+        case "conflict": 409
+        case "unauthorized": 401
+        default: key.hasPrefix("POST ") && path.hasSuffix("/merge_requests") ? 201 : 200
+        }
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data((body ?? #"{"message":"404 Not Found"}"#).utf8))
         client?.urlProtocolDidFinishLoading(self)
@@ -78,8 +89,49 @@ private let trace = "section_start:1:step\r\u{1B}[0K\u{1B}[32;1m$ swift test\u{1
     }
     // The same with writes on: the new ones read only, so the permission gate never asks for them.
     let writable = GitLabTools(host: "", token: "t", allowsWrites: true).tools
-    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue"])
+    #expect(writable.filter { $0.annotations.readOnlyHint != true }.map(\.name).sorted() == ["gitlab_approve_merge_request", "gitlab_comment", "gitlab_create_issue", "gitlab_create_merge_request"])
     #expect(Set(writable.map(\.name)).count == writable.count)
+}
+
+@Test func gitLabCreatesMergeRequestsOnlyWithWriteAccess() async throws {
+    let name = "gitlab_create_merge_request"
+    let host = "mr-create.test"
+    let route = "POST projects/group%2Fsub%2Frepo/merge_requests"
+    let tools = GitLabStub.serve(host: host, allowsWrites: true, [
+        route: #"{"iid":17,"web_url":"https://mr-create.test/group/sub/repo/-/merge_requests/17","state":"opened"}"#,
+        "POST projects/7/merge_requests": "conflict",
+        "POST projects/8/merge_requests": "unauthorized",
+        "POST projects/9/merge_requests": "{}",
+    ])
+    let args: [String: Value] = ["project": "group/sub/repo", "source_branch": "feat/a+b", "target_branch": "main",
+                                 "title": "Draft: Changes", "description": "First\n\n  * second", "labels": "ui,review"]
+    let read = GitLabStub.serve(host: "mr-read.test", [:])
+    #expect(!read.tools.contains { $0.name == name })
+    #expect(await read.call(name, args).isError == true)
+    #expect(GitLabStub.requests(to: "mr-read.test").isEmpty)
+    for key in ["project", "title", "source_branch", "target_branch"] {
+        var invalid = args
+        invalid[key] = "  "
+        #expect(await tools.call(name, invalid).isError == true)
+    }
+    var same = args
+    same["source_branch"] = "main"
+    #expect(await tools.call(name, same).isError == true)
+    #expect(GitLabStub.requests(to: host).isEmpty)
+    let result = try #require(try json(await tools.call(name, args)) as? [String: Any])
+    #expect(result["iid"] as? Int == 17)
+    #expect(result["web_url"] as? String == "https://mr-create.test/group/sub/repo/-/merge_requests/17")
+    let payload = try JSONDecoder().decode([String: String].self, from: GitLabStub.lastBody(host))
+    #expect(payload == args.filter { $0.key != "project" }.compactMapValues(\.stringValue))
+    for project in ["7", "8", "9"] {
+        var input = args
+        input["project"] = .string(project)
+        let reply = await tools.call(name, input)
+        #expect(reply.isError == true)
+        if project == "7" { #expect(text(reply).contains("409")) }
+        if project == "8" { #expect(text(reply).contains("401")) }
+    }
+    #expect(GitLabStub.requests(to: host) == [route] + ["7", "8", "9"].map { "POST projects/\($0)/merge_requests" })
 }
 
 @Test func gitLabFailingPipelinesShowWhyTheLatestOnesFailed() async throws {

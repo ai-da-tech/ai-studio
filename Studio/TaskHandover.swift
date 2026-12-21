@@ -21,12 +21,14 @@ extension TaskWorkspaces {
     @discardableResult
     func pass(_ task: ProjectTask, from source: TaskWorkspace, to project: Project, agent agentID: String, note: String, by: String? = nil) throws -> (task: ProjectTask, agent: String) {
         let target = workspace(for: project)
+        guard let agent = target.agents.first(where: { $0.id == agentID }) else {
+            throw HostFailure(String(localized: "Agent @\(agentID) is unavailable"))
+        }
         let entries = (try? source.store?.entries(of: task.id)) ?? []
         let details = task.handover(projectName: source.project.name, entries: entries, note: note)
         guard let made = target.create(title: task.title, details: details, source: .passed(project: source.project.id, task: task.id)) else {
             throw HostFailure(target.errorMessage ?? String(localized: "The task couldn’t be made in \(project.name)."))
         }
-        let agent = target.agents.first { $0.id == agentID } ?? target.agents[0]
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         target.handOff(made, to: agent, note: note.isEmpty ? String(localized: "Take this task on: it is passed on from \(source.project.name).") : note)
         // The task is made and at work there: a link that couldn't be kept here mustn't read as a failure, or it is
@@ -98,18 +100,33 @@ struct PassToProjectSheet: View {
     @State private var error: String?
 
     private var others: [Project] { workspace.hub?.projects(besides: workspace.project) ?? [] }
-    private var target: Project? { others.first { $0.id == projectID } }
+    private var target: Project? {
+        guard let projectID else { return others.first }
+        return others.first { $0.id == projectID }
+    }
     private var agents: [AgentProfile] { target.map(TaskWorkspace.agents(of:)) ?? [] }
+    private var selectedAgent: String {
+        agentID.isEmpty ? (agents.first?.id ?? "") : agentID
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: "Pass to Another Project", subtitle: "A new task is made there with this one’s description, commits, pull requests and last answer; this task stays here")
             Divider()
             Form {
-                Picker("Project", selection: $projectID) {
+                Picker("Project", selection: Binding(get: { target?.id }, set: {
+                    projectID = $0
+                    agentID = ""
+                })) {
+                    if target == nil { Text("Select a project").tag(nil as Project.ID?) }
                     ForEach(others) { Text(verbatim: $0.name).tag(Optional($0.id)) }
                 }
-                Picker("Agent", selection: $agentID) {
+                Picker("Agent", selection: Binding(get: { selectedAgent }, set: { agentID = $0 })) {
+                    if selectedAgent.isEmpty {
+                        Text("No agents").tag("")
+                    } else if !agents.contains(where: { $0.id == selectedAgent }) {
+                        Text("Agent @\(selectedAgent) is unavailable").tag(selectedAgent).disabled(true)
+                    }
                     ForEach(agents) { agent in
                         Text(verbatim: "@\(agent.id)").tag(agent.id)
                     }
@@ -139,7 +156,7 @@ struct PassToProjectSheet: View {
                 Button("Pass On") {
                     guard let target, let hub = workspace.hub else { return }
                     do {
-                        try hub.pass(task, from: workspace, to: target, agent: agentID, note: note)
+                        try hub.pass(task, from: workspace, to: target, agent: selectedAgent, note: note)
                         finish()
                     } catch {
                         self.error = error.localizedDescription
@@ -147,14 +164,15 @@ struct PassToProjectSheet: View {
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
-                .disabled(target == nil || agentID.isEmpty || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(target == nil || !agents.contains { $0.id == selectedAgent } || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .padding(16)
         }
         .frame(width: 520, height: 440)
-        .onAppear { if projectID == nil { projectID = others.first?.id } }
-        .onChange(of: projectID, initial: true) {
-            if !agents.contains(where: { $0.id == agentID }) { agentID = agents.first?.id ?? "" }
+        .onChange(of: target?.id, initial: true) {
+            projectID = target?.id ?? projectID
+            agentID = selectedAgent
+            error = nil
         }
     }
 }

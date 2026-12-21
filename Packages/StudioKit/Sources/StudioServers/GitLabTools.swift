@@ -4,7 +4,7 @@ import Synchronization
 
 /// AI Studio's own GitLab MCP server's tools, over GitLab's REST API v4 with a personal, project or group access
 /// token: projects, issues, merge requests with their discussions and diffs, pipelines, jobs and their logs, files
-/// and search; new issues, comments and MR approvals only when the server is allowed writes. Works with gitlab.com and any
+/// and search; opening issues and MRs, commenting and approving require write access. Works with gitlab.com and any
 /// self-managed GitLab, whatever its version has of GitLab's own MCP server. Without a token, or with one GitLab
 /// turns down, it signs in as git does on this Mac for the same host.
 public struct GitLabTools: Sendable {
@@ -112,6 +112,13 @@ public struct GitLabTools: Sendable {
                 Tool(name: "gitlab_create_issue", description: "Opens an issue in a project.",
                      inputSchema: KafkaTools.schema(["project": Self.project, "title": Self.string(""), "description": Self.string("Markdown."), "labels": Self.string("Comma-separated.")],
                                                    required: ["project", "title"]),
+                     annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
+                Tool(name: "gitlab_create_merge_request", description: "Opens a merge request between existing branches of one GitLab project. Returns the MR number and web URL. Does not push, approve or merge.",
+                     inputSchema: KafkaTools.schema([
+                        "project": Self.project, "source_branch": Self.string("Branch containing the changes."),
+                        "target_branch": Self.string("Branch to merge into."), "title": Self.string("MR title. Prefix with Draft: for a draft."),
+                        "description": Self.string("Markdown."), "labels": Self.string("Comma-separated label names."),
+                     ], required: ["project", "source_branch", "target_branch", "title"]),
                      annotations: .init(readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true)),
                 Tool(name: "gitlab_approve_merge_request", description: "Approves a reviewed merge request as the signed-in user without merging it. Get the head SHA with gitlab_get_merge_request before reviewing the diff.",
                      inputSchema: KafkaTools.schema([
@@ -270,6 +277,18 @@ public struct GitLabTools: Sendable {
             if let description = text("description") { body["description"] = description }
             if let labels = text("labels") { body["labels"] = labels }
             return Self.issue(try await object(try project() + "/issues", method: "POST", body: body))
+        case "gitlab_create_merge_request" where allowsWrites:
+            let path = try project() + "/merge_requests"
+            let source = try required("source_branch"), target = try required("target_branch")
+            guard source != target else { throw KafkaTools.Problem("Choose different source and target branches.") }
+            var body: JSON = ["source_branch": source, "target_branch": target, "title": try required("title")]
+            if let description = arguments["description"]?.stringValue { body["description"] = description }
+            if let labels = text("labels") { body["labels"] = labels }
+            let created = try await object(path, method: "POST", body: body)
+            guard let iid = created["iid"] as? Int, iid > 0, let url = created["web_url"] as? String, !url.isEmpty else {
+                throw KafkaTools.Problem("GitLab did not confirm the merge request number and URL. Check existing merge requests before retrying.")
+            }
+            return Self.mergeRequest(created)
         case "gitlab_approve_merge_request" where allowsWrites:
             let projectPath = try project()
             let iid = try number("iid")
@@ -327,6 +346,7 @@ public struct GitLabTools: Sendable {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
         let approving = method == "POST" && path.hasSuffix("/approve")
+        let creatingMR = method == "POST" && path.hasSuffix("/merge_requests")
         var data = Data(), status = 0
         // The token, then git's sign-in for the host: the next is tried when GitLab turns one down.
         while true {
@@ -345,7 +365,7 @@ public struct GitLabTools: Sendable {
             }
             let answer: Data, response: URLResponse
             do {
-                if approving {
+                if approving || creatingMR {
                     (answer, response) = try await session.data(for: request, delegate: GitHubTools.StayPut())
                 } else {
                     (answer, response) = try await ServerTrust.data(for: request, in: session)
@@ -356,8 +376,8 @@ public struct GitLabTools: Sendable {
             }
             data = answer
             status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            // An approval belongs to a specific reviewer. Never retry it as a different user.
-            guard status == 401, !approving else { break }
+            // Never change the author or reviewer of an MR by retrying under another account.
+            guard status == 401, !approving, !creatingMR else { break }
             signIn.refused(way)
             guard let next = signIn.current(), next != way else { break }
         }
@@ -365,6 +385,8 @@ public struct GitLabTools: Sendable {
             let object = try? JSONSerialization.jsonObject(with: data) as? JSON
             let message = object.flatMap { $0["message"] ?? $0["error_description"] ?? $0["error"] }.map { "\($0)" }
             switch status {
+            case 401 where creatingMR:
+                throw KafkaTools.Problem("GitLab rejected merge request creation (401). Check the signed-in account. No other account was tried.")
             case 401 where approving:
                 throw KafkaTools.Problem("GitLab rejected the approval (401). Check the signed-in reviewer and any required reauthentication in GitLab. No other account was tried.")
             case 401: throw KafkaTools.Problem(signIn.refusal(message: message))

@@ -669,7 +669,80 @@ final class FileBuffer {
         self.beforeSave = beforeSave
     }
 
-    var isDirty: Bool { text != savedText }
+    var isDirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
+    enum ExternalChange: Equatable {
+        case conflict(String), missing, unreadable(String)
+    }
+    private(set) var externalChange: ExternalChange?
+    // CodeEdit takes its initial text when the native controller is created.
+    private(set) var diskRevision = 0
+    private(set) var savingFile = false
+    @ObservationIgnored private var readGeneration = 0
+
+    func watchDisk() async {
+        let local = host is LocalHost
+        var stamp = local ? await FileSynchronization.Stamp.read(url) : nil
+        await refresh()
+        guard local else { return }
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+            let next = await FileSynchronization.Stamp.read(url)
+            guard !savingFile, next != stamp else { continue }
+            stamp = next
+            await refresh()
+        }
+    }
+
+    private func reconcile(_ data: Data) {
+        switch FileSynchronization.compare(saved: savedText, edited: text, disk: data) {
+        case .unchanged: externalChange = nil
+        case .synchronized:
+            savedText = text
+            externalChange = nil
+        case .reload:
+            replaceFromDisk(String(decoding: data, as: UTF8.self))
+        case .conflict:
+            externalChange = .conflict(String(decoding: data, as: UTF8.self))
+        case .unsupported:
+            externalChange = .unreadable(String(localized: "The changed file can’t be loaded as text."))
+        }
+    }
+
+    private func readFailure(_ error: Error) {
+        if host is LocalHost, (error as? CocoaError)?.code == .fileReadNoSuchFile {
+            externalChange = .missing
+        } else {
+            externalChange = .unreadable(error.localizedDescription)
+        }
+    }
+
+    func refresh() async {
+        guard !savingFile else { return }
+        readGeneration &+= 1
+        let generation = readGeneration
+        do {
+            let data = try await host.read(url.path(percentEncoded: false))
+            guard !Task.isCancelled, generation == readGeneration else { return }
+            reconcile(data)
+        } catch {
+            guard !Task.isCancelled, generation == readGeneration else { return }
+            readFailure(error)
+        }
+    }
+
+    func reloadExternal() {
+        guard case .conflict(let other) = externalChange, !savingFile else { return }
+        replaceFromDisk(other)
+    }
+
+    private func replaceFromDisk(_ other: String) {
+        readGeneration &+= 1
+        diskRevision &+= 1
+        savedText = other
+        text = other
+        externalChange = nil
+        errorMessage = nil
+    }
 
     /// With Settings → Editor → Save files "After a pause", the file saves a second after typing stops — not
     /// formatted, so the text doesn't change under the cursor.
@@ -684,15 +757,33 @@ final class FileBuffer {
 
     /// Writes the editor's text through the project's host; returns whether it was saved.
     @discardableResult
-    func save(formatting: Bool = true) async -> Bool {
+    func save(formatting: Bool = true, resolving: ExternalChange? = nil) async -> Bool {
+        guard !savingFile, resolving == externalChange else { return false }
+        savingFile = true
+        defer { savingFile = false }
+        readGeneration &+= 1
         autoSave?.cancel()
         // Formatted first when Settings → Editor says so; the editor shows what was saved.
         let original = text
         if formatting, let formatted = await beforeSave(url, original), text == original { text = formatted }
+        do {
+            let data = try await host.read(url.path(percentEncoded: false))
+            if case .conflict(let expected) = resolving, data.elementsEqual(expected.utf8) {
+                // Overwrite only the version the user acknowledged.
+            } else {
+                reconcile(data)
+                guard externalChange == nil else { return false }
+                if !isDirty { return true }
+            }
+        } catch {
+            readFailure(error)
+            guard resolving == .missing, externalChange == .missing else { return false }
+        }
         let saving = text
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
             savedText = saving
+            externalChange = nil
             errorMessage = nil
             didSave(url, saving)
             return true
@@ -700,6 +791,57 @@ final class FileBuffer {
             errorMessage = error.localizedDescription
             return false
         }
+    }
+}
+
+private struct DiskConflictView: View {
+    let buffer: FileBuffer
+    @State private var comparing = false
+
+    var body: some View {
+        Text("The file changed on disk. Your edits are still in the editor.")
+            .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        Button("Compare") { comparing = true }
+            .fixedSize()
+            .sheet(isPresented: $comparing) {
+                if case .conflict(let other) = buffer.externalChange {
+                    VStack(spacing: 12) {
+                        Text(verbatim: buffer.url.lastPathComponent).font(.headline)
+                        HSplitView {
+                            version("Editor", buffer.text)
+                            version("On Disk", other)
+                        }
+                        HStack {
+                            Button("Cancel") { comparing = false }.keyboardShortcut(.cancelAction)
+                            Spacer()
+                            Button("Reload from Disk", role: .destructive) {
+                                buffer.reloadExternal()
+                                comparing = false
+                            }
+                            Button("Overwrite Disk File", role: .destructive) {
+                                comparing = false
+                                Task { await buffer.save(formatting: false, resolving: .conflict(other)) }
+                            }
+                        }
+                        .buttonStyle(.glass)
+                    }
+                    .padding()
+                    .frame(minWidth: 620, idealWidth: 900, minHeight: 340, idealHeight: 560)
+                }
+            }
+    }
+
+    private func version(_ title: LocalizedStringKey, _ text: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(title).font(.subheadline.bold())
+            ScrollView([.horizontal, .vertical]) {
+                Text(verbatim: text).font(.body.monospaced()).textSelection(.enabled).fixedSize()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(8)
+        .frame(minWidth: 230)
     }
 }
 
@@ -898,7 +1040,7 @@ struct FileViewer: View {
                     Button("Save") { Task { await buffer.save() } }
                         .controlSize(.small)
                         .keyboardShortcut("s")
-                        .disabled(!buffer.isDirty)
+                        .disabled(!buffer.isDirty || buffer.externalChange != nil || buffer.savingFile)
                 }
                 if files.host is LocalHost {
                 Button {
@@ -915,6 +1057,27 @@ struct FileViewer: View {
             .frame(height: 28)
             .studioGlassBar()
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
+            if let buffer = files.buffer(url), let change = buffer.externalChange {
+                HStack {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(StudioColor.waiting)
+                    switch change {
+                    case .conflict:
+                        DiskConflictView(buffer: buffer).id(ObjectIdentifier(buffer))
+                    case .missing:
+                        Text("The file was deleted or moved.")
+                        Spacer()
+                        Button("Recreate File") { Task { await buffer.save(formatting: false, resolving: change) } }
+                    case .unreadable(let reason):
+                        Text(verbatim: reason)
+                        Spacer()
+                        Button("Reload") { Task { await buffer.refresh() } }
+                    }
+                }
+                .disabled(buffer.savingFile)
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .padding(8)
+            }
             if showsHistory {
                 FileHistoryView(file: url.path(percentEncoded: false), host: files.host) { showsHistory = false }
                     .id(url)
@@ -933,6 +1096,7 @@ struct FileViewer: View {
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
                                language: languages?.editor(for: url, text: buffer.text))
+                    .id(buffer.diskRevision)
                     .task(id: ScanKey(buffer: ObjectIdentifier(buffer), revision: buffer.revision,
                                       marks: marks.map(ObjectIdentifier.init))) {
                         await buffer.updateEntries()
@@ -952,6 +1116,12 @@ struct FileViewer: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             }
+        }
+        .task(id: files.buffer(url).map(ObjectIdentifier.init)) {
+            await files.buffer(url)?.watchDisk()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if let buffer = files.buffer(url) { Task { await buffer.refresh() } }
         }
         .onChange(of: url) { showsHistory = false }
     }

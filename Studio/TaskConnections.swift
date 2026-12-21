@@ -173,7 +173,11 @@ private struct TrackerComparison: View {
                 if let failure = workspace.errorMessage { Text(verbatim: failure).foregroundStyle(.red) }
             }
             .buttonStyle(.link)
-        } label: { Label(origin.tracker + " · " + origin.number, systemImage: "arrow.triangle.2.circlepath") }
+        } label: {
+            Label([origin.tracker, origin.kind].filter { !$0.isEmpty }.joined(separator: " · "),
+                  systemImage: "arrow.triangle.2.circlepath")
+                .help(Text(verbatim: origin.help))
+        }
         .sheet(isPresented: $reporting) {
             ReportSheet(task: task, workspace: workspace, marksDone: false, selection: "") {
                 reporting = false

@@ -87,5 +87,13 @@ final class CustomAgents {
 
 /// AI Studio's own agents: the built-in ones, then those the user made.
 enum StudioAgents {
+    @MainActor static var available: [AgentProfile] {
+        profiles()
+    }
+
+    @MainActor static func profiles(selected: Set<String>? = nil) -> [AgentProfile] {
+        AgentProfile.catalog(own + ExternalAgents.shared.profiles, selected: selected)
+    }
+
     @MainActor static var own: [AgentProfile] { AgentProfile.builtIn + CustomAgents.shared.profiles }
 }

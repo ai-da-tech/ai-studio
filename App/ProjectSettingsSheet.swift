@@ -73,7 +73,7 @@ struct ProjectSettingsSheet: View {
         // No number by General: it counted the repositories, which the name doesn't say (the check of 2026-12-14).
         case .general: 0
         case .environment: 0
-        case .agents: draft.team.isEmpty ? draft.agentIDs.count : draft.team.count
+        case .agents: draft.chosenAgentIDs.count
         case .rules: draft.packs.count
         case .skills: draft.roleSkills.values.filter(\.isOverridden).count
         case .mcp: draft.mcpServers.count
@@ -214,7 +214,7 @@ struct ProjectSettingsSheet: View {
         #if EDITOR_ONLY
         true
         #else
-        (!draft.agentIDs.isEmpty || !draft.team.isEmpty) && TeamSection.problem(draft.team) == nil
+        !draft.chosenAgentIDs.isEmpty && TeamSection.problem(draft.team) == nil
         #endif
     }
 
