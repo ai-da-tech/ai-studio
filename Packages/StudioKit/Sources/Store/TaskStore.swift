@@ -128,10 +128,9 @@ public struct TaskStore: Sendable {
         try writer.write { db in
             guard var task = try ProjectTask.fetchOne(db, key: id), task.status != status else { return nil }
             if origin == .opened, task.status != .queued || status != .review { return nil }
-            if status == .done, origin == .agent || origin == .lead {
-                var blockers = try Self.activeDescendants(of: id, db: db)
-                if origin == .lead && task.status == .running { blockers.insert(task, at: 0) }
-                if !blockers.isEmpty { throw UnfinishedTasks(tasks: blockers) }
+            if status == .done, origin != .user {
+                // Automatic completion has dedicated paths that verify the evidence in this transaction.
+                throw UnfinishedTasks(tasks: [task])
             }
             try Self.recordStatus(status, task: &task, db: db)
             var paused: [ProjectTask] = []
@@ -147,7 +146,58 @@ public struct TaskStore: Sendable {
         }
     }
 
-    /// Recording a lead's own result completes just that child. Recheck ownership and work in the same transaction.
+    private static func recent(_ id: UUID, count: Int, db: Database) throws -> [TaskEntry.Kind] {
+        try TaskEntry.filter(Column("taskID") == id)
+            .order(Column("at").desc, Column("rowid").desc).limit(count)
+            .fetchAll(db).reversed().map(\.kind)
+    }
+
+    private static func ready(_ id: UUID, db: Database) throws -> Bool {
+        guard try allSubtasks(of: id, db: db).allSatisfy({ $0.status == .done }) else { return false }
+        return try Int.fetchOne(db, sql: """
+            SELECT COUNT(*) FROM taskDependency d JOIN task t ON t.id = d.prerequisite
+            WHERE d.taskID = ? AND t.status != 'done'
+            """, arguments: [id]) == 0
+    }
+
+    /// Only a completed turn of the current assignee can submit internal work for review.
+    public func submitForReview(_ id: UUID, lead: String) throws -> Bool {
+        try writer.write { db in
+            guard var task = try ProjectTask.fetchOne(db, key: id), task.status == .running,
+                  task.createdByLead == lead, task.source == .user, let parentID = task.parentID,
+                  let parent = try ProjectTask.fetchOne(db, key: parentID), parent.assignee == lead,
+                  parent.status != .done, !parent.status.putsAside, parent.projectID == task.projectID,
+                  let last = try Self.recent(id, count: 1, db: db).last,
+                  case .turn(let agent, _, let answer, _, nil, _) = last,
+                  agent == task.assignee, agent != lead, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  try Self.ready(id, db: db) else { return false }
+            try Self.recordStatus(.review, task: &task, db: db)
+            return true
+        }
+    }
+
+    /// The lead's acceptance and the executor's report must belong to this assignment.
+    public func finishAfterDeployment(_ id: UUID, deployment: UUID, lead: String, verification: String) throws -> Bool {
+        let summary = verification.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !summary.isEmpty, lead != "devops" else { return false }
+        return try writer.write { db in
+            guard var goal = try ProjectTask.fetchOne(db, key: id), goal.parentID == nil,
+                  goal.assignee == lead, goal.status == .running,
+                  let child = try ProjectTask.fetchOne(db, key: deployment), child.parentID == id,
+                  child.createdByLead == lead, child.source == .user, child.projectID == goal.projectID,
+                  child.assignee == "devops", child.status == .done, try Self.ready(id, db: db) else { return false }
+            let history = try Self.recent(deployment, count: 4, db: db)
+            guard history.count == 4, case .turn("devops", _, let report, _, nil, _) = history[0],
+                  !report.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  case .status(.review) = history[1], case .turn(let reviewer, "", _, _, nil, _) = history[2],
+                  reviewer == lead, case .status(.done) = history[3] else { return false }
+            try TaskEntry(taskID: id, kind: .turn(agentID: lead, prompt: "", answer: summary, steps: [], error: nil)).insert(db)
+            try Self.recordStatus(.done, task: &goal, db: db)
+            return true
+        }
+    }
+
+    /// Recording a lead's own result or acceptance completes just that child.
     public func recordLeadResult(_ result: String, for id: UUID, goal: UUID, lead: String) throws -> Bool {
         let report = result.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !report.isEmpty, !lead.isEmpty else { return false }
@@ -156,13 +206,16 @@ public struct TaskStore: Sendable {
                   task.parentID == goal, task.createdByLead == lead, task.source == .user,
                   let parent = try ProjectTask.fetchOne(db, key: goal), parent.projectID == task.projectID,
                   parent.assignee == lead, parent.status != .done,
-                  task.assignee == nil, task.status == .queued || task.status == .review,
-                  try Self.allSubtasks(of: id, db: db).allSatisfy({ $0.status == .done }),
-                  try Int.fetchOne(db, sql: """
-                    SELECT COUNT(*) FROM taskDependency d JOIN task t ON t.id = d.prerequisite
-                    WHERE d.taskID = ? AND t.status != 'done'
-                    """, arguments: [id]) == 0 else { return false }
-            task.assignee = lead
+                  try Self.ready(id, db: db) else { return false }
+            if let executor = task.assignee {
+                let history = try Self.recent(id, count: 2, db: db)
+                guard task.status == .review, history.count == 2, case .status(.review) = history[1],
+                      case .turn(let author, _, let answer, _, nil, _) = history[0],
+                      author == executor, executor != lead, !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+            } else {
+                guard task.status == .queued || task.status == .review else { return false }
+                task.assignee = lead
+            }
             try TaskEntry(taskID: id, kind: .turn(agentID: lead, prompt: "", answer: report, steps: [], error: nil)).insert(db)
             try Self.recordStatus(.done, task: &task, db: db)
             return true
@@ -230,17 +283,6 @@ public struct TaskStore: Sendable {
         }
     }
 
-    /// Tasks left open under a goal done before its subtasks closed with it: done now. Returns them.
-    @discardableResult
-    public func closeSubtasksOfDoneGoals(in projectID: Project.ID) throws -> [ProjectTask] {
-        try writer.write { db in
-            let goals = try ProjectTask.fetchAll(db, sql: """
-                SELECT DISTINCT goal.* FROM task goal JOIN task sub ON sub.parentID = goal.id
-                WHERE goal.projectID = ? AND goal.status = ? AND sub.status != ?
-                """, arguments: [projectID, TaskStatus.done.rawValue, TaskStatus.done.rawValue])
-            return try goals.flatMap { try Self.closeSubtasks(of: $0, db: db) }
-        }
-    }
 
     /// Gives the task to `agent`, recording the hand-off with its note.
     public func handOff(_ id: ProjectTask.ID, to agent: String, note: String) throws {
@@ -446,6 +488,7 @@ public struct TaskStore: Sendable {
     /// reopens or comes back to the user, no state mapped — and new tasks start queued.
     @discardableResult
     public func sync(_ items: [SourceItem], from source: TaskSourceConfig, in projectID: Project.ID, followsStatus: Bool = true,
+                     jiraDoneState: String? = nil,
                      restoring: Set<String> = [], status: (SourceItem) -> TaskStatus? = { _ in nil }) throws -> SourceSyncResult {
         try writer.write { db in
             var result = SourceSyncResult()
@@ -483,17 +526,15 @@ public struct TaskStore: Sendable {
                         task.trackerDetails = item.details
                         changed = true
                     }
-                    if followsStatus, !item.isOpen, task.status != .done, try !Self.keptOpenByComment(task, state: item.state, db: db) {
+                    if case .jira = source.kind, followsStatus, !item.isOpen, let done = jiraDoneState,
+                       !done.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       item.state?.caseInsensitiveCompare(done) == .orderedSame,
+                       task.status != .done, task.status != .running || task.assignee == nil,
+                       try Self.ready(task.id, db: db), try !Self.keptOpenByComment(task, state: item.state, db: db) {
                         task.status = .done
                         try TaskEntry(taskID: task.id, kind: .closedInTracker(tracker: source.tracker)).insert(db)
                         changed = true
                         result.closed += 1
-                        let subtasks = try Self.closeSubtasks(of: task, db: db)
-                        result.closedSubtasks += subtasks
-                        // A subtask of the same source further on is written as it now is, not as it was read.
-                        for subtask in subtasks {
-                            if case .item(let id, let reference, _) = subtask.source, id == source.id { known[reference] = subtask }
-                        }
                     } else if followsStatus, item.isOpen, task.status == .done, item.isMine != false,
                               try Self.reopenedInTracker(task, state: item.state, db: db) || (item.isMine == true && wasMine == false) {
                         // Reopened there, or given back to the user: someone else's item stays done here.

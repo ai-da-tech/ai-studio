@@ -43476,12 +43476,12 @@
         }
       }
     },
-    "A task’s status moves its item in the tracker, and for Jira the item’s status moves the task: closed there is Done, reopened or given back to you is Queued. Off, Jira changes no task’s status. The item’s comments come into the task’s history either way; agents’ answers go to the tracker only through Report to the Tracker.": {
+    "Only Jira can automatically close a task through sync. Enable sync and map Done to the exact final Jira status. Other trackers leave completion to you. Comments are imported even when sync is off.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Статус задачи переводит её пункт в трекере, а для Jira статус пункта переводит задачу: закрыт там — «Готово», переоткрыт или снова назначен на вас — «В очереди». Выключено — Jira не меняет статусы задач. Комментарии пункта приходят в историю задачи в любом случае; ответы агентов уходят в трекер только через «Ответить в трекер…»."
+            "value": "Автоматически закрывать задачи при синхронизации может только Jira. Включите синхронизацию и укажите для «Готово» точное название конечного статуса Jira. В остальных трекерах завершение остаётся за вами. Комментарии загружаются и при выключенной синхронизации."
           }
         }
       }

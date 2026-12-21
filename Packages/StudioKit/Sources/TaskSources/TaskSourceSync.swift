@@ -117,10 +117,10 @@ public enum TaskSourceSync {
                 items.append(SourceItem(reference: reference, title: task.title, details: task.details, url: task.source.url?.absoluteString ?? "", isOpen: false))
             }
         }
-        // Jira's statuses set ours only when the source is told to follow them (the user, 2026-12-15); elsewhere an
-        // item's closing is what the task is about — a failing CI passing, a review answered.
+        // Only a confirmed, explicitly mapped Jira state can finish a task.
         let followsStatus = settings.isOn || !source.kind.isJira
-        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus, restoring: restoring) {
+        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus,
+                              jiraDoneState: settings.isOn ? settings.states[.done] : nil, restoring: restoring) {
             TaskSourceReport.status(of: $0, settings: settings)
         }
     }

@@ -64,7 +64,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
         github.on("/repos/acme/app/pulls/7/reviews", [
             ["state": "CHANGES_REQUESTED", "user": ["login": "ann"]], ["state": "APPROVED", "user": ["login": "ann"]],
         ])
-        #expect(try await sync().closed == 1)
+        #expect(try await sync().closed == 0)
     }
 
     @Test func pullRequestsToReviewLeaveDraftsAndApprovedOnesOut() async throws {
@@ -106,7 +106,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
 
         github.on("/repos/acme/app/actions/runs", ["workflow_runs": [["id": 92, "workflow_id": 5, "name": "Tests", "conclusion": "success"]]])
         github.on("/repos/acme/app/actions/workflows/5/runs", ["workflow_runs": [["id": 92, "workflow_id": 5, "name": "Tests", "conclusion": "success", "html_url": "r92"]]])
-        #expect(try await sync().closed == 1)
+        #expect(try await sync().closed == 0)
     }
 
     @Test func linearIssuesComeByTeamAndLeaveWhenCompleted() async throws {
@@ -132,7 +132,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
         #expect(filter["assignee"] as? [String: [String: Bool]] == ["isMe": ["eq": true]])
 
         linear.on("/graphql", ["data": ["issues": ["nodes": []], "issue": ["identifier": "ENG-12", "title": "Slow search", "url": "u", "state": ["type": "completed"]]]])
-        #expect(try await sync().closed == 1)
+        #expect(try await sync().closed == 0)
     }
 
     @Test func linearNeedsAKey() async throws {
@@ -168,10 +168,10 @@ private func project(_ database: StudioDatabase) throws -> Project {
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Basic " + Data("me@acme.com:jira_token".utf8).base64EncodedString())
 
         jira.on("/rest/api/3/search/jql", ["issues": []])
-        jira.on("/rest/api/3/issue/OPS-4", ["key": "OPS-4", "fields": ["summary": "Rotate keys", "status": ["statusCategory": ["key": "done"]]]])
+        jira.on("/rest/api/3/issue/OPS-4", ["key": "OPS-4", "fields": ["summary": "Rotate keys", "status": ["name": "Closed", "statusCategory": ["key": "done"]]]])
         // Jira's statuses set none of ours until the source is told to follow them.
         #expect(try await sync().closed == 0)
-        TrackerSyncSettings(isOn: true).save(for: source.id)
+        TrackerSyncSettings(isOn: true, states: [.done: "Closed"]).save(for: source.id)
         defer { UserDefaults.standard.removeObject(forKey: "TrackerSync.\(source.id.uuidString)") }
         #expect(try await sync().closed == 1)
     }

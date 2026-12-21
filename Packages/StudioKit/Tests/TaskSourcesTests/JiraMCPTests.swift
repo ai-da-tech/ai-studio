@@ -72,7 +72,9 @@ private func project(_ database: StudioDatabase) throws -> Project {
                                               settings: TrackerSyncSettings()).closed == 0)
         #expect(try database.tasks.tasks(from: source.id, in: project.id)["OPS-4"]?.status == .queued)
         #expect(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks,
-                                              settings: TrackerSyncSettings(isOn: true)).closed == 1)
+                                              settings: TrackerSyncSettings(isOn: true)).closed == 0)
+        #expect(try await TaskSourceSync.sync(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                              settings: TrackerSyncSettings(isOn: true, states: [.done: "Готово"])).closed == 1)
         #expect(calls.withLock { $0.last } == "jira_get_issue OPS-4")
     }
 

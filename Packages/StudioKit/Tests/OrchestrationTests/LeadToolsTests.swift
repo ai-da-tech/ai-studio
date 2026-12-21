@@ -9,12 +9,12 @@ private actor Dispatches {
     func add(_ call: (ProjectTask.ID, String, String)) { calls.append(call) }
 }
 
-private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispatches, [String: any Tool]) {
+private func setUp() throws -> (TaskStore, ProjectTask, Dispatches, [String: any Tool]) {
     let database = try StudioDatabase()
     let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/lead-\(UUID().uuidString)"))
     let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Ship task sources", assignee: "lead"))
     let dispatches = Dispatches()
-    let tools = LeadTools(goal: goal, agents: ["default", "lead", "dev", "review"], store: database.tasks, closes: { _ in closes }) { task, agent, note in
+    let tools = LeadTools(goal: goal, agents: ["default", "lead", "dev", "review"], store: database.tasks) { task, agent, note in
         await dispatches.add((task, agent, note))
         return nil
     }
@@ -22,7 +22,7 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
 }
 
 @Test func leadResultClosesOnlyItsOwnFinishedSubtaskAndKeepsTheReport() async throws {
-    let (store, goal, _, tools) = try setUp(closes: false)
+    let (store, goal, _, tools) = try setUp()
     _ = try await tools["create_task"]!.call(.object(["title": .string("Editor")]))
     let task = try #require(try store.subtasks(of: goal.id).first)
     #expect(task.createdByLead == "lead")
@@ -40,7 +40,7 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
 }
 
 @Test func leadResultRejectsManualDelegatedBlockedAndUnfinishedWork() async throws {
-    let (store, goal, _, tools) = try setUp(closes: false)
+    let (store, goal, _, tools) = try setUp()
     let manual = try store.add(ProjectTask(projectID: goal.projectID, title: "Manual", parentID: goal.id))
     func finish(_ id: UUID, _ report: String = "Done") throws -> Bool {
         try store.recordLeadResult(report, for: id, goal: goal.id, lead: "lead")
@@ -88,12 +88,40 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     let id = LeadTools.shortID(task.id)
     _ = try await tools["hand_off_task"]!.call(.object(["task": .string(id), "agent": .string("review"), "note": .string("Check it")]))
     #expect(await dispatches.calls.last?.1 == "review")
-    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
+    try store.setStatus(.running, of: goal.id)
+    try store.handOff(task.id, to: "review", note: "Check it")
+    try store.setStatus(.running, of: task.id)
+    try store.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "", answer: "Tests passed", steps: [], error: nil)))
+    #expect(try store.submitForReview(task.id, lead: "lead"))
+    #expect(try store.task(task.id)?.status == .review)
+    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done"), "result": .string("Checked tests")]))
     #expect(try store.task(task.id)?.status == .done)
 }
 
-@Test func doneIsTheUsersUnlessTheTrackerSyncs() async throws {
-    let (store, goal, _, tools) = try setUp(closes: false)
+@Test func deploymentAcceptanceWaitsForTheLeadTurnToFinish() async throws {
+    let (store, goal, dispatches, _) = try setUp()
+    try store.setStatus(.running, of: goal.id)
+    var child = ProjectTask(projectID: goal.projectID, title: "Deploy", status: .running, assignee: "devops", parentID: goal.id)
+    child.createdByLead = "lead"
+    let task = try store.add(child)
+    let tools = LeadTools(goal: goal, agents: ["devops"], store: store, deploymentReviewed: { id, verification in
+        await dispatches.add((id, "lead", verification))
+    }) { _, _, _ in nil }
+    let set = try #require(tools.all.first { $0.spec.name == "set_status" })
+    let args: JSONValue = .object(["task": .string(LeadTools.shortID(task.id)), "status": .string("done"),
+                                   "result": .string("Checked deployed version"), "deployment": .string("Production serves v1")])
+    await #expect(throws: (any Error).self) { try await set.call(args) }
+    #expect(await dispatches.calls.isEmpty)
+    try store.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "devops", prompt: "", answer: "Deployed v1", steps: [], error: nil)))
+    #expect(try store.submitForReview(task.id, lead: "lead"))
+    _ = try await set.call(args)
+    #expect(await dispatches.calls.first?.2 == "Production serves v1")
+    #expect(try store.task(task.id)?.status == .done)
+    #expect(try store.task(goal.id)?.status == .running)
+}
+
+@Test func completingAnInternalTaskRequiresAReport() async throws {
+    let (store, goal, _, tools) = try setUp()
     _ = try await tools["create_task"]!.call(.object(["title": .string("GitHub source")]))
     let task = try #require(try store.subtasks(of: goal.id).first)
     let id = LeadTools.shortID(task.id)
@@ -150,7 +178,10 @@ private func setUp(closes: Bool = true) throws -> (TaskStore, ProjectTask, Dispa
     let question = try store.add(ProjectTask(projectID: goal.projectID, title: "Which cluster?", status: .waiting, assignee: "devops", parentID: middle.id))
     await #expect(throws: (any Error).self) { try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")])) }
     try store.setStatus(.done, of: question.id)
-    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done")]))
+    try store.setStatus(.review, of: task.id)
+    #expect(try !store.recordLeadResult("Checked", for: task.id, goal: goal.id, lead: "lead"))
+    try store.setStatus(.done, of: middle.id)
+    _ = try await tools["set_status"]!.call(.object(["task": .string(id), "status": .string("done"), "result": .string("Checked")]))
     #expect(try store.task(task.id)?.status == .done)
 }
 

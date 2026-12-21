@@ -156,6 +156,7 @@ final class TaskWorkspace {
     @ObservationIgnored var historyReaders: [ProjectTask.ID: Int] = [:]
     /// Reports for `@lead` that wait while it is busy, by goal.
     var pendingReports: [ProjectTask.ID: [String]] = [:]
+    @ObservationIgnored var deploymentReviews: [UUID: (turn: UUID, child: UUID, verification: String)] = [:]
     /// How many reports each goal has sent `@lead`, to stop a loop that never ends.
     var reportCounts: [ProjectTask.ID: Int] = [:]
     /// Reports per goal before `@lead` stops and asks the user to look.
@@ -210,8 +211,6 @@ final class TaskWorkspace {
         guard let store else { return }
         // The demo's sample tasks show as running, with nobody behind them.
         if !UserDefaults.standard.bool(forKey: "StudioDemo") { _ = try? store.interruptRunning(in: project.id) }
-        // Subtasks left open under a goal done before they closed with it (the user, 2026-12-16).
-        _ = try? store.closeSubtasksOfDoneGoals(in: project.id)
         syncLoop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.syncSources()

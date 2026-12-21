@@ -197,7 +197,8 @@ private final class Routes: Sendable {
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-done-\(UUID().uuidString)"))
         let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
         _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: true)], from: source, in: project.id)
-        _ = try database.tasks.sync([SourceItem(reference: "acme/app#5", title: "Crash", details: "", url: "", isOpen: false)], from: source, in: project.id)
+        let opened = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"])
+        try database.tasks.setStatus(.done, of: opened.id)
         let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#5"])
         #expect(task.status == .done)
         let routes = Routes(["GET /repos/acme/app/issues/5/comments": [

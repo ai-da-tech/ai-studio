@@ -220,27 +220,6 @@ extension TaskWorkspace {
         }
     }
 
-    /// Whether an agent may mark the task done: only where its tracker syncs statuses and has a state for done, so
-    /// the item moves with it. Elsewhere done is the user's to set (the user, 2026-12-16).
-    func closesInTracker(_ task: ProjectTask) -> Bool {
-        guard case .item(let sourceID, _, _) = task.source else { return false }
-        return closingSources().contains(sourceID)
-    }
-
-    /// The project's sources whose items move to done with their tasks.
-    func closingSources() -> Set<UUID> {
-        Set(project.taskSources.filter { source in
-            let settings = TrackerSyncSettings.load(for: source.id)
-            guard settings.isOn, TrackerSyncSettings.statuses.contains(.done) else { return false }
-            switch source.kind {
-            case .jira, .linear, .githubProject, .youTrack, .openProject, .redmine:
-                return !(settings.states[.done] ?? "").isEmpty
-            default:
-                return true
-            }
-        }.map(\.id))
-    }
-
     /// Moves the task's item in its tracker for the new status, in the background; what happened goes to the
     /// task's history, a failure to its source's row.
     func pushStatus(_ status: TaskStatus, of task: ProjectTask) {
@@ -551,20 +530,10 @@ extension TaskWorkspace {
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.
             let diff = TaskDiffTool { [weak self] in await self?.taskDiff(taskID) }
-            // Done is the user's to set; an agent marks it only where the task's tracker syncs statuses, and moves
-            // the tracker's item with it (the user, 2026-12-16).
-            let finish: [any Tool] = self.task(taskID).map(self.closesInTracker) == true ? [FinishTaskTool { [weak self] in
-                await MainActor.run {
-                    guard let self, let task = self.task(taskID) else { return "The task is gone." }
-                    do { try self.applyStatus(.done, of: task, origin: .agent, inTracker: true) }
-                    catch { return error.localizedDescription }
-                    return nil
-                }
-            }] : []
             // A colleague consulted via ask_agent gets extraTools too. Consulting the lead
             // must not let another agent create or dispatch tasks through that conversation.
             let leadsSession = self.isLead(agent.id) && session?.agent.id == agent.id
-            return (leadsSession ? self.leadTools(for: taskID) : []) + [diff] + finish + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
+            return (leadsSession ? self.leadTools(for: taskID) : []) + [diff] + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.teamTools() + self.flagTools(for: taskID) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
@@ -731,9 +700,15 @@ extension TaskWorkspace {
         let flagged = flaggedForUser.removeValue(forKey: taskID) ?? (isRunTurn && turn.errorMessage == nil ? AutomationTurn.trouble(in: turn.transcript.steps) : nil)
         // Its subagents or workflow still at work: not the user's yet, and nothing to tell them.
         let inBackground = turn.errorMessage == nil && sessions[taskID]?.worksInBackground == true
+        let review = deploymentReviews.removeValue(forKey: taskID)
+        let clean = !Task.isCancelled && turn.transcript.isFinished && turn.errorMessage == nil && flagged == nil && !turn.transcript.isRefused
+            && turn.transcript.pausedAfter == nil && !turn.transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && sessions[taskID]?.approval == nil && !turn.added.hasPending
+            && !turn.transcript.steps.contains { [.running, .denied, .stopped].contains($0.state) }
+            && AutomationTurn.trouble(in: turn.transcript.steps) == nil
         if !inBackground, let task = self.task(taskID), case .automation = task.source {
             Notifier.post(title: task.title, body: turn.errorMessage ?? flagged ?? turn.transcript.text, needsYou: turn.errorMessage != nil || flagged != nil, task: taskID)
-        } else if !inBackground, let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
+        } else if review == nil, !inBackground, let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
                   sessions[taskID]?.queued.isEmpty ?? true {
             // The user's own task: told once an agent is done with a turn and it is theirs again — not a lead's
             // subtask, whose lead reports, nor a turn with the user's next message queued after it.
@@ -742,18 +717,32 @@ extension TaskWorkspace {
                           subtitle: project.name + " · " + agent + (turn.errorMessage == nil ? String(localized: "Waiting for you") : String(localized: "Failed")), task: taskID)
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
-        perform { try $0.append(TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question), answer: turn.transcript.text, steps: steps, error: turn.errorMessage,
-                                                                         cost: TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)))) }
+        let cost = TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)
+        let entry = TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question),
+                                                        answer: turn.transcript.text, steps: steps, error: turn.errorMessage, cost: cost))
+        let saved = perform { try $0.append(entry) } != nil
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return }
         // The user's next message, queued while the agent worked, starts the next turn at once: still at work. So is
         // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
         // Workflow worked) — it is the user's once they end, in `backgroundEnded(of:)`.
         let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true) || inBackground
+        if !goesOn, clean, saved, let review, review.turn == turn.id, isLead(turn.agentID),
+           pendingReports[taskID]?.isEmpty != false,
+           (perform { try $0.finishAfterDeployment(taskID, deployment: review.child, lead: turn.agentID,
+                                                   verification: review.verification) }) == true {
+            statusChanges[taskID, default: 0] += 1
+            Task { await releaseOwnCopy(taskID) }
+            return
+        }
+        let submitted: Bool
+        if !goesOn, clean, saved, let lead = task.createdByLead, isLead(lead) {
+            submitted = perform { try $0.submitForReview(taskID, lead: lead) } == true
+        } else {
+            submitted = false
+        }
         if inBackground, task.status == .waiting {
             setStatus(.running, of: task)
-        } else if task.status == .running || task.status == .waiting, !goesOn {
-            // A finished turn is the user's turn: done is theirs to set, an automation's run included (the user,
-            // 2026-12-16: "I'll move them myself") — or the agent's when told, where the tracker syncs (`finish_task`).
+        } else if !submitted, task.status == .running || task.status == .waiting, !goesOn {
             setStatus(.waiting, of: task)
         }
         if isLead(turn.agentID) {
@@ -763,7 +752,7 @@ extension TaskWorkspace {
                 setStatus(.running, of: task)
             }
             deliverReports(to: taskID)
-        } else if !task.status.putsAside, let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
+        } else if !goesOn, !task.status.putsAside, let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
             // Not of a task put aside: its agent was stopped, and the lead would give it out again.
             report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
         }
@@ -943,9 +932,12 @@ extension TaskWorkspace {
     /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
     func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
         guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
-        let synced = closingSources()
-        let closes: @Sendable (ProjectTask) -> Bool = { task in
-            if case .item(let sourceID, _, _) = task.source { synced.contains(sourceID) } else { false }
+        let reviewed: @Sendable (UUID, String) async -> Void = { [weak self] child, verification in
+            await MainActor.run {
+                guard let self, let session = self.sessions[goalID], session.isRunning,
+                      let turn = session.turns.last else { return }
+                self.deploymentReviews[goalID] = (turn.id, child, verification)
+            }
         }
         // Through the workspace: a task put aside stops its agent, one closed the tasks under it.
         let setStatus: @Sendable (ProjectTask.ID, TaskStatus) async throws -> Void = { [weak self] id, status in
@@ -954,7 +946,7 @@ extension TaskWorkspace {
                 try self.applyStatus(status, of: task, origin: .lead, inTracker: false)
             }
         }
-        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, closes: closes, setStatus: setStatus) { [weak self] taskID, agent, note in
+        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, deploymentReviewed: reviewed, setStatus: setStatus) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }

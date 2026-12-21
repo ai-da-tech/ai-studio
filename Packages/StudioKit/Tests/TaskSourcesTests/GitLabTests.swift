@@ -58,7 +58,7 @@ private func project(_ database: StudioDatabase) throws -> Project {
 
         gitlab.on("GET \(base)/issues", [Any]())
         gitlab.on("GET \(base)/issues/12", ["iid": 12, "title": "Rotate keys", "state": "closed", "web_url": "x"])
-        #expect(try await sync().closed == 1)
+        #expect(try await sync().closed == 0)
     }
 
     @Test func mergeRequestsToReviewLeaveDraftsOut() async throws {

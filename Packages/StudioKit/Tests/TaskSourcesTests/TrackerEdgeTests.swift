@@ -94,7 +94,7 @@ private func boardPage(_ nodes: [[String: Any]], more: Bool) -> [String: Any] {
         // The whole board read and #7 not on it: it is gone.
         github.answer { _ in (200, boardPage([], more: false)) }
         #expect(try await reader.current("acme/app#7") == nil)
-        #expect(try await sync().closed == 1)
+        #expect(try await sync().closed == 0)
     }
 
     @Test func openProjectWithoutAProjectReadsTheGlobalCollection() async throws {

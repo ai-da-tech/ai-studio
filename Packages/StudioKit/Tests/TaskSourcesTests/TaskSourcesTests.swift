@@ -83,24 +83,24 @@ private final class FakeGitHub: Sendable {
             $0[2]?.state = "closed"
         }
         let second = try await sync()
-        #expect(second.updated == 1 && second.closed == 1 && second.created.isEmpty)
+        #expect(second.updated == 1 && second.closed == 0 && second.created.isEmpty)
         let tasks = try database.tasks.tasks(from: source.id, in: project.id)
         #expect(tasks["acme/app#1"]?.title == "Crash on start with no network")
-        #expect(tasks["acme/app#2"]?.status == .done)
+        #expect(tasks["acme/app#2"]?.status == .queued)
 
         github.issues.withLock { $0[2]?.state = "open" }
-        #expect(try await sync().reopened == 1)
+        #expect(try await sync().reopened == 0)
 
-        // A label taken off leaves the task alone; an issue that is gone closes it.
+        // Neither losing a label nor disappearing from GitHub completes local work.
         github.issues.withLock {
             $0[1]?.labels = []
             $0[2] = nil
         }
         let third = try await sync()
-        #expect(third.closed == 1)
+        #expect(third.closed == 0)
         let after = try database.tasks.tasks(from: source.id, in: project.id)
         #expect(after["acme/app#1"]?.status == .queued)
-        #expect(after["acme/app#2"]?.status == .done)
+        #expect(after["acme/app#2"]?.status == .queued)
     }
 
     @Test func gitHubsRefusalsSayWhatToDo() async throws {

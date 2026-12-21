@@ -35,7 +35,7 @@ private final class Tracker: ItemReader, Sendable {
         tracker.set("SHN-1", state: "Тестирование", title: "Fix it")
         tracker.set("SHN-2", state: "Готово", isOpen: false)
         tracker.listed.withLock { $0 = [] }
-        _ = try await TaskSourceSync.sync(with: tracker, source: source, project: project.id, tasks: database.tasks, settings: TrackerSyncSettings(isOn: true))
+        _ = try await TaskSourceSync.sync(with: tracker, source: source, project: project.id, tasks: database.tasks, settings: TrackerSyncSettings(isOn: true, states: [.done: "Готово"]))
         var tasks = try database.tasks.tasks(from: source.id, in: project.id)
         #expect(tasks["SHN-1"]?.trackerState == "Тестирование")
         #expect(tasks["SHN-1"]?.title == "Fix it")

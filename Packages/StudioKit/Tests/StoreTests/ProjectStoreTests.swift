@@ -146,7 +146,7 @@ import Testing
         SourceItem(reference: "A-1", title: "t", details: "", url: "", isOpen: false, state: "Отменена"),
         SourceItem(reference: "A-2", title: "u", details: "", url: "", isOpen: false, state: "Done"),
     ], from: source, in: project.id)
-    #expect(result.cancelled == 1 && result.closed == 1)
+    #expect(result.cancelled == 1 && result.closed == 0)
     #expect(try database.tasks.tasks(in: project.id).map(\.title) == ["u"])
 }
 

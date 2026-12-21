@@ -14,7 +14,7 @@ public struct LeadTools: Sendable {
     let agents: [String]
     let store: TaskStore
     let dispatch: Dispatch
-    let closes: @Sendable (ProjectTask) -> Bool
+    let deploymentReviewed: (@Sendable (UUID, String) async -> Void)?
     /// Sets a task's status: the app's own way, which stops an agent on a task put aside; the store's alone otherwise.
     let setStatus: @Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void
 
@@ -22,18 +22,17 @@ public struct LeadTools: Sendable {
     ///   - goal: The task `@lead` was given; the tasks it creates belong to it.
     ///   - agents: Handles `@lead` may give work to.
     ///   - lead: The lead's own handle — `lead`, or a team's lead — which isn't one of them.
-    ///   - closes: Whether `@lead` may mark this task done. Done is the user's to set (the user, 2026-12-16), unless
-    ///     the task's tracker syncs its statuses — there the tracker's item moves along.
+    ///   - deploymentReviewed: Recheck the goal after this lead turn finishes successfully.
     ///   - setStatus: How `set_status` sets one: by default in the store; the app stops the agent of a task put aside.
     public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore,
-                closes: @escaping @Sendable (ProjectTask) -> Bool = { _ in false },
+                deploymentReviewed: (@Sendable (UUID, String) async -> Void)? = nil,
                 setStatus: (@Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void)? = nil,
                 dispatch: @escaping Dispatch) {
         self.goal = goal
         self.handle = lead
         self.agents = agents.filter { $0 != lead }
         self.store = store
-        self.closes = closes
+        self.deploymentReviewed = deploymentReviewed
         self.setStatus = setStatus ?? { [store] id, status in _ = try store.transition(status, of: id, origin: .lead) }
         self.dispatch = dispatch
     }
@@ -162,11 +161,12 @@ private struct SetStatus: Tool {
     let lead: LeadTools
     let spec = ToolSpec(
         name: "set_status",
-        description: "For each unassigned subtask you created and completed yourself, send done with a result. This records your report and closes that subtask. Leave delegated work for the user unless its tracker allows closing. Use waiting for a decision or queued to put work aside.",
+        description: "Close only your own completed subtasks or delegated subtasks in review after checking their reports. Always include result for done. Use waiting for a user decision, queued to pause. The user closes the goal unless deployment is verified.",
         inputSchema: object([
             ("task", "string", "The task's id from list_tasks."),
             ("status", "string", "One of: queued, waiting, review, done."),
-            ("result", "string", "For your own completed subtask only: what you changed and how you verified it, in the user's language."),
+            ("result", "string", "What you completed or accepted and how you checked it, in the user's language."),
+            ("deployment", "string", "Only on accepting a devops subtask that deployed the requested release: describe the target, version and independent verification of the entire goal. Omit for CI, builds, plans, errors or remaining work."),
         ], required: ["task", "status"]),
         risk: .write
     )
@@ -176,27 +176,20 @@ private struct SetStatus: Tool {
         guard let status = (arguments["status"]?.stringValue).flatMap(TaskStatus.init(rawValue:)), status != .running else {
             throw LeadFailure("The status must be one of: queued, waiting, review, done.")
         }
-        if let result = arguments["result"]?.stringValue, !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard status == .done, try lead.store.recordLeadResult(result, for: task.id, goal: lead.goal.id, lead: lead.handle) else {
-                throw LeadFailure("Only your own unassigned, completed subtasks without outstanding work can be closed with a result. Check list_tasks.")
+        let result = arguments["result"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let verification = arguments["deployment"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !verification.isEmpty {
+            guard status == .done, task.assignee == "devops", lead.goal.parentID == nil,
+                  lead.deploymentReviewed != nil else { throw LeadFailure("Deployment verification requires a DevOps report on a root goal.") }
+        }
+        if status == .done {
+            guard !result.isEmpty, try lead.store.recordLeadResult(result, for: task.id, goal: lead.goal.id, lead: lead.handle) else {
+                throw LeadFailure("Provide a result for your own completed work or a delegated task in review with a successful report. Check open dependencies and subtasks.")
             }
+            if !verification.isEmpty { await lead.deploymentReviewed?(task.id, verification) }
             return ToolResult("Recorded @\(lead.handle)'s result and closed \(LeadTools.shortID(task.id)).")
         }
-        if status == .done, task.createdByLead == lead.handle, task.assignee == nil, !lead.closes(task) {
-            throw LeadFailure("For work you completed yourself, include result with what you did and verified.")
-        }
-        if status == .done, !lead.closes(task) {
-            throw LeadFailure("Done is the user's to set for \(LeadTools.shortID(task.id)): leave it waiting and say in your answer that it is finished.")
-        }
-        // Not while its agent works, or a task under it works or waits with questions: Done would close them
-        // unanswered (the user, 2026-12-16).
-        if status == .done {
-            let open = (task.status == .running ? [task] : []) + (try lead.store.activeDescendants(of: task.id))
-            if !open.isEmpty {
-                throw LeadFailure("\(LeadTools.shortID(task.id)) isn't done: " + open.map { "“\($0.title)” is \($0.status.rawValue)" }.joined(separator: ", ")
-                                  + ". Say in your answer what is left; the user closes it.")
-            }
-        }
+        guard result.isEmpty else { throw LeadFailure("Use result only with done.") }
         let working = task.status == .running
         try await lead.setStatus(task.id, status)
         if status.putsAside, working {
@@ -213,7 +206,7 @@ extension ProjectTask {
         if let error { text += "\nIt failed: \(error)" }
         let answer = answer.trimmingCharacters(in: .whitespacesAndNewlines)
         if !answer.isEmpty { text += "\nIts answer:\n\(answer.count > 3000 ? String(answer.prefix(3000)) + "…" : answer)" }
-        text += "\nDecide what comes next: hand it on, start the next task, or tell the user what you need; done is the user's to set unless set_status allows it."
+        text += "\nReview the report. If complete, call set_status with done and your verification in result. Otherwise hand it on or ask the user. Leave the goal waiting unless you verified a requested deployment by @devops."
         return text
     }
 }

@@ -32,23 +32,62 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(try database.tasks.task(reopened.id)?.status == .queued)
 }
 
-/// Goals done before this closed their subtasks: those still open close when the project opens.
-@Test func subtasksLeftOpenUnderADoneGoalClose() throws {
+@Test func automaticCompletionRequiresEvidenceEvenWithoutChildren() throws {
     let database = try StudioDatabase()
     let owner = try project(in: database)
-    let goal = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Goal", status: .done))
-    let open = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Open", status: .waiting, parentID: goal.id))
-    let active = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Active goal"))
-    let kept = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Kept", parentID: active.id))
-    #expect(try database.tasks.closeSubtasksOfDoneGoals(in: owner.id).map(\.id) == [open.id])
-    #expect(try database.tasks.task(open.id)?.status == .done)
-    #expect(try database.tasks.task(kept.id)?.status == .queued)
-    #expect(try database.tasks.closeSubtasksOfDoneGoals(in: owner.id).isEmpty)
+    let goal = try database.tasks.add(ProjectTask(projectID: owner.id, title: "Goal", status: .waiting))
+    for origin in [TaskStore.StatusOrigin.agent, .lead] {
+        #expect(throws: TaskStore.UnfinishedTasks.self) {
+            try database.tasks.transition(.done, of: goal.id, origin: origin)
+        }
+    }
+    #expect(try database.tasks.task(goal.id)?.status == .waiting)
 }
 
-/// An item closed in the tracker closes its task's subtasks; one of them from the same tracker, still open there and
-/// read after, stays done — not written back as it was read, nor reopened at once as an item closed there would be.
-@Test func aGoalClosedInItsTrackerClosesItsSubtasks() throws {
+@Test func deploymentRequiresTwoReportsAndNoOutstandingWork() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let store = database.tasks
+    let goal = try store.add(ProjectTask(projectID: owner.id, title: "Release", status: .running, assignee: "lead"))
+    var child = ProjectTask(projectID: owner.id, title: "Deploy", status: .running, assignee: "devops", parentID: goal.id)
+    child.createdByLead = "lead"
+    try store.add(child)
+    func finish() throws -> Bool {
+        try store.finishAfterDeployment(goal.id, deployment: child.id, lead: "lead", verification: "Verified release in production")
+    }
+    try store.append(TaskEntry(taskID: child.id, kind: .turn(agentID: "devops", prompt: "", answer: "Failed", steps: [], error: "timeout")))
+    #expect(try !store.submitForReview(child.id, lead: "lead"))
+    #expect(try !finish())
+    try store.append(TaskEntry(taskID: child.id, kind: .turn(agentID: "devops", prompt: "", answer: "Published v1", steps: [], error: nil)))
+    #expect(try store.submitForReview(child.id, lead: "lead"))
+    #expect(try !finish())
+    #expect(try store.recordLeadResult("Verified v1", for: child.id, goal: goal.id, lead: "lead"))
+    let other = try store.add(ProjectTask(projectID: owner.id, title: "Checks", parentID: goal.id))
+    #expect(try !finish())
+    try store.setStatus(.done, of: other.id)
+    #expect(try finish())
+    #expect(try store.task(goal.id)?.status == .done)
+    #expect(try !finish())
+}
+
+@Test func jiraNeedsAnExactTerminalStateAndCompletedChildren() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let store = database.tasks
+    let source = TaskSourceConfig(kind: .jira(site: "https://example.com", email: "a@example.com", jql: ""))
+    let open = SourceItem(reference: "A-1", title: "A", details: "", url: "", isOpen: true)
+    let closed = SourceItem(reference: "A-1", title: "A", details: "", url: "", isOpen: false, state: "Released")
+    let goal = try #require(try store.sync([open], from: source, in: owner.id).created.first)
+    let child = try store.add(ProjectTask(projectID: owner.id, title: "Check", parentID: goal.id))
+    #expect(try store.sync([closed], from: source, in: owner.id, jiraDoneState: "Released").closed == 0)
+    #expect(try store.task(child.id)?.status == .queued)
+    try store.setStatus(.done, of: child.id)
+    #expect(try store.sync([closed], from: source, in: owner.id, jiraDoneState: "Other").closed == 0)
+    #expect(try store.sync([closed], from: source, in: owner.id, followsStatus: false, jiraDoneState: "Released").closed == 0)
+    #expect(try store.sync([closed], from: source, in: owner.id, jiraDoneState: "Released").closed == 1)
+}
+
+@Test func githubClosureDoesNotCloseTheGoalOrItsChildren() throws {
     let database = try StudioDatabase()
     let owner = try project(in: database)
     let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
@@ -62,9 +101,9 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.tasks.update(child)
 
     let result = try database.tasks.sync([item("1", open: false), item("2", open: true)], from: source, in: owner.id)
-    #expect(result.closed == 1)
-    #expect(result.closedSubtasks.map(\.id) == [child.id])
-    #expect(try database.tasks.task(child.id)?.status == .done)
+    #expect(result.closed == 0)
+    #expect(result.closedSubtasks.isEmpty)
+    #expect(try database.tasks.task(child.id)?.status == .queued)
 }
 
 @Test func openingAndPausingHaveDifferentEffectsOnDeepWork() throws {
