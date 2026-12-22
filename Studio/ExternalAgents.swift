@@ -181,7 +181,7 @@ final class ExternalAgents {
             try await DockerSandboxes.setPlaceholderSecret(key, host: apiHost, variable: variable, placeholder: agent.keyPlaceholder)
             command = "env \(variable)=\(agent.keyPlaceholder) " + command
         }
-        var launch = host.launch(command, in: folder)
+        var launch = host.launch(AgentConfiguration.launch(command, agent: agent.id), in: folder)
         // An API key reaches the agent through its environment, on this Mac only: over SSH it would travel in a
         // command line. In a sandbox it is a placeholder above; elsewhere the agent logs in its own way.
         if host is LocalHost, let variable = agent.apiKeyVariable, let key = apiKey(for: agent) {
@@ -240,7 +240,7 @@ final class ExternalAgents {
         let program = try await codexProgram(on: host, in: folder, progress: progress)
         progress(String(localized: "Starting Codex…"))
         let command = "\(program) app-server" + CodexSession.compactOption(ProviderSettings.compactWindow) + (tools?.codexOptions ?? "")
-        let session = try CodexAppServerSession(launch: host.launch(command, in: folder), folder: folder, permission: permission)
+        let session = try CodexAppServerSession(launch: host.launch(AgentConfiguration.launch(command, agent: "codex"), in: folder), folder: folder, permission: permission)
         try await session.connect()
         return session
     }

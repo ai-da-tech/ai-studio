@@ -428,9 +428,9 @@ func claudeCodeInASandbox() async throws {
 
     @Test func commands() {
         #expect(CodexSession.command(prompt: "fix it's bug", thread: nil, skipApprovals: true)
-            == "codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox 'fix it'\\''s bug' < /dev/null")
+            == "codex exec --json --skip-git-repo-check --ignore-user-config --ignore-rules --dangerously-bypass-approvals-and-sandbox 'fix it'\\''s bug' < /dev/null")
         #expect(CodexSession.command(prompt: "go on", thread: "t-1", skipApprovals: false)
-            == "codex exec resume --json --skip-git-repo-check --sandbox read-only 't-1' 'go on' < /dev/null")
+            == "codex exec resume --json --skip-git-repo-check --ignore-user-config --ignore-rules --sandbox read-only 't-1' 'go on' < /dev/null")
     }
 }
 

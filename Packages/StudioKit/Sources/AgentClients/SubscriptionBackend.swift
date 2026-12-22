@@ -216,7 +216,8 @@ public struct SubscriptionBackend: ModelBackend {
             return SubscriptionSession(key: key, channel: try ProcessChannel(host.launch(command, in: "/tmp")))
         case .codex:
             let script = inEmptyFolder(.codex, ["app-server"])
-            let codex = try CodexAppServerSession(launch: host.launch("sh -c " + quote(script), in: "/tmp"), folder: "/tmp") { _ in nil }
+            let command = AgentConfiguration.launch("sh -c " + quote(script), agent: "codex")
+            let codex = try CodexAppServerSession(launch: host.launch(command, in: "/tmp"), folder: "/tmp") { _ in nil }
             do {
                 try await codex.connect()
                 guard try await codex.isLoggedIn() else {
@@ -363,7 +364,7 @@ extension SubscriptionBackend {
             return claudeModels
         case .codex:
             // The list carries each model's instructions too: most of a megabyte.
-            guard let output = try? await ProcessRunner.run("/bin/sh", ["-c", locate(.codex) + #" && "$program" debug models 2>/dev/null"#],
+            guard let output = try? await ProcessRunner.run("/bin/sh", ["-c", AgentConfiguration.codexSetup + "\n" + locate(.codex) + #" && "$program" debug models 2>/dev/null"#],
                                                             environment: ["PATH": ProcessRunner.toolPath], timeout: .seconds(30), limit: 16_000_000),
                   output.status == 0, let start = output.output.firstIndex(of: "{"),
                   let list = try? JSONValue(json: Data(output.output[start...].utf8)) else { return nil }

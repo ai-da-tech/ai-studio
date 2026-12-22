@@ -484,7 +484,8 @@ extension AgentSession {
     func acpSession(_ agent: CLIAgent, command: String, place: (host: any ProjectHost, folder: String, freely: Bool)) async throws -> any CodingAgentSession {
         let handle = self.agent.id
         let freely = place.freely
-        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(agent.found(running: command), in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
+        let isolated = agent.found(running: command, isolated: true)
+        let session = try ExternalAgentSession(name: agent.name, launch: place.host.launch(isolated, in: place.folder), host: place.host, folder: place.folder) { [weak self] request in
             if freely { return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id }
             return await self?.decideExternal(request, handle: handle)
         }

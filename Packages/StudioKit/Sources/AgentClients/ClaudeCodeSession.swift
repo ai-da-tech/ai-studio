@@ -110,7 +110,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
             ? #"{"showThinkingSummaries":true,"ultracode":true,"permissions":{"allow":["Workflow"]}"#
             : #"{"showThinkingSummaries":true"#) + #","hooks":"# + ClaudeReadGuard.hooksJSON + "}"
         command += " --settings " + CodexSession.quote(settings)
-        if let tools { command += tools.claudeOptions }
+        command += " --setting-sources ''"
+        command += tools?.claudeOptions ?? " --strict-mcp-config"
         if skipPermissions { command += " --permission-mode bypassPermissions" }
         if let model = known(model, in: models) { command += " --model " + model }
         if let effort = known(effort, in: efforts) { command += " --effort " + effort }

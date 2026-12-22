@@ -485,7 +485,7 @@ private struct ExternalAgentDetails: View {
         if method.type == "terminal" {
             guard let command = agent.command(platform: AgentCatalog.platform(uname: "Darwin \(Self.machine)") ?? "") else { return }
             let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
-            let line = ([command] + method.args.map { "'\($0)'" }).joined(separator: " ")
+            let line = AgentConfiguration.launch(command, agent: agent.id, arguments: method.args)
             try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
             try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
             NSWorkspace.shared.open(script)
@@ -505,7 +505,7 @@ private struct ExternalAgentDetails: View {
         do {
             if method.type == "terminal" {
                 let program = try await ExternalAgents.shared.codexProgram(on: LocalHost(), in: NSHomeDirectory())
-                openInTerminal(([program] + method.args).joined(separator: " "))
+                openInTerminal(AgentConfiguration.launch(program, agent: agent.id, arguments: method.args))
                 return
             }
             guard let codex, let key = ExternalAgents.shared.codexKey else { return }

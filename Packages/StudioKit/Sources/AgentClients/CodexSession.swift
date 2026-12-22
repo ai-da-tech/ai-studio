@@ -50,7 +50,7 @@ public actor CodexSession: CodingAgentSession {
 
     /// The command line of a turn: a new thread, or the one before resumed.
     static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil) -> String {
-        let options = "--json --skip-git-repo-check" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
+        let options = "--json --skip-git-repo-check --ignore-user-config --ignore-rules" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
             + compactOption(compactWindow) + (tools?.codexOptions ?? "")
         if let thread {
             return "\(program) exec resume \(options) \(quote(thread)) \(quote(prompt)) < /dev/null"

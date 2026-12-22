@@ -39,7 +39,8 @@ public enum ClaudeReadGuard {
     /// For an ACP session's `_meta`: Claude Code's adapter hands `extraArgs` to the program as flags, so the guard
     /// goes as `--settings`. Other agents ignore it.
     public static var acpOptions: [String: JSONValue] {
-        ["extraArgs": .object(["settings": .string(#"{"hooks":"# + hooksJSON + "}")])]
+        ["strictMcpConfig": .bool(true), "settingSources": .array([]),
+         "extraArgs": .object(["settings": .string(#"{"hooks":"# + hooksJSON + "}")])]
     }
 
     /// `_meta` for a session without AI Studio's tools.

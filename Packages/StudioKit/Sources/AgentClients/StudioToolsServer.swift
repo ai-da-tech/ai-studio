@@ -45,7 +45,7 @@ public struct StudioToolsServer: Sendable, Equatable {
     /// each call through the conversation's gate. Other agents ignore it.
     public var acpMeta: JSONValue {
         // With Claude Code's read guard (`ClaudeReadGuard`).
-        .object(["claudeCode": .object(["options": .object(["strictMcpConfig": .bool(true)].merging(ClaudeReadGuard.acpOptions) { $1 })])])
+        ClaudeReadGuard.acpMeta
     }
 
     /// Claude Code's `--mcp-config`, only it (as `acpMeta`), and its tools let through: AI Studio asks the user itself.

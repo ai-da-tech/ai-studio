@@ -35,9 +35,11 @@ extension CLIAgent {
 
     /// `command`, which starts with the program's name, run with the program `locate` finds. A host starts a
     /// command with `exec`, so this is one `sh -c`; the program's folder goes on PATH, for what it runs beside it.
-    public func found(running command: String) -> String {
+    public func found(running command: String, isolated: Bool = false) -> String {
         let arguments = command.hasPrefix(program) ? String(command.dropFirst(program.count)) : " " + command
-        return "/bin/sh -c " + Self.quote(locate + "; " + companions + #"export PATH="$(dirname "$program"):$PATH"; exec "$program""# + arguments)
+        let run = #""$program""# + arguments
+        let start = isolated ? AgentConfiguration.launch(run, agent: id) : run
+        return "/bin/sh -c " + Self.quote(locate + "; " + companions + #"export program PATH="$(dirname "$program"):$PATH"; exec "# + start)
     }
 
     /// Codex since 0.174 runs its tools — the shell, reading files — through `codex-code-mode-host` beside it. The
