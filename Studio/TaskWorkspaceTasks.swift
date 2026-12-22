@@ -424,7 +424,17 @@ extension TaskWorkspace {
         // A team's tasks start with its coordinator.
         let agent = initialAgent(assigned: task.assignee)
         let session = AgentSession(agent: agent)
+        let taskID = task.id
         session.keptSessionsKey = "task." + task.id.uuidString
+        session.releaseCompletedTask = { [weak self, weak session] in
+            guard let session, session.external != nil,
+                  self?.tasksByID[taskID]?.status.canReleaseAgent(
+                    busy: session.isRunning || session.isPreparing || session.approval != nil || session.worksInBackground,
+                    hasQueuedMessages: !session.queued.isEmpty
+                  ) == true else { return }
+            // The saved session ID survives closing the program, as it does across app launches.
+            session.closeExternal()
+        }
         session.scope = .project(project.id)
         session.taskModeChanged = { [weak self] in self?.refreshTaskModes() }
         session.inheritAuto(inheritsAuto(task))
@@ -510,7 +520,6 @@ extension TaskWorkspace {
             guard let self else { throw HostFailure("Gone.") }
             return try await self.cliPlace(agent, task: task.id, note: note)
         }
-        let taskID = task.id
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
@@ -568,6 +577,7 @@ extension TaskWorkspace {
         }
         session.onBackgroundChanged = { [weak self] working in
             guard !working else { return }
+            self?.sessions[taskID]?.releaseCompletedTask()
             self?.backgroundEnded(of: taskID)
         }
         // The project's MCP servers start with the task's conversation, not only with the project's page: a task

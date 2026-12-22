@@ -279,6 +279,24 @@ import Testing
         await session.close()
     }
 
+    @Test(.timeLimit(.minutes(1))) func closingFinishedSessionsReleasesEachProcess() async throws {
+        let script = FileManager.default.temporaryDirectory.appending(path: "session-\(UUID()).py")
+        try ("import os\n" + Self.fake.replacingOccurrences(of: "\"s1\"", with: "str(os.getpid())"))
+            .write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        for _ in 0..<3 {
+            let session = try ClaudeCodeSession(launch: LocalHost().launch("python3 -u '\(script.path)'", in: "/tmp"))
+            for await _ in try await session.prompt("one") {}
+            let id = await session.sessionID
+            await session.close()
+            let pid = try #require(id.flatMap { Int32($0) })
+            for _ in 0..<60 where ProcessTree.isAlive(pid) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(!ProcessTree.isAlive(pid))
+        }
+    }
+
     @Test func turnsInOneProcess() async throws {
         let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
         try Self.fake.write(to: script, atomically: true, encoding: .utf8)

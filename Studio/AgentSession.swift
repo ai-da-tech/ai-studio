@@ -313,6 +313,7 @@ final class AgentSession {
     var worksInBackground: Bool { helpers.contains { $0.isRunning && $0.kind != .command } }
     /// Called when the first helper starts or the last one ends: a task stays at work while its helpers are.
     var onBackgroundChanged: (Bool) -> Void = { _ in }
+    var releaseCompletedTask: () -> Void = {}
     /// The agent's program's background work by its id, to its helper on the map.
     @ObservationIgnored var workHelpers: [String: UUID] = [:]
     /// What the user wrote while AI Studio's own agent worked, not yet taken by it between its steps.
@@ -377,6 +378,7 @@ final class AgentSession {
                 pendingInterjections = []
             }
             if oldValue, !isRunning { deliverQueued() }
+            if oldValue, !isRunning { releaseCompletedTask() }
             if !oldValue, isRunning { onTurnStarted() }
         }
     }

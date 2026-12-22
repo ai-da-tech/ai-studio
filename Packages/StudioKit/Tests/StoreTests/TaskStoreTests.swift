@@ -6,6 +6,14 @@ private func project(in database: StudioDatabase) throws -> Project {
     try database.projects.addLocal(folder: URL(filePath: "/tmp/tasks-\(UUID().uuidString)"))
 }
 
+@Test func onlyIdleCompletedTasksReleaseTheirAgent() {
+    for status in TaskStatus.allCases {
+        #expect(status.canReleaseAgent(busy: false, hasQueuedMessages: false) == (status == .done))
+        #expect(!status.canReleaseAgent(busy: true, hasQueuedMessages: false))
+        #expect(!status.canReleaseAgent(busy: false, hasQueuedMessages: true))
+    }
+}
+
 @Test func tasksAreListedNewestFirstPerProject() throws {
     let database = try StudioDatabase()
     let a = try project(in: database)

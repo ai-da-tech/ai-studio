@@ -99,6 +99,10 @@ final class TaskWorkspace {
         tasksByParent = Dictionary(grouping: tasks.filter { $0.parentID != nil }) { $0.parentID! }
             .mapValues { $0.sorted { $0.createdAt < $1.createdAt } }
         if hierarchyChanged { refreshTaskModes() }
+        // Lead acceptance and tracker sync can close tasks directly in the store.
+        for (id, session) in sessions where tasksByID[id]?.status == .done {
+            session.releaseCompletedTask()
+        }
     }
     /// The tracker the board and the sidebar show tasks of — "GitLab", "Jira", "" for AI Studio's own — or nil
     /// for all of them.

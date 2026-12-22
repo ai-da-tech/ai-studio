@@ -76,6 +76,11 @@ public enum TaskStatus: String, Hashable, Sendable, Codable, CaseIterable {
     /// Queued or in review: put aside, nobody to work on it. Its agent stops at once, and what it was doing isn't
     /// reported to a lead (the user, 2026-12-17: @dev finished a task put back in the queue, and @lead was told).
     public var putsAside: Bool { self == .queued || self == .review }
+
+    /// A completed task can still be finishing a turn or waiting for a helper.
+    public func canReleaseAgent(busy: Bool, hasQueuedMessages: Bool) -> Bool {
+        self == .done && !busy && !hasQueuedMessages
+    }
 }
 
 extension ProjectTask {

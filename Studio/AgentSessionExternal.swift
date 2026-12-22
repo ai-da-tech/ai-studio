@@ -81,6 +81,7 @@ extension AgentSession {
             }
             isPreparing = false
             preparing = nil
+            releaseCompletedTask()
         }
     }
 
