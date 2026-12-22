@@ -1,0 +1,130 @@
+import AppKit
+import SwiftUI
+
+/// One first responder per message, including while more paragraphs arrive.
+struct SelectableAnswer: NSViewRepresentable {
+    let text: AttributedString
+    var streaming = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.selectTaskConversation) private var selectConversation
+
+    final class View: NSTextView {
+        var source: AttributedString?
+        var follow: ((URL) -> Void)?
+        var selectConversation: (() -> Void)?
+
+        override func selectAll(_ sender: Any?) {
+            // First select the answer. Repeating the command extends it to the whole task.
+            if let selectConversation, !string.isEmpty,
+               selectedRange() == NSRange(location: 0, length: (string as NSString).length) {
+                selectConversation()
+                return
+            }
+            super.selectAll(sender)
+        }
+        var streaming = false
+
+        override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+            guard type == .string else { return super.writeSelection(to: pasteboard, type: type) }
+            let range = selectedRange()
+            guard range.length > 0, range.location != NSNotFound else { return false }
+            return pasteboard.setString((string as NSString).substring(with: range), forType: .string)
+        }
+
+        override func clicked(onLink link: Any, at charIndex: Int) {
+            if let url = link as? URL { follow?(url) }
+            else if let value = link as? String, let url = URL(string: value) { follow?(url) }
+        }
+
+        override func draw(_ dirtyRect: NSRect) {
+            super.draw(dirtyRect)
+            // Draw the streaming indicator outside the text storage so copying never includes it.
+            guard streaming, let manager = layoutManager, manager.numberOfGlyphs > 0,
+                  let container = textContainer else { return }
+            let last = manager.boundingRect(forGlyphRange: NSRange(location: manager.numberOfGlyphs - 1, length: 1), in: container)
+            guard !last.isNull, last.maxX.isFinite, last.minY.isFinite else { return }
+            NSColor.controlAccentColor.setFill()
+            NSRect(x: min(bounds.width - 3, last.maxX + 1), y: last.minY, width: 3, height: last.height).fill()
+        }
+    }
+
+    func makeNSView(context: Context) -> View {
+        Self.makeTextView()
+    }
+
+    static func makeTextView() -> View {
+        let view = View(frame: .zero)
+        view.isEditable = false
+        view.isSelectable = true
+        view.drawsBackground = false
+        view.textContainerInset = .zero
+        view.textContainer?.lineFragmentPadding = 0
+        view.textContainer?.widthTracksTextView = false
+        view.isHorizontallyResizable = false
+        view.isVerticallyResizable = false
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return view
+    }
+
+    func updateNSView(_ view: View, context: Context) {
+        view.follow = { [openURL] url in openURL(url) }
+        view.selectConversation = selectConversation.map { binding in { binding.wrappedValue = true } }
+        updateText(in: view)
+    }
+
+    func updateText(in view: View) {
+        view.streaming = streaming
+        view.needsDisplay = true
+        guard view.source != text, let storage = view.textStorage else { return }
+        let selection = view.selectedRange()
+        let next = Self.render(text)
+        // Avoid replacing the selected paragraphs when the response grows.
+        let prefix = (storage.string as NSString).commonPrefix(with: next.string, options: .literal).utf16.count
+        if prefix == storage.length && storage.isEqual(to: next.attributedSubstring(from: NSRange(location: 0, length: prefix))) {
+            storage.append(next.attributedSubstring(from: NSRange(location: prefix, length: next.length - prefix)))
+        } else {
+            storage.setAttributedString(next)
+        }
+        view.source = text
+        if selection.location != NSNotFound, NSMaxRange(selection) <= prefix {
+            view.setSelectedRange(selection)
+        }
+        view.invalidateIntrinsicContentSize()
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView view: View, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0,
+              let container = view.textContainer, let manager = view.layoutManager else { return nil }
+        container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        manager.ensureLayout(for: container)
+        return CGSize(width: width, height: ceil(manager.usedRect(for: container).maxY))
+    }
+
+    private static func render(_ text: AttributedString) -> NSAttributedString {
+        let output = NSMutableAttributedString(string: "")
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 3
+        let codeFont = CodeFont.ns()
+        let codeStyle = Font(codeFont)
+        for run in text.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            let style = run.swiftUI.font
+            let code = intent.contains(.code) || style == codeStyle
+            let size = NSFont.systemFontSize
+            var font = code ? codeFont : NSFont.systemFont(ofSize: size)
+            if style == Font.system(size: 5) { font = .systemFont(ofSize: 5) }
+            if style == Font.body.bold() || intent.contains(.stronglyEmphasized) {
+                font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+            }
+            if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: font, .paragraphStyle: paragraph,
+                .foregroundColor: run.swiftUI.foregroundColor == Color.secondary ? NSColor.secondaryLabelColor : NSColor.labelColor,
+            ]
+            if let url = run.link { attributes[.link] = url }
+            if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+            output.append(NSAttributedString(string: String(text[run.range].characters), attributes: attributes))
+        }
+        return output
+    }
+}

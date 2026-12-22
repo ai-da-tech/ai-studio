@@ -32866,6 +32866,26 @@
         }
       }
     },
+    "Copy Entire Conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скопировать всю переписку"
+          }
+        }
+      }
+    },
+    "Select Entire Conversation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выделить всю переписку"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "ru": {

@@ -26,7 +26,6 @@ struct RunView: View {
                 answer
                     .font(.body)
                     .lineSpacing(3)
-                    .textSelection(.enabled)
                     // Measured as placed, as the steps' blocks are.
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -123,7 +122,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    func answerLinks(_ text: AttributedString) -> some View { modifier(AnswerLinkHandler(text: text)) }
+    func answerLinks(_ text: AttributedString, controls: Bool = true) -> some View {
+        modifier(AnswerLinkHandler(text: text, controls: controls))
+    }
 }
 
 struct AnswerAttachment<Label: View>: View {
@@ -237,74 +238,10 @@ private struct AnswerLinkHandler: ViewModifier {
 }
 
 extension RunView {
-    /// The answer with a caret in the accent while it still streams.
-    @ViewBuilder private var answer: some View {
-        if transcript.isFinished {
-            // Keep selection across the entire answer once streaming ends.
-            let text = AnswerText.finished(transcript.text, stream: rendering)
-            Text(text).answerLinks(text)
-        } else {
-            let blocks = rendering.blocks(transcript.text)
-            AnswerLayout {
-                ForEach(blocks.indices, id: \.self) { index in
-                    AnswerBlock(block: blocks[index], last: index == blocks.count - 1).equatable().modifier(AnswerLinkHandler(text: blocks[index].text, controls: false))
-                }
-            }
-        }
-    }
-}
-
-/// The scroll anchor changes the proposed height throughout an animation. Markdown wraps
-/// only when its available width changes. SwiftUI resets the cache when the blocks change.
-private struct AnswerLayout: Layout {
-    struct Cache {
-        var width: CGFloat?
-        var sizes: [CGSize] = []
-        var total = CGSize.zero
-    }
-
-    func makeCache(subviews: Subviews) -> Cache { Cache() }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        if cache.width != proposal.width || cache.sizes.count != subviews.count {
-            cache.width = proposal.width
-            let target = ProposedViewSize(width: proposal.width, height: nil)
-            cache.sizes = subviews.map { $0.sizeThatFits(target) }
-            cache.total = CGSize(width: cache.sizes.map(\.width).max() ?? 0,
-                                 height: cache.sizes.reduce(0) { $0 + $1.height } + CGFloat(max(0, subviews.count - 1)) * 3)
-        }
-        return cache.total
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
-        _ = sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
-        var y = bounds.minY
-        for (view, size) in zip(subviews, cache.sizes) {
-            view.place(at: CGPoint(x: bounds.minX, y: y), anchor: .topLeading,
-                       proposal: ProposedViewSize(width: proposal.width, height: nil))
-            y += size.height + 3
-        }
-    }
-}
-
-private struct AnswerBlock: View, Equatable {
-    let block: AnswerText.Block
-    let last: Bool
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.block === rhs.block && lhs.last == rhs.last
-    }
-
-    private var text: AttributedString { block.text }
-
-    var body: some View {
-        if last {
-            var caret = AttributedString(" ▍")
-            let _ = caret.foregroundColor = StudioColor.accent
-            Text(text + caret)
-        } else {
-            Text(text)
-        }
+    private var answer: some View {
+        let finished = transcript.isFinished
+        let text = finished ? AnswerText.finished(transcript.text, stream: rendering) : rendering.joined(transcript.text)
+        return SelectableAnswer(text: text, streaming: !finished).answerLinks(text, controls: finished)
     }
 }
 
@@ -891,7 +828,7 @@ enum AnswerText {
             return answer
         }
 
-        /// Keep previous paragraphs in stable Text views as the last lines change.
+        /// Reuse parsed paragraphs as the last lines change.
         func blocks(_ text: String) -> [Block] {
             guard let newline = text.lastIndex(of: "\n") else { return [Block(attributed(text))] }
             let split = text.index(after: newline)

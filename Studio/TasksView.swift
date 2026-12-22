@@ -1,4 +1,5 @@
 import AgentKit
+import Orchestration
 import Store
 import StudioArt
 import SwiftUI
@@ -96,6 +97,7 @@ struct TaskDetail: View {
     var showsPanel = false
     var closeChat: (() -> Void)?
     @State private var ratesAnswers = false
+    @State private var selectingConversation = false
     @State private var workflowOpen = false
     @State private var knowledgeOpen = false
     @State private var addingSubtask = false
@@ -127,6 +129,7 @@ struct TaskDetail: View {
             SubtaskRequests(root: task.id, workspace: workspace, open: open)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
                 conversation
+                    .environment(\.selectTaskConversation, $selectingConversation)
                     .environment(\.answerRoots, workspace.project.environment.kind == .local
                         ? workspace.folders(for: task.id).map { URL(filePath: $0, directoryHint: .isDirectory) } : [])
             } trailing: {
@@ -193,6 +196,7 @@ struct TaskDetail: View {
             if mapAfter > 0 { Task { try? await Task.sleep(for: .seconds(mapAfter)); session.showsAgents = true } }
             #endif
         }
+        .sheet(isPresented: $selectingConversation) { TaskConversationSelection(text: conversationText()) }
         .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
         .sheet(isPresented: $workflowOpen) { TaskWorkflowSheet(task: task, workspace: workspace) }
         .sheet(isPresented: $knowledgeOpen) { TaskKnowledgeSheet(task: task, workspace: workspace) }
@@ -511,8 +515,23 @@ struct TaskDetail: View {
         }
     }
 
+    private func conversationText() -> String {
+        let live = session.turns.map { turn in
+            let prompt = turn.added.kept(with: turn.question)
+            return TaskEntry(taskID: task.id, kind: .turn(agentID: turn.agentID, prompt: prompt,
+                answer: turn.transcript.text, steps: [], error: turn.errorMessage), at: turn.asked)
+        }
+        return task.conversationText(entries: workspace.entries[task.id] ?? [], live: live)
+    }
+
     private func moreMenu(withActions: Bool) -> some View {
         Menu {
+            Button("Select Entire Conversation", systemImage: "text.cursor") { selectingConversation = true }
+            Button("Copy Entire Conversation", systemImage: "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(conversationText(), forType: .string)
+            }
+            Divider()
             if withActions {
                 if session.canCompact {
                     Button("Compact the Conversation", systemImage: "arrow.down.right.and.arrow.up.left") { session.compact() }
@@ -1008,7 +1027,7 @@ struct KeptTurn: View {
                     }
                     if !answer.isEmpty {
                         let text = AnswerText.finished(answer)
-                        let rendered = Text(text).lineSpacing(3).textSelection(.enabled).answerLinks(text)
+                        let rendered = SelectableAnswer(text: text).answerLinks(text)
                         if answer.utf8.count > 6_000 {
                             LongReplyLayout { rendered }
                         } else { rendered }
