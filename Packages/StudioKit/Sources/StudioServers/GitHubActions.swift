@@ -44,6 +44,25 @@ extension GitHubTools {
             let reply = try await write(pull + "/comments", ["commit_id": sha, "path": try args.required("path"),
                                                               "line": try args.positive("line"), "side": "RIGHT", "body": body])
             return Self.picked(reply, ["id", "html_url", "path", "line"])
+        case .playJob:
+            throw KafkaTools.Problem("GitHub does not support starting an individual manual job.")
+        case .retryJob:
+            let id = try args.positive("job_id")
+            let (_, response) = try await send("\(root)/actions/jobs/\(id)/rerun", account: account, payload: Data("{}".utf8))
+            return ["job_id": id, "accepted": true, "status": response.statusCode]
+        case .start:
+            let workflow = try args.pathID("workflow_id")
+            let ref = try args.required("ref")
+            var body: JSON = ["ref": ref]
+            let inputs = try args.parameters("inputs")
+            if !inputs.isEmpty { body["inputs"] = inputs }
+            let payload = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await send("\(root)/actions/workflows/\(workflow)/dispatches", account: account, payload: payload)
+            var result: JSON = ["ref": ref, "accepted": true, "status": response.statusCode]
+            if let reply = try? ForgeAction.object(data) {
+                for key in ["workflow_run_id", "run_url", "html_url"] { result[key] = reply[key] }
+            }
+            return result
         case .retry, .cancel:
             let id = try args.positive("run_id")
             let operation = action == .retry ? "rerun-failed-jobs" : "cancel"

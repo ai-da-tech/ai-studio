@@ -71,6 +71,28 @@ extension GitLabTools {
                 status["approvals"] = Self.pick(approval, ["approved", "approvals_required", "approvals_left"])
             }
             return status
+        case .retryJob, .playJob, .start:
+            var body: JSON = [:]
+            let path: String
+            if action == .start {
+                path = root + "/pipeline"
+                body["ref"] = try args.required("ref")
+            } else {
+                let id = try args.positive("job_id")
+                path = "\(root)/jobs/\(id)/" + (action == .retryJob ? "retry" : "play")
+            }
+            if action != .retryJob {
+                let variables = try args.parameters("variables")
+                if !variables.isEmpty {
+                    body[action == .start ? "variables" : "job_variables_attributes"] =
+                        variables.sorted { $0.key < $1.key }.map { ["key": $0.key, "value": $0.value] }
+                }
+            }
+            let result = try await object(path, method: "POST", body: body)
+            guard let id = result["id"] as? Int, id > 0 else {
+                throw KafkaTools.Problem("GitLab returned no ID. Check CI before retrying.")
+            }
+            return Self.pick(result, ["id", "name", "ref", "sha", "status", "web_url"])
         case .retry, .cancel:
             let id = try args.positive("pipeline_id")
             let path = "\(root)/pipelines/\(id)/" + (action == .retry ? "retry" : "cancel")

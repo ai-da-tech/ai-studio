@@ -251,7 +251,7 @@ public enum MCPCatalog {
         fields: [
             // All may stay empty: the repository is then the project's on GitHub, the token AI Studio's or git's.
             .init("GITHUB_TOKEN", "Access token", kind: .secret, placeholder: "github_pat_… with Actions and Contents read; or AI Studio’s or git’s"),
-            .init("GITHUB_ALLOW_WRITES", "Allow creating and approving pull requests", kind: .toggle(value: "true")),
+            .init("GITHUB_ALLOW_WRITES", "Allow GitHub writes, including pull requests and workflow runs", kind: .toggle(value: "true")),
             .init("GITHUB_REPOSITORY", "Repository", placeholder: "owner/name — the project’s own when empty"),
             .init("GITHUB_API_URL", "API address", placeholder: "https://github.example.com/api/v3 for GitHub Enterprise; github.com when empty"),
         ] + caFields("GITHUB")
@@ -295,7 +295,7 @@ public enum MCPCatalog {
             // as git does there (the user, 2026-12-16: git worked, a token set for gitlab.com didn't).
             .init("GITLAB_HOST", "GitLab host", placeholder: "the project’s repositories’ host, or gitlab.com"),
             .init("GITLAB_TOKEN", "Access token", kind: .secret, placeholder: "glpat-… with read_api (api for writes); or git’s own sign-in"),
-            .init("GITLAB_ALLOW_WRITES", "Allow creating issues and merge requests, commenting and approving merge requests", kind: .toggle(value: "true")),
+            .init("GITLAB_ALLOW_WRITES", "Allow GitLab writes, including issues, merge requests and CI jobs", kind: .toggle(value: "true")),
         ] + caFields("GITLAB")
     ) { values in
         .stdio(command: MCPServerConfig.builtinCommand, args: ["mcp", "gitlab"],

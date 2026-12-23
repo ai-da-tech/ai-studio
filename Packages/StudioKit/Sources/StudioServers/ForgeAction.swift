@@ -6,23 +6,29 @@ enum ForgeAction: String, CaseIterable {
     case close, reopen, reviewers = "set_reviewers", comment = "comment_on_line"
     case changes = "request_changes", discussions = "review_threads", resolve = "resolve_thread"
     case retry = "retry_failed_jobs", cancel = "cancel_pipeline", auto = "enable_auto_merge"
+    case retryJob = "retry_job", playJob = "play_job", start = "create_pipeline"
     case tag = "create_tag", release = "create_release", checks = "review_status"
 
     var readOnly: Bool { self == .discussions || self == .checks }
-    var needsRequest: Bool { ![.retry, .cancel, .tag, .release].contains(self) }
+    var needsRequest: Bool { ![.retry, .cancel, .retryJob, .playJob, .start, .tag, .release].contains(self) }
+
+    private func available(_ lab: Bool, writes: Bool) -> Bool {
+        (writes || readOnly) && (lab || self != .playJob)
+    }
 
     func name(_ lab: Bool) -> String {
+        if self == .start && !lab { return "github_dispatch_workflow" }
         let suffix = self == .close || self == .reopen ? (lab ? "_merge_request" : "_pull_request") : ""
         return (lab ? "gitlab_" : "github_") + rawValue + suffix
     }
 
     static func lookup(_ name: String, gitLab: Bool, writes: Bool) -> Self? {
-        allCases.first { ($0.readOnly || writes) && $0.name(gitLab) == name }
+        allCases.first { $0.available(gitLab, writes: writes) && $0.name(gitLab) == name }
     }
 
     static func tools(gitLab lab: Bool, writes: Bool) -> [Tool] {
         allCases.compactMap { action in
-            guard writes || action.readOnly else { return nil }
+            guard action.available(lab, writes: writes) else { return nil }
             let number: Value = .object(["type": "integer", "minimum": 1])
             var fields: [String: Value] = lab ? ["project": GitLabTools.project] : ["repo": GitHubTools.repo]
             var required = lab ? ["project"] : []
@@ -35,7 +41,21 @@ enum ForgeAction: String, CaseIterable {
                 field("sha", GitLabTools.string("Full commit SHA, the reviewed head for a PR or MR."))
             }
             let description: String
+            let parameters: Value = .object(["type": "object", "additionalProperties": .object(["type": "string"]),
+                                             "description": "Optional name to string value map. Do not pass secrets."])
             switch action {
+            case .retryJob:
+                description = lab ? "Retry one GitLab CI job." : "Re-run one Actions job and its dependent jobs. Requires Actions write permission."
+                field("job_id", number)
+            case .playJob:
+                description = "Start a manual GitLab CI job. May deploy changes."
+                field("job_id", number)
+                fields["variables"] = parameters
+            case .start:
+                description = lab ? "Create a GitLab pipeline on a branch or tag." : "Trigger a workflow configured for workflow_dispatch. Requires Actions write permission."
+                field("ref", GitLabTools.string("Branch or tag name."))
+                if !lab { field("workflow_id", GitLabTools.string("Workflow filename or numeric ID as a string.")) }
+                fields[lab ? "variables" : "inputs"] = parameters
             case .close: description = "Close without merging."
             case .reopen: description = "Reopen a closed request."
             case .reviewers:
@@ -97,6 +117,19 @@ enum ForgeAction: String, CaseIterable {
 }
 
 extension GitLabTools.Arguments {
+    func parameters(_ key: String) throws -> [String: String] {
+        guard let input = values[key] else { return [:] }
+        guard case .object(let pairs) = input else { throw KafkaTools.Problem("Give an object for \(key).") }
+        var result: [String: String] = [:]
+        for (name, value) in pairs {
+            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, case .string(let text) = value else {
+                throw KafkaTools.Problem("Use nonempty names and string values for \(key).")
+            }
+            result[name] = text
+        }
+        return result
+    }
+
     func positive(_ key: String) throws -> Int {
         guard let n = values[key]?.intValue ?? values[key]?.doubleValue.flatMap({ Int(exactly: $0) }), n > 0 else {
             throw KafkaTools.Problem("Give a positive integer for \(key).")

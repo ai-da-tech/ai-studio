@@ -3,6 +3,44 @@ import MCP
 @testable import StudioServers
 import Testing
 
+@Test func manualCIJobsAndPipelineDispatch() async throws {
+    let host = "dispatch.forge.test"
+    let session = CIStub.session([host: [
+        "POST repos/o/r/actions/jobs/9/rerun": CIReply(status: 201),
+        "POST repos/o/r/actions/jobs/1/rerun": CIReply(status: 403),
+        "POST repos/o/r/actions/workflows/build.yml/dispatches": CIReply(status: 204),
+        "POST projects/o%2Fr/jobs/9/retry": CIReply(body: #"{"id":10}"#),
+        "POST projects/o%2Fr/jobs/9/play": CIReply(body: #"{"id":9}"#),
+        "POST projects/o%2Fr/pipeline": CIReply(body: #"{"id":21}"#),
+        "POST projects/o%2Fr/jobs/1/play": CIReply(status: 403),
+    ]])
+    let gh = GitHubTools(apiURL: host, token: "t", repository: "o/r", allowsWrites: true, session: session)
+    let gl = GitLabTools(host: host, token: "t", allowsWrites: true, session: session)
+    #expect(!gh.tools.contains { $0.name == "github_play_job" })
+    #expect(await gh.call("github_play_job", ["job_id": 9]).isError == true)
+    #expect(await gh.call("github_retry_job", ["job_id": 0]).isError == true)
+    #expect(await gl.call("gitlab_create_pipeline", ["project": "o/r", "ref": "main", "variables": ["a": 1]]).isError == true)
+    #expect(CIStub.requests(to: host).isEmpty)
+    #expect(await gh.call("github_retry_job", ["job_id": 9]).isError != true)
+    #expect(await gh.call("github_dispatch_workflow", ["workflow_id": "build.yml", "ref": "release/1", "inputs": ["target": "mac"]]).isError != true)
+    let dispatch = try ForgeAction.object(CIStub.lastBody(host))
+    #expect(dispatch["ref"] as? String == "release/1")
+    #expect(dispatch["inputs"] as? [String: String] == ["target": "mac"])
+    #expect(await gl.call("gitlab_retry_job", ["project": "o/r", "job_id": 9]).isError != true)
+    #expect(await gl.call("gitlab_play_job", ["project": "o/r", "job_id": 9, "variables": ["TARGET": "mac"]]).isError != true)
+    let play = try ForgeAction.object(CIStub.lastBody(host))
+    #expect(play["job_variables_attributes"] as? [[String: String]] == [["key": "TARGET", "value": "mac"]])
+    #expect(await gl.call("gitlab_create_pipeline", ["project": "o/r", "ref": "main", "variables": ["A": "1"]]).isError != true)
+    let pipeline = try ForgeAction.object(CIStub.lastBody(host))
+    #expect(pipeline["ref"] as? String == "main")
+    #expect(pipeline["variables"] as? [[String: String]] == [["key": "A", "value": "1"]])
+    #expect(await gl.call("gitlab_play_job", ["project": "o/r", "job_id": 1]).isError == true)
+    let denied = await gh.call("github_retry_job", ["job_id": 1])
+    #expect(denied.isError == true)
+    #expect(ciText(denied).contains("Actions write access"))
+    #expect(CIStub.requests(to: host).count == 7)
+}
+
 @Test func forgeActionsCheckAccessBeforeDispatch() async throws {
     let host = "permissions.forge.test"
     let session = CIStub.session([host: [:]])

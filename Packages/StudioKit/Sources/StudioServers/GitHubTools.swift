@@ -882,7 +882,7 @@ public struct GitHubTools: Sendable {
             if account != nil {
                 if response.statusCode == 401 || response.statusCode == 403 && response.value(forHTTPHeaderField: "x-ratelimit-remaining") != "0" {
                     let permission: String
-                    if path.contains("/actions/runs/") { permission = "Actions write access" }
+                    if path.contains("/actions/") { permission = "Actions write access" }
                     else if path.contains("/git/") || path.hasSuffix("/releases") || path.hasSuffix("/merge") { permission = "Contents write access" }
                     else if path == "graphql" { permission = "GraphQL permissions for this repository" }
                     else { permission = "Pull requests write access" }

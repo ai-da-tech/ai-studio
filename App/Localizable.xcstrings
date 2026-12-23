@@ -49729,23 +49729,23 @@
       },
       "extractionState": "manual"
     },
-    "Allow creating and approving pull requests": {
+    "Allow GitHub writes, including pull requests and workflow runs": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешить создание и одобрение pull request"
+            "value": "Разрешить запись в GitHub, включая pull request и запуск рабочих процессов"
           }
         }
       },
       "extractionState": "manual"
     },
-    "Allow creating issues and merge requests, commenting and approving merge requests": {
+    "Allow GitLab writes, including issues, merge requests and CI jobs": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешить создание задач и merge request, комментарии и одобрение merge request"
+            "value": "Разрешить запись в GitLab, включая задачи, merge request и запуск заданий CI"
           }
         }
       },
