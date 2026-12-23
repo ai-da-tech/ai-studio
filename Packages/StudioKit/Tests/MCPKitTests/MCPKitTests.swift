@@ -17,6 +17,14 @@ private func connectedToTestServer() async throws -> MCPConnection {
         ])
     }
     await server.withMethodHandler(CallTool.self) { request in
+        if request.name == "jira_download_attachments", request.arguments?.count == 1, request.arguments?["issue_key"]?.stringValue == "RD-559" {
+            return CallTool.Result(content: [
+                .text(text: #"{"downloaded":3}"#, annotations: nil, _meta: nil),
+                .resource(resource: .binary(Data("<xml>Привет</xml>".utf8), uri: "attachment:///1/test.xml", mimeType: "application/xml")),
+                .resource(resource: .binary(Data([0, 1, 255]), uri: "attachment:///2/test.bin")),
+                .resource(resource: .text("a,b", uri: "attachment:///3/test.csv")),
+            ])
+        }
         guard request.name == "add", let a = request.arguments?["a"]?.intValue, let b = request.arguments?["b"]?.intValue else {
             return CallTool.Result(content: [.text(text: "bad call", annotations: nil, _meta: nil)], isError: true)
         }
@@ -25,6 +33,42 @@ private func connectedToTestServer() async throws -> MCPConnection {
     let (clientSide, serverSide) = await InMemoryTransport.createConnectedPair()
     try await server.start(transport: serverSide)
     return try await MCPConnection(config: MCPServerConfig(name: "test", transport: .stdio(command: "x", args: [], env: [:])), transport: clientSide)
+}
+
+@Test func jiraAttachmentToolReadsEmbeddedFilesAndKeepsLocalOptionsOffTheWire() async throws {
+    let connection = try await connectedToTestServer()
+    let info = MCP.Tool(name: "jira_download_attachments", description: "Attachments", inputSchema: ["type": "object", "properties": ["issue_key": ["type": "string"]]], annotations: .init(readOnlyHint: true))
+    let tool = MCPTool(info, server: "jira", name: "jira_download_attachments", connection: connection)
+    #expect(tool.spec.risk == .read)
+    #expect(tool.spec.inputSchema.objectValue?["properties"]?.objectValue?["attachment_uri"] != nil)
+    var args: [String: JSONValue] = ["issue_key": .string("RD-559")]
+    let result = try await tool.call(.object(args))
+    #expect(result.content.contains("<xml>Привет</xml>"))
+    #expect(result.content.contains("a,b"))
+    #expect(!result.content.contains("AAH/"))
+    let files = try await connection.files(info.name, arguments: .object(args))
+    #expect(files.map(\.name) == ["test.xml", "test.bin", "test.csv"])
+    #expect(files.last?.data == Data("a,b".utf8))
+    args["attachment_uri"] = .string("attachment:///2/test.bin")
+    let binary = try await tool.call(.object(args))
+    #expect(binary.content.hasSuffix("AAH/"))
+    args["attachment_uri"] = .string("attachment:///1/test.xml")
+    args["attachment_offset"] = .number(5)
+    #expect(try await tool.call(.object(args)).content.hasSuffix("Привет</xml>"))
+    args["attachment_uri"] = .string("file:///private/missing")
+    #expect(try await tool.call(.object(args)).isError)
+}
+
+@Test func longUTF16XMLHasAContinuation() throws {
+    let xml = String(repeating: "я", count: 60_000) + "</end>"
+    let data = try #require(xml.data(using: .utf16))
+    let uri = "attachment:///4/long.xml"
+    let parts: [MCP.Tool.Content] = [.resource(resource: .binary(data, uri: uri))]
+    let first = MCPValues.attachments(parts, uri: uri, offset: 0)
+    let match = try #require(first.content.firstMatch(of: /attachment_offset=(\d+)/))
+    let offset = try #require(Int(match.1))
+    #expect(offset > 0 && first.content.count < 50_000)
+    #expect(MCPValues.attachments(parts, uri: uri, offset: offset).content.hasSuffix(xml.dropFirst(offset)))
 }
 
 @Test func toolsAreListedAndCalled() async throws {

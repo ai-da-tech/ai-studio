@@ -164,6 +164,9 @@ final class AgentSession {
     }
     /// The mode picked for this conversation; nil while it is the agent's own.
     var chosenMode: AgentMode?
+    /// Only the question submitted by the scheduler. A later user message keeps the conversation's normal mode.
+    private(set) var isAutomationTurn = false
+    var automationReport: URL?
     var taskModeChanged: (() -> Void)?
     private(set) var inheritedAuto = false
 
@@ -185,7 +188,7 @@ final class AgentSession {
 
     /// How freely the agent acts here: Manual, Accept edits, Plan or Auto. Switched with ⇧Tab under the message field.
     var mode: AgentMode {
-        get { chosenMode ?? (inheritedAuto ? .auto : defaultMode) }
+        get { chosenMode ?? (isAutomationTurn ? AutomationTurn.mode : (inheritedAuto ? .auto : defaultMode)) }
         set {
             chosenMode = newValue
             applyModeToExternal()
@@ -366,8 +369,21 @@ final class AgentSession {
     var showsAgents = false
     var isRunning = false {
         didSet {
-            // A turn ending writes out what it streamed last, before anything reads its answer.
             if !isRunning { flushStream() }
+            if oldValue, !isRunning, isAutomationTurn {
+                if let report = automationReport, let index = turns.indices.last,
+                   turns[index].errorMessage == nil, turns[index].transcript.isFinished {
+                    do {
+                        let answer = try AutomationTurn.completedAnswer(turns[index].transcript.text, report: report, since: turns[index].asked)
+                        turns[index].transcript.setFinalAnswer(answer)
+                    } catch {
+                        turns[index].errorMessage = error.localizedDescription
+                    }
+                }
+                automationReport = nil
+                isAutomationTurn = false
+                applyModeToExternal()
+            }
             // What AI Studio's own agent didn't take before its run ended waits for the next turn, first.
             if oldValue, !isRunning, !pendingInterjections.isEmpty {
                 // Not shown twice: they leave "Added while it worked" and wait, queued, to go as the next question.
@@ -468,6 +484,7 @@ final class AgentSession {
         let id = UUID()
         let text: String
         let files: [URL]
+        var automation = false
     }
 
     func queue(_ text: String, files: [URL]) {
@@ -483,6 +500,10 @@ final class AgentSession {
             guard let self, !self.queuePaused, !self.isRunning, !self.isMakingOwnCopy, !self.queued.isEmpty else { return }
             guard !self.taskLimitReached() else { self.queuePaused = true; return }
             let next = self.queued.removeFirst()
+            if next.automation {
+                self.ask(next.text, files: next.files, automation: true)
+                return
+            }
             if let send = self.sendQueued { send(next) } else { self.ask(next.text, files: next.files) }
         }
     }
@@ -602,17 +623,17 @@ final class AgentSession {
 
     /// `byAgent` when another agent's `hand_off` asks, so hand-offs in a row are counted until the user writes.
     /// `files` are copied into AI Studio's attachments first, so the turn keeps them as they were.
-    func ask(_ question: String, files: [URL] = [], byAgent: Bool = false) {
+    func ask(_ question: String, files: [URL] = [], byAgent: Bool = false, automation: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
         if taskLimitReached() {
             queuePaused = true
-            queued.append(Queued(text: question, files: files))
+            queued.append(Queued(text: question, files: files, automation: automation))
             return
         }
         // Written while the working copy is being made: queued, in view at once, rather than lost.
         if isMakingOwnCopy {
-            if !byAgent { queued.append(Queued(text: question, files: files)) }
+            if !byAgent { queued.append(Queued(text: question, files: files, automation: automation)) }
             return
         }
         // A task that works in its own worktree gets it first: the tools, the instructions and the agent's program
@@ -630,7 +651,7 @@ final class AgentSession {
                     turn.errorMessage = failure
                     turns.append(turn)
                 } else {
-                    ask(question, files: files, byAgent: byAgent)
+                    ask(question, files: files, byAgent: byAgent, automation: automation)
                 }
                 // What was written meanwhile goes after it, if nothing else would send it.
                 deliverQueued()
@@ -649,6 +670,8 @@ final class AgentSession {
             }
             files = TaskAttachments.files(of: folder)
         }
+        isAutomationTurn = automation
+        defer { if !isRunning { isAutomationTurn = false } }
         if let start = externalStart(turn: turns.count) {
             askExternal(question, files: files, start: start)
             return

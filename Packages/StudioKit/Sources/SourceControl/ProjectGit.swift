@@ -33,6 +33,11 @@ public final class ProjectGit {
         }
     }
     public private(set) var branches: [GitBranch] = []
+    /// A history filter never changes the checkout, even when the branch is active in a sibling worktree.
+    public var previewedBranch: GitBranch? {
+        guard case .branch(let name) = logScope, !tags.contains(name) else { return nil }
+        return branches.first { $0.name == name && !$0.isCurrent }
+    }
     public private(set) var defaultBranch: String?
     public private(set) var state = GitState()
     /// The Log: commits newest first with their graph, for `logScope`.
@@ -97,6 +102,31 @@ public final class ProjectGit {
         await refresh()
         await refreshSummaries()
         changed()
+    }
+
+    /// Follow external checkouts while the Git page is open. Git resolves the per-worktree HEAD
+    /// (the project's .git can itself be a file). No subprocess is needed for subsequent checks.
+    public var localRoot: String? { host is LocalHost ? root : nil }
+
+    public func observeLocalHead() async {
+        guard let folder = localRoot, let host,
+              let result = try? await host.run("git rev-parse --path-format=absolute --git-path HEAD",
+                                               in: folder, timeout: .seconds(10)), result.status == 0 else { return }
+        let path = result.output.trimmingCharacters(in: .newlines)
+        var previous: Data?
+        while !Task.isCancelled, folder == localRoot {
+            if busy == nil, !loadingLog, let data = try? await host.read(path), !Task.isCancelled, folder == localRoot,
+               data != previous {
+                let ref = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
+                let prefix = "ref: refs/heads/"
+                let branch = ref.hasPrefix(prefix) ? String(ref.dropFirst(prefix.count)) : nil
+                if branch != state.branch || (branch == nil && previous != nil) {
+                    await reload()
+                }
+                previous = data
+            }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        }
     }
 
     public var removable: [GitBranch] { GitRepository.removable(branches, defaultBranch: defaultBranch) }

@@ -55,11 +55,11 @@ final class ChatList {
     }
 
     /// A new chat with `agentID` asked `question` at once, as an automation's run is.
-    func start(title: String, agentID: String, question: String, mode: AgentMode? = nil) -> Chat? {
+    func startAutomation(title: String, agentID: String, question: String, report: URL?) -> Chat? {
         guard let chat = perform({ try $0.add(Chat(title: title, agentID: agentID)) }) else { return nil }
         let session = session(for: chat)
-        if let mode { session.mode = mode }
-        session.ask(question)
+        session.automationReport = report
+        session.ask(question, automation: true)
         return chat
     }
 

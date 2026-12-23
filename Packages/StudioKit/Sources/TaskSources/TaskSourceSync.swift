@@ -78,7 +78,8 @@ public enum TaskSourceSync {
             for id in result.restored { result.commented[id] = nil }
             result.comments = result.commented.values.reduce(0, +)
             if let attachmentsFolder {
-                await syncAttachments(with: reader, source: source, project: project, tasks: tasks, folder: attachmentsFolder)
+                await syncAttachments(with: reader, source: source, project: project, tasks: tasks,
+                                      listed: result.attachmentNames, folder: attachmentsFolder)
             }
             await reader.close()
             return result
@@ -119,10 +120,12 @@ public enum TaskSourceSync {
         }
         // Only a confirmed, explicitly mapped Jira state can finish a task.
         let followsStatus = settings.isOn || !source.kind.isJira
-        return try tasks.sync(items, from: source, in: project, followsStatus: followsStatus,
+        var result = try tasks.sync(items, from: source, in: project, followsStatus: followsStatus,
                               jiraDoneState: settings.isOn ? settings.states[.done] : nil, restoring: restoring) {
             TaskSourceReport.status(of: $0, settings: settings)
         }
+        for item in items where !item.attachmentNames.isEmpty { result.attachmentNames[item.reference] = item.attachmentNames }
+        return result
     }
 
     /// `atlassianMCP` is the atlassian-mcp program Jira sources go through; nil for Jira's REST API.

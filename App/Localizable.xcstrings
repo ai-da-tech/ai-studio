@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Add an automation description or attach instructions.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Добавьте описание автоматизации или приложите инструкцию." } } } },
+    "The automation file is empty: %@": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Пустой файл автоматизации: %@" } } } },
+    "The automation file exceeds %lld characters: %@": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Файл автоматизации превышает лимит в %lld символов: %@" } } } },
+    "Viewing history of %@": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Просмотр истории %@" } } } },
+    "Current branch: %@": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Текущая ветка: %@" } } } },
+    "Detached HEAD": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "HEAD вне ветки" } } } },
     "macOS default": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "По умолчанию в macOS" } } } },
     "Selected editor unavailable": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Выбранный редактор недоступен" } } } },
     "Choose a file": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Выберите файл" } } } },
@@ -49178,12 +49184,12 @@
         }
       }
     },
-    "A scenario an agent runs on its own, only looking; its answer lands in the Feed": {
+    "The agent runs the scenario in Auto. Results appear in the Feed.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сценарий, который агент выполняет сам, только читая; ответ появится в Feed"
+            "value": "Агент выполняет сценарий в режиме Auto. Результат появится в Ленте."
           }
         }
       }
@@ -49468,12 +49474,12 @@
         }
       }
     },
-    "The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something. Attached files — Markdown or other text, dropped here too — are read at each run, as they are then.": {
+    "Auto runs tools without asking, including edits and external actions. Explicit approval requirements block the action. Describe the steps and output format here or attach a trusted Markdown or text file. Each run reads the files again.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Агент работает в режиме плана: читает своими инструментами — код проекта, трекеры, кластеры, базы — и ничего не меняет. Ему говорят, когда сценарий шёл в прошлый раз, так что «с тех пор» имеет смысл. Прикреплённые файлы — Markdown или другой текст, их можно и перетащить сюда — читаются при каждом запуске такими, какие они в тот момент."
+            "value": "В режиме Auto агент может менять файлы и выполнять внешние действия без запросов. Если настройки требуют личного подтверждения, действие блокируется. Укажите шаги и формат результата здесь или прикрепите доверенный файл Markdown или текстовый файл. При каждом запуске агент перечитает файлы."
           }
         }
       }
@@ -52757,12 +52763,12 @@
         }
       }
     },
-    "A question or a check an agent of this project runs on its own while AI Studio is open: is the build green, what came into the queue, what changed overnight. It only looks — in the plan mode — and its answer lands in the Feed. Saved at once, apart from the rest of this window; all projects’ automations are on Agents → Automations.": {
+    "While AI Studio is open, this project’s automations run in Auto without routine approval prompts. Results appear in the Feed. Changes are saved immediately. Manage all projects in Agents → Automations.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вопрос или проверка, которую агент этого проекта выполняет сам, пока AI Studio открыта: зелёная ли сборка, что пришло в очередь, что изменилось за ночь. Он только смотрит — в режиме плана, — а ответ попадает в Ленту. Сохраняется сразу, отдельно от остального в этом окне; автоматизации всех проектов — в Агенты → Автоматизации."
+            "value": "Пока AI Studio открыта, автоматизации проекта выполняются в режиме Auto без обычных запросов разрешений. Результаты появляются в Ленте. Изменения сохраняются сразу. Все проекты доступны в разделе Агенты → Автоматизации."
           }
         }
       }

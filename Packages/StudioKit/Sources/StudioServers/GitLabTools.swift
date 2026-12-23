@@ -44,8 +44,11 @@ public struct GitLabTools: Sendable {
         let read = Tool.Annotations(readOnlyHint: true, openWorldHint: true)
         var tools = [
             Tool(name: "gitlab_whoami", description: "The user the token belongs to.", inputSchema: KafkaTools.schema([:]), annotations: read),
-            Tool(name: "gitlab_list_projects", description: "Projects you are a member of, most recently active first; or those matching a search.",
-                 inputSchema: KafkaTools.schema(["search": Self.string("Words in the name or path."), "limit": Self.limit]), annotations: read),
+            Tool(name: "gitlab_list_projects", description: "Projects by most recent activity. For group reports pass group, compact=true and limit=100. Continue with the next page while the page is full and still in the requested period.",
+                 inputSchema: KafkaTools.schema(["search": Self.string("Words in the name or path."), "limit": Self.limit,
+                    "group": Self.string("Group path or ID. Include subgroups, exclude archived and shared projects."),
+                    "compact": .object(["type": "boolean", "description": "Only path_with_namespace and last_activity_at."]),
+                    "page": .object(["type": "integer", "minimum": 1])]), annotations: read),
             Tool(
                 name: "gitlab_list_issues", description: "Issues of a project, or of every project you can see when none is given.",
                 inputSchema: KafkaTools.schema([
@@ -182,8 +185,20 @@ public struct GitLabTools: Sendable {
                 .merging(signIn.note.map { ["note": $0] } ?? [:]) { a, _ in a } as JSON
         case "gitlab_list_projects":
             var query = ["per_page": limit, "order_by": "last_activity_at", "simple": "true"]
-            if let search = text("search") { query["search"] = search } else { query["membership"] = "true" }
-            return try await list("projects", query).map { Self.pick($0, ["id", "path_with_namespace", "description", "default_branch", "web_url", "last_activity_at"]) }
+            if let page = integer("page") { query["page"] = String(max(1, page)) }
+            var path = "projects"
+            if let group = text("group") {
+                path = "groups/\(Self.segment(group))/projects"
+                query["include_subgroups"] = "true"
+                query["archived"] = "false"
+                query["with_shared"] = "false"
+            } else if text("search") == nil { query["membership"] = "true" }
+            if let search = text("search") { query["search"] = search }
+            let projects = try await list(path, query)
+            if arguments["compact"]?.boolValue == true {
+                return projects.map { Self.pick($0, ["path_with_namespace", "last_activity_at"]) }
+            }
+            return projects.map { Self.pick($0, ["id", "path_with_namespace", "description", "default_branch", "web_url", "last_activity_at"]) }
         case "gitlab_list_issues":
             var query = ["per_page": limit, "state": text("state") ?? "opened", "order_by": "updated_at"]
             if let labels = text("labels") { query["labels"] = labels }

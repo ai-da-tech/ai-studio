@@ -40,7 +40,7 @@ struct ProjectAutomationsSection: View {
         } header: {
             Text("Automations")
         } footer: {
-            Text("A question or a check an agent of this project runs on its own while AI Studio is open: is the build green, what came into the queue, what changed overnight. It only looks — in the plan mode — and its answer lands in the Feed. Saved at once, apart from the rest of this window; all projects’ automations are on Agents → Automations.")
+            Text("While AI Studio is open, this project’s automations run in Auto without routine approval prompts. Results appear in the Feed. Changes are saved immediately. Manage all projects in Agents → Automations.")
         }
         .sheet(item: $editing) { automation in
             AutomationSheet(automation: automation, projects: projects, ofProject: true) { saved in

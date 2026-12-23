@@ -135,13 +135,21 @@ private func date(_ text: String) -> Date {
     #expect(try database.serverJobs.all().isEmpty)
 }
 
-/// A runbook in Markdown goes with the prompt, read at each run; one moved away is said to be missing.
+/// A runbook in Markdown goes with the prompt. Never submit partial instructions.
 @Test func attachedFilesGoWithThePrompt() throws {
     var check = Automation(name: "Check", trigger: .shortcut, projectID: nil, agentID: "default", prompt: "Summarize each domain.")
     check.files = ["/docs/runbook.md", "/gone/old.md"]
-    let text = check.promptWithFiles { $0 == "/docs/runbook.md" ? "# Runbook\n- k8s\n- APM" : nil }
-    #expect(text.hasPrefix("Summarize each domain.\n\n--- runbook.md ---\n# Runbook\n- k8s\n- APM"))
-    #expect(text.contains("--- old.md ---") && text.contains("/gone/old.md"))
+    let text = try check.promptWithFiles { $0 == "/docs/runbook.md" ? "# Runbook\n- k8s\n- APM" : "Format" }
+    #expect(text == "Description\nSummarize each domain.\n\n--- runbook.md ---\n# Runbook\n- k8s\n- APM\n\n--- old.md ---\nFormat")
+    #expect(throws: Automation.InstructionError.unreadable("/gone/old.md")) {
+        try check.promptWithFiles { $0 == "/docs/runbook.md" ? "Read me" : nil }
+    }
+    #expect(throws: Automation.InstructionError.empty("/docs/runbook.md")) {
+        try check.promptWithFiles { _ in " \n" }
+    }
+    #expect(throws: Automation.InstructionError.tooLong("/docs/runbook.md")) {
+        try check.promptWithFiles { _ in String(repeating: "x", count: Automation.attachmentLimit + 1) }
+    }
 
     let database = try StudioDatabase()
     try database.automations.add(check)

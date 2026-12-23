@@ -52,7 +52,7 @@ extension TaskWorkspaces {
 
 extension TaskWorkspace {
     /// `pass_to_project` for the agent that has the task, when there is another project to pass it to; not for a
-    /// colleague asked a question, nor on an automation's run, which only looks.
+    /// colleague asked a question, nor on an automation's run.
     func passTools(for taskID: ProjectTask.ID, by agentID: String) -> [any AgentKit.Tool] {
         guard let hub, let task = task(taskID), task.assignee == nil || task.assignee == agentID else { return [] }
         // Passing makes a top-level card in another project. Only a manual handover

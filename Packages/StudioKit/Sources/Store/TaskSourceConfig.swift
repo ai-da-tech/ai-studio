@@ -145,6 +145,7 @@ public enum TrackerPhase: String, Hashable, Sendable {
 }
 
 public struct SourceItem: Hashable, Sendable {
+    public var attachmentNames: [String] = []
     /// Its id in the source, such as `owner/repo#12`.
     public let reference: String
     public let title: String
@@ -194,6 +195,8 @@ public struct SourceItem: Hashable, Sendable {
 
 /// What a sync changed.
 public struct SourceSyncResult: Sendable, Equatable {
+    /// File names from the issue list, keyed by tracker reference for the subsequent download pass.
+    public var attachmentNames: [String: [String]] = [:]
     public var created: [ProjectTask] = []
     /// Reimported cards must not be handed to an agent as new work.
     public var restored: Set<UUID> = []

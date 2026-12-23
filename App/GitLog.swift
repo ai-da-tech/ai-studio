@@ -36,7 +36,31 @@ struct GitLogView: View {
         if let reviewing {
             GitCommitReview(git: git, entry: reviewing.entry, close: { self.reviewing = nil }, file: reviewing.file)
         } else {
-            log
+            VStack(alignment: .leading, spacing: 0) {
+                if let branch = git.previewedBranch {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 16) {
+                            Label("Viewing history of \(branch.name)", systemImage: "clock")
+                            if let current = git.state.branch {
+                                Label("Current branch: \(current)", systemImage: "checkmark.circle.fill")
+                                    .fontWeight(.medium)
+                            } else {
+                                Text("Detached HEAD")
+                            }
+                        }
+                        if let path = branch.worktree {
+                            Label("Checked out in another worktree: \(path)", systemImage: "square.on.square")
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    Divider()
+                }
+                log
+            }
         }
     }
 

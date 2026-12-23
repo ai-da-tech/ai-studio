@@ -634,13 +634,12 @@ extension TaskWorkspace {
     }
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction;
-    /// `mode` overrides the agent's own for this conversation, as an automation's plan mode does.
-    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false, mode: AgentMode? = nil) {
+    func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false, automation: Bool = false) {
         if isLead(agent.id) { resetReports(of: task) }
         let session = session(for: task)
-        perform { try $0.handOff(task.id, to: agent.id, note: note) }
+        // The automation question already contains the complete instructions. Avoid a clipped copy in the briefing.
+        perform { try $0.handOff(task.id, to: agent.id, note: automation ? "" : note) }
         session.agent = agent
-        if let mode { session.mode = mode }
         // A task that comes back to an agent whose program worked on it before — @dev after @review — goes on in
         // that program's own session: started anew, it read the instructions and the repository again at full price
         // on every hop.
@@ -651,7 +650,7 @@ extension TaskWorkspace {
         let asked = note.isEmpty ? String(localized: "Take over this task: look at what was done and carry on.") : note
         let followUp = agent.id == "review" && TaskDiffTool.reviewBaseline(entries[task.id] ?? [], reviewer: agent.id) != nil
         let hint = followUp ? "For this follow-up, start with task_diff(since_review: true). Check the full task patch if the scope changed or you need earlier context.\n\n" : ""
-        session.ask(hint + (back ? "The task is back with you after other agents worked on it; what they did is in its history and its diff. Their note:\n\n" + asked : asked), byAgent: byAgent)
+        session.ask(hint + (back ? "The task is back with you after other agents worked on it; what they did is in its history and its diff. Their note:\n\n" + asked : asked), byAgent: byAgent, automation: automation)
     }
 
     /// Follows the session: waiting while it asks the user, running again once answered.

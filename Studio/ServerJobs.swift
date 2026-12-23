@@ -214,7 +214,7 @@ extension JobScheduler {
 
 extension TaskWorkspace {
     /// `schedule_server_job` for a task's agent, when there is an SSH server to hand a job to; not on an
-    /// automation's run, which only looks.
+    /// automation's run.
     func serverJobTools(for taskID: ProjectTask.ID) -> [any AgentKit.Tool] {
         guard let hub, let jobs = AppDelegate.current?.serverJobs, let task = task(taskID) else { return [] }
         if case .automation = task.source { return [] }

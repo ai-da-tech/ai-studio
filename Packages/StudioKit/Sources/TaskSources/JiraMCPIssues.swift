@@ -49,7 +49,7 @@ struct JiraMCPIssues: ItemReader {
         return item
     }
 
-    static let fields = "summary,description,status,assignee"
+    static let fields = JiraIssues.fields
 
     func open() async throws -> [SourceItem] {
         var items: [SourceItem] = []
@@ -106,9 +106,11 @@ struct JiraMCPIssues: ItemReader {
         case "green": .done
         default: nil
         }
-        return SourceItem(reference: key, title: summary,
+        var item = SourceItem(reference: key, title: summary,
                           details: (description.isEmpty ? "" : description + "\n\n") + "Jira issue \(key): \(url)",
                           url: url, isOpen: color != "green", state: status?["name"] as? String, phase: phase)
+        item.attachmentNames = TrackerAttachment.names(issue["attachments"])
+        return item
     }
 
     private static func message(_ content: String) -> String {

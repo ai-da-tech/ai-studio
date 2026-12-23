@@ -8,6 +8,21 @@ private func gitLab(_ host: String, _ routes: [String: CIReply]) -> GitLabTools 
 }
 
 private let sha1 = String(repeating: "1", count: 40)
+
+@Test func compactGroupReportKeepsAllOneHundredProjects() async throws {
+    let rows = (1...100).map { id in
+        #"{"id":\#(id),"path_with_namespace":"base/example/sub/project-\#(id)","description":"\#(String(repeating: "x", count: 300))","last_activity_at":"2026-12-23T09:00:00Z"}"#
+    }
+    let tools = gitLab("report.test", [
+        "groups/base%2Fexample/projects?archived=false&include_subgroups=true&order_by=last_activity_at&page=2&per_page=100&simple=true&with_shared=false": "[\(rows.joined(separator: ","))]"
+    ])
+    let result = await tools.call("gitlab_list_projects", ["group": "base/example", "compact": true, "limit": 100, "page": 2])
+    #expect(result.isError != true)
+    let projects = try JSONDecoder().decode([[String: String]].self, from: Data(ciText(result).utf8))
+    #expect(projects.count == 100)
+    #expect(projects.last?["path_with_namespace"] == "base/example/sub/project-100")
+    #expect(projects.last?["last_activity_at"] != nil)
+}
 private let sha2 = String(repeating: "2", count: 40)
 
 private func job(_ id: Int, _ name: String, stage: String = "test", status: String = "failed", reason: String? = "script_failure", ref: String = "main",

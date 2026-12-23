@@ -290,6 +290,8 @@ Done so far, written anew (Siri+ isn't on this Mac): module `Calls` transcribes 
 
 ## Stage 5 — Automations and the feed (2 weeks)
 
+- [x] Unattended runs (2026-12-23). Scheduled runs, Run Now and Shortcuts use Auto for the automation turn in a project or chat. Explicit restrictions remain in force. Each run reads the full instructions in attachment order and stops before execution if a file is missing, empty or over the limit.
+
 - Triggers: schedule and Shortcuts (commits and calendar dropped 2026-12-11).
 - Automations screen: rules, limits, run history.
 - Feed: agents' results and the approval queue; notifications only for what matters.

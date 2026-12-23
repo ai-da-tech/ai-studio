@@ -72,6 +72,18 @@ struct TrackerAccount: Sendable, Equatable {
 
 /// A file attached to a tracker's item.
 public struct TrackerAttachment: Sendable, Equatable {
+    static func names(_ value: Any?) -> [String] {
+        let files = value as? [[String: Any]] ?? []
+        return files.prefix(30).compactMap { file in
+            guard (file["file_size"] as? Int ?? file["size"] as? Int ?? 0) <= 20_000_000 else { return nil }
+            return file["filename"] as? String
+        }
+    }
+
+    static func safeName(_ name: String) -> Bool {
+        !name.isEmpty && !name.hasPrefix(".") && !name.contains("/") && !name.contains("\\")
+            && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+    }
     public let name: String
     public let data: Data
 
@@ -85,6 +97,7 @@ public struct TrackerAttachment: Sendable, Equatable {
     public static func shown(in text: String) -> [String] {
         var names: [String] = []
         for match in text.matches(of: /\[media: ([^\]\n]+)\]/) { names.append(String(match.1).trimmingCharacters(in: .whitespaces)) }
+        for match in text.matches(of: /\[\^([^\]\n]+)\]/) { names.append(String(match.1)) }
         for match in text.matches(of: /!([^!|\n\s][^!|\n]*\.[A-Za-z0-9]{2,5})(?:\|[^!\n]*)?!/) { names.append(String(match.1)) }
         var seen = Set<String>()
         return names.filter { !$0.isEmpty && seen.insert($0).inserted }
@@ -246,10 +259,9 @@ extension TaskSourceReport {
 }
 
 extension TaskSourceSync {
-    /// Puts the files an open item's description and comments show into the task's folder, once: an item is asked
-    /// for its attachments only while a picture it shows is missing there. A tracker that won't give them is left be.
+    /// Include files listed only on the issue, as well as media in its description and comments.
     static func syncAttachments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-                                folder: @Sendable (UUID) -> URL) async {
+                                listed: [String: [String]], folder: @Sendable (UUID) -> URL) async {
         guard let open = try? tasks.tasks(from: source.id, in: project) else { return }
         let manager = FileManager.default
         for (reference, task) in open where task.status != .done {
@@ -257,14 +269,13 @@ extension TaskSourceSync {
             for entry in (try? tasks.entries(of: task.id)) ?? [] {
                 if case .trackerComment(_, _, let body) = entry.kind { text += "\n" + body }
             }
-            let shown = TrackerAttachment.shown(in: text)
+            let shown = Set((TrackerAttachment.shown(in: text) + (listed[reference] ?? [])).filter(TrackerAttachment.safeName))
             let place = folder(task.id)
             guard shown.contains(where: { !manager.fileExists(atPath: place.appending(path: $0).path(percentEncoded: false)) }),
                   let files = try? await reader.attachments(of: reference) else { continue }
             try? manager.createDirectory(at: place, withIntermediateDirectories: true)
-            for file in files where shown.contains(file.name) {
-                let target = place.appending(path: file.name.replacingOccurrences(of: "/", with: "-"))
-                if !manager.fileExists(atPath: target.path(percentEncoded: false)) { try? file.data.write(to: target) }
+            for file in files where shown.contains(file.name) && file.data.count <= 20_000_000 {
+                try? file.data.write(to: place.appending(path: file.name), options: .withoutOverwriting)
             }
         }
     }
@@ -422,6 +433,7 @@ extension JiraIssues {
         var files: [TrackerAttachment] = []
         for attachment in listed.prefix(30) {
             guard let name = attachment["filename"] as? String, let content = attachment["content"] as? String, let url = URL(string: content),
+                  url.scheme == site.scheme, url.host() == site.host(), url.port == site.port,
                   (attachment["size"] as? Int ?? 0) <= 20_000_000 else { continue }
             files.append(TrackerAttachment(name: name, data: try await client.download(url)))
         }

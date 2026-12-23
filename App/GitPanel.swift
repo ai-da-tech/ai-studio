@@ -47,6 +47,7 @@ struct GitPanel: View {
             await git.refresh()
             await git.refreshSummaries()
         }
+        .task(id: git.localRoot) { await git.observeLocalHead() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             changes.refresh()
             Task {

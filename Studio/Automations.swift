@@ -9,7 +9,7 @@ import Store
 import UserNotifications
 
 /// The automations — scenarios on a schedule — and their runs: checked every minute while AI Studio is open, each
-/// run started in the plan mode as a task in its project (or a chat), its answer shown in the Feed.
+/// run started as a task in its project (or a chat), its answer shown in the Feed.
 @MainActor
 @Observable
 final class Automations {
@@ -88,7 +88,7 @@ final class Automations {
         run(automation, reason: String(localized: "From Shortcuts"))
     }
 
-    /// Starts the scenario in the plan mode, so it only looks: a task in its project, or a chat. `scheduled`:
+    /// Starts the scenario as a task in its project, or a chat. `scheduled`:
     /// started by its time, not the user; then it waits while its last task is still open.
     private func run(_ automation: Automation, reason: String, scheduled: Bool = false) {
         let runID = UUID()
@@ -99,9 +99,16 @@ final class Automations {
            }) {
             return
         }
-        // The attached files as they are now: a runbook edited since is read as edited.
-        let question = automation.promptWithFiles() + "\n\n" + Self.when(last: automation.lastRunAt)
         var record = AutomationRun(id: runID, automationID: automation.id, outcome: .started, reason: reason)
+        let request: (question: String, report: URL?)
+        do {
+            request = try AutomationTurn.prepare(automation, now: record.startedAt)
+        } catch {
+            record.outcome = .failed
+            record.error = error.localizedDescription
+            perform { try $0.record(record) }
+            return
+        }
         let title = "\(automation.name) · \(Date.now.formatted(date: .abbreviated, time: .shortened))"
         if let projectID = automation.projectID {
             guard let project = projects.project(projectID) else {
@@ -126,8 +133,8 @@ final class Automations {
             record.taskID = task.id
             perform { try $0.record(record) }
             workspace.automationTurns.insert(task.id)
-            // A task's run can flag its answer for the user (`flag_for_user`); a chat's has nowhere to wait.
-            workspace.handOff(task, to: agent, note: question + " " + AutomationTurn.flagRule, mode: .plan)
+            workspace.session(for: task).automationReport = request.report
+            workspace.handOff(task, to: agent, note: request.question, automation: true)
         } else {
             guard ChatList.agents.contains(where: { $0.id == automation.agentID }) else {
                 record.outcome = .failed
@@ -135,7 +142,7 @@ final class Automations {
                 perform { try $0.record(record) }
                 return
             }
-            let chat = chats.start(title: title, agentID: automation.agentID, question: question, mode: .plan)
+            let chat = chats.startAutomation(title: title, agentID: automation.agentID, question: request.question, report: request.report)
             record.chatID = chat?.id
             if chat == nil {
                 record.outcome = .failed
@@ -143,13 +150,6 @@ final class Automations {
             }
             perform { try $0.record(record) }
         }
-    }
-
-    /// What "now" and "since last time" are, for a scenario asking what changed.
-    static func when(last: Date?, now: Date = .now) -> String {
-        var line = "It is now \(now.formatted(date: .complete, time: .shortened))."
-        if let last { line += " This scenario last ran \(last.formatted(date: .complete, time: .shortened)); \"since then\" means since that time." }
-        return line + " Only look — change nothing — and answer briefly in the user's language; say plainly when there is nothing new."
     }
 
     // MARK: The feed

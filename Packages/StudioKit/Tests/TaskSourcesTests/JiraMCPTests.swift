@@ -12,6 +12,53 @@ private func project(_ database: StudioDatabase) throws -> Project {
 }
 
 @Suite struct JiraMCPTests {
+    @Test(.enabled(if: AtlassianMCP.installed() != nil)) func installedServerReadsXMLFromStandIn() async throws {
+        let jira = try await JiraStandIn.start()
+        defer { jira.stop() }
+        let site = try #require(URL(string: "http://127.0.0.1:\(jira.port)"))
+        let connection = AtlassianMCP.connection(executable: try #require(AtlassianMCP.installed()), site: site,
+                                                 email: "me@example.com", token: "test")
+        try await connection.connect()
+        defer { Task { await connection.stop() } }
+        let result = try await connection.call("jira_download_attachments", arguments: .object(["issue_key": .string("OPS-4")]))
+        #expect(!result.isError)
+        #expect(result.content.contains("config.xml"))
+        #expect(result.content.contains("<config>test</config>"))
+    }
+
+    @Test func syncIncludesUnmentionedFilesWithoutOverwritingLocalCopies() async throws {
+        let database = try StudioDatabase()
+        let owner = try project(database)
+        let site = "https://acme.atlassian.net"
+        let source = TaskSourceConfig(kind: .jira(site: site, email: "me@acme.com", jql: "project = OPS"))
+        let downloads = Mutex(0)
+        let reader = JiraMCPIssues(site: URL(string: site)!, jql: "project = OPS", call: { tool, args in
+            guard tool == "jira_search" else { return ToolResult("{}") }
+            #expect(args.objectValue?["fields"]?.stringValue?.contains("attachment") == true)
+            return ToolResult(#"{"issues":[{"key":"OPS-4","summary":"Files","attachments":[{"filename":"data.xml"},{"filename":"raw.bin"},{"filename":"../escape"}]}]}"#)
+        }, files: { tool, args in
+            #expect(tool == "jira_download_attachments" && args.objectValue?["issue_key"]?.stringValue == "OPS-4")
+            downloads.withLock { $0 += 1 }
+            return [.init(name: "data.xml", mimeType: "application/xml", data: Data("<root/>".utf8)),
+                    .init(name: "raw.bin", mimeType: nil, data: Data([0, 255])),
+                    .init(name: "../escape", mimeType: nil, data: Data([1]))]
+        })
+        let result = try await TaskSourceSync.sync(with: reader, source: source, project: owner.id, tasks: database.tasks)
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "files")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([42]).write(to: folder.appending(path: "raw.bin"))
+        for _ in 0..<2 {
+            await TaskSourceSync.syncAttachments(with: reader, source: source, project: owner.id, tasks: database.tasks,
+                                                  listed: result.attachmentNames, folder: { _ in folder })
+        }
+        #expect(downloads.withLock { $0 } == 1)
+        #expect(try Data(contentsOf: folder.appending(path: "data.xml")) == Data("<root/>".utf8))
+        #expect(try Data(contentsOf: folder.appending(path: "raw.bin")) == Data([42]))
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "escape").path))
+    }
+
     @Test func manualRefreshRestoresDeletedJiraCardsWithoutHandingThemOff() async throws {
         let database = try StudioDatabase()
         let owner = try project(database)
@@ -144,7 +191,9 @@ private final class JiraStandIn: Sendable {
         }
         listener.stateUpdateHandler = { state in
             switch state {
-            case .ready: ready.withLock { $0?.resume(returning: listener.port?.rawValue ?? 0); $0 = nil }
+            case .ready:
+                log.port.withLock { $0 = listener.port?.rawValue ?? 0 }
+                ready.withLock { $0?.resume(returning: listener.port?.rawValue ?? 0); $0 = nil }
             case .failed(let error): ready.withLock { $0?.resume(throwing: error); $0 = nil }
             default: break
             }
@@ -158,6 +207,7 @@ private final class JiraStandIn: Sendable {
 
     /// What the handler records, shared with the stand-in.
     final class Log: Sendable {
+        let port = Mutex<UInt16>(0)
         let paths = Mutex<[String]>([])
     }
 
@@ -183,6 +233,10 @@ private final class JiraStandIn: Sendable {
             log.paths.withLock { $0.append("\(parts.first ?? "") \(path)") }
             let method = parts.first.map(String.init) ?? ""
             let body = switch (method, path) {
+            case ("GET", "/rest/api/3/issue/OPS-4"):
+                #"{"fields":{"attachment":[{"id":"7","filename":"config.xml","mimeType":"application/xml","content":"http://127.0.0.1:\#(log.port.withLock { $0 })/files/7"}]}}"#
+            case ("GET", "/files/7"):
+                "<config>test</config>"
             case ("POST", "/rest/api/3/search/jql"):
                 #"{"issues":[{"key":"OPS-4","self":"x","fields":{"summary":"Rotate keys","description":"Every 90 days.","status":{"name":"In Progress","statusCategory":{"name":"In Progress","colorName":"yellow"}}}}]}"#
             case ("GET", "/rest/api/3/issue/OPS-4/transitions"):

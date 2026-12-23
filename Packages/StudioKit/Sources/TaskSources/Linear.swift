@@ -97,7 +97,7 @@ struct JiraIssues: ItemReader {
         }
     }
 
-    private static let fields = "summary,description,status,assignee"
+    static let fields = "summary,description,status,assignee,attachment"
 
     static func siteURL(_ site: String) throws -> URL {
         guard let url = URL(string: site.hasPrefix("http") ? site : "https://" + site), url.host() != nil else {
@@ -165,10 +165,12 @@ struct JiraIssues: ItemReader {
         let description = Self.plainText(fields["description"]).trimmingCharacters(in: .whitespacesAndNewlines)
         let status = fields["status"] as? [String: Any]
         let category = (status?["statusCategory"] as? [String: Any])?["key"] as? String
-        return SourceItem(reference: key, title: summary,
+        var item = SourceItem(reference: key, title: summary,
                           details: Self.details(description, key: key, url: url),
                           url: url, isOpen: category != "done", state: status?["name"] as? String,
                           phase: category.flatMap { ["new": .toDo, "indeterminate": .inProgress, "done": .done][$0] })
+        item.attachmentNames = TrackerAttachment.names(fields["attachment"])
+        return item
     }
 
     /// A task's details for an issue: its description, then the issue's key and page.

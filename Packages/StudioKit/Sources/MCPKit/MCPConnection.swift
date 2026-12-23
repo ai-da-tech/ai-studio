@@ -91,10 +91,17 @@ public actor MCPConnection {
     /// Calls a tool and returns its content as text for the model.
     public func call(_ name: String, arguments: JSONValue) async throws -> ToolResult {
         let values = try MCPValues.mcp(from: arguments)
-        guard case .object(let fields)? = Optional(values) else {
+        guard case .object(var fields) = values else {
             throw MCPConnectionError.badArguments
         }
+        let attachments = MCPValues.isAttachmentTool(name)
+        let uri = attachments ? fields.removeValue(forKey: "attachment_uri")?.stringValue : nil
+        let offset = attachments ? fields.removeValue(forKey: "attachment_offset")?.intValue ?? 0 : 0
+        guard offset >= 0, offset == 0 || uri != nil else { throw MCPConnectionError.badArguments }
         let result = try await client.callTool(name: name, arguments: fields)
+        if attachments, result.isError != true {
+            return MCPValues.attachments(result.content, uri: uri, offset: offset)
+        }
         return ToolResult(MCPValues.text(of: result.content), isError: result.isError ?? false)
     }
 

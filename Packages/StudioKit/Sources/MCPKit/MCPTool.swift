@@ -16,10 +16,17 @@ public struct MCPTool: AgentKit.Tool {
         self.server = server
         self.connection = connection
         let about = [tool.title, tool.description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
+        var schema = (try? MCPValues.json(from: tool.inputSchema))?.objectValue ?? ["type": .string("object")]
+        if MCPValues.isAttachmentTool(tool.name) {
+            var properties = schema["properties"]?.objectValue ?? [:]
+            properties["attachment_uri"] = .object(["type": .string("string"), "description": .string("Exact URI from a previous result. Return only this file, including binary data as base64.")])
+            properties["attachment_offset"] = .object(["type": .string("integer"), "minimum": .number(0), "description": .string("Continue the selected file at the character offset returned by the previous call.")])
+            schema["properties"] = .object(properties)
+        }
         spec = ToolSpec(
             name: name,
             description: "[\(server)] " + (about.isEmpty ? tool.name : about),
-            inputSchema: (try? MCPValues.json(from: tool.inputSchema)) ?? .object(["type": .string("object")]),
+            inputSchema: .object(schema),
             risk: Self.readsOnly(tool.name, on: connection.config) ? .read : Self.risk(of: tool.annotations)
         )
     }
@@ -82,7 +89,7 @@ enum MCPValues {
                 guard let bytes = Data(base64Encoded: data) else { return nil }
                 return MCPFile(name: name(meta: meta, uri: nil) ?? "image-\(index + 1)", mimeType: mimeType, data: bytes)
             case .resource(let resource, _, let meta):
-                guard let blob = resource.blob, let bytes = Data(base64Encoded: blob) else { return nil }
+                guard let bytes = resource.text.map({ Data($0.utf8) }) ?? resource.blob.flatMap({ Data(base64Encoded: $0) }) else { return nil }
                 return MCPFile(name: name(meta: resource._meta ?? meta, uri: resource.uri) ?? "file-\(index + 1)", mimeType: resource.mimeType, data: bytes)
             default:
                 return nil

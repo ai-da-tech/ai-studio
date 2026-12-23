@@ -77,6 +77,11 @@ public struct RunTranscript: Sendable, Equatable {
 
     public init() {}
 
+    /// Replace a delivery marker with the verified local report, preserving tool steps and their timing.
+    public mutating func setFinalAnswer(_ answer: String) {
+        text = answer
+    }
+
     /// True while the agent works and has not answered yet: no tool runs and no text has come.
     public var isThinking: Bool {
         !isFinished && text.isEmpty && !steps.contains { $0.state == .running }

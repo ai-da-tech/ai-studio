@@ -71,8 +71,27 @@ private struct FeedRow: View {
     let automation: Automation?
     let result: Automations.Result
     let open: () -> Void
+    @State private var expanded = false
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            summary
+            if run.error == nil, let answer = result.answer, !answer.isEmpty {
+                Button {
+                    expanded.toggle()
+                } label: {
+                    Label(expanded ? String(localized: "Collapse") : String(localized: "Expand"),
+                          systemImage: expanded ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(.borderless)
+                if expanded {
+                    MarkdownText(text: answer, font: .callout)
+                }
+            }
+        }
+    }
+
+    private var summary: some View {
         Button(action: open) {
             HStack(alignment: .top, spacing: 12) {
                 AgentAvatar(agentID: automation?.agentID ?? "default", size: 28)
@@ -93,7 +112,7 @@ private struct FeedRow: View {
                     .foregroundStyle(.secondary)
                     if let error = run.error {
                         Text(verbatim: error).font(.callout).foregroundStyle(StudioColor.failure)
-                    } else if let answer = result.answer, !answer.isEmpty {
+                    } else if !expanded, let answer = result.answer, !answer.isEmpty {
                         // Agents answer in Markdown: `code`, **bold** and links show as such, not as their marks.
                         Text((try? AttributedString(markdown: answer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(answer))
                             .font(.callout)
@@ -350,7 +369,7 @@ struct AutomationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Automation", subtitle: "A scenario an agent runs on its own, only looking; its answer lands in the Feed")
+            SheetHeader(title: "Automation", subtitle: "The agent runs the scenario in Auto. Results appear in the Feed.")
             Divider()
             Form {
                 Section {
@@ -457,9 +476,9 @@ struct AutomationSheet: View {
                     Button { attaching = true } label: { Label("Attach a File…", systemImage: "paperclip") }
                         .buttonStyle(.borderless)
                 } header: {
-                    Text("What to look at")
+                    Text("Instructions")
                 } footer: {
-                    Text("The agent works in the plan mode: it reads with its tools — the project’s code, trackers, clusters, databases — and changes nothing. It is told when the scenario last ran, so “since then” means something. Attached files — Markdown or other text, dropped here too — are read at each run, as they are then.")
+                    Text("Auto runs tools without asking, including edits and external actions. Explicit approval requirements block the action. Describe the steps and output format here or attach a trusted Markdown or text file. Each run reads the files again.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .dropDestination(for: URL.self) { urls, _ in return attach(urls) }
@@ -477,7 +496,7 @@ struct AutomationSheet: View {
                 Button("Save") { finish(automation) }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!agentIDs.contains(automation.agentID) || automation.name.trimmingCharacters(in: .whitespaces).isEmpty || automation.prompt.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(!agentIDs.contains(automation.agentID) || automation.name.trimmingCharacters(in: .whitespaces).isEmpty || !automation.hasInstructions)
             }
             .padding(16)
         }

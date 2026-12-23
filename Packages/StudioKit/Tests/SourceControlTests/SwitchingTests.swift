@@ -68,6 +68,35 @@ private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -
 
 @MainActor
 @Suite struct SwitchingTests {
+    @Test func historyAndCheckoutInLinkedWorktrees() async throws {
+        let main = try await repository("history", branch: "feat/messenger-ai-2212")
+        let linked = main + "-linked"
+        defer {
+            try? FileManager.default.removeItem(atPath: linked)
+            try? FileManager.default.removeItem(atPath: main)
+        }
+        _ = try await sh("git worktree add -q -b feat/RD-559 '\(linked)'", in: main)
+        let git = ProjectGit()
+        git.configure(host: LocalHost(), roots: [main, linked])
+        git.logScope = .branch("feat/RD-559")
+        #expect(await eventually { git.previewedBranch?.worktree?.hasSuffix("-linked") == true })
+        #expect(git.state.branch == "feat/messenger-ai-2212")
+        git.root = linked
+        #expect(await eventually { git.state.branch == "feat/RD-559" })
+        git.logScope = .branch("feat/RD-559")
+        #expect(git.previewedBranch == nil)
+        let watcher = Task { await git.observeLocalHead() }
+        defer { watcher.cancel() }
+        try await Task.sleep(for: .milliseconds(500))
+        _ = try await sh("git switch -q -c another", in: linked)
+        #expect(await eventually {
+            git.state.branch == "another" && git.branches.first(where: \.isCurrent)?.name == "another"
+                && git.summaries[linked]?.branch == "another"
+        })
+        #expect(git.previewedBranch?.name == "feat/RD-559")
+        #expect(git.previewedBranch?.worktree == nil)
+    }
+
     /// Another repository picked while the last one's read is under way: the last one's branches, state and log never
     /// show over it, then or when its read ends (@architect, 2026-12-15).
     @Test func aRepositoryPickedKeepsTheLastOnesReadOut() async throws {

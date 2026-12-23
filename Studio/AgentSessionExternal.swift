@@ -756,6 +756,9 @@ extension AgentSession {
         guard rule != .inherit else { return nil }
         if case .refuse(let reason) = mode.verdict(for: call, spec: spec) { return .refuse(reason) }
         guard rule != .deny else { return .refuse("This action is blocked by the agent’s settings.") }
+        if isAutomationTurn {
+            return .refuse("This action requires explicit approval in the agent’s settings. Report it as blocked for this unattended run.")
+        }
         let once = ToolSpec(name: spec.name, description: spec.description, inputSchema: spec.inputSchema,
                             risk: spec.risk, alwaysAsks: true)
         return await withCheckedContinuation { continuation in

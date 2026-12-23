@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 /// A scenario an agent runs on a schedule — a morning summary of what the user cares about, in their words — or
-/// when Shortcuts runs it. It only looks: each run's answer lands in the Feed.
+/// when Shortcuts runs it. Each run's answer lands in the Feed.
 public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public enum Trigger: Hashable, Sendable, Codable {
         /// At a time of day, on some weekdays (1 = Sunday … 7 = Saturday, as `Calendar` counts); every day when empty.
@@ -94,21 +94,36 @@ extension Automation {
     /// The most of a file that goes with the prompt.
     public static let attachmentLimit = 200_000
 
-    /// The prompt with the attached files' text after it, each under its name, as read now; a file that can't be read
-    /// is said to be missing, so the agent and the Feed know.
-    public func promptWithFiles(reading read: (String) -> String? = Self.readText) -> String {
-        guard !files.isEmpty else { return prompt }
-        var text = prompt
-        for path in files {
-            let name = (path as NSString).lastPathComponent
-            if let content = read(path) {
-                let cut = content.count > Self.attachmentLimit ? String(content.prefix(Self.attachmentLimit)) + "\n[…cut]" : content
-                text += "\n\n--- \(name) ---\n\(cut)"
-            } else {
-                text += "\n\n--- \(name) ---\n[" + String(localized: "The file \(path) couldn’t be read: it may have been moved or deleted.") + "]"
+    public var hasInstructions: Bool {
+        !files.isEmpty || !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public enum InstructionError: LocalizedError, Equatable {
+        case missing, unreadable(String), empty(String), tooLong(String)
+
+        public var errorDescription: String? {
+            switch self {
+            case .missing: String(localized: "Add an automation description or attach instructions.")
+            case .unreadable(let path): String(localized: "The file \(path) couldn’t be read: it may have been moved or deleted.")
+            case .empty(let path): String(localized: "The automation file is empty: \(path)")
+            case .tooLong(let path): String(localized: "The automation file exceeds \(Automation.attachmentLimit) characters: \(path)")
             }
         }
-        return text
+    }
+
+    /// Read one complete snapshot in attachment order. A partial runbook may omit required steps or constraints.
+    public func promptWithFiles(reading read: (String) -> String? = Self.readText) throws -> String {
+        guard hasInstructions else { throw InstructionError.missing }
+        var sections: [String] = []
+        if !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { sections.append("Description\n" + prompt) }
+        for path in files {
+            let name = (path as NSString).lastPathComponent
+            guard let content = read(path) else { throw InstructionError.unreadable(path) }
+            guard !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw InstructionError.empty(path) }
+            guard content.count <= Self.attachmentLimit else { throw InstructionError.tooLong(path) }
+            sections.append("--- \(name) ---\n\(content)")
+        }
+        return sections.joined(separator: "\n\n")
     }
 
     public static func readText(_ path: String) -> String? {
