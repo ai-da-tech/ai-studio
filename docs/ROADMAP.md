@@ -413,7 +413,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 
 - [x] Use the same cache preference in the task header, participation panel and project report. Offer monthly and rolling periods.
 - [x] Read a task tree in one recursive query, count answers in SQLite and surface report failures.
-- [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Use the same root tasks and retention settings for sidebar counts and the board, independent of selection.
+- [x] Save Kanban searches and grouping per project. Search titles, issue keys and agent handles. Hide done roots from sidebar groups and counts while keeping their cards on the board according to its retention settings.
 - [x] Open Mission Control from the command palette to inspect open projects, source errors, active sessions, recent tool output, usage and engine logs.
 - [x] Pause and reorder queued messages, enforce a per-task limit before new turns and interrupt repeated identical tool failures.
 - [x] Bind container operations to the chosen built-in engine. Show CPU, memory and navigable Compose service dependencies for a selected project.

@@ -31,6 +31,11 @@ public enum KanbanSettings {
         tasks.filter { isShown($0, keepsDoneDays: keepsDoneDays, now: now) && visible($0) }
     }
 
+    /// Filter before grouping so counts and sections reflect only open roots. Children keep their own status.
+    public static func sidebarRoots(_ roots: [ProjectTask], matchesTracker: (ProjectTask) -> Bool) -> [ProjectTask] {
+        roots.filter { $0.status != .done && matchesTracker($0) }
+    }
+
     /// Highlight the task itself unless a collapsed ancestor hides it.
     public static func sidebarSelection(_ task: ProjectTask, expanded: Set<UUID>,
                                         lookup: (UUID) -> ProjectTask?) -> UUID {

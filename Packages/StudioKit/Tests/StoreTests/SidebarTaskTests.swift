@@ -19,6 +19,27 @@ import Testing
     }
 }
 
+@Test func sidebarHidesDoneRootsButKeepsTheirCardsAndAllowsReopening() {
+    var root = ProjectTask(projectID: UUID(), title: "Goal", status: .done)
+    let child = ProjectTask(projectID: root.projectID, title: "Child", status: .done, parentID: root.id)
+    let other = ProjectTask(projectID: root.projectID, title: "Other tracker")
+    func board() -> [ProjectTask] {
+        KanbanSettings.boardRoots([root, child, other], keepsDoneDays: 0) { _ in true }
+    }
+    func sidebar() -> [ProjectTask] {
+        KanbanSettings.sidebarRoots(board()) { $0.id != other.id }
+    }
+    #expect(board().map(\.id) == [root.id, other.id])
+    #expect(sidebar().isEmpty)
+    root.status = .queued
+    #expect(sidebar().map(\.id) == [root.id])
+    let rows = KanbanSettings.rows(sidebar(), expanded: [root.id]) { $0 == root.id ? [child] : [] }
+    #expect(rows.map(\.task.id) == [root.id, child.id])
+    root.status = .done
+    #expect(sidebar().isEmpty)
+    #expect(board().first?.status == .done)
+}
+
 @Test func sidebarSelectionOnlyMovesUpWhenCollapsed() {
     let root = ProjectTask(projectID: UUID(), title: "Root")
     let middle = ProjectTask(projectID: root.projectID, title: "Group", parentID: root.id)

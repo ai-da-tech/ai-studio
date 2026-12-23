@@ -747,7 +747,6 @@ private struct Sidebar: View {
 private struct ProjectTaskRows: View {
     let workspace: TaskWorkspace
     @Binding var expanded: Set<UUID>
-    @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 
     /// Top tasks by tracker — Jira, GitLab, AI Studio's own — newest first, each followed by its subtasks and theirs,
     /// indented by depth.
@@ -758,7 +757,7 @@ private struct ProjectTaskRows: View {
 
     var body: some View {
         let activity = workspace.branchActivity
-        let roots = workspace.boardRoots(keepsDoneDays: keepsDoneDays).filter { workspace.matchesTracker($0) }
+        let roots = KanbanSettings.sidebarRoots(workspace.boardRoots(keepsDoneDays: 0)) { workspace.matchesTracker($0) }
         let groups = groups(roots)
         ForEach(groups, id: \.tracker) { group in
             if groups.count > 1 {
