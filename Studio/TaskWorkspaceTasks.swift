@@ -585,6 +585,10 @@ extension TaskWorkspace {
         mcp.connectIfNeeded()
         session.prepareTools = { [weak self] in await self?.mcp.ready() }
         session.projectToolRevision = { [weak self] in self?.mcp.revision }
+        session.serverToolNames = { [weak self] in
+            guard let hub = self?.hub else { return [] }
+            return ServersModel().servers(projects: hub.projects()).map(\.name)
+        }
         session.extraTools = { [weak self, weak session] agent in
             guard let self else { return [] }
             // The lead runs a goal with its task tools as well; everyone gets the task's diff and the project's MCP servers.

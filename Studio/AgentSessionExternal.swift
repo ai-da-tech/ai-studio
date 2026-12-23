@@ -102,7 +102,9 @@ extension AgentSession {
                 if externalAgentID != self.agent.id { closeExternal() }
                 // Some clients read tools/list only at launch. Keep the saved conversation, but
                 // reconnect its program between turns when the project's MCP permissions change.
-                if external != nil, bridgedRevision != projectToolRevision() { closeExternal() }
+                if external != nil, bridgedRevision != projectToolRevision() || bridgedServers != serverToolNames() {
+                    closeExternal()
+                }
                 await checkpoint()
                 if let size = await largeFinishedSession() {
                     // A new session for this turn, the task's history going with its first message.

@@ -43,17 +43,41 @@ final class ServerJobs {
 
     private func host(of job: ServerJob) -> SSHHost { SSHHost(host: job.server, login: job.login, vault: KeychainVault()) }
 
-    /// Puts the job on its server to start at its time. Nil when it is there; else why it isn't.
-    func schedule(_ job: ServerJob) async -> String? {
+    func inspectRelease(_ draft: ServerJob) async throws -> ServerJob {
+        let prepared = try await GitLabReleases.prepare(draft, on: host(of: draft))
+        try await verify(prepared) { _ in }
+        var summary = prepared
+        summary.deploy = ""
+        return summary
+    }
+
+    func verify(_ job: ServerJob, report: (JobPreflight) -> Void) async throws {
+        let result = try await UnattendedJobs.preflight(job.unattended, access: job.preflight, on: host(of: job))
+        report(result)
+        if let failed = result.failed { throw HostFailure(String(localized: "Preflight failed: \(failed.title)")) }
+    }
+
+    func schedule(_ job: ServerJob, report onCheck: @MainActor @Sendable (JobPreflight) -> Void = { _ in }) async -> String? {
         guard let store else { return String(localized: "The server job store is unavailable.") }
         guard busy.insert(job.id).inserted else { return String(localized: "This job is busy.") }
         var job = job
         defer { busy.remove(job.id) }
         do {
+            if job.timing == .immediate { job.runAt = .now }
+            job = try await GitLabReleases.prepare(job, on: host(of: job))
+            try await verify(job, report: onCheck)
+            let execution = job.unattended
+            if job.release != nil { job.deploy = "" }
             try store.reserve(job)
+            return await install(execution, job: job, store: store)
         } catch { return error.localizedDescription }
+    }
+
+    private func install(_ execution: UnattendedJob, job original: ServerJob, store: ServerJobStore) async -> String? {
+        var job = original
         do {
-            let scheduler = try await UnattendedJobs.install(job.unattended, on: host(of: job))
+            let allowed = job.release == nil ? Set(JobScheduler.allCases) : GitLabReleases.schedulers
+            let scheduler = try await UnattendedJobs.install(execution, on: host(of: job), allowed: allowed)
             job.scheduler = scheduler.rawValue
             job.state = UnattendedJobState.scheduled.rawValue
             job.startedAt = nil
@@ -113,7 +137,8 @@ final class ServerJobs {
         }
         job.checkedAt = .now
         do { try store?.save(job) } catch { report(error); return }
-        if let state = job.jobState, state.isFinal, before?.isFinal != true, state != .cancelled {
+        if let state = job.jobState, state.isFinal, state != .cancelled,
+           before?.isFinal != true || (job.repeats && job.finishedAt != original.finishedAt) {
             Notifier.post(title: job.name, body: "\(job.server): \(state.sentence)", needsYou: state != .succeeded)
         }
     }
@@ -150,22 +175,29 @@ extension ServerJob {
     var canCheck: Bool { scheduler != nil || state == "scheduling" || (jobState != nil && !isOver) }
 
     var unattended: UnattendedJob {
-        UnattendedJob(id: id, name: name, folder: folder, runAt: runAt, deploy: deploy, check: check, rollback: rollback,
+        var result = UnattendedJob(id: id, name: name, folder: folder, runAt: runAt, deploy: deploy, check: check, rollback: rollback,
                       checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes)
+        result.isRelease = release != nil
+        result.timing = timing
+        return result
     }
 
     /// Nil for a job not on its server yet.
     var jobState: UnattendedJobState? { UnattendedJobState(rawValue: state) }
     var jobScheduler: JobScheduler? { scheduler.flatMap(JobScheduler.init(rawValue:)) }
     /// Nothing more will happen to it on the server.
-    var isOver: Bool { jobState?.isFinal ?? false }
+    var repeats: Bool { timing?.repeats == true }
+    var isOver: Bool { repeats ? jobState == .cancelled || jobState == .missed : jobState?.isFinal ?? false }
 
     /// The same commands for another time: tomorrow at the same hour, not on any server yet.
     func again(now: Date = .now) -> ServerJob {
         var next = Calendar.current.date(bySettingHour: Calendar.current.component(.hour, from: runAt), minute: Calendar.current.component(.minute, from: runAt), second: 0, of: now) ?? now
         if next <= now { next = Calendar.current.date(byAdding: .day, value: 1, to: next) ?? next }
-        return ServerJob(name: name, projectID: projectID, server: server, login: login, folder: folder, runAt: next, deploy: deploy, check: check,
-                         rollback: rollback, checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes)
+        var copy = ServerJob(name: name, projectID: projectID, server: server, login: login, folder: folder, runAt: next, deploy: deploy, check: check,
+                         rollback: rollback, checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes, preflight: preflight)
+        if let release { copy.release = GitLabRelease(profile: release.profile) }
+        copy.timing = timing
+        return copy
     }
 }
 
@@ -175,9 +207,10 @@ extension UnattendedJobState {
         case .scheduled: String(localized: "Scheduled")
         case .running: String(localized: "Running")
         case .rollingBack: String(localized: "Rolling back")
-        case .succeeded: String(localized: "Deployed")
+        case .succeeded: String(localized: "Completed")
         case .rolledBack: String(localized: "Rolled back")
         case .rollbackFailed: String(localized: "Rollback failed")
+        case .needsAttention: String(localized: "Needs attention")
         case .failed: String(localized: "Failed")
         case .cancelled: String(localized: "Cancelled")
         case .missed: String(localized: "Didn’t start")
@@ -190,10 +223,11 @@ extension UnattendedJobState {
         case .scheduled: String(localized: "waits for its time.")
         case .running: String(localized: "is running.")
         case .rollingBack: String(localized: "failed and is going back to the last version.")
-        case .succeeded: String(localized: "deployed, and the check passed.")
+        case .succeeded: String(localized: "completed the job successfully.")
         case .rolledBack: String(localized: "failed; the last version is back and passes the check.")
         case .rollbackFailed: String(localized: "failed, and so did going back: the server needs you.")
-        case .failed: String(localized: "failed; there was no way back given.")
+        case .failed: String(localized: "failed. See the server log.")
+        case .needsAttention: String(localized: "needs manual verification. Check GitLab before retrying.")
         case .cancelled: String(localized: "was cancelled.")
         case .missed: String(localized: "didn’t start at its time: the server was off, or what was to start it was lost.")
         }
@@ -224,11 +258,16 @@ extension TaskWorkspace {
         let own: String? = if case .ssh(let host, _) = project.environment { host } else { nil }
         let projectID = project.id
         return [ServerJobTool(servers: entries.map(\.name), defaultServer: own) { request in
-            let job = ServerJob(name: request.name, projectID: projectID, server: request.server, login: logins[request.server] ?? nil, folder: request.folder,
-                                runAt: request.runAt, deploy: request.deploy, check: request.check, rollback: request.rollback)
+            var job = ServerJob(name: request.name, projectID: projectID, server: request.server, login: logins[request.server] ?? nil, folder: request.folder,
+                                runAt: request.runAt, deploy: request.deploy, check: request.check, rollback: request.rollback, preflight: request.preflight)
+            job.release = request.release
+            job.timing = request.timing
             if let problem = await jobs.schedule(job) { throw HostFailure(problem) }
             let how = await jobs.jobs.first { $0.id == job.id }?.jobScheduler?.note ?? ""
-            return "It is on \(request.server), to start \(request.runAt.formatted(date: .abbreviated, time: .shortened)). \(how) The outcome shows in the Feed and under the project's Automations when AI Studio is next open."
+            let access = request.release != nil ? "GitLab release verified. Pipeline creation permissions are confirmed only at launch." :
+                (request.preflight.isEmpty ? "Release permissions were not verified." : "The supplied access check passed.")
+            let when = request.timing == .immediate ? "once now" : request.timing?.calendarExpression(first: request.runAt) ?? request.runAt.formatted()
+            return "Submitted to \(request.server): \(when). \(how) \(access) Results appear in the Feed and Automations."
         }]
     }
 }

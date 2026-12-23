@@ -10,7 +10,7 @@ extension UnattendedJobState {
         case .running, .rollingBack: StudioColor.accent
         case .succeeded: StudioColor.success
         case .rolledBack: StudioColor.waiting
-        case .rollbackFailed, .failed, .missed: StudioColor.failure
+        case .rollbackFailed, .failed, .missed, .needsAttention: StudioColor.failure
         }
     }
 }
@@ -32,10 +32,18 @@ struct ServerJobCard: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: job.name).font(.body.weight(.medium))
+                    if let release = job.release, let info = release.snapshot {
+                        Text(verbatim: "\(info.project) · \(info.service) · \(info.environment) · \(info.previous) → \(release.target)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack(spacing: 4) {
                         Text(verbatim: job.server)
                         Text(verbatim: "·")
-                        Text(job.runAt, format: .dateTime.day().month().hour().minute())
+                        if let schedule = job.repeatDescription {
+                            Label { Text(verbatim: schedule) } icon: { Image(systemName: "repeat") }
+                        } else {
+                            Text(job.runAt, format: .dateTime.day().month().hour().minute())
+                        }
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -73,7 +81,7 @@ struct ServerJobCard: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.leading, 32)
-            } else if job.jobState == .scheduled, let scheduler = job.jobScheduler {
+            } else if job.jobState == .scheduled, job.timing != .immediate, let scheduler = job.jobScheduler {
                 Text(verbatim: scheduler.note)
                     .font(.caption)
                     .foregroundStyle(scheduler.survivesRestart ? AnyShapeStyle(.secondary) : AnyShapeStyle(StudioColor.waiting))
@@ -91,7 +99,9 @@ struct ServerJobCard: View {
         Button("Ask the Server Now") { Task { await jobs.check(job) } }
             .disabled(!job.canCheck || job.jobState == .cancelled)
         Divider()
-        if job.jobState == .scheduled {
+        if job.repeats && !job.isOver {
+            Button("Stop schedule") { Task { problem = await jobs.cancel(job) } }
+        } else if job.jobState == .scheduled {
             Button("Cancel on the Server") { Task { problem = await jobs.cancel(job) } }
         }
         Button("Schedule Again…") { again(job.again()) }
@@ -124,7 +134,11 @@ struct ServerJobLogSheet: View {
                     }
                     Text(verbatim: "\(job.server) · \(job.folder) · \(job.runAt.formatted(date: .abbreviated, time: .shortened))")
                         .font(.callout).foregroundStyle(.secondary)
-                    command("Deploy", job.deploy)
+                    if let release = job.release {
+                        ReleaseSummary(release: release)
+                    } else {
+                        command("Command", job.deploy)
+                    }
                     if !job.check.isEmpty { command("Check", job.check) }
                     if !job.rollback.isEmpty { command("Rollback", job.rollback) }
                     VStack(alignment: .leading, spacing: 4) {
@@ -166,9 +180,53 @@ struct ServerJobLogSheet: View {
     }
 }
 
-/// Making a server job: the server, the time and the three commands. Scheduling it puts it on the server at once.
+extension JobCheck {
+    var title: String {
+        switch self {
+        case .connection: String(localized: "SSH connection and timeout")
+        case .folder: String(localized: "Working folder (absolute path or ~/)")
+        case .storage: String(localized: "Write access to the job directory")
+        case .scheduler: String(localized: "Scheduler or background tools")
+        case .deploy: String(localized: "Deploy syntax")
+        case .check: String(localized: "Check syntax")
+        case .rollback: String(localized: "Rollback syntax")
+        case .access: String(localized: "Access check command")
+        case .time: String(localized: "Start time is in the future on the server")
+        }
+    }
+}
+
 struct ServerJobSheet: View {
     @State var job: ServerJob
+    @State private var report: JobPreflight?
+    @State private var confirming = false
+    @State private var scheduling = false
+
+    private func submit(schedule: Bool) {
+        scheduling = schedule
+        if job.preflight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            run()
+        } else {
+            confirming = true
+        }
+    }
+
+    private func run() {
+        working = true
+        problem = nil
+        report = nil
+        let draft = scheduledDraft
+        Task {
+            defer { working = false }
+            if scheduling {
+                problem = await jobs.schedule(draft) { report = $0 }
+                if problem == nil { finish() }
+            } else {
+                do { try await jobs.verify(draft) { report = $0 } }
+                catch { problem = error.localizedDescription }
+            }
+        }
+    }
     let jobs: ServerJobs
     let projects: ProjectList
     let finish: () -> Void
@@ -179,12 +237,30 @@ struct ServerJobSheet: View {
     private var servers: [ServerEntry] { ServersModel().servers(projects: projects.projects).filter { $0.name != ServerBrowser.thisMac } }
 
     private var ready: Bool {
-        !job.name.trimmingCharacters(in: .whitespaces).isEmpty && !job.server.isEmpty && !job.deploy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !job.name.trimmingCharacters(in: .whitespaces).isEmpty && !job.server.isEmpty && !job.deploy.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && validTiming
+    }
+
+    private var validTiming: Bool {
+        !job.repeats || job.timing?.next(after: .now, time: job.runAt) != nil
+    }
+
+    private var scheduledDraft: ServerJob {
+        var draft = job
+        if let next = job.timing?.next(after: .now, time: job.runAt) { draft.runAt = next }
+        return draft
     }
 
     var body: some View {
+        if job.release != nil {
+            ReleaseSheet(job: job, jobs: jobs, servers: servers, projects: projects, finish: finish)
+        } else {
+            commandForm
+        }
+    }
+
+    private var commandForm: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Server Job", subtitle: "A server runs it on its own at the time — this Mac may be off — checks it, and goes back if it failed")
+            SheetHeader(title: "Server Job", subtitle: "Run a command once or on a schedule, even while this Mac is off.")
             Divider()
             Form {
                 Section {
@@ -198,16 +274,32 @@ struct ServerJobSheet: View {
                             Text(verbatim: server.detail.map { "\(server.name) — \($0)" } ?? server.name).tag(server.name)
                         }
                     }
+                    if servers.isEmpty {
+                        Text("Add an SSH host to a project or ~/.ssh/config first.").foregroundStyle(.secondary)
+                    } else if !job.server.isEmpty {
+                        LabeledContent("SSH", value: "\(job.login?.user ?? String(localized: "Default SSH user")) @ \(job.server)")
+                    }
                     TextField("Folder", text: $job.folder, prompt: Text(verbatim: "~/deploy"))
                         .help("Where the commands run on the server; ~/ is its home")
-                    DatePicker("When", selection: $job.runAt, in: Date.now...)
+                    ServerTimingEditor(job: $job)
                 } footer: {
                     Text("The time is this Mac’s; the server starts the job at that moment by its own clock. Servers come from the Servers page: your projects’ SSH hosts and ~/.ssh/config.")
                 }
                 Section {
-                    field("Deploy", text: $job.deploy, prompt: "ansible-playbook -i prod site.yml -e version=2.4", lines: 2...6)
+                    field("Command", text: $job.deploy, prompt: "./run.sh", lines: 2...6)
                     field("Check", text: $job.check, prompt: "curl -fsS https://example.com/health", lines: 1...4)
                     field("Rollback", text: $job.rollback, prompt: "ansible-playbook -i prod site.yml -e version=2.3", lines: 1...6)
+                    field("Access check command", text: $job.preflight, prompt: "git ls-remote origin HEAD", lines: 1...4)
+                    Text("Optional. Runs once on confirmation. Use a read-only command to check permissions. Access may change before a later run.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if let report {
+                        ForEach(report.passed, id: \.rawValue) { step in
+                            Label(step.title, systemImage: "checkmark.circle").foregroundStyle(.green)
+                        }
+                        if let failed = report.failed {
+                            Label(failed.title, systemImage: "xmark.circle").foregroundStyle(StudioColor.failure)
+                        }
+                    }
                     LabeledContent("Check tries") {
                         HStack(spacing: 6) {
                             Text(verbatim: "\(job.checkTries)").monospacedDigit()
@@ -223,10 +315,21 @@ struct ServerJobSheet: View {
                 } header: {
                     Text("Commands")
                 } footer: {
-                    Text("Shell commands, run in the folder in this order: Deploy, then Check — it worked if Check ends with status 0, tried again while the service comes up. If Deploy or Check fails, Rollback runs and Check is tried again. With no Check, Deploy’s own status decides; with no Rollback, a failure is only reported. No agent runs on the server and no model key leaves this Mac — ask an agent to write these commands first, then read them here.")
+                    Text("The server runs the command, then the optional check. On failure it runs the optional rollback and checks again. Each run is independent.")
                 }
             }
             .formStyle(.grouped)
+            .disabled(working)
+            .onChange(of: job) { report = nil; problem = nil }
+            .alert("Run the access command now?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button { run() } label: {
+                    if scheduling && job.timing == .immediate { Text("Verify and run now") }
+                    else if scheduling { Text("Verify and schedule") } else { Text("Verify access") }
+                }
+            } message: {
+                Text(verbatim: "\(job.server) · \(job.folder)\n\(job.preflight)")
+            }
             Divider()
             HStack {
                 if let problem {
@@ -235,20 +338,23 @@ struct ServerJobSheet: View {
                         .foregroundStyle(StudioColor.failure)
                 } else if working {
                     ProgressView().controlSize(.small)
-                    Text("Putting it on \(job.server)…").font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: job.server).font(.caption).foregroundStyle(.secondary)
+                } else if report?.failed == nil && report != nil {
+                    if report?.passed.contains(.access) == true {
+                        Text("Checks passed").font(.caption).foregroundStyle(.green)
+                    } else {
+                        Text("Command permissions unverified").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 Button("Cancel", role: .cancel, action: finish)
                     .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
-                Button("Schedule on the Server") {
-                    working = true
-                    problem = nil
-                    Task {
-                        problem = await jobs.schedule(job)
-                        working = false
-                        if problem == nil { finish() }
-                    }
+                .disabled(working)
+                Button("Verify access") { submit(schedule: false) }
+                    .disabled(job.server.isEmpty || working || !validTiming)
+                Button { submit(schedule: true) } label: {
+                    if job.timing == .immediate { Text("Run Now") } else { Text("Schedule on the Server") }
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
@@ -256,7 +362,8 @@ struct ServerJobSheet: View {
             }
             .padding(16)
         }
-        .frame(width: 620, height: 720)
+        .interactiveDismissDisabled(working)
+        .frame(width: 720, height: 720)
     }
 
     private func field(_ title: LocalizedStringKey, text: Binding<String>, prompt: String, lines: ClosedRange<Int>) -> some View {
@@ -271,6 +378,22 @@ struct ServerJobSheet: View {
 }
 
 extension ServerJob {
+    var repeatDescription: String? {
+        guard case let .weekly(days, zone) = timing, let timeZone = TimeZone(identifier: zone) else { return nil }
+        let names = Calendar.current.shortStandaloneWeekdaySymbols
+        let labels = days.sorted().filter { (1...7).contains($0) }.map { names[$0 % 7] }
+        let daysText = labels.count == 7 ? String(localized: "Every day") : labels.joined(separator: ", ")
+        var format = Date.FormatStyle(date: .omitted, time: .shortened)
+        format.timeZone = timeZone
+        return "\(daysText) · \(runAt.formatted(format)) · \(zone)"
+    }
+
+    static func releaseDraft() -> ServerJob {
+        var job = draft(for: nil)
+        job.release = GitLabRelease()
+        return job
+    }
+
     /// A new one for tonight at 03:00 on the project's own server, if it runs on one.
     static func draft(for project: Project?, now: Date = .now) -> ServerJob {
         var at = Calendar.current.date(bySettingHour: 3, minute: 0, second: 0, of: now) ?? now

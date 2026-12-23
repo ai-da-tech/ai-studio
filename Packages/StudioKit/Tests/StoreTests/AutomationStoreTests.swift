@@ -123,6 +123,12 @@ private func date(_ text: String) -> Date {
     var job = ServerJob(name: "Release 2.0", projectID: nil, server: "staging", login: SSHLogin(user: "deploy", port: 2222), folder: "~/app",
                         runAt: date("2026-12-15 03:00"), deploy: "./deploy.sh 2.0", check: "curl -fsS localhost/health", rollback: "./deploy.sh 1.9",
                         createdAt: date("2026-12-14 12:00"))
+    job.preflight = "git ls-remote origin HEAD"
+    job.release = GitLabRelease(profile: "demo", target: "new", previous: "old")
+    try database.serverJobs.save(job)
+    #expect(try database.serverJobs.all() == [job])
+    job.release = nil
+    job.timing = .weekly(days: [1, 3, 5], zone: "Europe/Moscow")
     try database.serverJobs.save(job)
     #expect(try database.serverJobs.all() == [job])
     job.state = "rolledBack"

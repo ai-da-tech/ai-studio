@@ -20,6 +20,7 @@ extension AgentSession {
         await prepareTools()
         guard !Task.isCancelled else { return nil }
         bridgedRevision = projectToolRevision()
+        bridgedServers = serverToolNames()
         bridgeSpecs = nil
         if bridgeToken == nil {
             bridgeToken = try? ToolBridge.shared.register(.init(
@@ -48,7 +49,9 @@ extension AgentSession {
     private func listedTools() -> [ToolSpec] {
         guard let token = bridgeToken else { return [] }
         let engine = UserDefaults.standard.string(forKey: "ContainersEngine") ?? ""
-        if let bridgeSpecs, bridgeEngine == engine { return bridgeSpecs }
+        let servers = serverToolNames()
+        if let bridgeSpecs, bridgeEngine == engine, listedServers == servers { return bridgeSpecs }
+        listedServers = servers
         bridgeEngine = engine
         let specs = withObservationTracking {
             bridgedTools().map(\.spec)

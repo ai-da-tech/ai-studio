@@ -1,4 +1,5 @@
 import Foundation
+import Store
 
 /// Work a server does on its own at a set time, with this Mac off: a deploy at night. It is a script, not an agent —
 /// the models' keys stay on the Mac — of three commands the user has read: what to run, how to tell it worked, and
@@ -10,6 +11,9 @@ public struct UnattendedJob: Identifiable, Hashable, Sendable, Codable {
     public var folder: String
     public var runAt: Date
     public var deploy: String
+    public var isRelease: Bool?
+    public var timing: ServerTiming?
+    public var repeats: Bool { timing?.repeats == true }
     /// Tells whether it worked — exit status 0; empty when the deploy's own status is all there is.
     public var check: String
     /// Brings the last version back; empty when a failure is only reported.
@@ -60,6 +64,7 @@ public enum UnattendedJobState: String, Sendable, Codable {
     case rolledBack
     /// It failed, and so did going back: the server needs a person.
     case rollbackFailed
+    case needsAttention
     /// It failed and there was no way back given.
     case failed
     case cancelled
@@ -69,7 +74,7 @@ public enum UnattendedJobState: String, Sendable, Codable {
     public var isFinal: Bool {
         switch self {
         case .scheduled, .running, .rollingBack: false
-        case .succeeded, .rolledBack, .rollbackFailed, .failed, .cancelled, .missed: true
+        case .succeeded, .rolledBack, .rollbackFailed, .failed, .cancelled, .missed, .needsAttention: true
         }
     }
 }
@@ -126,8 +131,7 @@ public enum UnattendedJobs {
         # AI Studio — \(job.name.replacingOccurrences(of: "\n", with: " "))
         dir="$(cd "$(dirname "$0")" && pwd)"
         cd "$dir" || exit 1
-        # Once only, whatever starts it twice.
-        mkdir started 2>/dev/null || exit 0
+        \(startGuard(job))
         [ -f cancelled ] && exit 0
         tries=\(max(1, job.checkTries))
         wait=\(max(0, job.checkWait))
@@ -155,7 +159,19 @@ public enum UnattendedJobs {
         }
         say state running
         say startedAt "$(stamp)"
-        if step deploy deploy.sh && checked; then
+        if \(job.isRelease == true ? "true" : "false") && [ "$(date +%s)" -gt \(Int(job.runAt.timeIntervalSince1970) + 600) ]; then
+            echo "Release skipped: more than ten minutes late." >> log
+            outcome=missed
+        elif \(job.isRelease == true ? "true" : "false"); then
+            step release deploy.sh
+            case $? in
+                0) outcome=succeeded ;;
+                20) outcome=rolledBack ;;
+                21) outcome=rollbackFailed ;;
+                22) outcome=failed ;;
+                *) outcome=needsAttention ;;
+            esac
+        elif step deploy deploy.sh && checked; then
             outcome=succeeded
         elif [ -f rollback.sh ]; then
             say state rollingBack
@@ -165,6 +181,11 @@ public enum UnattendedJobs {
         fi
         say finishedAt "$(stamp)"
         say state "$outcome"
+        if \(job.repeats ? "true" : "false"); then
+            printf '%s %s\\n' "$(stamp)" "$outcome" >> history
+            tail -n 60 history > recent && mv recent history
+            exit 0
+        fi
         # What started it isn't needed again.
         if [ -f "$HOME/.config/systemd/user/\(unit(job.id)).timer" ]; then
             systemctl --user disable --now \(unit(job.id)).timer >/dev/null 2>&1
@@ -180,6 +201,21 @@ public enum UnattendedJobs {
         """
     }
 
+    static func startGuard(_ job: UnattendedJob) -> String {
+        guard case let .weekly(_, zone) = job.timing else { return "mkdir started 2>/dev/null || exit 0" }
+        return """
+        exec 9>run.lock
+        flock -n 9 || exit 0
+        [ ! -f cancelled ] || exit 0
+        [ "$(date +%s)" -ge \(Int(job.runAt.timeIntervalSince1970)) ] || exit 0
+        day=$(TZ=\(quoted(zone)) date +%F) || exit 1
+        [ "$(cat last-day 2>/dev/null)" != "$day" ] || exit 0
+        echo "$day" > last-day || exit 1
+        : > state
+        : > log
+        """
+    }
+
     /// Asks the server to start the job at its time with the surest thing it has, and says which that was.
     /// `allowed` narrows the choice, for tests.
     static func scheduling(_ job: UnattendedJob, allowed: Set<JobScheduler> = Set(JobScheduler.allCases)) -> String {
@@ -187,27 +223,39 @@ public enum UnattendedJobs {
         let unit = unit(job.id)
         let label = "tech.ai-da.studio.job.\(id)"
         let at = Int(job.runAt.timeIntervalSince1970)
-        func wants(_ scheduler: JobScheduler) -> String { allowed.contains(scheduler) ? "true" : "false" }
+        let calendar = job.timing?.calendarExpression(first: job.runAt)
+        let immediate = job.timing == .immediate
+        func wants(_ scheduler: JobScheduler) -> String {
+            let eligible = job.repeats ? scheduler == .systemd : (!immediate || scheduler == .background)
+            return eligible && allowed.contains(scheduler) ? "true" : "false"
+        }
         return """
         dir="$HOME/\(directory(job.id))"
         at=\(at)
+        \(job.repeats && calendar == nil ? "exit 1" : ":")
         chmod 700 "$dir" "$dir/job.sh"
         now=$(date +%s)
         delay=$((at - now))
+        \(immediate ? "delay=0" : ":")
+        if \(job.isRelease == true ? "true" : "false") && [ "$delay" -le 0 ]; then
+            echo state=missed > "$dir/state"
+            exit 1
+        fi
         [ "$delay" -lt 0 ] && delay=0
         done_with() { printf 'scheduler=%s\\nref=%s\\n' "$1" "$2" > "$dir/sched"; echo "scheduler=$1"; exit 0; }
 
         # systemd's timer of this user: real unit files, so a restart of the server keeps it; it needs the user's
         # services to run with nobody signed in.
         if \(wants(.systemd)) && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
-            loginctl enable-linger "$(id -un)" >/dev/null 2>&1
+            \(job.isRelease == true || job.repeats ? ":" : "loginctl enable-linger \"$(id -un)\" >/dev/null 2>&1")
             if loginctl show-user "$(id -un)" 2>/dev/null | grep -q '^Linger=yes'; then
                 units="$HOME/.config/systemd/user"
                 mkdir -p "$units"
                 when=$(date -u -d "@$at" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null)
+                \(calendar.map { "when=" + quoted($0) } ?? ":")
                 if [ -n "$when" ]; then
                     printf '[Unit]\\nDescription=AI Studio job\\n\\n[Service]\\nType=oneshot\\nExecStart=/bin/sh %s/job.sh\\nTimeoutStartSec=infinity\\n' "$dir" > "$units/\(unit).service"
-                    printf '[Unit]\\nDescription=AI Studio job\\n\\n[Timer]\\nOnCalendar=%s\\nPersistent=true\\nAccuracySec=1s\\nUnit=\(unit).service\\n\\n[Install]\\nWantedBy=timers.target\\n' "$when" > "$units/\(unit).timer"
+                    printf '[Unit]\\nDescription=AI Studio job\\n\\n[Timer]\\nOnCalendar=%s\\nPersistent=\(job.repeats ? "false" : "true")\\nAccuracySec=1s\\nUnit=\(unit).service\\n\\n[Install]\\nWantedBy=timers.target\\n' "$when" > "$units/\(unit).timer"
                     if systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable --now \(unit).timer >/dev/null 2>&1; then
                         done_with systemd \(unit).timer
                     fi
@@ -250,11 +298,11 @@ public enum UnattendedJobs {
         fi
 
         # Nothing of the server's own: a process that waits. A restart of the server before the time loses it.
-        if \(wants(.background)); then
+        if \(wants(.background)) && command -v nohup >/dev/null && command -v sleep >/dev/null && command -v sh >/dev/null; then
             if command -v setsid >/dev/null 2>&1; then
-                setsid nohup sh -c "sleep $delay; exec /bin/sh $dir/job.sh" >/dev/null 2>&1 < /dev/null &
+                setsid nohup sh -c 'sleep "$1"; exec /bin/sh "$2/job.sh"' job "$delay" "$dir" >/dev/null 2>&1 < /dev/null &
             else
-                nohup sh -c "sleep $delay; exec /bin/sh $dir/job.sh" >/dev/null 2>&1 < /dev/null &
+                nohup sh -c 'sleep "$1"; exec /bin/sh "$2/job.sh"' job "$delay" "$dir" >/dev/null 2>&1 < /dev/null &
             fi
             done_with background $!
         fi
@@ -266,6 +314,10 @@ public enum UnattendedJobs {
     /// Puts the job on the server and has it started at its time.
     @discardableResult
     public static func install(_ job: UnattendedJob, on host: any ProjectHost, allowed: Set<JobScheduler> = Set(JobScheduler.allCases)) async throws -> JobScheduler {
+        guard !(job.isRelease == true && job.timing != nil),
+              !job.repeats || job.timing?.calendarExpression(first: job.runAt) != nil else {
+            throw HostFailure("Invalid server schedule.")
+        }
         let directory = directory(job.id)
         let made = try await host.run("mkdir -p \"$HOME/\(directory)\" && cd \"$HOME/\(directory)\" && rm -rf started state log sched cancelled && pwd", in: "/", timeout: .seconds(30))
         guard made.status == 0, let path = made.output.split(separator: "\n").last.map(String.init), path.hasPrefix("/") else {
@@ -286,15 +338,15 @@ public enum UnattendedJobs {
     public static func status(of job: UnattendedJob, on host: any ProjectHost, now: Date = .now) async throws -> UnattendedJobStatus {
         let directory = directory(job.id)
         let read = try await host.run(
-            "cd \"$HOME/\(directory)\" 2>/dev/null || { echo '---GONE---'; exit 0; }; [ -f cancelled ] && echo cancelled=yes; cat sched state 2>/dev/null; echo '---LOG---'; tail -c 20000 log 2>/dev/null; true",
+            "cd \"$HOME/\(directory)\" 2>/dev/null || { echo '---GONE---'; exit 0; }; [ -f cancelled ] && echo cancelled=yes; cat sched state 2>/dev/null; echo '---LOG---'; tail -n 60 history 2>/dev/null; tail -c 20000 log 2>/dev/null; true",
             in: "/", timeout: .seconds(30), limit: 200_000
         )
         guard read.status == 0 else { throw HostFailure(read.output.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        return status(from: read.output, runAt: job.runAt, now: now)
+        return status(from: read.output, runAt: job.runAt, now: now, repeating: job.repeats)
     }
 
     /// The answer of `status(of:on:)` read: the last word on each line of `state` wins.
-    static func status(from output: String, runAt: Date, now: Date) -> UnattendedJobStatus {
+    static func status(from output: String, runAt: Date, now: Date, repeating: Bool = false) -> UnattendedJobStatus {
         if output.contains("---GONE---") { return UnattendedJobStatus(state: .missed) }
         let parts = output.components(separatedBy: "---LOG---\n")
         var values: [String: String] = [:]
@@ -304,9 +356,9 @@ public enum UnattendedJobs {
         }
         let stamps = ISO8601DateFormatter()
         var state = values["state"].flatMap(UnattendedJobState.init(rawValue:)) ?? .scheduled
-        if values["cancelled"] != nil, values["state"] == nil { state = .cancelled }
+        if values["cancelled"] != nil, repeating || values["state"] == nil { state = .cancelled }
         // Ten minutes past its time and not started: what was to start it is gone.
-        if state == .scheduled, now.timeIntervalSince(runAt) > 600 { state = .missed }
+        if !repeating, state == .scheduled, now.timeIntervalSince(runAt) > 600 { state = .missed }
         return UnattendedJobStatus(state: state, scheduler: values["scheduler"].flatMap(JobScheduler.init(rawValue:)),
                                    startedAt: values["startedAt"].flatMap(stamps.date(from:)), finishedAt: values["finishedAt"].flatMap(stamps.date(from:)),
                                    log: parts.count > 1 ? parts[1...].joined(separator: "---LOG---\n") : "")
@@ -320,8 +372,8 @@ public enum UnattendedJobs {
         let script = """
         dir="$HOME/\(directory)"
         cd "$dir" 2>/dev/null || exit 0
-        [ -d started ] && { echo running; exit 3; }
-        touch cancelled
+        \(job.repeats ? "exec 9>run.lock; flock -n 9 || exit 3" : "[ -d started ] && { echo running; exit 3; }")
+        touch cancelled || exit 1
         scheduler=$(sed -n 's/^scheduler=//p' sched 2>/dev/null)
         ref=$(sed -n 's/^ref=//p' sched 2>/dev/null)
         case "$scheduler" in

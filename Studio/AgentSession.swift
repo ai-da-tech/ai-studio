@@ -237,6 +237,9 @@ final class AgentSession {
     /// program starts and reads its tools.
     var prepareTools: () async -> Void = {}
     var projectToolRevision: () -> UUID? = { nil }
+    var serverToolNames: () -> [String] = { [] }
+    @ObservationIgnored var bridgedServers: [String] = []
+    @ObservationIgnored var listedServers: [String] = []
     @ObservationIgnored var bridgedRevision: UUID?
     /// The project's host and main folder, where an external agent runs; nil outside projects.
     var place: () -> (host: any ProjectHost, folder: String)? = { nil }

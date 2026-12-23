@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import Store
 @testable import Environments
 
 /// Runs a job's script as the server would at its time, in a folder of its own, and reads what it left.
@@ -32,6 +33,113 @@ private func job(deploy: String, check: String = "", rollback: String = "") -> U
 }
 
 @Suite struct UnattendedJobTests {
+    @Test func immediateScheduleActuallyLaunchesTheDetachedRunner() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "ssh job \(UUID())")
+        var input = job(deploy: "echo immediate")
+        input.timing = .immediate
+        input.runAt = .now.addingTimeInterval(3600)
+        let dir = home.appending(path: UnattendedJobs.directory(input.id))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        for file in UnattendedJobs.files(input) {
+            try Data(file.content.utf8).write(to: dir.appending(path: file.name))
+        }
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", UnattendedJobs.scheduling(input)]
+        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        #expect(process.terminationStatus == 0)
+        let state = dir.appending(path: "state")
+        for _ in 0..<100 {
+            if (try? String(contentsOf: state, encoding: .utf8).contains("state=succeeded")) == true { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(try String(contentsOf: state, encoding: .utf8).contains("state=succeeded"))
+        #expect(try String(contentsOf: dir.appending(path: "log"), encoding: .utf8).contains("immediate"))
+    }
+
+    @Test func recurringJobRunsOncePerDayUntilStopped() throws {
+        var input = job(deploy: "echo ran")
+        input.timing = .weekly(days: Set(1...7), zone: "Europe/Moscow")
+        input.runAt = .now.addingTimeInterval(-3600)
+        let script = UnattendedJobs.scheduling(input)
+        #expect(script.contains("Persistent=false"))
+        #expect(script.contains("when='Mon,Tue,Wed,Thu,Fri,Sat,Sun"))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "repeat-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for file in UnattendedJobs.files(input) {
+            try Data(file.content.utf8).write(to: folder.appending(path: file.name))
+        }
+        // Stub Linux's flock only in the test shell. The rest is the generated server runner.
+        func run(locked: Bool = false) throws {
+            let p = Process()
+            p.executableURL = URL(filePath: "/bin/sh")
+            p.currentDirectoryURL = folder
+            p.environment = ["HOME": folder.path, "PATH": "/usr/bin:/bin"]
+            p.arguments = ["-c", "flock() { return \(locked ? 1 : 0); }; . ./job.sh", "./job.sh"]
+            try p.run()
+            p.waitUntilExit()
+            #expect(p.terminationStatus == 0)
+        }
+        let history = folder.appending(path: "history")
+        try run(locked: true)
+        #expect(!FileManager.default.fileExists(atPath: history.path))
+        try run()
+        try run()
+        #expect(try String(contentsOf: history, encoding: .utf8).split(separator: "\n").count == 1)
+        let marker = folder.appending(path: "last-day")
+        try Data("yesterday".utf8).write(to: marker)
+        try run()
+        try Data("yesterday".utf8).write(to: marker)
+        try Data().write(to: folder.appending(path: "cancelled"))
+        try run()
+        #expect(try String(contentsOf: history, encoding: .utf8).split(separator: "\n").count == 2)
+        let stopped = UnattendedJobs.status(from: "cancelled=yes\nstate=succeeded", runAt: input.runAt, now: .now, repeating: true)
+        #expect(stopped.state == .cancelled)
+    }
+
+    @Test func immediateRunIgnoresFuturePickerValueAndRunsOnlyOnce() throws {
+        var input = job(deploy: "echo ran")
+        input.timing = .immediate
+        input.runAt = .now.addingTimeInterval(3600)
+        #expect(UnattendedJobs.scheduling(input).contains("\ndelay=0\n"))
+        let result = try ran(input)
+        #expect(result.state == .succeeded)
+        #expect(result.log.components(separatedBy: "=== deploy ·").count == 2)
+    }
+
+    @Test func lateReleaseCannotDeployAfterRestart() throws {
+        var input = job(deploy: "echo unexpected")
+        input.runAt = .now.addingTimeInterval(-601)
+        input.isRelease = true
+        let result = try ran(input)
+        #expect(result.state == .missed)
+        #expect(!result.log.contains("unexpected"))
+        #expect(result.log.contains("skipped"))
+    }
+    @Test func releaseResultsAreNeverRetriedByTheShellRunner() throws {
+        for (code, state) in [(0, UnattendedJobState.succeeded), (20, .rolledBack), (21, .rollbackFailed),
+                              (22, .failed), (23, .needsAttention), (124, .needsAttention)] {
+            var input = job(deploy: "exit \(code)", rollback: "echo unexpected")
+            input.isRelease = true
+            let result = try ran(input)
+            #expect(result.state == state)
+            #expect(!result.log.contains("unexpected"))
+        }
+    }
+
+    @Test func releaseWorkerIsBundledAndNeedsASnapshot() throws {
+        let release = GitLabRelease(profile: "service-test", target: "v2")
+        let command = try GitLabReleases.command(release, execute: false)
+        #expect(command.contains("class Release:"))
+        #expect(throws: HostFailure.self) { try GitLabReleases.command(release, execute: true) }
+        #expect(!GitLabReleases.schedulers.contains(.background))
+    }
+
     @Test func aDeployThatPassesItsCheckSucceeds() throws {
         let status = try ran(job(deploy: "echo deployed 2.0 in $(pwd)", check: "true", rollback: "echo back"))
         #expect(status.state == .succeeded)

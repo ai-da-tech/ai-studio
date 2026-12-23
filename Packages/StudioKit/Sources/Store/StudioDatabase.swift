@@ -388,6 +388,15 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v39: interrupted messages and attachments") { db in
             try db.execute(sql: "ALTER TABLE pendingPrompt ADD COLUMN draft BLOB")
         }
+        migrator.registerMigration("v40: server job preflight") { db in
+            try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN preflight TEXT NOT NULL DEFAULT ''")
+        }
+        migrator.registerMigration("v41: GitLab release snapshots") { db in
+            try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN release BLOB")
+        }
+        migrator.registerMigration("v42: server job timing") { db in
+            try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN timing BLOB")
+        }
         return migrator
     }
 }

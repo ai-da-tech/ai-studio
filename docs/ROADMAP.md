@@ -290,6 +290,11 @@ Done so far, written anew (Siri+ isn't on this Mac): module `Calls` transcribes 
 
 ## Stage 5 — Automations and the feed (2 weeks)
 
+- [x] SSH commands can run immediately, once later, or weekly on selected days. Recurring jobs use a systemd user timer with lingering and a per-job lock, skip missed starts, and retain the latest log and 60 results. GitLab releases remain pinned to one approved deployment.
+
+- [x] Scheduled GitLab releases through server profiles, pinned images, offline checks and guarded rollback. See [the server contract](GITLAB_RELEASES.md).
+- [ ] Verify a scheduled deployment and controlled rollback on a live test environment.
+
 - [x] Unattended runs (2026-12-23). Scheduled runs, Run Now and Shortcuts use Auto for the automation turn in a project or chat. Explicit restrictions remain in force. Each run reads the full instructions in attachment order and stops before execution if a file is missing, empty or over the limit.
 
 - Triggers: schedule and Shortcuts (commits and calendar dropped 2026-12-11).

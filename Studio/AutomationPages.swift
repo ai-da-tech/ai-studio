@@ -16,7 +16,7 @@ struct FeedView: View {
     var body: some View {
         SectionPage(title: "Feed", subtitle: "What automations did, newest first") {
             // What servers did on their own, once it is over, among the scenarios' answers by its time.
-            let done = jobs.jobs.filter { $0.isOver && $0.jobState != .cancelled }
+            let done = jobs.jobs.filter { ($0.isOver || ($0.repeats && $0.finishedAt != nil)) && $0.jobState != .cancelled }
             if automations.runs.isEmpty, done.isEmpty {
                 EmptyPage(symbol: "list.bullet.rectangle", title: "Nothing yet", message: "Your scenarios’ answers show up here, newest first. Set one up in Automations, such as a morning summary of what changed overnight.")
             } else {
@@ -195,7 +195,8 @@ struct AutomationsPage: View {
                 if automations.automations.isEmpty, jobs.jobs.isEmpty {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.") {
                         Button("New Automation…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
-                        Button("A Job for a Server…") { editingJob = .draft(for: nil) }
+                        Button("Scheduled Release…") { editingJob = .releaseDraft() }
+                        Button("SSH Server Job…") { editingJob = .draft(for: nil) }
                             .buttonStyle(.glass)
                     }
                 } else {
@@ -222,14 +223,20 @@ struct AutomationsPage: View {
                 }
             }
         } accessory: {
-            Menu {
-                Button("A Scenario for an Agent…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
-                Button("A Job for a Server…") { editingJob = .draft(for: nil) }
-            } label: {
-                Label("Add Automation", systemImage: "plus").labelStyle(.titleAndIcon)
+            HStack {
+                Button { editingJob = .releaseDraft() } label: {
+                    Label("Scheduled Release…", systemImage: "shippingbox").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.glass)
+                Button { editingJob = .draft(for: nil) } label: {
+                    Label("SSH Server Job…", systemImage: "server.rack").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.glass)
+                Button { editing = .morningSummary(projectID: projects.projects.first?.id) } label: {
+                    Label("A Scenario for an Agent…", systemImage: "plus").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.glassProminent)
             }
-            .menuStyle(.button)
-            .buttonStyle(.glassProminent)
             .fixedSize()
         }
         #if DEBUG
