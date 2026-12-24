@@ -75,6 +75,21 @@ import Testing
 }
 
 @Suite struct DAPFramerTests {
+    @Test func verboseBurstKeepsStopAndPartialNextEvent() {
+        var framer = DAPFramer()
+        func frame(_ event: String) -> String {
+            let body = #"{"type":"event","event":"\#(event)"}"#
+            return "Content-Length: \(body.utf8.count)\r\n\r\n\(body)"
+        }
+        let next = frame("continued")
+        let burst = String(repeating: frame("output"), count: 5000) + frame("stopped") + next.prefix(8)
+        let messages = framer.append(Data(burst.utf8))
+        #expect(messages.count == 5001)
+        #expect(messages.last?["event"]?.stringValue == "stopped")
+        let tail = String(next.dropFirst(8)) + "Content-Length: -1\r\n\r\n" + frame("terminated")
+        #expect(framer.append(Data(tail.utf8)).compactMap { $0["event"]?.stringValue } == ["continued", "terminated"])
+    }
+
     @Test func splitsMessagesAcrossReadsAndSkipsNoise() {
         var framer = DAPFramer()
         let one = #"{"seq":1,"type":"event","event":"initialized"}"#

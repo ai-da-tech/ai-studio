@@ -56,6 +56,17 @@ final class TaskWorkspace {
     let runs: ProjectRuns
     /// Its launch.json configurations, breakpoints and debug sessions.
     let debugger: ProjectDebugger
+
+    func stopProjectProcesses() -> [Task<Void, Never>] {
+        let languageStop = languages.stopAll()
+        for run in runs.sessions { run.stop() }
+        var pending = debugger.sessions.compactMap { run in
+            run.stop()
+            return run.stopping
+        }
+        if let languageStop { pending.append(languageStop) }
+        return pending
+    }
     /// Where the project's Flutter apps run and debug.
     let flutter: FlutterTargets
     /// Completions, definitions and problems from the project's language servers.
@@ -85,12 +96,14 @@ final class TaskWorkspace {
     var tasks: [ProjectTask] = [] {
         didSet { indexTasks() }
     }
+    private(set) var waitingCount = 0
     /// The tasks by id and by parent, built once each time the list changes: the board and the sidebar look tasks
     /// and subtasks up for every row in every pass, and a scan of the list for each made switching projects crawl.
     @ObservationIgnored var tasksByID: [ProjectTask.ID: ProjectTask] = [:]
     @ObservationIgnored var tasksByParent: [ProjectTask.ID: [ProjectTask]] = [:]
 
     private func indexTasks() {
+        waitingCount = tasks.count(where: { $0.status == .waiting })
         let hierarchyChanged = tasks.count != tasksByID.count || tasks.contains { tasksByID[$0.id]?.parentID != $0.parentID }
         if hierarchyChanged {
             spendVersion += 1
@@ -287,7 +300,7 @@ final class TaskWorkspaces {
     /// and its workspace goes — it stayed until the app quit (the check of 2026-12-16).
     func forget(_ id: Project.ID) {
         guard let workspace = workspaces.removeValue(forKey: id) else { return }
-        workspace.languages.stopAll()
+        _ = workspace.stopProjectProcesses()
         #if !EDITOR_ONLY
         workspace.syncLoop?.cancel()
         for session in workspace.sessions.values where session.isRunning { session.stop() }

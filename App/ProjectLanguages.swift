@@ -41,6 +41,43 @@ final class ProjectLanguages {
     private(set) var forwardStack: [EditorLocation] = []
 
     @ObservationIgnored private var servers: [String: Task<LanguageServer?, Never>] = [:]
+    @ObservationIgnored private var visibleWindows = Set<UUID>()
+    @ObservationIgnored private var projectIdle: Task<Void, Never>?
+    @ObservationIgnored private var serverIdle: [String: Task<Void, Never>] = [:]
+
+    func appeared(in window: UUID) {
+        visibleWindows.insert(window)
+        projectIdle?.cancel()
+        projectIdle = nil
+    }
+
+    func disappeared(in window: UUID) {
+        guard visibleWindows.remove(window) != nil, visibleWindows.isEmpty else { return }
+        projectIdle?.cancel()
+        projectIdle = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            guard let self, self.visibleWindows.isEmpty else { return }
+            self.stopAll()
+        }
+    }
+
+    /// Keep a warm server across a quick tab switch. Compare owners, since a root can be reopened.
+    private func retireUnusedServers() {
+        let used = Set(endpoints.values.flatMap { $0.values })
+        for (key, owner) in servers where !used.contains(owner) && serverIdle[key] == nil {
+            serverIdle[key] = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                guard let self else { return }
+                self.serverIdle[key] = nil
+                guard self.servers[key] == owner,
+                      !self.endpoints.values.contains(where: { $0.values.contains(owner) }) else { return }
+                self.servers[key] = nil
+                self.status[key] = nil
+                self.retried.remove(key)
+                await owner.value?.stop()
+            }
+        }
+    }
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var retried = Set<String>()
     @ObservationIgnored private var editors: [String: EditorLanguage] = [:]
@@ -500,6 +537,7 @@ final class ProjectLanguages {
             enqueue(path, id) { await $0.close(path) }
         }
         endpoints[path] = nil
+        retireUnusedServers()
         let closing = tails[path] ?? [:]
         Task { [weak self] in
             for task in closing.values { await task.value }
@@ -563,17 +601,23 @@ final class ProjectLanguages {
         configure(language, url: URL(filePath: path), spec: primary.spec)
     }
 
-    func stopAll() {
+    @discardableResult
+    func stopAll() -> Task<Void, Never>? {
+        projectIdle?.cancel()
+        projectIdle = nil
         generation = UUID()
         webRoots.removeAll()
         for path in editors.keys { closed(URL(filePath: path)) }
+        for timer in serverIdle.values { timer.cancel() }
+        serverIdle.removeAll()
         let closing = tails.values.flatMap { $0.values }
         tails.removeAll()
         let running = servers.values
         servers = [:]
         retried.removeAll()
         status.removeAll()
-        Task {
+        guard !running.isEmpty || !closing.isEmpty else { return nil }
+        return Task {
             for task in closing { await task.value }
             await withTaskGroup(of: Void.self) { group in
                 for task in running { group.addTask { await task.value?.stop() } }
@@ -583,8 +627,11 @@ final class ProjectLanguages {
 
     /// The server for a file's language and root, started once.
     private func server(_ spec: LanguageServerSpec, for path: String) -> Task<LanguageServer?, Never> {
+        // A request may resume after its original owner was closed. Never launch from a cache directory.
+        if spec.id == "dart", isDartDependency(path), dartOwner(path) == nil { return Task { nil } }
         let root = root(of: path, for: spec)
         let key = spec.id + "|" + root
+        serverIdle.removeValue(forKey: key)?.cancel()
         if let running = servers[key] { return running }
         let host = host
         let generation = self.generation
@@ -680,13 +727,40 @@ final class ProjectLanguages {
     }
 
     private func applies(_ spec: LanguageServerSpec, to path: String) -> Bool {
-        !spec.needsRoot || foundRoot(of: path, for: spec) != nil
+        if spec.id == "dart", isDartDependency(path) { return dartOwner(path) != nil }
+        return !spec.needsRoot || foundRoot(of: path, for: spec) != nil
+    }
+
+    private func isDartDependency(_ path: String) -> Bool {
+        let env = ProcessInfo.processInfo.environment
+        return DartAnalysisRoot.isDependency(path, cache: host is LocalHost ? env["PUB_CACHE"] : nil,
+                                             sdk: host is LocalHost ? env["FLUTTER_ROOT"] : nil)
+    }
+
+    private func dartOwner(_ path: String) -> String? {
+        if let owner = endpoints[path]?["dart"],
+           let key = servers.first(where: { $0.value == owner })?.key {
+            return String(key.dropFirst("dart|".count))
+        }
+        let active = servers.keys.filter { $0.hasPrefix("dart|") }.map { String($0.dropFirst("dart|".count)) }
+        let packages = active.isEmpty && host is LocalHost ? folders.filter {
+            !isDartDependency($0 + "/") && FileManager.default.fileExists(atPath: ($0 as NSString).appendingPathComponent("pubspec.yaml"))
+        } : []
+        return DartAnalysisRoot.owner(active: active, packages: packages)
     }
 
     /// The nearest folder above the file with one of the language's root files, within its repository; the
     /// repository on other hosts.
     private func root(of path: String, for spec: LanguageServerSpec) -> String {
-        foundRoot(of: path, for: spec) ?? repository(of: path)
+        if spec.id == "dart", isDartDependency(path), let owner = dartOwner(path) { return owner }
+        // Dart handles nested packages under one application root, including example apps.
+        // Do not widen analysis to an unrelated parent directory or an entire monorepo.
+        let repo = repository(of: path)
+        if spec.id == "dart", host is LocalHost,
+           FileManager.default.fileExists(atPath: (repo as NSString).appendingPathComponent("pubspec.yaml")) {
+            return repo
+        }
+        return foundRoot(of: path, for: spec) ?? repo
     }
 
     func snippetProject(for url: URL) -> String {

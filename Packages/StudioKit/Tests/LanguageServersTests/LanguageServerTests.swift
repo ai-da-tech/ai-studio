@@ -4,6 +4,20 @@ import Foundation
 @testable import LanguageServers
 import Testing
 
+@Test func dartDependencyFramesReuseTheProjectAnalyzer() {
+    for path in ["/home/me/.pub-cache/hosted/pub.dev/pkg/lib/src/file.dart",
+                 "/opt/flutter/packages/flutter/lib/src/widgets.dart", "/opt/dart-sdk/lib/core/list.dart"] {
+        #expect(DartAnalysisRoot.isDependency(path))
+    }
+    #expect(DartAnalysisRoot.isDependency("/custom/cache/pkg/lib/io.dart", cache: "/custom/cache"))
+    #expect(!DartAnalysisRoot.isDependency("/custom/cache2/lib/app.dart", cache: "/custom/cache"))
+    #expect(!DartAnalysisRoot.isDependency("/app/lib/main.dart"))
+    #expect(DartAnalysisRoot.owner(active: ["/app"], packages: []) == "/app")
+    #expect(DartAnalysisRoot.owner(active: [], packages: ["/app"]) == "/app")
+    #expect(DartAnalysisRoot.owner(active: [], packages: []) == nil)
+    #expect(DartAnalysisRoot.owner(active: ["/a", "/b"], packages: []) == nil)
+}
+
 @Suite struct LSPFramerTests {
     @Test func messagesAcrossReadsAndNoiseBefore() throws {
         var framer = LSPFramer()

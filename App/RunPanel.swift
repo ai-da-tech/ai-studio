@@ -268,8 +268,22 @@ struct RunPanel: View {
 }
 
 /// A run's output in a text view that keeps to the end while it grows, unless the user scrolled up.
-private struct RunOutput: NSViewRepresentable {
-    let session: RunSession
+struct RunOutput: NSViewRepresentable {
+    let sessionID: UUID
+    let resets: Int
+    let output: String
+
+    init(session: RunSession) {
+        sessionID = session.id
+        resets = session.resets
+        output = session.output
+    }
+
+    init(debug: DebugRun) {
+        sessionID = debug.id
+        resets = debug.console.resets
+        output = debug.console.text
+    }
 
     final class Coordinator {
         var sessionID: UUID?
@@ -297,19 +311,21 @@ private struct RunOutput: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let text = scroll.documentView as? NSTextView, let storage = text.textStorage else { return }
         let coordinator = context.coordinator
-        let output = session.output
+        let switched = coordinator.sessionID != sessionID
+        let reset = switched || coordinator.resets != resets || output.utf8.count < coordinator.shown
+        guard reset || output.utf8.count != coordinator.shown else { return }
         let attributes: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedSystemFont(ofSize: 11, weight: .regular), .foregroundColor: NSColor.labelColor]
         let atEnd = scroll.documentVisibleRect.maxY >= text.bounds.height - 24
-        if coordinator.sessionID != session.id || coordinator.resets != session.resets || output.utf8.count < coordinator.shown {
+        if reset {
             storage.setAttributedString(NSAttributedString(string: output, attributes: attributes))
-            coordinator.sessionID = session.id
-            coordinator.resets = session.resets
+            coordinator.sessionID = sessionID
+            coordinator.resets = resets
         } else if output.utf8.count > coordinator.shown {
             let start = output.utf8.index(output.utf8.startIndex, offsetBy: coordinator.shown)
             storage.append(NSAttributedString(string: String(output[start...]), attributes: attributes))
         }
         coordinator.shown = output.utf8.count
-        if atEnd { text.scrollToEndOfDocument(nil) }
+        if switched || atEnd { text.scrollToEndOfDocument(nil) }
     }
 }
 

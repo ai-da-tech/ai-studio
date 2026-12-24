@@ -227,7 +227,7 @@ struct TaskDetail: View {
             PassToProjectSheet(task: task, workspace: workspace) { passingOn = false }
         }
         .sheet(isPresented: $addingSubtask) {
-            NewTaskSheet(title: "", details: "") { title, details, files in
+            NewTaskSheet(projectName: workspace.project.name, parentTitle: task.title) { title, details, files in
                 if let title {
                     guard let subtask = workspace.create(title: title, details: details, parent: task.id, files: files) else { return }
                     open(subtask.id)
@@ -237,7 +237,8 @@ struct TaskDetail: View {
         }
         .renamingTask($renaming, in: workspace)
         .sheet(isPresented: $editing) {
-            NewTaskSheet(title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
+            NewTaskSheet(projectName: workspace.project.name, parentTitle: task.parentID.flatMap { workspace.task($0)?.title },
+                         title: task.title, details: task.details, attachments: TaskAttachments.files(of: task.id), isEditing: true) { title, details, files in
                 if let title {
                     guard let store = workspace.store, TaskAttachments.set(files, of: task.id, commit: {
                         try store.rename(task.id, title: title.trimmingCharacters(in: .whitespacesAndNewlines), details: details)
@@ -994,7 +995,8 @@ struct KeptTurn: View {
                             .font(.callout.weight(.semibold))
                             .foregroundStyle(AgentLook.color(agent))
                         if let cost {
-                            TurnEngineLabel(engine: cost.engine, usage: TokenUsage(input: cost.inputTokens, output: cost.outputTokens, cached: cost.cachedTokens))
+                            TurnEngineLabel(engine: cost.engine, usage: TokenUsage(input: cost.inputTokens, output: cost.outputTokens, cached: cost.cachedTokens),
+                                            input: cost.inputEstimate.flatMap { try? JSONDecoder().decode(RequestEstimate.self, from: $0) } ?? RequestEstimate())
                         }
                         if !steps.isEmpty {
                             Button {
@@ -1212,6 +1214,8 @@ struct NoTaskChosen: View {
 
 /// A new task, or an edited one: its title, typed; what it is about, typed or dictated; and files attached.
 struct NewTaskSheet: View {
+    let projectName: String
+    var parentTitle: String?
     @State var title = ""
     @State var details = ""
     /// The files attached: the task's own when editing, and those chosen or dropped here.
@@ -1224,6 +1228,16 @@ struct NewTaskSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeader(title: isEditing ? "Edit Task" : "New Task", subtitle: "What should be done; agents get it with everything done on it so far")
+            HStack(spacing: 8) {
+                Label { Text(verbatim: projectName) } icon: { Image(systemName: "folder") }
+                    .layoutPriority(1)
+                if let parentTitle {
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    Text(verbatim: parentTitle).help(parentTitle)
+                }
+            }
+            .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            .padding(.horizontal, 20).padding(.bottom, 12)
             Divider()
             Form {
                 // The label over a field as wide as the sheet: a hint right-aligned beside it read as a title typed.

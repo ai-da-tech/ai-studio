@@ -121,6 +121,8 @@ public enum TaskSource: Hashable, Sendable, Codable {
 /// What answered a turn — provider · model · effort, or the agent's program and its model — and the tokens it read
 /// and wrote, its teammates' and subagents' included.
 public struct TurnCost: Hashable, Sendable, Codable {
+    /// Optional encoded category counts. Store stays independent of AgentKit.
+    public var inputEstimate: Data?
     public var engine: String
     public var inputTokens: Int
     public var outputTokens: Int
@@ -140,6 +142,7 @@ public struct TurnCost: Hashable, Sendable, Codable {
         inputTokens = try container.decode(Int.self, forKey: .inputTokens)
         outputTokens = try container.decode(Int.self, forKey: .outputTokens)
         cachedTokens = try container.decodeIfPresent(Int.self, forKey: .cachedTokens) ?? 0
+        inputEstimate = try container.decodeIfPresent(Data.self, forKey: .inputEstimate)
     }
 }
 

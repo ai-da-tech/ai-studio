@@ -70,36 +70,6 @@ struct TaskPanel: View {
         let parts = Self.parts(entries: entries, spend: spend, assignee: task.assignee, includeCache: includeCache)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                TaskActivitySummary(task: task, workspace: workspace, entries: entries).id(task.id)
-                Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
-                    .buttonStyle(.link)
-                    .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
-                if task.parentID == nil {
-                    DisclosureGroup("Goal budget including subtasks") {
-                        TaskBudget(task: task, metric: .total, used: (data?.records ?? []).reduce(0) {
-                            $0 + $1.inputTokens + $1.outputTokens
-                        }, goal: true)
-                        Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-                    }.id(task.id)
-                }
-                DisclosureGroup("Task token budget") {
-                    ForEach(TaskTokenMetric.allCases, id: \.self) { metric in
-                        TaskBudget(task: task, metric: metric, used: metric.used(spend))
-                    }
-                    Text("This task only. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-                    let records = (data?.records ?? []).filter { $0.taskID == task.id }
-                    if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
-                        LabeledContent("Usage records", value: records.count.formatted())
-                        Text("Largest input record").font(.headline)
-                        Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
-                        LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
-                        LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
-                        LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
-                        Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
-                    }
-                }.id(task.id)
-                TaskReplay(entries: entries).id(task.id)
-                TaskConnections(workspace: workspace, task: task).id(task.id)
                 TaskReviews(workspace: workspace, task: task)
                 Text("Who took part").font(.subheadline.weight(.semibold))
                 if parts.isEmpty {
@@ -110,16 +80,57 @@ struct TaskPanel: View {
                 ForEach(parts) { part in
                     row(part, hasIt: part.agentID == task.assignee)
                 }
+                Divider()
+                if let data, !data.records.isEmpty {
+                    let tokens = TokenBreakdown(data.records).total(includingCache: includeCache)
+                    LabeledContent(data.tasks.count == 1 ? "Spend on this task" : "Spend on this task and its subtasks") {
+                        Text(verbatim: tokens.formatted()).monospacedDigit()
+                    }.font(.subheadline.weight(.semibold))
+                    Text(includeCache ? "Tokens including cache reads" : "Tokens excluding cache reads")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if case .failure(let error) = snapshot {
+                    Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
+                }
+                DisclosureGroup("Usage and limits") {
+                    if task.parentID == nil {
+                        DisclosureGroup("Goal budget including subtasks") {
+                            TaskBudget(task: task, metric: .total, used: (data?.records ?? []).reduce(0) {
+                                $0 + $1.inputTokens + $1.outputTokens
+                            }, goal: true)
+                            Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+                        }.id(task.id)
+                    }
+                    DisclosureGroup("Task token budget") {
+                        ForEach(TaskTokenMetric.allCases, id: \.self) { metric in
+                            TaskBudget(task: task, metric: metric, used: metric.used(spend))
+                        }
+                        Text("This task only. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+                        let records = (data?.records ?? []).filter { $0.taskID == task.id }
+                        if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
+                            LabeledContent("Usage records", value: records.count.formatted())
+                            Text("Largest input record").font(.headline)
+                            Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
+                            LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
+                            LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
+                            LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
+                            Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }.id(task.id)
+                    if let data, !data.records.isEmpty {
+                        TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, sheet: false)
+                            .padding(.horizontal, -12)
+                    }
+                }.id(task.id)
+                Divider()
+                TaskActivitySummary(task: task, workspace: workspace, entries: entries).id(task.id)
+                Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+                    .buttonStyle(.link)
+                    .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+                TaskReplay(entries: entries).id(task.id)
+                TaskConnections(workspace: workspace, task: task).id(task.id)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
-            if let data, !data.records.isEmpty {
-                Divider()
-                TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, sheet: false)
-                    .padding(-4)
-            } else if case .failure(let error) = snapshot {
-                Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
-            }
         }
         .frame(maxHeight: .infinity)
         .background(.quaternary.opacity(0.15))

@@ -135,6 +135,7 @@ public actor DebugSession {
         exceptions: [String]? = nil
     ) async throws -> DebugSession {
         var configuration = configuration
+        try Task.checkCancellation()
         // Native programs on Linux go to GDB where it has its DAP server (14 and later): LLDB's server fails in
         // a sandbox's VM, and GDB is Linux's own debugger.
         // Swift goes to Swift's LLDB through gdbserver where LLDB's own server can't start programs — a VM that
@@ -163,6 +164,7 @@ public actor DebugSession {
             serverLog = output.isEmpty || output.hasSuffix("\n") ? output : output + "\n"
             configuration = configuration.filled(fromPrepared: built.output)
         }
+        try Task.checkCancellation()
         // A Flutter web app where there's no browser: Chrome on this Mac, or the host's Chromium, through a bridge.
         var bridge: BrowserBridge?
         if !onMac, let mode = BrowserBridge.mode(for: configuration) {
@@ -177,6 +179,7 @@ public actor DebugSession {
         // The program to join starts once the adapter is up — Java's after its server has imported the project, as Gradle's
         // import would wait for the build the program holds — and goes if the debugging doesn't come.
         do {
+            try Task.checkCancellation()
             switch start {
             case .stdio(let command):
                 opened = try ProcessChannel(host.launch(command, in: configuration.folder))
@@ -214,6 +217,7 @@ public actor DebugSession {
                 configuration = started.configuration
                 opened = try await connect(to: "127.0.0.1", port: started.port, on: host)
             }
+            try Task.checkCancellation()
             if let command = configuration.background {
                 let running = host.start(command, in: configuration.folder)
                 background = running
@@ -253,12 +257,19 @@ public actor DebugSession {
         await session.keep(bridge)
         await session.forwardEvents(serverLog: serverLog)
         do {
-            try await session.begin(breakpoints: breakpoints, exceptions: exceptions)
+            try await withTaskCancellationHandler {
+                try Task.checkCancellation()
+                try await session.begin(breakpoints: breakpoints, exceptions: exceptions)
+                try Task.checkCancellation()
+            } onCancel: {
+                Task { await session.stop() }
+            }
         } catch {
             // Give the output a moment to arrive; it usually says why.
             try? await Task.sleep(for: .milliseconds(300))
             let output = await session.recentOutput.trimmingCharacters(in: .whitespacesAndNewlines)
             await session.stop()
+            try Task.checkCancellation()
             var message = error.localizedDescription + (output.isEmpty ? "" : "\n" + output)
             // LLDB's server crashes in the Linux VM of a Mac with SME (M4 and later): the VM advertises the
             // registers but won't give them. GDB (the native kit) debugs C, C++ and Rust; Swift goes through the
@@ -338,10 +349,12 @@ public actor DebugSession {
     /// js-debug's way: each program it debugs — a Node process, a page, a worker — is a session of its own,
     /// started like the first on a new connection with the configuration it hands over (`__pendingTargetId`).
     private func startChild(_ arguments: JSONValue) async {
-        guard let reconnect else { return }
+        guard let reconnect, shutdown == nil else { return }
         do {
             // A child can have children of its own: a Node process's worker threads (Vitest runs its tests in them).
-            let child = DAPClient(channel: try await reconnect()) { [weak self] command, arguments in
+            let connection = try await reconnect()
+            guard shutdown == nil else { connection.close(); return }
+            let child = DAPClient(channel: connection) { [weak self] command, arguments in
                 await self?.reverse(command, arguments)
             }
             children.append(child)
@@ -414,6 +427,7 @@ public actor DebugSession {
     }
 
     private func waitForInitialized(_ id: ObjectIdentifier) async throws {
+        guard shutdown == nil else { throw CancellationError() }
         if initializedClients.contains(id) { return }
         if let failure = launchFailures[id] { throw failure }
         // Delve builds the program first, and the first build in a fresh sandbox downloads every module: a large
@@ -550,8 +564,19 @@ public actor DebugSession {
         try await client.request(step.rawValue, .object(["threadId": .number(Double(thread))]))
     }
 
-    /// Ends the session: a launched program is stopped, an attached one keeps running.
+    private var shutdown: Task<Void, Never>?
+
+    /// Stop, cancellation and natural termination may overlap. All callers wait for the same cleanup.
     public func stop() async {
+        if let shutdown { await shutdown.value; return }
+        let task = Task { await self.disconnect() }
+        shutdown = task
+        await task.value
+    }
+
+    /// A launched program is stopped, an attached one keeps running.
+    private func disconnect() async {
+        for id in Array(initializing.keys) { failLaunch(id, CancellationError()) }
         let terminate = configuration.request == "launch"
         _ = try? await withTimeout(.seconds(3)) { [root] in
             try await root.request("disconnect", .object(["terminateDebuggee": .bool(terminate), "restart": .bool(false)]))

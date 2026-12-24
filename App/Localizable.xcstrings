@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Usage and limits": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Расход и лимиты"}}}},
+    "Issued to": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Кому выдан"}}}},
+    "Issued by": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Кем выдан"}}}},
+    "Valid from": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Действует с"}}}},
+    "The certificate is not yet valid.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Срок действия сертификата ещё не начался."}}}},
+    "SHA-256 fingerprint": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Отпечаток SHA-256"}}}},
+    "Copy fingerprint": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Скопировать отпечаток"}}}},
+    "Tool results": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Результаты инструментов"}}}},
+    "Already included in the total": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Уже учтено в общей сумме"}}}},
+    "Retries": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Повторные попытки"}}}},
+    "Summaries": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сводки"}}}},
     "%lld earlier edits": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Предыдущие правки (%lld)"}}}},
     "Adapter unavailable. Open Add Agent to refresh the ACP catalog.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Адаптер недоступен. Откройте «Добавить агента», чтобы обновить каталог ACP."}}}},
     "The project chooses where the agent runs. Sandbox access is separate from Mac and SSH logins. On a Mac or SSH host, agents ask before making changes.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Место запуска задаётся в проекте. Вход в песочницу настраивается отдельно от Mac и SSH. На Mac и SSH-сервере агент запрашивает разрешение перед изменениями."}}}},

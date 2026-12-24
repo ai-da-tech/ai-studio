@@ -48,6 +48,9 @@ def serve(conn):
         if command == "initialize":
             reply(message, {"supportsConfigurationDoneRequest": True})
         elif command == "launch":
+            if arguments.get("holdLaunch"):
+                print("launch pending", flush=True)
+                continue
             child = "__pendingTargetId" in arguments
             if not child:
                 state["root_type"] = arguments.get("type")
@@ -65,6 +68,8 @@ def serve(conn):
                 send({"type": "event", "event": "stopped", "body": {"reason": "breakpoint", "threadId": 1}})
         elif command == "disconnect":
             reply(message)
+            send({"type": "event", "event": "terminated"})
+            return
         elif not child:
             reply(message, success=False, message="the root session has no program")
         elif command == "threads":

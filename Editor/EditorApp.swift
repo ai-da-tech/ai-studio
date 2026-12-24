@@ -86,6 +86,28 @@ final class EditorDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
+    private var waitingForShutdown = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if waitingForShutdown { return .terminateLater }
+        let stopping = workspaces.workspaces.values.flatMap { $0.stopProjectProcesses() }
+        guard !stopping.isEmpty else { return .terminateNow }
+        waitingForShutdown = true
+        Task {
+            for task in stopping { await task.value }
+            guard waitingForShutdown else { return }
+            waitingForShutdown = false
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(25))
+            guard waitingForShutdown else { return }
+            waitingForShutdown = false
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         // The sandboxes the editor kept running stop by themselves, as sbx stops one without a session.
         SandboxKeepAlive.shared.releaseAll()

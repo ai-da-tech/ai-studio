@@ -87,13 +87,15 @@ public enum ProcessTree {
     /// later. `dart devtools` starts a tooling daemon of its own, which a plain `terminate()` leaves running.
     public static func end(_ process: Process) {
         guard process.isRunning else { return }
-        let tree = descendants(of: process.processIdentifier)
+        let tree = descendants(of: process.processIdentifier).compactMap { pid in
+            identity(pid).map { (pid, $0) }
+        }
         process.terminate()
-        for pid in tree { kill(pid, SIGTERM) }
-        guard !tree.isEmpty else { return }
+        for (pid, stamp) in tree where identity(pid) == stamp { kill(pid, SIGTERM) }
         Task.detached {
             try? await Task.sleep(for: .seconds(3))
-            for pid in tree where isAlive(pid) { kill(pid, SIGKILL) }
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            for (pid, stamp) in tree where identity(pid) == stamp { kill(pid, SIGKILL) }
         }
     }
 
@@ -118,8 +120,14 @@ public enum ProcessTree {
 
     /// Whether the process is still there and not a zombie waiting for its parent.
     public static func isAlive(_ pid: pid_t) -> Bool {
+        identity(pid) != nil
+    }
+
+    /// A pid can be reused during the grace period. Only signal the original process.
+    private static func identity(_ pid: pid_t) -> UInt64? {
         var info = proc_bsdinfo()
         let size = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size))
-        return size == Int32(MemoryLayout<proc_bsdinfo>.size) && info.pbi_status != UInt32(SZOMB)
+        guard size == Int32(MemoryLayout<proc_bsdinfo>.size), info.pbi_status != UInt32(SZOMB) else { return nil }
+        return UInt64(info.pbi_start_tvsec) * 1_000_000 + UInt64(info.pbi_start_tvusec)
     }
 }

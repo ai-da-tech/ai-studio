@@ -133,26 +133,32 @@ struct DAPFramer {
         var messages: [JSONValue] = []
         let separator = Data("\r\n\r\n".utf8)
         let marker = Data("Content-Length:".utf8)
-        while true {
-            guard let start = buffer.range(of: marker) else {
+        // A verbose adapter may deliver thousands of events in one read. Advance a cursor
+        // and compact once, instead of copying the entire remaining batch for each event.
+        var cursor = buffer.startIndex
+        while cursor < buffer.endIndex {
+            guard let start = buffer.range(of: marker, in: cursor..<buffer.endIndex) else {
                 // Keep a tail that could be the start of a header.
-                if buffer.count > marker.count { buffer = Data(buffer.suffix(marker.count)) }
+                cursor = max(cursor, buffer.endIndex - marker.count)
                 break
             }
+            cursor = start.lowerBound
             guard let end = buffer.range(of: separator, in: start.lowerBound..<buffer.endIndex) else { break }
             let header = String(decoding: buffer[start.upperBound..<end.lowerBound], as: UTF8.self)
             // The first header line; others such as Content-Type follow. ("\r\n" is one Character in Swift, so the
             // line is cut on the string, not on "\r".)
             let digits = (header.components(separatedBy: "\r\n").first ?? "").trimmingCharacters(in: .whitespaces)
-            guard let length = Int(digits) else {
-                buffer = Data(buffer[end.upperBound...])
+            guard let length = Int(digits), length >= 0 else {
+                cursor = end.upperBound
                 continue
             }
             guard buffer.distance(from: end.upperBound, to: buffer.endIndex) >= length else { break }
             let bodyEnd = buffer.index(end.upperBound, offsetBy: length)
             if let message = try? JSONValue(json: Data(buffer[end.upperBound..<bodyEnd])) { messages.append(message) }
-            buffer = Data(buffer[bodyEnd...])
+            cursor = bodyEnd
         }
+        if cursor == buffer.endIndex { buffer.removeAll(keepingCapacity: buffer.count < 1_000_000) }
+        else if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
         return messages
     }
 }

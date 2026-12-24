@@ -581,7 +581,9 @@ final class DebugRun: Identifiable {
     let configuration: DebugConfiguration?
     let name: String
     private(set) var state = State.starting
-    private(set) var console = ""
+    private(set) var console = DebugConsoleBuffer()
+    @ObservationIgnored private var pendingConsole = DebugConsoleBuffer()
+    @ObservationIgnored private var consoleFlush: Task<Void, Never>?
     private(set) var threads: [DebugThread] = []
     private(set) var stoppedThread: Int?
     private(set) var frames: [DebugFrame] = []
@@ -603,6 +605,7 @@ final class DebugRun: Identifiable {
     /// How many times the program has stopped, so an agent's step can wait for the next stop.
     private(set) var stops = 0
     private var session: DebugSession?
+    @ObservationIgnored private var starting: Task<Void, Never>?
     /// The Dart VM service of a Dart or Flutter program, which DevTools connects to.
     private(set) var vmServiceURI: String?
     /// A Flutter app, started: it takes hot reload and hot restart.
@@ -646,9 +649,11 @@ final class DebugRun: Identifiable {
                refresh: (@Sendable (String) async throws -> Void)? = nil) {
         guard var configuration else { return }
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
-        Task {
+        starting = Task {
             await previous?.value
+            defer { starting = nil }
             do {
+                try Task.checkCancellation()
                 var host = host
                 let projectHost = host
                 if let moveToMac {
@@ -660,6 +665,7 @@ final class DebugRun: Identifiable {
                         append(String(localized: "Runs on this Mac from a copy of the working copy: \(moved.copied?.copy ?? "")") + "\n")
                     }
                 }
+                try Task.checkCancellation()
                 isLocal = host is LocalHost
                 // An app on a device of this Mac's: the localhost ports it names reach the project's host when the
                 // project is elsewhere, and this Mac from an Android device.
@@ -668,17 +674,32 @@ final class DebugRun: Identifiable {
                                                               projectHost: projectHost is LocalHost ? nil : projectHost)
                     for note in notes { append(note + "\n") }
                 }
+                try Task.checkCancellation()
                 let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
+                if Task.isCancelled { await session.stop(); return }
                 self.session = session
+                starting = nil
                 exceptionFilters = await session.exceptionFilters
                 enabledExceptions = Set(exceptions ?? exceptionFilters.filter(\.isDefault).map(\.filter))
                 canSetValues = await session.supportsSetVariable
                 if state == .starting { state = .running }
-                for await event in session.events { await handle(event) }
+                var batch = 0
+                for await event in session.events {
+                    await handle(event)
+                    batch += 1
+                    if batch == 64 {
+                        batch = 0
+                        await Task.yield()
+                    }
+                }
+                flushConsole()
+                devTools.map(ProcessTree.end)
+                devTools = nil
+                await session.stop()
                 if isLive { state = .ended }
                 clearStop()
             } catch {
-                fail(error.localizedDescription)
+                if !Task.isCancelled { fail(error.localizedDescription) }
             }
         }
     }
@@ -746,6 +767,7 @@ final class DebugRun: Identifiable {
                 devTools.map(ProcessTree.end)
                 devTools = nil
                 clearStop()
+                if let session { await session.stop() }
             }
         default:
             break
@@ -844,7 +866,8 @@ final class DebugRun: Identifiable {
 
     /// The state, and while stopped the stack and the top frame's variables, read afresh from the adapter.
     func agentSnapshot() async -> DebugSnapshot {
-        let console = String(console.suffix(4_000))
+        flushConsole()
+        let console = String(self.console.text.suffix(4_000))
         guard isStopped, let session, let thread = stoppedThread ?? threads.first?.id else {
             return DebugSnapshot(status: agentStatus, console: console)
         }
@@ -1032,7 +1055,16 @@ final class DebugRun: Identifiable {
     func stop() {
         devTools.map(ProcessTree.end)
         devTools = nil
+        guard stopping == nil else { return }
         guard let session else {
+            if let starting {
+                isStopping = true
+                starting.cancel()
+                stopping = Task {
+                    await starting.value
+                    isStopping = false
+                }
+            }
             if isLive { state = .ended }
             return
         }
@@ -1062,9 +1094,20 @@ final class DebugRun: Identifiable {
     }
 
     private func append(_ text: String) {
-        // Programs colour their logs for a terminal; the console shows text, so the escape codes go.
-        console += text.contains("\u{1B}") ? text.replacing(/\x1B\[[0-9;?]*[ -\/]*[@-~]|\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)/, with: "") : text
-        if console.utf8.count > 500_000 { console = String(console.suffix(250_000)) }
+        pendingConsole.append(text)
+        guard consoleFlush == nil else { return }
+        consoleFlush = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            self?.flushConsole()
+        }
+    }
+
+    private func flushConsole() {
+        consoleFlush?.cancel()
+        consoleFlush = nil
+        guard !pendingConsole.text.isEmpty else { return }
+        console.append(RunSession.plain(pendingConsole.text), replacing: pendingConsole.resets > 0)
+        pendingConsole = DebugConsoleBuffer()
     }
 }
 

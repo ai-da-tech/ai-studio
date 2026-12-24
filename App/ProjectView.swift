@@ -17,6 +17,7 @@ import SwiftUI
 /// tabs in the middle, the project's files or setup on the right. One bar on top carries the tabs and the
 /// project's actions; the files panel can be hidden, and the split is remembered.
 struct ProjectView: View {
+    @State private var languageWindowID = UUID()
     let project: Project
     let projects: ProjectList
     let workspace: TaskWorkspace
@@ -237,6 +238,7 @@ struct ProjectView: View {
         page
         .toolbar { projectToolbar }
         .onAppear {
+            workspace.languages.appeared(in: languageWindowID)
             // The Agents/Editor switch went (2026-12-02): a project shows its tasks, files open beside them.
             mode = startMode ?? Self.home
             #if DEBUG
@@ -489,7 +491,10 @@ struct ProjectView: View {
         .sheet(item: $editorTests) { TestDraftSheet(draft: $0) }
         .background(DoubleShift { if codeVisible && navigationSheet == nil { navigationSheet = .init(kind: .palette(.everywhere)) } })
         .onChange(of: tabSnapshot) { _, snapshot in saveEditorSession(snapshot) }
-        .onDisappear { files.session.flush() }
+        .onDisappear {
+            files.session.flush()
+            workspace.languages.disappeared(in: languageWindowID)
+        }
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode.isResource, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }

@@ -19,8 +19,15 @@ private func pair(_ algorithm: [String], name: String) throws -> (certificate: S
 
 @Test func certificatesAreCheckedAgainstTheirKeys() throws {
     let rsa = try pair(["-newkey", "rsa:2048"], name: "shop.example")
+    let preview = KubeSecretBuilder.checkTLS(certificate: rsa.certificate)
+    #expect(preview.problem == nil && !preview.isGood)
+    #expect(preview.issuer == "shop.example")
+    #expect(preview.fingerprint?.split(separator: ":").count == 32)
+    let start = try #require(preview.validFrom)
+    #expect(KubeSecretBuilder.checkTLS(certificate: rsa.certificate, key: rsa.key, now: start.addingTimeInterval(-1)).problem != nil)
     let check = KubeSecretBuilder.checkTLS(certificate: rsa.certificate, key: rsa.key)
     #expect(check.isGood && check.subject == "shop.example" && check.validUntil != nil)
+    #expect(check.fingerprint == preview.fingerprint)
     let ec = try pair(["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-pkeyopt", "ec_param_enc:named_curve"], name: "ec.example")
     #expect(KubeSecretBuilder.checkTLS(certificate: ec.certificate, key: ec.key).isGood)
     #expect(KubeSecretBuilder.checkTLS(certificate: rsa.certificate, key: ec.key).problem != nil)

@@ -130,15 +130,31 @@ struct KubeSecretSheet: View {
             fileRow("Certificate", chosen: certificate?.name) { choose(.certificate) }
             fileRow("Private Key", chosen: key?.name) { choose(.key) }
         }
-        if let certificate, let key {
-            let check = KubeSecretBuilder.checkTLS(certificate: certificate.text, key: key.text)
+        if let certificate {
+            let check = KubeSecretBuilder.checkTLS(certificate: certificate.text, key: key?.text)
             Section {
-                if let subject = check.subject { LabeledContent("Subject") { Text(verbatim: subject).textSelection(.enabled) } }
+                if let subject = check.subject { LabeledContent("Issued to") { Text(verbatim: subject).textSelection(.enabled) } }
+                if let issuer = check.issuer { LabeledContent("Issued by") { Text(verbatim: issuer).textSelection(.enabled) } }
                 if !check.names.isEmpty { LabeledContent("Names") { Text(verbatim: check.names.joined(separator: ", ")).textSelection(.enabled) } }
-                if let until = check.validUntil { LabeledContent("Valid Until") { Text(until.formatted(date: .abbreviated, time: .omitted)) } }
+                if let from = check.validFrom { LabeledContent("Valid from", value: from.formatted(date: .abbreviated, time: .shortened)) }
+                if let until = check.validUntil { LabeledContent("Valid Until", value: until.formatted(date: .abbreviated, time: .shortened)) }
+                if let fingerprint = check.fingerprint {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("SHA-256 fingerprint")
+                            Spacer()
+                            Button("Copy fingerprint", systemImage: "doc.on.doc") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(fingerprint, forType: .string)
+                            }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Copy fingerprint")
+                        }
+                        Text(verbatim: fingerprint).font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if let problem = check.problem {
                     Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.triangle.fill") }.foregroundStyle(StudioColor.failure)
-                } else {
+                } else if check.isGood {
                     Label("The key belongs to the certificate", systemImage: "checkmark.seal.fill").foregroundStyle(StudioColor.success)
                 }
             }

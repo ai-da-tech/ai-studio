@@ -391,7 +391,7 @@ struct MainWindow: View {
         }
         #endif
         .sheet(item: $newTaskProject) { project in
-            NewTaskSheet { title, details, files in
+            NewTaskSheet(projectName: project.name) { title, details, files in
                 if let title {
                     guard let task = workspaces.workspace(for: project).create(title: title, details: details, files: files) else { return }
                     selection = .task(project.id, task.id)
@@ -997,7 +997,11 @@ private struct ActivityCard: View {
         let items = AgentActivity.families(projects: projects, workspaces: workspaces)
         let requests = projects.projects.flatMap { workspaces.workspaces[$0.id]?.pendingRequests() ?? [] }
         let running = items.filter(\.runningOnly).count
-        let waiting = items.count - running
+        // This button opens Inbox, which counts individual tasks, even in a running family.
+        // Avoid opening inactive workspaces (and starting their trackers) while drawing.
+        let waiting = projects.projects.reduce(0) { count, project in
+            count + (workspaces.workspaces[project.id]?.waitingCount ?? 0)
+        }
         let busy = items.contains(where: \.running)
         HStack(spacing: 8) {
             Button(action: openInbox) {
@@ -1006,7 +1010,7 @@ private struct ActivityCard: View {
                         .frame(width: 16, height: 16)
                         .opacity(items.isEmpty ? 0.5 : 1)
                     VStack(alignment: .leading, spacing: 2) {
-                        if items.isEmpty { Text("No agents running").foregroundStyle(.secondary) }
+                        if items.isEmpty && waiting == 0 { Text("No agents running").foregroundStyle(.secondary) }
                         if waiting > 0 { Text("Waiting for you: \(waiting)") }
                         if running > 0 { Text("Working now: \(running)") }
                     }

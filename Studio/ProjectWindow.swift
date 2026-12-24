@@ -39,7 +39,7 @@ struct ProjectWindow: View {
                     ProjectSettingsSheet(project: project, projects: projects) { editedProject = nil }
                 }
                 .sheet(item: $newTaskProject) { project in
-                    NewTaskSheet { title, details, files in
+                    NewTaskSheet(projectName: project.name) { title, details, files in
                         if let title {
                             guard let task = workspaces.workspace(for: project).create(title: title, details: details, files: files) else { return }
                             taskID = task.id

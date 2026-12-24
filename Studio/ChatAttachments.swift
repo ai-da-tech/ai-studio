@@ -81,6 +81,7 @@ struct TurnEngineLabel: View {
     let usage: TokenUsage
     var estimated = false
     var input = RequestEstimate()
+    @State private var showsEstimate = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -88,8 +89,27 @@ struct TurnEngineLabel: View {
                 Text(verbatim: engine)
             }
             if input.total > 0 {
-                Image(systemName: "chart.bar")
+                Button { showsEstimate.toggle() } label: {
+                    Image(systemName: "chart.bar").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                    .buttonStyle(.borderless)
                     .accessibilityLabel("Estimated input tokens")
+                    .accessibilityValue(Text(verbatim: input.total.formatted()))
+                    .popover(isPresented: $showsEstimate) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            LabeledContent("Estimated input tokens", value: input.total.formatted()).font(.headline)
+                            Divider()
+                            LabeledContent("Instructions", value: input.system.formatted())
+                            LabeledContent("Tools", value: input.tools.formatted())
+                            LabeledContent("History", value: input.history.formatted())
+                            LabeledContent("Tool results", value: input.results.formatted())
+                            Divider()
+                            Text("Already included in the total").font(.caption).foregroundStyle(.secondary)
+                            LabeledContent("Subagents", value: input.delegated.formatted())
+                            LabeledContent("Retries", value: input.retries.formatted())
+                            LabeledContent("Summaries", value: input.summaries.formatted())
+                        }.font(.body).foregroundStyle(.primary).frame(width: 280).padding(16)
+                    }
                     .help(Text("Estimated input tokens · Instructions \(input.system) · Tools \(input.tools) · History \(input.history) · Results \(input.results)\nIncluded above · Subagents \(input.delegated) · Retries \(input.retries) · Summaries \(input.summaries)"))
             }
             if engine?.isEmpty == false, usage.input + usage.output > 0 {

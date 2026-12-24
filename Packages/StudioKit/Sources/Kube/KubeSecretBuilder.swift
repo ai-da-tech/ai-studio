@@ -145,31 +145,46 @@ public enum KubeSecretBuilder {
         public let subject: String?
         public let names: [String]
         public let validUntil: Date?
-        public var isGood: Bool { problem == nil }
+        public let issuer: String?
+        public let fingerprint: String?
+        public let validFrom: Date?
+        public let keyMatches: Bool
+        public var isGood: Bool { problem == nil && keyMatches }
     }
 
-    public static func checkTLS(certificate: String, key: String, now: Date = .now) -> TLSCheck {
+    public static func checkTLS(certificate: String, key: String? = nil, now: Date = .now) -> TLSCheck {
         guard let der = pemBlocks(certificate, label: "CERTIFICATE").first,
               let certificateRef = SecCertificateCreateWithData(nil, der as CFData) else {
-            return TLSCheck(problem: String(localized: "The certificate file has no PEM certificate."), subject: nil, names: [], validUntil: nil)
+            return TLSCheck(problem: String(localized: "The certificate file has no PEM certificate."), subject: nil, names: [], validUntil: nil,
+                            issuer: nil, fingerprint: nil, validFrom: nil, keyMatches: false)
         }
         let subject = SecCertificateCopySubjectSummary(certificateRef) as String?
-        let values = SecCertificateCopyValues(certificateRef, [kSecOIDSubjectAltName, kSecOIDX509V1ValidityNotAfter] as CFArray, nil) as? [String: Any]
+        let fields = [kSecOIDSubjectAltName, kSecOIDX509V1ValidityNotAfter, kSecOIDX509V1ValidityNotBefore, kSecOIDX509V1IssuerName]
+        let values = SecCertificateCopyValues(certificateRef, fields as CFArray, nil) as? [String: Any]
+        let issuer = ((values?[kSecOIDX509V1IssuerName as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? [[String: Any]] ?? [])
+            .compactMap { $0[kSecPropertyKeyValue as String] as? String }.joined(separator: ", ")
+        let fingerprint = SHA256.hash(data: der).map { String(format: "%02X", $0) }.joined(separator: ":")
+        let validFrom = ((values?[kSecOIDX509V1ValidityNotBefore as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? NSNumber)
+            .map { Date(timeIntervalSinceReferenceDate: $0.doubleValue) }
         let names = ((values?[kSecOIDSubjectAltName as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? [[String: Any]] ?? [])
             .compactMap { $0[kSecPropertyKeyValue as String] as? String }
         let validUntil = ((values?[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any])?[kSecPropertyKeyValue as String] as? NSNumber)
             .map { Date(timeIntervalSinceReferenceDate: $0.doubleValue) }
-        func found(_ problem: String?) -> TLSCheck { TLSCheck(problem: problem, subject: subject, names: names, validUntil: validUntil) }
-
+        func found(_ problem: String?, matches: Bool = false) -> TLSCheck {
+            TLSCheck(problem: problem, subject: subject, names: names, validUntil: validUntil,
+                     issuer: issuer.isEmpty ? nil : issuer, fingerprint: fingerprint, validFrom: validFrom, keyMatches: matches)
+        }
+        if let validFrom, now < validFrom { return found(String(localized: "The certificate is not yet valid.")) }
+        if let validUntil, validUntil <= now {
+            return found(String(localized: "The certificate expired on \(validUntil.formatted(date: .abbreviated, time: .omitted))."))
+        }
+        guard let key else { return found(nil) }
         guard let mine = publicKey(ofPrivateKey: key) else { return found(String(localized: "The key file has no private key this Mac can read.")) }
         guard let certificateKey = SecCertificateCopyKey(certificateRef),
               let theirs = SecKeyCopyExternalRepresentation(certificateKey, nil) as Data?, mine == theirs else {
             return found(String(localized: "The private key doesn't belong to the certificate."))
         }
-        if let validUntil, validUntil < now {
-            return found(String(localized: "The certificate expired on \(validUntil.formatted(date: .abbreviated, time: .omitted))."))
-        }
-        return found(nil)
+        return found(nil, matches: true)
     }
 
     /// The DER bytes of each PEM block with `label`.

@@ -799,7 +799,8 @@ extension TaskWorkspace {
                           subtitle: project.name + " · " + agent + (turn.errorMessage == nil ? String(localized: "Waiting for you") : String(localized: "Failed")), task: taskID)
         }
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
-        let cost = TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)
+        var cost = TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)
+        if turn.inputEstimate.total > 0 { cost.inputEstimate = try? JSONEncoder().encode(turn.inputEstimate) }
         let entry = TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question),
                                                         answer: turn.transcript.text, steps: steps, error: turn.errorMessage, cost: cost))
         let saved = perform { try $0.append(entry) } != nil

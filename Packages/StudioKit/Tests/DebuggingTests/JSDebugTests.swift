@@ -5,6 +5,35 @@ import Foundation
 import Testing
 
 @Suite struct JSDebugTests {
+    @Test(.timeLimit(.minutes(1)))
+    func cancelWhileWaitingForInitialized() async throws {
+        let script = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "fake_js_debug.py").path(percentEncoded: false)
+        let server = LocalHost().start("exec python3 -u \(script)", in: NSTemporaryDirectory())
+        defer { server.stop() }
+        var events = server.events.makeAsyncIterator()
+        var output = ""
+        while DebugAdapters.listeningPort(in: output) == nil, let event = await events.next() {
+            guard case .output(let text) = event else { break }
+            output += text
+        }
+        let port = try #require(DebugAdapters.listeningPort(in: output))
+        let configuration = DebugConfiguration(name: "Delayed", type: "node", request: "launch",
+            arguments: .object(["debugServer": .number(Double(port)), "holdLaunch": .bool(true)]), workspace: "/app")
+        let start = Task { try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [:]) }
+        defer { start.cancel() }
+        while !output.contains("launch pending"), let event = await events.next() {
+            guard case .output(let text) = event else { break }
+            output += text
+        }
+        try #require(output.contains("launch pending"))
+        start.cancel()
+        do {
+            let session = try await start.value
+            await session.stop()
+            Issue.record("Cancelled adapter launched")
+        } catch is CancellationError {}
+    }
+
     @Test func javaScriptGoesToJSDebugUnderItsOwnNames() throws {
         let node = DebugConfiguration(name: "App", type: "node", request: "launch", arguments: .object(["program": .string("index.js")]), workspace: "/repo")
         guard case .server(let command) = try DebugAdapters.start(for: node, onMac: true) else { Issue.record("not a server"); return }
@@ -74,6 +103,8 @@ import Testing
         #expect(try await session.variables(scopes[0].reference).first?.value == "42")
         #expect(try await session.evaluate("total * 2", frame: 10) == "84")
         #expect(try await session.evaluate("rootType", frame: 10) == "pwa-node")
-        await session.stop()
+        async let first: Void = session.stop()
+        async let second: Void = session.stop()
+        _ = await (first, second)
     }
 }

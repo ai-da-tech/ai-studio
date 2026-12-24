@@ -1,6 +1,6 @@
 /// Estimated input sent over the wire. Retries and summaries overlap the input
 /// categories. These figures never replace provider usage for billing or limits.
-public struct RequestEstimate: Sendable, Equatable {
+public struct RequestEstimate: Sendable, Equatable, Codable {
     public private(set) var system = 0
     public private(set) var tools = 0
     public private(set) var history = 0

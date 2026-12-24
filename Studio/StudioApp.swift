@@ -458,6 +458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let stopping = workspaces.workspaces.values.flatMap { $0.stopProjectProcesses() }
         LocalEngine.llama.stop()
         #if DEBUG
         let defaults = UserDefaults.standard
@@ -471,6 +472,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SandboxKeepAlive.shared.releaseAll()
         let quit = QuitReply()
         Task {
+            for task in stopping { await task.value }
             async let native: Void = ContainerService.shared.stopForQuit()
             async let intel: Void = ContainerService.intel.stopForQuit()
             await DockerSandboxes.waitForLaunch()
@@ -744,7 +746,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: nil, agentID: "default",
             prompt: "Look at my calendar and reminders for today and say what to do first."
         ))
-        try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: "Scheduled", chatID: chat.id))
+        try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: String(localized: "Scheduled"), chatID: chat.id))
         try database.automations.add(Automation(
             name: "Morning: my tasks", trigger: .daily(hour: 9, minute: 5, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
             prompt: "Which of my tracker's tasks moved since then, and what waits for my review?"
@@ -757,7 +759,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.handOff(night.id, to: "dev", note: "")
         try database.tasks.append(TaskEntry(taskID: night.id, kind: .turn(agentID: "dev", prompt: "What fell over in the cluster overnight?", answer: "One thing: `billing-worker` restarted 14 times since 02:10 — OOMKilled at its 512 Mi limit while the nightly export ran. The rest is quiet: no failed jobs, two warnings about a slow volume mount on `node-3`.", steps: ["kube_pods billing", "kube_events billing", "kube_logs billing-worker"], error: nil)))
         try database.tasks.setStatus(.done, of: night.id)
-        try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: "Scheduled", taskID: night.id))
+        try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: String(localized: "Scheduled"), taskID: night.id))
         // A call summed up, with the hints it was given, and the tasks it may make.
         var standUp = try database.meetings.add(Meeting(title: "Release planning", startedAt: .now.addingTimeInterval(-5400), locale: "en_US",
                                                         projectID: project.id, topic: "Shipping 2.4 and the billing worker"))

@@ -26,7 +26,7 @@ struct TaskBoard: View {
     @State private var showingFilters = false
     private var filterKey: String { "kanban.filter." + workspace.project.id.uuidString }
 
-    private static let columns: [TaskStatus] = [.queued, .review, .running, .waiting, .done]
+    private static let columns: [TaskStatus] = [.queued, .running, .review, .waiting, .done]
     /// Done tasks leave after this many days without a change; 0 keeps them (Settings → Projects → Kanban).
     @AppStorage(KanbanSettings.keepsDoneDaysKey) private var keepsDoneDays = 0
 

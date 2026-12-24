@@ -447,17 +447,7 @@ private struct DebugConsole: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    Text(verbatim: run.console)
-                        .font(.code(-2))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
-                    Color.clear.frame(height: 1).id("end")
-                }
-                .onChange(of: run.console) { proxy.scrollTo("end", anchor: .bottom) }
-            }
+            RunOutput(debug: run)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             TextField("Evaluate an expression", text: $expression)
                 .textFieldStyle(.plain)

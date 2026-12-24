@@ -227,8 +227,11 @@ private func project(in database: StudioDatabase) throws -> Project {
     let legacy = Data(#"{"turn":{"agentID":"dev","prompt":"Fix it","answer":"Done","steps":["edit_file a.swift"],"error":null}}"#.utf8)
     let old = try JSONDecoder().decode(TaskEntry.Kind.self, from: legacy)
     #expect(old == .turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: ["edit_file a.swift"], error: nil))
-    let kept = TaskEntry.Kind.turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: [], error: nil,
-                                   cost: TurnCost(engine: "Claude · opus · high", inputTokens: 120_000, outputTokens: 1_500))
+    var cost = TurnCost(engine: "Claude · opus · high", inputTokens: 120_000, outputTokens: 1_500)
+    let earlier = try JSONDecoder().decode(TurnCost.self, from: JSONEncoder().encode(cost))
+    #expect(earlier.inputEstimate == nil)
+    cost.inputEstimate = Data(#"{"system":120}"#.utf8)
+    let kept = TaskEntry.Kind.turn(agentID: "dev", prompt: "Fix it", answer: "Done", steps: [], error: nil, cost: cost)
     let read = try JSONDecoder().decode(TaskEntry.Kind.self, from: JSONEncoder().encode(kept))
     #expect(read == kept)
 
