@@ -336,12 +336,22 @@ final class AgentSession {
     var helpers: [AgentHelper] = [] {
         didSet {
             let working = worksInBackground
-            if working != oldValue.contains(where: { $0.isRunning && $0.kind != .command }) { onBackgroundChanged(working) }
+            if working != oldValue.contains(where: \.isRunning) { onBackgroundChanged(working) }
+            for helper in helpers where helper.kind == .command {
+                let before = oldValue.first { $0.id == helper.id }
+                if before == nil || before?.kind != .command || before?.isRunning != helper.isRunning { onCommandChanged(helper) }
+            }
         }
     }
-    /// Subagents or workflows still at work — after the turn that started them too. Not a command left running in
-    /// the background: a dev server never ends, and its task would never be the user's again.
-    var worksInBackground: Bool { helpers.contains { $0.isRunning && $0.kind != .command } }
+    /// Subagents, workflows and commands left running in the background, after the turn that started them too: the
+    /// task stays at work while they are (the user, 2026-12-24: a release building in the background showed the task
+    /// as waiting for them). A command that never ends, such as a dev server, is stopped from its subtask or the
+    /// list of programs in Settings.
+    var worksInBackground: Bool { helpers.contains(where: \.isRunning) }
+    /// A command left running in the background started or ended: its task shows it as a subtask.
+    var onCommandChanged: (AgentHelper) -> Void = { _ in }
+    /// Those commands' subtasks, by helper.
+    @ObservationIgnored var commandTasks: [UUID: ProjectTask.ID] = [:]
     /// Called when the first helper starts or the last one ends: a task stays at work while its helpers are.
     var onBackgroundChanged: (Bool) -> Void = { _ in }
     var releaseCompletedTask: () -> Void = {}

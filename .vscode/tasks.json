@@ -52,6 +52,31 @@
             "options": { "cwd": "${workspaceFolder:ai-studio}" },
             "dependsOn": "Build AI Studio Code.app",
             "problemMatcher": []
+        },
+        {
+            "label": "Publish release",
+            "detail": "Tests, builds, signs and publishes both apps from a clean, pushed tree (scripts/publish-release.sh)",
+            "type": "shell",
+            "command": "bash scripts/publish-release.sh ${input:releaseVersion}",
+            "options": { "cwd": "${workspaceFolder:ai-studio}" },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+        },
+        {
+            "label": "Resume release",
+            "detail": "Continues an interrupted publication from the same commit (publish-release.sh --resume)",
+            "type": "shell",
+            "command": "bash scripts/publish-release.sh ${input:releaseVersion} --resume",
+            "options": { "cwd": "${workspaceFolder:ai-studio}" },
+            "problemMatcher": [],
+            "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+        }
+    ],
+    "inputs": [
+        {
+            "id": "releaseVersion",
+            "type": "promptString",
+            "description": "Release version, for example 0.6.17"
         }
     ]
 }

@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "In the background: %@": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"В фоне: %@"}}}},
+    "A command the agent left running; the task stays at work until it ends.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Команда, которую агент оставил работать в фоне. Пока она идёт, задача остаётся в работе."}}}},
+    "Stopped.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Остановлена."}}}},
+    "Failed.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Завершилась с ошибкой."}}}},
+    "Finished.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Завершилась."}}}},
     "Programs started by AI Studio": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Программы, запущенные AI Studio"}}}},
     "No programs started by AI Studio are running.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Запущенных AI Studio программ сейчас нет."}}}},
     "PID %@ · %lld child processes": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"PID %@ · дочерних процессов: %lld"}}}},

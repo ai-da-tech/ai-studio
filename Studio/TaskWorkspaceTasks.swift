@@ -584,6 +584,7 @@ extension TaskWorkspace {
             self?.sessions[taskID]?.releaseCompletedTask()
             self?.backgroundEnded(of: taskID)
         }
+        session.onCommandChanged = { [weak self] helper in self?.commandChanged(helper, in: taskID) }
         // The project's MCP servers start with the task's conversation, not only with the project's page: a task
         // opened in the Tasks window had none, and an agent there no Figma.
         mcp.connectIfNeeded()
@@ -682,6 +683,28 @@ extension TaskWorkspace {
             }
         }
         if !isWaiting, current.status == .waiting, sessions[task.id]?.isRunning == true { setStatus(.running, of: current) }
+    }
+
+    /// A command the agent left running in the background is a subtask while it runs, saying what it does, and is
+    /// closed with how it ended: the user sees the task is at work and on what (the user, 2026-12-24).
+    func commandChanged(_ helper: AgentHelper, in taskID: ProjectTask.ID) {
+        guard let session = sessions[taskID] else { return }
+        if helper.isRunning {
+            guard session.commandTasks[helper.id] == nil else { return }
+            let title = helper.title.isEmpty ? helper.prompt : helper.title
+            let name = String(localized: "In the background: \(String(title.prefix(80)))")
+            let details = [helper.prompt, String(localized: "A command the agent left running; the task stays at work until it ends.")]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            guard let subtask = create(title: name, details: details, source: .user, parent: taskID) else { return }
+            session.commandTasks[helper.id] = subtask.id
+            setStatus(.running, of: subtask, inTracker: false)
+        } else {
+            guard let id = session.commandTasks.removeValue(forKey: helper.id), let subtask = task(id) else { return }
+            let outcome = helper.stopped ? String(localized: "Stopped.") : helper.failed ? String(localized: "Failed.") : String(localized: "Finished.")
+            let report = [subtask.details, outcome, helper.report].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            rename(subtask, to: subtask.title, details: report)
+            if let fresh = task(id) { setStatus(.done, of: fresh, inTracker: false) }
+        }
     }
 
     /// The last of a finished turn's subagents or workflows ended: the task is the user's — unless its program takes
