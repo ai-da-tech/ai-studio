@@ -297,6 +297,47 @@ import Testing
         }
     }
 
+    /// Interrupt, then write at once: the interrupted turn's tail and `result` are not the new turn's.
+    @Test(.timeLimit(.minutes(1))) func anInterruptedTurnsEndDoesNotCloseTheNextOne() async throws {
+        let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
+        try """
+        import json, sys, time
+        def out(m): print(json.dumps(m), flush=True)
+        for line in sys.stdin:
+            m = json.loads(line)
+            if m.get("type") == "control_request":
+                time.sleep(0.3)
+                out({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "old", "name": "Bash", "input": {"command": "x"}}]}})
+                out({"type": "result", "subtype": "success", "is_error": False, "result": "stopped", "stop_reason": "end_turn"})
+                continue
+            text = m["message"]["content"][0]["text"]
+            if text == "first":
+                continue
+            time.sleep(0.2)
+            out({"type": "assistant", "message": {"content": [{"type": "text", "text": "new answer"}]}})
+            out({"type": "result", "subtype": "success", "is_error": False, "result": "new", "stop_reason": "end_turn"})
+        """.write(to: script, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: script) }
+        let session = try ClaudeCodeSession(launch: LocalHost().launch("python3 -u '\(script.path(percentEncoded: false))'", in: "/tmp"))
+        _ = try await session.prompt("first")
+        try await session.cancel()
+        var updates: [AgentUpdate] = []
+        for await update in try await session.prompt("second") { updates.append(update) }
+        #expect(updates == [.message("new answer"), .finished("end_turn")])
+        await session.close()
+    }
+
+    /// A session to resume that Claude Code no longer has is told on its standard error only.
+    @Test(.timeLimit(.minutes(1))) func aGoneSessionToResumeIsFound() async throws {
+        let session = try ClaudeCodeSession(launch: LocalHost().launch(
+            "echo 'No conversation found with session ID: abc' >&2; exit 1", in: "/tmp"))
+        var updates: [AgentUpdate] = []
+        for await update in try await session.prompt("one") { updates.append(update) }
+        #expect(await session.resumeFailed)
+        #expect(await session.sessionID == nil)
+        #expect(updates.last == .finished("ended"))
+    }
+
     @Test func turnsInOneProcess() async throws {
         let script = FileManager.default.temporaryDirectory.appending(path: "fake-claude-\(UUID().uuidString.prefix(6)).py")
         try Self.fake.write(to: script, atomically: true, encoding: .utf8)
@@ -510,6 +551,28 @@ struct LiveSandboxAgentTests {
         }
         await session.close()
         #expect(charges == Array(repeating: TokenUsage(input: 100, output: 5, cached: 80), count: 2))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func stopBeforeTheTurnsIdInterruptsItOnceItArrives() async throws {
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { _ in nil }
+        try await session.connect()
+        try await session.startSession()
+        let stream = try await session.prompt("slow wait")
+        try await session.cancel()
+        var last: AgentUpdate?
+        for await update in stream { last = update }
+        await session.close()
+        #expect(last == .finished("cancelled"))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func aFailedTurnsErrorIsShownOnce() async throws {
+        let session = try CodexAppServerSession(launch: LocalHost().launch("python3 -u '\(Self.script)'", in: "/tmp"), folder: "/w") { _ in nil }
+        try await session.connect()
+        try await session.startSession()
+        var updates: [AgentUpdate] = []
+        for await update in try await session.prompt("fail") { updates.append(update) }
+        await session.close()
+        #expect(updates == [.message("\nBoom"), .finished("error")])
     }
 
     @Test func meterHandlesMissingTotalsAndCounterResets() {

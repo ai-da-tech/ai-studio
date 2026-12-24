@@ -38,6 +38,8 @@ public actor CodexAppServerSession: CodingAgentSession {
     private let permission: @Sendable (AgentPermissionRequest) async -> String?
     private var threadID: String?
     private var turnID: String?
+    /// Stop came before the turn's id did: the turn is interrupted as soon as it has one.
+    private var stopRequested = false
     private var updates: AsyncStream<AgentUpdate>.Continuation?
     /// Each file change's paths and diffs, from its item, for the question when Codex asks to make it.
     private var changes: [String: [(path: String, diff: String)]] = [:]
@@ -207,6 +209,7 @@ public actor CodexAppServerSession: CodingAgentSession {
         updates?.finish()
         updates = continuation
         turnID = nil
+        stopRequested = false
         said = false
         lastError = nil
         Task {
@@ -227,7 +230,11 @@ public actor CodexAppServerSession: CodingAgentSession {
     }
 
     public func cancel() async throws {
-        guard let threadID, let turnID else { return }
+        guard let threadID else { return }
+        guard let turnID else {
+            if updates != nil { stopRequested = true }
+            return
+        }
         _ = try await connection.request("turn/interrupt", .object(["threadId": .string(threadID), "turnId": .string(turnID)]))
     }
 
@@ -236,12 +243,22 @@ public actor CodexAppServerSession: CodingAgentSession {
     }
 
     private func started(_ id: String?) {
-        if turnID == nil { turnID = id }
+        guard turnID == nil, let id else { return }
+        turnID = id
+        if stopRequested, let threadID {
+            stopRequested = false
+            Task { [connection] in
+                _ = try? await connection.request("turn/interrupt", .object(["threadId": .string(threadID), "turnId": .string(id)]))
+            }
+        }
     }
 
     /// What went wrong: told in the turn's words to an agent's user, kept aside in a model's thread.
     private func failed(_ message: String) {
-        if modelThread { lastError = message } else { updates?.yield(.message("\n\(message)")) }
+        // The `error` notification and the failed turn both carry it: told once.
+        guard message != lastError else { return }
+        lastError = message
+        if !modelThread { updates?.yield(.message("\n\(message)")) }
     }
 
     private func finishUpdates(_ reason: String) {

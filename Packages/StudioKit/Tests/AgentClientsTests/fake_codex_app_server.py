@@ -5,6 +5,7 @@ client sends and tells in its answers what it got."""
 import json
 import sys
 import threading
+import time
 
 lock = threading.Lock()
 pending = {}
@@ -49,6 +50,10 @@ def run_turn(thread_id, turn_id, text):
     if text == "wait":
         interrupted.wait(10)
         notify("turn/completed", {"threadId": thread_id, "turn": dict(turn, status="interrupted")})
+        return
+    if text == "fail":
+        notify("error", dict(base, error={"message": "Boom"}, willRetry=False))
+        notify("turn/completed", {"threadId": thread_id, "turn": dict(turn, status="failed", error={"message": "Boom"})})
         return
     notify("item/reasoning/summaryTextDelta", dict(base, itemId="r1", summaryIndex=0, delta="thinking"))
     notify("turn/plan/updated", dict(base, plan=[{"step": "look", "status": "completed"}, {"step": "fix", "status": "inProgress"}]))
@@ -112,6 +117,14 @@ def main():
                 send({"id": request_id, "error": {"code": -32600, "message": "no rollout found for thread id " + str(params.get("threadId"))}})
         elif method == "turn/start":
             text = params["input"][0]["text"]
+            if text == "slow wait":
+                # The turn's id comes late: Stop in the meantime has to wait for it.
+                def late(request_id=request_id, thread_id=params["threadId"]):
+                    time.sleep(0.6)
+                    send({"id": request_id, "result": {"turn": {"id": "turn-wait", "items": [], "status": "inProgress"}}})
+                    run_turn(thread_id, "turn-wait", "wait")
+                threading.Thread(target=late, daemon=True).start()
+                continue
             turn_id = "turn-wait" if text == "wait" else "turn-1"
             send({"id": request_id, "result": {"turn": {"id": turn_id, "items": [], "status": "inProgress"}}})
             threading.Thread(target=run_turn, args=(params["threadId"], turn_id, text), daemon=True).start()

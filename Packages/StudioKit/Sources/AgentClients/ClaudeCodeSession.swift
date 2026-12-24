@@ -43,6 +43,13 @@ public actor ClaudeCodeSession: CodingAgentSession {
     private var work = ClaudeWorkReader()
     private var workHandler: (@Sendable (AgentWorkEvent) -> Void)?
     public private(set) var sessionID: String?
+    /// Stop was asked of the turn at work and its `result` has not come yet.
+    private var interrupted = false
+    /// A new turn was sent over an interrupted one: what is left of the old turn, up to its `result`, is not the new one's.
+    private var discarding = false
+    /// Claude Code found no conversation with the session it was told to resume (it says so on its standard error).
+    public private(set) var resumeFailed = false
+    private var diagnosticsTask: Task<Void, Never>?
 
     public func onWork(_ handler: @escaping @Sendable (AgentWorkEvent) -> Void) {
         workHandler = handler
@@ -159,6 +166,16 @@ public actor ClaudeCodeSession: CodingAgentSession {
         Task { await self.read() }
     }
 
+    /// Claude Code says on its standard error that a session to resume is gone, and exits.
+    private func readDiagnostics() async {
+        for await text in channel.diagnostics where text.localizedCaseInsensitiveContains("no conversation found") {
+            resumeFailed = true
+            sessionID = nil
+            failureText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+    private var failureText: String?
+
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
         let (stream, continuation) = AsyncStream.makeStream(of: AgentUpdate.self)
         // A turn of Claude's own still open gives way to the user's: it ends as finished, as ACP's does, so it is
@@ -166,7 +183,10 @@ public actor ClaudeCodeSession: CodingAgentSession {
         if let open = updates {
             open.yield(.finished("end_turn"))
             open.finish()
+            // An interrupted turn ends with a `result` of its own, after which the new one begins.
+            if interrupted { discarding = true }
         }
+        interrupted = false
         updates = continuation
         answered = false
         try send(Self.userMessage(text))
@@ -175,6 +195,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
 
     /// Asks Claude to stop the turn; it ends with a `result`.
     public func cancel() throws {
+        if updates != nil { interrupted = true }
         try send(.object([
             "type": .string("control_request"), "request_id": .string(UUID().uuidString),
             "request": .object(["subtype": .string("interrupt")]),
@@ -193,6 +214,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
     }
 
     private func read() async {
+        diagnosticsTask = Task { await self.readDiagnostics() }
         for await chunk in channel.incoming {
             buffer.append(chunk)
             while let newline = buffer.firstIndex(of: 0x0A) {
@@ -204,11 +226,18 @@ public actor ClaudeCodeSession: CodingAgentSession {
         }
         // The process is gone, and what it ran in the background with it.
         if let workHandler { for found in work.programEnded() { workHandler(found) } }
+        await diagnosticsTask?.value
+        if resumeFailed, let failureText { updates?.yield(.message(failureText)) }
         finish("ended")
     }
 
     func handle(_ event: JSONValue) {
         if let workHandler { for found in work.events(from: event) { workHandler(found) } }
+        if discarding {
+            let type = event["type"]?.stringValue
+            if type == "result" { discarding = false }
+            if type == "result" || type == "assistant" || type == "user" { return }
+        }
         switch event["type"]?.stringValue {
         case "system":
             if event["subtype"]?.stringValue == "init" {
@@ -279,6 +308,8 @@ public actor ClaudeCodeSession: CodingAgentSession {
     }
 
     private func finish(_ reason: String) {
+        interrupted = false
+        discarding = false
         updates?.yield(.finished(reason))
         updates?.finish()
         updates = nil
