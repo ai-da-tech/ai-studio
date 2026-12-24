@@ -130,6 +130,11 @@ public actor CodexAppServerSession: CodingAgentSession {
         return result["requiresOpenaiAuth"] == .bool(false)
     }
 
+    /// A request for the extensions of this file.
+    func request(_ method: String, _ params: JSONValue) async throws -> JSONValue {
+        try await connection.request(method, params)
+    }
+
     public static func routingFailed(_ error: any Error) -> Bool {
         error.localizedDescription.localizedCaseInsensitiveContains("workspace routing discovery failed")
     }
