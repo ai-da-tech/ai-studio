@@ -473,8 +473,13 @@ extension AgentSession {
         }
     }
 
-    /// The conversation and the agent in it: each agent its own session.
-    private var keptSessionSlot: String? { keptSessionsKey.map { "\($0)|\(agent.id)" } }
+    /// The conversation, the agent in it and the program it runs on: each agent its own session, and a switch
+    /// to another program never hands it the old one's session id.
+    private var keptSessionSlot: String? {
+        guard let key = keptSessionsKey else { return nil }
+        let program = ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram
+        return program.map { "\(key)|\(agent.id)|\($0.name)" } ?? "\(key)|\(agent.id)"
+    }
 
     /// Claude Code's choices, named in the user's language.
     static func claudeOptions(model: String?, effort: String?) -> [AgentConfigOption] {

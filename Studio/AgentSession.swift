@@ -140,9 +140,19 @@ final class AgentSession {
 
     /// Sets this conversation's engine for an agent; nil, or an empty one, leaves it to the levels below.
     func setChatEngine(_ engine: AgentEngine?, for agentID: String) {
+        let before = agentID == agent.id ? engineProgram : nil
         chatEngines[agentID] = engine.flatMap { $0.isEmpty ? nil : $0 }
-        // A running command-line agent took its model when it started: the next turn starts it with the new one.
-        if agentID == agent.id, !isRunning, engineProgram != nil, external != nil { closeExternal() }
+        guard agentID == agent.id, !isRunning else { return }
+        if before != engineProgram {
+            // Another program can't go on with the old one's session: it starts afresh, with the briefing.
+            claudeResume = nil
+            acpResume = nil
+            externalAsked = false
+            if external != nil { closeExternal() }
+        } else if engineProgram != nil, external != nil {
+            // A running command-line agent took its model when it started: the next turn starts it with the new one.
+            closeExternal()
+        }
     }
     /// A project team's member by handle, and saving one changed in the chat's menu; nil outside a project's team.
     var teamMember: ((String) -> ProjectAgent?)?

@@ -239,7 +239,9 @@ extension ProjectTask {
                         line += "\n  It used: " + (steps.count > 8 ? "[\(steps.count - 8) earlier steps omitted] " : "") + recent
                     }
                 }
-                if !answer.isEmpty { line += "\n  It answered: \(Self.clip(answer, 2000))" }
+                // A failed turn's error often came in as its answer too: the next agent reads it once, as the failure.
+                let echoesError = error.map { !$0.isEmpty && answer.contains($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? false
+                if !answer.isEmpty, !echoesError { line += "\n  It answered: \(Self.clip(answer, 2000))" }
                 if let error { line += "\n  It failed: \(Self.clip(error, 300))" }
                 history.append(line)
             case .handOff(let from, let to, let note):

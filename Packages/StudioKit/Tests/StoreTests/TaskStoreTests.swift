@@ -70,6 +70,15 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(task.briefing(projectName: "x", entries: []).contains("What has happened") == false)
 }
 
+@Test func aFailedTurnsErrorIsToldOnceNotAsAnAnswer() {
+    let task = ProjectTask(projectID: UUID(), title: "Limit")
+    let limit = "You've hit your usage limit."
+    let entries = [TaskEntry(taskID: task.id, kind: .turn(agentID: "lead", prompt: "Go on", answer: "\(limit)\n\(limit)", steps: [], error: limit))]
+    let briefing = task.briefing(projectName: "p", entries: entries)
+    #expect(!briefing.contains("It answered:"))
+    #expect(briefing.contains("It failed: \(limit)"))
+}
+
 @Test func aLongHistoryKeepsTheLatestEvents() {
     let task = ProjectTask(projectID: UUID(), title: "Long")
     let entries = (1...50).map { TaskEntry(taskID: task.id, kind: .handOff(from: "a", to: "b", note: "note \($0) " + String(repeating: "x", count: 300))) }
