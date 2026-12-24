@@ -33,6 +33,13 @@ public enum ChannelRegistry {
         stop?()
     }
 
+    /// proc_taskinfo's CPU times are Mach ticks, not nanoseconds: on Apple silicon a tick is 125/3 ns.
+    static let ticksToNanoseconds: Double = {
+        var base = mach_timebase_info_data_t()
+        guard mach_timebase_info(&base) == KERN_SUCCESS, base.denom != 0 else { return 1 }
+        return Double(base.numer) / Double(base.denom)
+    }()
+
     public static func snapshot() -> [Row] {
         let current = entries.withLock { $0 }
         return current.compactMap { id, entry -> Row? in
@@ -46,7 +53,7 @@ public enum ChannelRegistry {
                 let size = Int32(MemoryLayout<proc_taskinfo>.size)
                 guard proc_pidinfo(child, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
                 bytes += info.pti_resident_size
-                cpu += Double(info.pti_total_user + info.pti_total_system) / 1e9
+                cpu += Double(info.pti_total_user + info.pti_total_system) * ticksToNanoseconds / 1e9
             }
             guard entry.process.isRunning else { return nil }
             return Row(id: id, label: entry.label, pid: pid, descendants: children.count, residentBytes: bytes, cpuSeconds: cpu)

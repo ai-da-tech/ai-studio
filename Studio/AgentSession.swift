@@ -142,17 +142,31 @@ final class AgentSession {
     func setChatEngine(_ engine: AgentEngine?, for agentID: String) {
         let before = agentID == agent.id ? engineProgram : nil
         chatEngines[agentID] = engine.flatMap { $0.isEmpty ? nil : $0 }
-        guard agentID == agent.id, !isRunning else { return }
+        guard agentID == agent.id else { return }
+        if isRunning {
+            // The running turn stays with its program and keeps its session under it; the switch lands after the turn.
+            if before != engineProgram, sessionProgramPin == nil { sessionProgramPin = .some(before) }
+            return
+        }
         if before != engineProgram {
-            // Another program can't go on with the old one's session: it starts afresh, with the briefing.
-            claudeResume = nil
-            acpResume = nil
-            externalAsked = false
-            if external != nil { closeExternal() }
+            switchedProgram()
         } else if engineProgram != nil, external != nil {
             // A running command-line agent took its model when it started: the next turn starts it with the new one.
             closeExternal()
         }
+    }
+    /// The program the running turn started on, when the user switched to another one during it.
+    var sessionProgramPin: CLIAgent??
+
+    /// Another program can't go on with the old one's session: it starts afresh, with the briefing. Its own session
+    /// from before is dropped too, since it missed what the other program did meanwhile.
+    func switchedProgram() {
+        sessionProgramPin = nil
+        claudeResume = nil
+        acpResume = nil
+        externalAsked = false
+        if external != nil { closeExternal() }
+        keptSession = nil
     }
     /// A project team's member by handle, and saving one changed in the chat's menu; nil outside a project's team.
     var teamMember: ((String) -> ProjectAgent?)?
@@ -384,6 +398,7 @@ final class AgentSession {
     var isRunning = false {
         didSet {
             if !isRunning { flushStream() }
+            if oldValue, !isRunning, sessionProgramPin != nil { switchedProgram() }
             if oldValue, !isRunning, isAutomationTurn {
                 if let report = automationReport, let index = turns.indices.last,
                    turns[index].errorMessage == nil, turns[index].transcript.isFinished {

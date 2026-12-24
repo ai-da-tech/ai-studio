@@ -477,7 +477,7 @@ extension AgentSession {
     /// to another program never hands it the old one's session id.
     private var keptSessionSlot: String? {
         guard let key = keptSessionsKey else { return nil }
-        let program = ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram
+        let program = ExternalAgents.shared.cliAgent(for: agent) ?? sessionProgramPin ?? engineProgram
         return program.map { "\(key)|\(agent.id)|\($0.name)" } ?? "\(key)|\(agent.id)"
     }
 

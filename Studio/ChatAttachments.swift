@@ -50,10 +50,10 @@ struct FileThumbnail: View {
                 }
                 let file = file
                 let made = await Task.detached(priority: .userInitiated) { Thumbnails.make(file, pixels: pixels) }.value
-                if let made, !Task.isCancelled {
-                    Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString, cost: pixels * pixels * 4)
-                    image = made
-                }
+                guard let made else { return }
+                // Cached even when the cell scrolled away meanwhile: it comes back without decoding again.
+                Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString, cost: pixels * pixels * 4)
+                if !Task.isCancelled { image = made }
             }
     }
 }
