@@ -36,6 +36,10 @@ struct AgentHelper: Identifiable, Equatable {
     var lastNewsAt: Date?
 
     var isRunning: Bool { endedAt == nil }
+    /// At work, and awaited: a subagent, a workflow or a command that ends by itself, not a server or a watcher.
+    var keepsTaskAtWork: Bool {
+        isRunning && !(kind == .command && AgentWork.runsUntilStopped(prompt + " " + title))
+    }
 
     /// When anything of it was last heard of.
     var lastHeard: Date {

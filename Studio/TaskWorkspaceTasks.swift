@@ -692,18 +692,39 @@ extension TaskWorkspace {
         if helper.isRunning {
             guard session.commandTasks[helper.id] == nil else { return }
             let title = helper.title.isEmpty ? helper.prompt : helper.title
-            let name = String(localized: "In the background: \(String(title.prefix(80)))")
-            let details = [helper.prompt, String(localized: "A command the agent left running; the task stays at work until it ends.")]
-                .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            let name = Self.backgroundTitlePrefix + String(title.prefix(80))
+            let note = helper.keepsTaskAtWork
+                ? String(localized: "A command the agent left running; the task stays at work until it ends.")
+                : String(localized: "Runs until stopped, such as a server or a watcher; the task doesn't wait for it.")
+            let details = [helper.prompt, note].filter { !$0.isEmpty }.joined(separator: "\n\n")
             guard let subtask = create(title: name, details: details, source: .user, parent: taskID) else { return }
             session.commandTasks[helper.id] = subtask.id
-            setStatus(.running, of: subtask, inTracker: false)
+            // A server stays in review: a running subtask would keep a lead's goal at work for it.
+            setStatus(helper.keepsTaskAtWork ? .running : .review, of: subtask, inTracker: false)
         } else {
             guard let id = session.commandTasks.removeValue(forKey: helper.id), let subtask = task(id) else { return }
             let outcome = helper.stopped ? String(localized: "Stopped.") : helper.failed ? String(localized: "Failed.") : String(localized: "Finished.")
             let report = [subtask.details, outcome, helper.report].filter { !$0.isEmpty }.joined(separator: "\n\n")
             rename(subtask, to: subtask.title, details: report)
             if let fresh = task(id) { setStatus(.done, of: fresh, inTracker: false) }
+        }
+    }
+
+    /// The start of a background command's subtask title, in the user's language.
+    static var backgroundTitlePrefix: String { String(localized: "In the background: %@").replacingOccurrences(of: "%@", with: "") }
+
+    /// Background commands' subtasks left open when AI Studio last quit: their commands went with it, and an open one
+    /// would hold its goal back for ever. Closed at launch, saying so.
+    func closeLeftBackgroundSubtasks() {
+        let prefix = Self.backgroundTitlePrefix
+        let left = (perform { try $0.tasks(in: project.id) } ?? []).filter {
+            $0.parentID != nil && $0.assignee == nil && $0.status != .done && $0.title.hasPrefix(prefix)
+        }
+        for subtask in left {
+            rename(subtask, to: subtask.title, details: [subtask.details, String(localized: "Stopped with AI Studio.")].joined(separator: "\n\n"))
+            if let fresh = task(subtask.id) ?? perform({ try $0.tasks(in: project.id) })?.first(where: { $0.id == subtask.id }) {
+                setStatus(.done, of: fresh, inTracker: false)
+            }
         }
     }
 

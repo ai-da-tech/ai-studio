@@ -336,7 +336,7 @@ final class AgentSession {
     var helpers: [AgentHelper] = [] {
         didSet {
             let working = worksInBackground
-            if working != oldValue.contains(where: \.isRunning) { onBackgroundChanged(working) }
+            if working != oldValue.contains(where: \.keepsTaskAtWork) { onBackgroundChanged(working) }
             for helper in helpers where helper.kind == .command {
                 let before = oldValue.first { $0.id == helper.id }
                 if before == nil || before?.kind != .command || before?.isRunning != helper.isRunning { onCommandChanged(helper) }
@@ -345,9 +345,9 @@ final class AgentSession {
     }
     /// Subagents, workflows and commands left running in the background, after the turn that started them too: the
     /// task stays at work while they are (the user, 2026-12-24: a release building in the background showed the task
-    /// as waiting for them). A command that never ends, such as a dev server, is stopped from its subtask or the
-    /// list of programs in Settings.
-    var worksInBackground: Bool { helpers.contains(where: \.isRunning) }
+    /// as waiting for them). A command meant to run until stopped, such as a dev server, doesn't: it has its subtask,
+    /// and the task is the user's again.
+    var worksInBackground: Bool { helpers.contains(where: \.keepsTaskAtWork) }
     /// A command left running in the background started or ended: its task shows it as a subtask.
     var onCommandChanged: (AgentHelper) -> Void = { _ in }
     /// Those commands' subtasks, by helper.
@@ -408,7 +408,10 @@ final class AgentSession {
     var isRunning = false {
         didSet {
             if !isRunning { flushStream() }
-            if oldValue, !isRunning, sessionProgramPin != nil { switchedProgram() }
+            if oldValue, !isRunning, let pin = sessionProgramPin {
+                // Switched away and back during the turn: the same program goes on with its session.
+                if pin == engineProgram { sessionProgramPin = nil } else { switchedProgram() }
+            }
             if oldValue, !isRunning, isAutomationTurn {
                 if let report = automationReport, let index = turns.indices.last,
                    turns[index].errorMessage == nil, turns[index].transcript.isFinished {

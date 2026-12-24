@@ -229,7 +229,10 @@ final class TaskWorkspace {
         }
         guard let store else { return }
         // The demo's sample tasks show as running, with nobody behind them.
-        if !UserDefaults.standard.bool(forKey: "StudioDemo") { _ = try? store.interruptRunning(in: project.id) }
+        if !UserDefaults.standard.bool(forKey: "StudioDemo") {
+            _ = try? store.interruptRunning(in: project.id)
+            closeLeftBackgroundSubtasks()
+        }
         syncLoop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.syncSources()

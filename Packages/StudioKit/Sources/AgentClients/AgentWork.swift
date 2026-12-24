@@ -18,6 +18,24 @@ public struct AgentWork: Sendable, Equatable {
         case stopped
     }
 
+    /// A command meant to run until stopped — a dev server, a watcher, a log tail, a port forward — rather than one
+    /// the agent waits to end, such as a build, tests or a release. Its task doesn't stay at work for it (the user,
+    /// 2026-12-24: only awaited commands keep a task running).
+    public static func runsUntilStopped(_ text: String) -> Bool {
+        let line = " " + text.lowercased().replacingOccurrences(of: "\n", with: " ") + " "
+        let markers = [
+            #"\b(npm|pnpm|yarn|bun)\s+(run\s+)?(dev|start|serve|watch|preview)\b"#,
+            #"\b(vite|nodemon|ngrok|webpack-dev-server|live-server|http-server|serve)(\s|$)"#,
+            #"\bnext\s+(dev|start)\b"#, #"\bflask\s+run\b"#, #"\buvicorn\b"#, #"\bgunicorn\b"#, #"\brails\s+(s|server)\b"#,
+            #"\bmanage\.py\s+runserver\b"#, #"\bhttp\.server\b"#, #"\bphp\s+-s\b"#, #"\bflutter\s+run\b"#,
+            #"\b(cargo|go|dotnet)\s+watch\b"#, #"(\s|^)--watch\b"#, #"(\s|^)-w(\s|$)"#,
+            #"\btail\s+(-\w*f|--follow)"#, #"\b(kubectl|oc)\s+(port-forward|logs\s+.*-f\b)"#, #"\blog\s+stream\b"#,
+            #"\bdocker(-|\s)compose\s+up\b(?!.*\s(-d|--detach)\b)"#, #"\bsleep\s+infinity\b"#, #"\bwhile\s+true\b"#,
+            #"\bdev[ -]?server\b"#, #"\bwatcher\b"#,
+        ]
+        return markers.contains { line.range(of: $0, options: .regularExpression) != nil }
+    }
+
     /// The engine's id of the call that started it: a tool call's (Claude Code), the spawned thread's (Codex).
     public let id: String
     public var kind: Kind

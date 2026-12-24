@@ -9,6 +9,18 @@ import Testing
 @Suite struct AgentWorkTests {
     private func json(_ text: String) -> JSONValue { try! JSONValue(json: Data(text.utf8)) }
 
+    @Test func serversAndWatchersRunUntilStoppedBuildsAndTestsEnd() {
+        for command in ["npm run dev", "pnpm start", "yarn dev --port 3000", "npx vite", "python3 -m http.server 8000",
+                        "docker compose up", "kubectl port-forward svc/api 8080:80", "tail -f /tmp/app.log",
+                        "swift build --watch", "flutter run -d macos", "uvicorn app:main --reload"] {
+            #expect(AgentWork.runsUntilStopped(command), "\(command)")
+        }
+        for command in ["bash scripts/publish-release.sh 0.6.17", "npm run build", "swift test", "xcodebuild -scheme AIStudio build",
+                        "docker compose up -d", "npm test", "make release", "git push origin main", "sleep 60"] {
+            #expect(!AgentWork.runsUntilStopped(command), "\(command)")
+        }
+    }
+
     @Test func claudesBackgroundSubagentFromStartToItsAnswer() {
         var reader = ClaudeWorkReader()
         var events: [AgentWorkEvent] = []

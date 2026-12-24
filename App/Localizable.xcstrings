@@ -3,6 +3,8 @@
   "strings": {
     "In the background: %@": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"В фоне: %@"}}}},
     "A command the agent left running; the task stays at work until it ends.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Команда, которую агент оставил работать в фоне. Пока она идёт, задача остаётся в работе."}}}},
+    "Runs until stopped, such as a server or a watcher; the task doesn't wait for it.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Работает, пока её не остановят, например сервер или наблюдатель. Задача её не ждёт."}}}},
+    "Stopped with AI Studio.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Остановлена вместе с AI Studio."}}}},
     "Stopped.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Остановлена."}}}},
     "Failed.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Завершилась с ошибкой."}}}},
     "Finished.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Завершилась."}}}},
