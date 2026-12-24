@@ -37,11 +37,35 @@ public enum ToolLoading {
     /// The tools a step sends: the others, then `load_tools` and the deferrable ones loaded so far — or all as
     /// they are when the deferrable ones are few.
     public static func specs(_ tools: [any Tool], conversation: [ModelMessage]) -> [ToolSpec] {
-        let deferrable = tools.filter(\.deferrable)
-        guard size(deferrable.map(\.spec)) > threshold else { return tools.map(\.spec) }
-        let loaded = loadedNames(in: conversation)
-        return tools.filter { !$0.deferrable }.map(\.spec) + [spec(listing: deferrable.map(\.spec))]
-            + deferrable.map(\.spec).filter { loaded.contains($0.name) }
+        Catalog(tools).specs(conversation)
+    }
+
+    /// MCP definitions are fixed for a run. Encode large schemas once, while
+    /// allowing local tools (such as the task list) to refresh their descriptions.
+    struct Catalog {
+        private let tools: [any Tool]
+        private let schemas: [(spec: ToolSpec, cost: Int)]
+        private let listing: ToolSpec?
+        private let listingCost: Int
+
+        init(_ tools: [any Tool]) {
+            let specs = tools.filter(\.deferrable).map(\.spec)
+            let weighted = specs.map { ($0, size([$0])) }
+            let listing = weighted.reduce(0) { $0 + $1.1 } > threshold ? spec(listing: specs) : nil
+            self.tools = listing == nil ? tools : tools.filter { !$0.deferrable }
+            schemas = weighted
+            self.listing = listing
+            listingCost = listing.map { size([$0]) } ?? 0
+        }
+
+        func specs(_ conversation: [ModelMessage]) -> [ToolSpec] {
+            let fixed = tools.map(\.spec)
+            guard let listing else { return fixed }
+            let loaded = loadedNames(in: conversation)
+            let idleCost = schemas.reduce(0) { $0 + (loaded.contains($1.spec.name) ? 0 : $1.cost) }
+            if idleCost <= listingCost { return fixed + schemas.map(\.spec) }
+            return fixed + [listing] + schemas.compactMap { loaded.contains($0.spec.name) ? $0.spec : nil }
+        }
     }
 
     /// How a summary names the tools loaded in the turns it replaced, so they stay loaded after it.

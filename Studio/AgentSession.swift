@@ -48,6 +48,7 @@ final class AgentSession {
         var engine: String?
         /// The tokens the turn took, its teammates' and subagents' with it, as far as the engine says.
         var usage = TokenUsage(input: 0, output: 0)
+        var inputEstimate = RequestEstimate()
         /// `usage` is guessed (an ACP agent that tells its tokens only at the end, or never), shown with ≈.
         var estimated = false
         /// The agent went on by itself, with no question: its background work came back.
@@ -423,9 +424,29 @@ final class AgentSession {
 
     @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
     @ObservationIgnored var readingOffset: CGFloat?
-    @ObservationIgnored var historyLimit = 12
+    @ObservationIgnored var historyLimit = 0
     @ObservationIgnored var earlierTaskEntries = 0
     @ObservationIgnored private var visibleChats: Set<UUID> = []
+    @ObservationIgnored private var readingChats: Set<UUID> = []
+    @ObservationIgnored private var movingChats: Set<UUID> = []
+
+    // Keep ordered stream batches off the layout path during a gesture. A structural
+    // event or another visible window can still force an immediate update.
+    func setScrolling(_ moving: Bool, in id: UUID) {
+        if moving {
+            movingChats.insert(id)
+        } else if movingChats.remove(id) != nil, !streamed.isEmpty {
+            scheduleFlush()
+        }
+    }
+
+    func setReading(_ reading: Bool, in id: UUID) {
+        if reading {
+            readingChats.insert(id)
+        } else if readingChats.remove(id) != nil, !streamed.isEmpty {
+            scheduleFlush()
+        }
+    }
 
     func showChat(_ id: UUID) {
         if visibleChats.insert(id).inserted, visibleChats.count == 1 { flushStream() }
@@ -433,6 +454,9 @@ final class AgentSession {
 
     func hideChat(_ id: UUID) {
         visibleChats.remove(id)
+        readingChats.remove(id)
+        movingChats.remove(id)
+        if !streamed.isEmpty { scheduleFlush() }
     }
 
     @ObservationIgnored private var streamFlush: Task<Void, Never>?
@@ -452,10 +476,18 @@ final class AgentSession {
 
     private func scheduleFlush() {
         guard streamFlush == nil else { return }
-        let delay: Duration = visibleChats.isEmpty ? .milliseconds(350) : .milliseconds(80)
+        // A reader above the live tail needs fewer layout passes. Another window
+        // following this session still gets the normal stream cadence.
+        let delay: Duration = visibleChats.isEmpty ? .milliseconds(350)
+            : visibleChats.isSubset(of: readingChats) ? .milliseconds(160) : .milliseconds(80)
         streamFlush = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
-            self?.flushStream()
+            guard let self else { return }
+            if !visibleChats.isEmpty, visibleChats.isSubset(of: movingChats) {
+                streamFlush = nil
+                return
+            }
+            flushStream()
         }
     }
 
@@ -526,6 +558,8 @@ final class AgentSession {
     var lastAnswering: String?
     /// The instructions as read for this conversation; nil until its first question.
     var loadedInstructions: String??
+    @ObservationIgnored private var mainInstructions = InstructionCache()
+    @ObservationIgnored private var helperInstructions = InstructionCache()
     /// Keep notes stable for the conversation so the prompt cache can reuse them.
     var loadedMemory: (agent: String, notes: String?)?
     /// The skills found for this conversation's agent, once for each agent that answers.
@@ -691,14 +725,10 @@ final class AgentSession {
         }
         var profile = agent
         ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)
-        if let workplace = workplace() {
-            profile.systemPrompt += "\n\n" + workplace
-        }
-        if let own = roleRules(agent.id) { profile.systemPrompt += "\n\n" + own }
-        if rules.tools != .none { profile.systemPrompt += "\n\n" + ToolLoading.serviceScope }
+        let sections: [String?] = [profile.systemPrompt, workplace(), roleRules(agent.id),
+                                   rules.tools != .none ? ToolLoading.serviceScope : nil]
         // Subagents' instructions: the role, the workplace, its rules and the project's AGENTS.md — not the memory
         // notes or the skills list, which a one-job copy doesn't use and pays for on every one of its steps.
-        var subagentPrompt = profile.systemPrompt
         // What changes from turn to turn goes in the message, not the instructions: those stay the same bytes for the
         // whole conversation, so the provider's prompt cache keeps serving them and the history after them. The task's
         // briefing opens the first message and so stays in the history the model sees on every later turn.
@@ -716,7 +746,7 @@ final class AgentSession {
         // changed the instructions, and the provider's prompt cache then read the whole conversation at full price.
         // What this agent remembers meanwhile is in its own history.
         if loadedMemory?.agent != agent.id { loadedMemory = (agent.id, memory?.prompt()) }
-        if let notes = loadedMemory?.notes { profile.systemPrompt += "\n\n" + notes }
+        let notes = loadedMemory?.notes
         var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
         // AI Studio and its tools, with the first message: before the briefing, so the agent reads the task knowing them.
         if messages.isEmpty, !tools.isEmpty { lead.insert(AgentProductNote.note(tools: tools, external: false), at: 0) }
@@ -748,10 +778,7 @@ final class AgentSession {
                 let read = await instructions()
                 if generation == conversationGeneration { loadedInstructions = .some(read) }
             }
-            if case let text?? = loadedInstructions {
-                profile.systemPrompt += "\n\n" + text
-                subagentPrompt += "\n\n" + text
-            }
+            let projectInstructions = loadedInstructions ?? nil
             // An agent kept from tools gets no skills either: they would have it act.
             if projectToolRevision() != nil, rules.tools != .none {
                 await prepareTools()
@@ -759,7 +786,7 @@ final class AgentSession {
                 tools += rules.allowed(extraTools(agent).filter { $0 is MCPTool })
             }
             let book = tools.isEmpty ? nil : await skillBook()
-            if let list = book?.prompt() { profile.systemPrompt += "\n\n" + list }
+            profile.systemPrompt = mainInstructions.assemble(sections + [notes, projectInstructions, book?.prompt()])
             let tools = tools + (book?.tools ?? [])
             profile.window = await ProviderSettings.window(for: provider, model: model)
             await ProviderSettings.summarizing(&profile, provider: provider)
@@ -772,11 +799,14 @@ final class AgentSession {
                 turns[index].usage = turns[index].usage + usage
             }
             let (subagentProgress, progressSink) = AsyncStream.makeStream(of: SubagentTool.Progress.self)
+            let estimate: @MainActor @Sendable (RequestEstimate, Bool) -> Void = { [self] value, delegated in
+                turns[index].inputEstimate.add(value, subagent: delegated)
+            }
             var subagents: [any Tool] = []
             if Self.offersSubagents(provider: provider, tools: tools) {
                 // Reading jobs on the provider's cheaper model, as Claude Code's Explore on Haiku.
                 var lean = profile
-                lean.systemPrompt = subagentPrompt
+                lean.systemPrompt = helperInstructions.assemble(sections + [projectInstructions])
                 // One job each: a run that needs more than this many steps should have been split.
                 lean.maxSteps = min(lean.maxSteps, Self.subagentSteps)
                 var fast = ProviderSettings.subagentProfile(lean, provider: provider)
@@ -787,6 +817,7 @@ final class AgentSession {
                     progress: { progressSink.yield($0) }
                 )
                 helper.accountUsage = { usage, model in await account(usage, model) }
+                helper.observeRequest = { await estimate($0, true) }
                 helper.beforeStep = { try await self.checkBudget() }
                 subagents.append(helper)
             }
@@ -812,6 +843,7 @@ final class AgentSession {
             runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
             runtime.beforeStep = { try await self.waitForStep() }
             runtime.accountUsage = { usage, model in await account(usage, model) }
+            runtime.observeRequest = { await estimate($0, false) }
             runtime.interjections = { await self.takeInterjections() }
             runtimeTurnOpen = true
             takenInterjections = []
@@ -991,7 +1023,9 @@ final class AgentSession {
         if rules.tools != .none { profile.systemPrompt += "\n\n" + ToolLoading.serviceScope }
         if let own = roleRules(other.id) { profile.systemPrompt += "\n\n" + own }
         // A condensed context: what the task is and what happened on it, not the whole conversation.
-        if let briefing = briefing() { profile.systemPrompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
+        let questionWithContext = briefing().map {
+            "The task, in short:\n" + String($0.prefix(4_000)) + "\n\nQuestion:\n" + question
+        } ?? question
         profile.systemPrompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets."
         let memory = memory(for: other)
         if let notes = memory?.prompt() { profile.systemPrompt += "\n\n" + notes }
@@ -1011,7 +1045,7 @@ final class AgentSession {
             }
         }
         var answer = ""
-        for try await event in runtime.run(profile, messages: [.user(question)]) {
+        for try await event in runtime.run(profile, messages: [.user(questionWithContext)]) {
             if case .finished(let all) = event, let last = all.last(where: { $0.role == .assistant }) { answer = last.text }
             showTeammate(other.id, event)
         }
@@ -1197,6 +1231,18 @@ final class AgentSession {
     #endif
 
     private func playDemoRun() {
+        #if DEBUG
+        let history = min(1_000, max(0, UserDefaults.standard.integer(forKey: "StudioDemoHistory")))
+        if history > 0 {
+            turns += (0..<history).map { number in
+                var previous = RunTranscript()
+                previous.apply(.text(String(repeating: "### Check \(number)\n\nSome **output** and a `code span`.\n\n", count: 100)))
+                previous.apply(.finished([]))
+                return Turn(agentID: agent.id, question: "Check \(number)", transcript: previous)
+            }
+            FileHandle.standardError.write(Data("demo-history \(turns.count)\n".utf8))
+        }
+        #endif
         turns.append(Turn(agentID: agent.id, question: "Why does the build fail?", transcript: RunTranscript(),
                           engine: "Claude Code · Opus 5.5"))
         let index = turns.count - 1
@@ -1313,6 +1359,8 @@ final class AgentSession {
         lastAnswering = nil
         conversationGeneration += 1
         loadedInstructions = nil
+        mainInstructions = InstructionCache()
+        helperInstructions = InstructionCache()
         loadedSkills = nil
         loadedMemory = nil
         if !keepingAgentSession {

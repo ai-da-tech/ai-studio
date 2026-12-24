@@ -9,6 +9,31 @@ public struct TaskStore: Sendable {
         try HistorySearch(writer: writer).search(String(query.prefix(256)), limit: 8, projectID: projectID, excluding: excluding)
     }
 
+    /// Reuse only the lead's closing report. Reopening or reassigning invalidates
+    /// the acceptance. No extra copy survives removal of the source task.
+    public func acceptedReports(for ids: [UUID], projectID: UUID) throws -> [UUID: String] {
+        try writer.read { db in
+            var reports: [UUID: String] = [:]
+            for id in ids.prefix(8) {
+                guard let task = try ProjectTask.fetchOne(db, key: id), task.projectID == projectID,
+                      task.status == .done, task.source == .user, let lead = task.createdByLead,
+                      let parentID = task.parentID, let parent = try ProjectTask.fetchOne(db, key: parentID),
+                      parent.projectID == projectID, parent.assignee == lead else { continue }
+                let recent = try Self.recent(id, count: 4, db: db)
+                guard recent.count >= 2, case .status(.done) = recent.last,
+                      case .turn(lead, "", let report, _, nil, _) = recent[recent.count - 2],
+                      !report.isEmpty else { continue }
+                if task.assignee != lead {
+                    guard recent.count == 4, case .status(.review) = recent[1],
+                          case .turn(let author, _, let answer, _, nil, _) = recent[0],
+                          author == task.assignee, !answer.isEmpty else { continue }
+                }
+                reports[id] = report
+            }
+            return reports
+        }
+    }
+
     /// Whether a task done here was reopened in its tracker: its state there changed since it was last read, or —
     /// for a tracker without states — it was marked done here a while ago. A Done just pressed is still on its
     /// way to the tracker, which shows the item open until then.

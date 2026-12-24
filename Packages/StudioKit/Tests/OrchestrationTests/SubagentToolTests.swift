@@ -57,6 +57,14 @@ private final class Recorder: Sendable {
 }
 
 @Suite struct SubagentToolTests {
+    @Test func reasoningAndExplicitModelOverrideRoutineReads() {
+        #expect(SubagentTool.Job(title: "List", prompt: "Read README", writes: false).runsFast)
+        #expect(!SubagentTool.Job(title: "Code review", prompt: "Check changes", writes: false).runsFast)
+        #expect(!SubagentTool.Job(title: "Debug", prompt: "Find the root cause", writes: false).runsFast)
+        #expect(SubagentTool.Job(title: "Code review", prompt: "Check", writes: false, fast: true).runsFast)
+        #expect(!SubagentTool.Job(title: "Edit", prompt: "Rename", writes: true).runsFast)
+    }
+
     private func tool(_ backend: JobBackend, allows: Bool = true, recorder: Recorder = Recorder(), fast: String? = nil) -> SubagentTool {
         let profile = AgentProfile(id: "dev", displayName: "Dev", systemPrompt: "You code.", model: "m")
         var cheap = profile
@@ -69,6 +77,24 @@ private final class Recorder: Sendable {
         return SubagentTool(setup, report: { event in
             if case .toolStarted(let call) = event { recorder.steps.withLock { $0.append(call.name) } }
         }, onUsage: { usage, _ in recorder.tokens.withLock { $0 += usage.input + usage.output } })
+    }
+
+    @Test func compactParentResultKeepsFullReportInProgress() async throws {
+        let backend = JobBackend()
+        let full = Mutex<String>("")
+        let estimates = Mutex<RequestEstimate>(.init())
+        var agent = SubagentTool(tool(backend).setup, progress: { event in
+            if case .ended(_, _, let report) = event { full.withLock { $0 = report } }
+        })
+        agent.observeRequest = { value in estimates.withLock { $0.add(value, subagent: true) } }
+        let prompt = String(repeating: "data ", count: 1_000) + "conclusion"
+        let result = try await agent.call(.object(["jobs": .array([
+            .object(["title": .string("Review"), "prompt": .string(prompt)])
+        ])]))
+        #expect(full.withLock { $0 } == "report: peek " + prompt)
+        #expect(result.content.count < 3_120)
+        #expect(result.content.hasSuffix("conclusion"))
+        #expect(estimates.withLock { $0.delegated } > 0)
     }
 
     @Test func jobsRunSideBySideAndReportInOrder() async throws {

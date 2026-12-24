@@ -80,11 +80,17 @@ struct TurnEngineLabel: View {
     let engine: String?
     let usage: TokenUsage
     var estimated = false
+    var input = RequestEstimate()
 
     var body: some View {
         HStack(spacing: 6) {
             if let engine, !engine.isEmpty {
                 Text(verbatim: engine)
+            }
+            if input.total > 0 {
+                Image(systemName: "chart.bar")
+                    .accessibilityLabel("Estimated input tokens")
+                    .help(Text("Estimated input tokens · Instructions \(input.system) · Tools \(input.tools) · History \(input.history) · Results \(input.results)\nIncluded above · Subagents \(input.delegated) · Retries \(input.retries) · Summaries \(input.summaries)"))
             }
             if engine?.isEmpty == false, usage.input + usage.output > 0 {
                 Text(verbatim: "·")

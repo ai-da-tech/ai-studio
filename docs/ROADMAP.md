@@ -467,6 +467,10 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [ ] Verify bidirectional conflict handling and attachment uploads against a live tracker.
 - [x] Link prerequisites within a project, reject cycles and show checkpoint diffs and recorded publications.
 - [x] Pause native turns between requests and tool batches. Detect repeating failure cycles and retry transient errors with a backup model.
+- [x] Break down estimated native input by instructions, tools, history and results. Include retries, summaries and subagents. Bound delegated reports and retain the opening brief when shortening long summary inputs.
+- [x] Bound chat history layout by text size, keep the current answer visible and batch streaming updates while reading older messages.
+- [x] Cache native instructions by exact content and keep changing task briefings in messages. Route complex investigations to the configured project model and prioritize accepted reports in permission-gated project searches.
+- [x] Exercise scrolling with 500 finished turns using `bash scripts/check-chat-scroll.sh --history`. Defer streamed fragments during a gesture when every visible window is scrolling.
 - [x] Inspect engine logs and connection status in Health Center and focus Kubernetes topology on a resource.
 - [x] Check adapter metadata, validate reviewed datasets and compare responses to a shared prompt with and without an adapter.
 - [x] Reuse the comparison scroll view, reset to the top on pair changes and benchmark 150 switches and 150 scroll updates at each of two window sizes.

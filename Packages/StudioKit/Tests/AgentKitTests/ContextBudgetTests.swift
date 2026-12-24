@@ -2,6 +2,52 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ContextBudgetTests {
+    @Test func instructionCacheTracksScopeAndExactBytes() {
+        var cache = InstructionCache()
+        #expect(cache.assemble(["role", nil, "rules"]) == "role\n\nrules")
+        #expect(cache.assemble(["role", "rules"]) == "role\n\nrules")
+        #expect(cache.assemble(["other", "/é", "rules"]) == "other\n\n/é\n\nrules")
+        let changed = cache.assemble(["other", "/e\u{301}", "rules"])
+        #expect(changed.utf8.elementsEqual("other\n\n/e\u{301}\n\nrules".utf8))
+        #expect(cache.assemble([]).isEmpty)
+    }
+
+    @Test func chatPageBoundsLayoutAndKeepsTheNewestAnswer() {
+        #expect(ChatHistoryPage.count([Int]()) { $0 } == 0)
+        #expect(ChatHistoryPage.count(Array(repeating: 1, count: 100)) { $0 } == 12)
+        #expect(ChatHistoryPage.count([1, 12_000, 12_000]) { $0 } == 2)
+        #expect(ChatHistoryPage.count([1, 100_000]) { $0 } == 1)
+    }
+
+    @Test func compactionKeepsTheBriefAndLatestConstraintWithinTheByteLimit() {
+        let messages: [ModelMessage] = [.user("Задача 🧭"), .user(String(repeating: "🙂", count: 500)), .user("Только Swift")]
+        for limit in 96...112 {
+            let text = ContextBudget.plainText(messages, limit: limit)
+            #expect(text.utf8.count <= limit)
+            #expect(text.hasPrefix("User: Задача 🧭"))
+            #expect(text.hasSuffix("Только Swift"))
+            #expect(!text.contains("�"))
+        }
+    }
+
+    @Test func reportDefaultsKeepFindingsAndConclusion() {
+        let report = ContextBudget.report("start" + String(repeating: "x", count: 15_000) + "end")
+        #expect(report.hasPrefix("start"))
+        #expect(report.hasSuffix("end"))
+        #expect(report.count < 3_100)
+    }
+
+    @Test func inputCategoriesAddUpWithoutDoubleCounting() {
+        let tools = [ToolSpec(name: "check", description: "Test", risk: .read)]
+        let request = ModelRequest(model: "m", system: "rules", messages: conversation(), tools: tools, maxTokens: 200)
+        let estimate = RequestEstimate(request, retry: true, summary: true)
+        var all = RequestEstimate()
+        all.add(estimate, subagent: true)
+        #expect(all.total == ContextBudget.size(conversation(), system: "rules", tools: tools))
+        #expect(all.delegated == all.total && all.summaries == all.total && all.retries == all.total)
+        #expect(all.results > 1_000 && all.tools > 0 && all.history > 1_000)
+    }
+
     @Test func reportBatchesPreserveOrderAndNeverSplitReports() {
         let large = String(repeating: "я", count: 6_001)
         var queue = ["one", "two", large, "last"]

@@ -43,7 +43,8 @@ struct SelectableAnswer: NSViewRepresentable {
         override func draw(_ dirtyRect: NSRect) {
             super.draw(dirtyRect)
             // Draw the streaming indicator outside the text storage so copying never includes it.
-            guard streaming, let manager = layoutManager, manager.numberOfGlyphs > 0,
+            guard streaming, dirtyRect.maxY >= bounds.maxY - 64,
+                  let manager = layoutManager, manager.numberOfGlyphs > 0,
                   let container = textContainer else { return }
             let last = manager.boundingRect(forGlyphRange: NSRange(location: manager.numberOfGlyphs - 1, length: 1), in: container)
             guard !last.isNull, last.maxX.isFinite, last.minY.isFinite else { return }
@@ -90,12 +91,13 @@ struct SelectableAnswer: NSViewRepresentable {
         let selection = view.selectedRange()
         let start = extends ? view.prefixLength : 0
         let next = NSMutableAttributedString(string: "")
+        let fonts = AnswerFonts()
         for block in completed.dropFirst(extends ? view.completed.count : 0) {
-            next.append(Self.render(block.text + AttributedString("\n")))
+            next.append(Self.render(block.text + AttributedString("\n"), fonts: fonts))
         }
         view.prefixLength = start + next.length
         view.completed = completed
-        next.append(Self.render(text))
+        next.append(Self.render(text, fonts: fonts))
         let tail = NSRange(location: start, length: storage.length - start)
         let old = storage.attributedSubstring(from: tail)
         let shared = (old.string as NSString).commonPrefix(with: next.string, options: .literal).utf16.count
@@ -127,21 +129,32 @@ struct SelectableAnswer: NSViewRepresentable {
         return size
     }
 
-    private static func render(_ text: AttributedString) -> NSAttributedString {
+    // Resolve the common fonts once per update, including when catching up
+    // on many Markdown runs after a scroll gesture.
+    private struct AnswerFonts {
+        let body = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let code = CodeFont.ns()
+        let bold: NSFont
+        let codeStyle: Font
+
+        init() {
+            bold = NSFontManager.shared.convert(body, toHaveTrait: .boldFontMask)
+            codeStyle = Font(code)
+        }
+    }
+
+    private static func render(_ text: AttributedString, fonts: AnswerFonts) -> NSAttributedString {
         let output = NSMutableAttributedString(string: "")
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 3
-        let codeFont = CodeFont.ns()
-        let codeStyle = Font(codeFont)
         for run in text.runs {
             let intent = run.inlinePresentationIntent ?? []
             let style = run.swiftUI.font
-            let code = intent.contains(.code) || style == codeStyle
-            let size = NSFont.systemFontSize
-            var font = code ? codeFont : NSFont.systemFont(ofSize: size)
+            let code = intent.contains(.code) || style == fonts.codeStyle
+            var font = code ? fonts.code : fonts.body
             if style == Font.system(size: 5) { font = .systemFont(ofSize: 5) }
             if style == Font.body.bold() || intent.contains(.stronglyEmphasized) {
-                font = NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
+                font = font === fonts.body ? fonts.bold : NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
             }
             if intent.contains(.emphasized) { font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask) }
             var attributes: [NSAttributedString.Key: Any] = [

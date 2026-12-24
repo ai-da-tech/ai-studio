@@ -20,6 +20,7 @@ struct TurnView: View, Equatable {
         MainActor.assumeIsolated {
             lhs.turn.id == rhs.turn.id && lhs.isLast == rhs.isLast && lhs.turn.transcript == rhs.turn.transcript
                 && lhs.turn.estimated == rhs.turn.estimated
+                && lhs.turn.inputEstimate == rhs.turn.inputEstimate
                 && lhs.turn.errorMessage == rhs.turn.errorMessage && lhs.turn.usage == rhs.turn.usage && lhs.turn.engine == rhs.turn.engine
                 && lhs.turn.files == rhs.turn.files && lhs.turn.added == rhs.turn.added && lhs.turn.unprompted == rhs.turn.unprompted
         }
@@ -69,7 +70,7 @@ struct TurnView: View, Equatable {
                         HaloMark(isThinking: true)
                             .frame(width: 14, height: 14)
                     }
-                    TurnEngineLabel(engine: turn.engine, usage: turn.usage, estimated: turn.estimated)
+                    TurnEngineLabel(engine: turn.engine, usage: turn.usage, estimated: turn.estimated, input: turn.inputEstimate)
                 }
                 if turn.transcript.isCompacted {
                     Label("The earlier conversation was summed up to keep within the model’s context.", systemImage: "rectangle.compress.vertical")
@@ -313,7 +314,9 @@ struct ComposerAgentLabel: View {
 }
 
 extension EnvironmentValues {
-    @Entry var followsChatEnd = true
+    // The binding stays stable while scrolling. Only an actively animating
+    // answer reads its value and subscribes to changes.
+    @Entry var followsChatEnd: Binding<Bool> = .constant(true)
 }
 
 /// Measure the natural height independently of the animated frame. A new measurement retargets
@@ -325,7 +328,7 @@ private struct StreamingHeight: ViewModifier {
     @State private var height: CGFloat?
 
     func body(content: Content) -> some View {
-        let animateHeight = active && followsEnd && !reduceMotion
+        let animateHeight = active && !reduceMotion && followsEnd.wrappedValue
         content
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGSize?.self) { geometry in

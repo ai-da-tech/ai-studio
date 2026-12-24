@@ -18,7 +18,8 @@ import Testing
         let used = ModelMessage(role: .assistant, parts: [.toolCall(call)])
         let history = [used] + Array(repeating: ModelMessage.user("next"), count: 8)
         #expect(ToolLoading.specs(tools, conversation: history).map(\.name) == ["load_tools"])
-        #expect(ToolLoading.specs(tools, conversation: history + [used]).map(\.name) == ["load_tools", "old"])
+        // All schemas are active. A discovery catalog would only duplicate them.
+        #expect(ToolLoading.specs(tools, conversation: history + [used]).map(\.name) == ["old"])
     }
 
     /// An MCP-like tool with a schema of some `size` bytes.

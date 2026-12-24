@@ -68,6 +68,7 @@ public struct AgentRuntime: Sendable {
     public var beforeStep: (@Sendable () async throws -> Void)?
     /// Await accounting before the next request or tool batch. Stream events can lag behind.
     public var accountUsage: (@Sendable (TokenUsage, String) async -> Void)?
+    public var observeRequest: (@Sendable (RequestEstimate) async -> Void)?
 
     /// What the user wrote while the agent worked, taken between its steps: each joins the conversation before the
     /// next call to the model, and an answer about to end the run goes on with it instead (the user, 2026-12-16: a
@@ -104,7 +105,8 @@ public struct AgentRuntime: Sendable {
         emit: @escaping @Sendable (AgentEvent) -> Void
     ) async throws -> [ModelMessage] {
         let available = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
-        let first = ToolLoading.specs(available, conversation: messages)
+        let catalog = ToolLoading.Catalog(available)
+        let first = catalog.specs(messages)
         var transcript = try await compacted(messages, profile: profile, tools: first, emit: emit)
         // What the model sees: within the context, cut once for the run so its own turns stay valid.
         var sent = ContextBudget.fit(transcript, system: profile.systemPrompt, tools: first, limit: profile.budget)
@@ -132,12 +134,13 @@ public struct AgentRuntime: Sendable {
             let above = max(ContextBudget.clearedAbove, ContextBudget.size(sent, system: "", tools: []) / 2)
             sent = ContextBudget.clearingOldResults(sent, above: above)
             transcript = ContextBudget.clearingOldResults(transcript, above: above)
-            let tools = ToolLoading.specs(available, conversation: transcript)
+            let tools = catalog.specs(transcript)
             // A long run grows past the context between steps: all but the latest result cleared before it does.
-            let estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
+            var estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
             if let budget = profile.budget, Double(estimate) * scale > Double(budget) * 0.9 {
                 sent = ContextBudget.clearingOldResults(sent, keep: 1, above: 0)
                 transcript = ContextBudget.clearingOldResults(transcript, keep: 1, above: 0)
+                estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
             }
             var request = ModelRequest(
                 model: activeModel,
@@ -168,18 +171,20 @@ public struct AgentRuntime: Sendable {
                 emit(.restarted(.contextFull))
                 request = ModelRequest(model: request.model, system: request.system, messages: sent, tools: tools,
                                        maxTokens: request.maxTokens, effort: request.effort, context: request.context)
-                turn = try await ask(request, emit: emit)
+                estimate = ContextBudget.size(sent, system: profile.systemPrompt, tools: tools)
+                turn = try await ask(request, retry: true, emit: emit)
             } catch {
                 try Task.checkCancellation()
                 guard activeModel == profile.model, let backup = fallbackModel?.trimmingCharacters(in: .whitespacesAndNewlines),
                       !backup.isEmpty, backup != activeModel,
                       let failure = error as? any TransientError, failure.isTransient else { throw error }
                 activeModel = backup
+                scale = 1
                 emit(.restarted(.fallback(model: backup)))
                 request = ModelRequest(model: backup, system: request.system, messages: request.messages,
                                        tools: request.tools, maxTokens: request.maxTokens,
-                                       effort: request.effort, context: request.context)
-                turn = try await ask(request, emit: emit)
+                                       effort: nil, context: nil)
+                turn = try await ask(request, retry: true, emit: emit)
             }
             // Thinking counts toward the output limit, so a turn can run out in the middle of a tool call (a whole
             // file being written). It is asked once more with room to finish; the cut-off turn isn't kept, but what
@@ -193,7 +198,7 @@ public struct AgentRuntime: Sendable {
                 }
                 emit(.restarted(.outputLimit(Self.retryOutputLimit)))
                 do {
-                    turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), emit: emit)
+                    turn = try await ask(request.with(maxTokens: Self.retryOutputLimit), retry: true, emit: emit)
                 } catch let error as any TransientError where !error.isTransient && Self.refusesOutputLimit(error) {
                     // A model whose output can't be that long refuses the request: the cut-off turn is what it was.
                     throw AgentError.outputLimitReached
@@ -345,11 +350,13 @@ public struct AgentRuntime: Sendable {
     /// One model turn, asked again after a failure worth another try (`Retry`): overloaded, rate-limited, a dropped
     /// connection — waiting as the provider asks or longer each time, what streamed of the failed try taken back.
     /// `show`: its text and thinking go out as events.
-    private func ask(_ request: ModelRequest, show: Bool = true, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
+    private func ask(_ request: ModelRequest, show: Bool = true, retry: Bool = false, emit: (AgentEvent) -> Void) async throws -> ModelTurn {
         var attempt = 0
         let attempts = Retry.attempts
         while true {
             try await beforeStep?()
+            try Task.checkCancellation()
+            await observeRequest?(RequestEstimate(request, retry: retry || attempt > 0, summary: !show))
             try Task.checkCancellation()
             var turn: ModelTurn?
             do {

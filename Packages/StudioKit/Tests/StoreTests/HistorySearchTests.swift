@@ -24,6 +24,10 @@ import Testing
     let larger = AgentEngine(provider: "local", model: "large")
     var task = ProjectTask(projectID: UUID(), title: "Short")
     #expect(base.routed(for: task, extended: larger) == base)
+    task.title = "Найди причину падения при закрытии окна"
+    #expect(base.routed(for: task, extended: larger).model == "large")
+    #expect(base.routed(for: task, extended: nil) == base)
+    task.title = "Short"
     task.details = String(repeating: "a", count: 2000)
     #expect(base.routed(for: task, extended: larger) == AgentEngine(provider: "local", model: "large", effort: "high"))
     #expect(base.routed(for: task, extended: AgentEngine(provider: "remote", model: "large")) == base)

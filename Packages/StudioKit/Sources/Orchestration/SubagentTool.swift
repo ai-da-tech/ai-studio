@@ -1,5 +1,6 @@
 import AgentKit
 import Foundation
+import Store
 
 /// Subagents for any agent on any model: hands self-contained jobs to fresh runs of the same agent — a clean
 /// context each, the agent's own tools, the same permission gate — side by side, and gives back only their final
@@ -24,7 +25,7 @@ public struct SubagentTool: Tool {
         public var fast: Bool? = nil
 
         /// Whether it runs on the cheaper model.
-        var runsFast: Bool { fast ?? !writes }
+        var runsFast: Bool { fast ?? (!writes && !AgentEngine.needsReasoning(title: title, details: prompt)) }
     }
 
     /// How a subagent runs: the model behind the agent, its profile, its tools and its gate.
@@ -71,6 +72,7 @@ public struct SubagentTool: Tool {
     let progress: @Sendable (Progress) -> Void
     public var beforeStep: (@Sendable () async throws -> Void)?
     public var accountUsage: (@Sendable (TokenUsage, String) async -> Void)?
+    public var observeRequest: (@Sendable (RequestEstimate) async -> Void)?
 
     public init(_ setup: Setup, report: @escaping @Sendable (AgentEvent) -> Void = { _ in },
                 onUsage: @escaping @Sendable (TokenUsage, _ model: String) -> Void = { _, _ in },
@@ -84,7 +86,7 @@ public struct SubagentTool: Tool {
     public var spec: ToolSpec {
         ToolSpec(
             name: "run_subagents",
-            description: "Hand up to \(Self.limit) self-contained jobs to subagents that work at the same time, each a fresh copy of you with your tools and a clean context, and get back only their final reports. Use it to look in several places at once, research a question broadly, or do independent pieces of work, keeping your own context small; not for one quick step. A subagent can't see this conversation, so each prompt must say everything it needs and what to report. Subagents only read unless a job sets writes; give writing jobs separate files.\(setup.fast.map { " A job that only reads runs on a faster, cheaper model (\($0.model)) unless its model is same; a writing job on yours unless its model is fast. Keep jobs that need your judgement on yours." } ?? "")",
+            description: "Run up to \(Self.limit) independent jobs in parallel. Each sees only its prompt and tools. Specify context and expected findings. Only final reports return. Avoid delegation for one quick step. Set writes for edits and assign separate files.\(setup.fast.map { " Routine reads use a cheaper model (\($0.model)). Reviews, complex investigations and writes default to yours." } ?? "")",
             inputSchema: .object([
                 "type": .string("object"),
                 "properties": .object([
@@ -98,7 +100,7 @@ public struct SubagentTool: Tool {
                                 "prompt": .object(["type": .string("string"), "description": .string("The whole job: what to do, where, and what to report.")]),
                                 "writes": .object(["type": .string("boolean"), "description": .string("It changes files or runs commands that do; false by default.")]),
                                 "model": .object(["type": .string("string"), "enum": .array([.string("fast"), .string("same")]),
-                                                  "description": .string("fast: the cheaper model; same: yours. By default reading jobs go fast, writing ones same.")]),
+                                                  "description": .string("fast: cheaper model. same: yours. Default: fast for routine reads, same for investigations, reviews and writes.")]),
                             ]),
                             "required": .array([.string("title"), .string("prompt")]),
                         ]),
@@ -143,8 +145,9 @@ public struct SubagentTool: Tool {
             for await (index, text, failed) in group { reports[index - 1] = (text, failed) }
             return reports
         }
+        let limit = min(3_000, 12_000 / max(1, jobs.count))
         let text = zip(jobs, reports).map { job, report in
-            "## \(job.title)\(report.1 ? " (failed)" : "")\n\(ContextBudget.report(report.0))"
+            "## \(job.title)\(report.1 ? " (failed)" : "")\n\(ContextBudget.report(report.0, limit: limit))"
         }.joined(separator: "\n\n")
         return ToolResult(text, isError: reports.allSatisfy(\.1))
     }
@@ -166,12 +169,17 @@ public struct SubagentTool: Tool {
 
 
         You are a subagent: another agent gave you one job and gets only your final message. Do the job with your \
-        tools, then report what you found or did — concise, specific, with paths and lines where they help. \
+        tools. Report findings or changes, paths and lines, checks and unresolved issues in under 1,500 characters. \
+        Omit raw logs and file dumps. \
         \(job.writes ? "You may change files for this job; keep to what it asks." : "Only read: don't change anything.")
         """
         var runtime = AgentRuntime(backend: setup.backend, tools: tools, gate: setup.gate, hooks: setup.hooks)
         runtime.beforeStep = beforeStep
         runtime.accountUsage = accountUsage
+        runtime.observeRequest = observeRequest
+        if !job.writes, job.fast == nil, profile.model != setup.profile.model {
+            runtime.fallbackModel = setup.profile.model
+        }
         var finished = false
         var answer = ""
         var paused: Int?

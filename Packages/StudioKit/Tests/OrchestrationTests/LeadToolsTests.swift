@@ -4,6 +4,27 @@ import Orchestration
 import Store
 import Testing
 
+@Test func historyPrioritizesAcceptedReportsUntilReopened() async throws {
+    let db = try StudioDatabase()
+    let project = try db.projects.addLocal(folder: URL(filePath: "/tmp/solutions-\(UUID())"))
+    let goal = try db.tasks.add(ProjectTask(projectID: project.id, title: "Work", status: .running, assignee: "lead"))
+    var child = ProjectTask(projectID: project.id, title: "Fix pagination", parentID: goal.id)
+    child.createdByLead = "lead"
+    try db.tasks.add(child)
+    try db.tasks.add(ProjectTask(projectID: project.id, title: "Pagination"))
+    #expect(try db.tasks.recordLeadResult("Keep the cursor. Tests pass.", for: child.id, goal: goal.id, lead: "lead"))
+    let tool = TaskHistoryTool(store: db.tasks, task: goal)
+    #expect(tool.spec.alwaysAsks)
+    let query = JSONValue.object(["query": .string("pagination")])
+    let result = try await tool.call(query)
+    let rows = try JSONDecoder().decode([[String: String]].self, from: Data(result.content.utf8))
+    #expect(rows.first?["acceptedReport"] == "Keep the cursor. Tests pass.")
+    #expect(try db.tasks.acceptedReports(for: [child.id], projectID: UUID()).isEmpty)
+    _ = try db.tasks.setStatus(.queued, of: child.id)
+    let reopened = try await tool.call(query)
+    #expect(!reopened.content.contains("acceptedReport"))
+}
+
 private actor Dispatches {
     var calls: [(ProjectTask.ID, String, String)] = []
     func add(_ call: (ProjectTask.ID, String, String)) { calls.append(call) }

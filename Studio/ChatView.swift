@@ -28,7 +28,9 @@ struct ChatView<History: View>: View {
     /// What came after a turn of this session, drawn under it: a task's comments from its tracker that arrived
     /// while the conversation went on (the user, 2026-12-16: a new comment from Jira at the bottom, with its text).
     var afterTurn: ((Date, Date?) -> AnyView?)?
-    @ViewBuilder var history: () -> History
+    // Build the saved timeline in the parent. A scroll phase change must not filter
+    // every saved answer against the live session again.
+    @ViewBuilder var history: History
     /// Whether the conversation is scrolled to its end: an answer coming in is followed only then, so reading
     /// further up isn't pulled down by it.
     #if DEBUG
@@ -37,7 +39,7 @@ struct ChatView<History: View>: View {
     @State private var atEnd = true
     @State private var chatID = UUID()
     @State private var scrollingByHand = false
-    @State private var readingTurns: [AgentSession.Turn]?
+    @State private var followsEnd = true
     @State private var position = ScrollPosition()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -74,10 +76,9 @@ struct ChatView<History: View>: View {
                         if History.self == EmptyView.self, session.turnCount == 0 {
                             EmptyChat()
                         }
-                        history()
-                        SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn,
-                                     readingTurns: readingTurns)
-                            .environment(\.followsChatEnd, atEnd && !scrollingByHand)
+                        history
+                        SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn)
+                            .environment(\.followsChatEnd, $followsEnd)
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
@@ -131,6 +132,10 @@ struct ChatView<History: View>: View {
                 .background {
                     Color.clear
                         .onAppear { session.showChat(chatID) }
+                        .onChange(of: !atEnd || scrollingByHand, initial: true) { _, reading in
+                            followsEnd = !reading
+                            session.setReading(reading, in: chatID)
+                        }
                         .onDisappear { session.hideChat(chatID) }
                         .id(ObjectIdentifier(session))
                 }
@@ -146,10 +151,10 @@ struct ChatView<History: View>: View {
                 .onScrollPhaseChange { _, phase, context in
                     switch phase {
                     case .tracking, .interacting, .decelerating:
-                        if !scrollingByHand { readingTurns = session.turns }
+                        session.setScrolling(true, in: chatID)
                         scrollingByHand = true
                     case .animating:
-                        if readingTurns == nil { readingTurns = session.turns }
+                        session.setScrolling(true, in: chatID)
                         scrollingByHand = false
                     default:
                         if scrollingByHand {
@@ -157,7 +162,7 @@ struct ChatView<History: View>: View {
                             session.readingOffset = atEnd ? nil : max(0, context.geometry.visibleRect.minY)
                         }
                         scrollingByHand = false
-                        readingTurns = nil
+                        session.setScrolling(false, in: chatID)
                     }
                 }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -172,7 +177,7 @@ struct ChatView<History: View>: View {
                     proxy.scrollTo("end", anchor: .bottom)
                 }
                 .task(id: ObjectIdentifier(session)) {
-                    readingTurns = nil
+                    session.setScrolling(false, in: chatID)
                     scrollingByHand = false
                     atEnd = session.readingOffset == nil
                     await Task.yield()
@@ -839,26 +844,32 @@ struct EarlierTurns: View {
 
 private struct SessionTurns: View {
     let session: AgentSession
-    let readingTurns: [AgentSession.Turn]?
     let showsFinished: Bool
     let afterTurn: ((Date, Date?) -> AnyView?)?
     @State private var limit: Int
 
-    init(session: AgentSession, showsFinished: Bool, afterTurn: ((Date, Date?) -> AnyView?)?, readingTurns: [AgentSession.Turn]?) {
+    init(session: AgentSession, showsFinished: Bool, afterTurn: ((Date, Date?) -> AnyView?)?) {
         self.session = session
-        self.readingTurns = readingTurns
         self.showsFinished = showsFinished
         self.afterTurn = afterTurn
         _limit = State(initialValue: session.historyLimit)
     }
 
     var body: some View {
-        let turns = readingTurns ?? session.turns
-        let firstActive = session.firstActiveTurn ?? turns.count
-        let start = min(firstActive, max(0, turns.count - max(session.historyLimit, limit)))
+        let turns = session.turns
+        // Keep the newest turn outside the page budget even when it finishes.
+        // Otherwise a long answer can evict the paragraph being read above it.
+        let pinned = min(session.firstActiveTurn ?? turns.count, max(0, turns.count - 1))
+        let recent = ChatHistoryPage.count(turns.prefix(pinned)) { turn in
+            turn.question.utf8.count + turn.transcript.text.utf8.count + turn.transcript.steps.count * 80
+        }
+        let visible = max(limit, recent + turns.count - pinned)
+        let start = max(0, turns.count - visible)
         if showsFinished, start > 0 {
-            EarlierTurns(count: turns.count, limit: $limit)
-                .onChange(of: limit) { session.historyLimit = limit }
+            EarlierTurns(count: turns.count, limit: Binding(get: { visible }, set: {
+                limit = $0
+                session.historyLimit = $0
+            }))
         }
         ForEach(turns[start...].enumerated(), id: \.element.id) { offset, turn in
             if showsFinished || !turn.transcript.isFinished && turn.errorMessage == nil {

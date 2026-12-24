@@ -21,8 +21,20 @@ public struct AgentEngine: Codable, Hashable, Sendable {
 
     public func routed(for task: ProjectTask, extended: AgentEngine?) -> AgentEngine {
         guard let extended, !provider.isEmpty, provider == extended.provider, !extended.model.isEmpty,
-              task.title.count + task.details.count >= 2000 else { return self }
+              task.title.count + task.details.count >= 2000 || Self.needsReasoning(title: task.title, details: task.details) else { return self }
         return AgentEngine(provider: provider, model: extended.model, effort: effort)
+    }
+
+    /// Prefer the configured reasoning model for investigation and design.
+    /// Match phrases, not isolated words such as "test" or "error" in a log.
+    public static func needsReasoning(title: String, details: String) -> Bool {
+        let text = (title + " " + details.prefix(2_000)).lowercased()
+            .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        return ["root cause", "race condition", "deadlock", "data corruption", "architecture review",
+                "design a migration", "migration plan", "security review", "code review", "cross module",
+                "первопричин", "причину падения", "причину зависания", "гонку данных", "гонка данных",
+                "взаимоблокиров", "план миграции", "ревью кода", "ревью архитектур", "спроектируй",
+                "аудит безопасности", "утечку памяти"].contains { text.contains($0) }
     }
 }
 

@@ -226,7 +226,8 @@ struct ChatPage: View {
             // A turn answered in this session stays where it was drawn; its kept copy isn't shown again above it,
             // so nothing moves when it is kept.
             let live = session.completedKeys
-            let turns = (list.turns[chat.id] ?? []).filter { !live.contains(ChatList.KeptKey(prompt: $0.prompt, answer: $0.answer)) }
+            let saved = list.turns[chat.id] ?? []
+            let turns = live.isEmpty ? saved : saved.filter { !live.contains(ChatList.KeptKey(prompt: $0.prompt, answer: $0.answer)) }
             VStack(alignment: .leading, spacing: 20) {
                 if turns.isEmpty, session.turnCount == 0 {
                     VStack(alignment: .leading, spacing: 6) {
@@ -255,13 +256,17 @@ struct ChatPage: View {
 /// Keep the measured stack stable while new text streams below the saved conversation.
 private struct KeptChatHistory: View, Equatable {
     let turns: [ChatTurn]
-    @State private var limit = 12
+    @State private var limit = 0
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.turns == rhs.turns }
 
     var body: some View {
-        EarlierTurns(count: turns.count, limit: $limit)
-        ForEach(turns.suffix(limit)) { turn in
+        let recent = ChatHistoryPage.count(turns) { turn in
+            turn.prompt.utf8.count + turn.answer.utf8.count + turn.steps.count * 80
+        }
+        let visible = max(recent, limit)
+        EarlierTurns(count: turns.count, limit: Binding(get: { visible }, set: { limit = $0 }))
+        ForEach(turns.suffix(visible)) { turn in
             KeptTurn(agent: turn.agentID, prompt: turn.prompt, answer: turn.answer, steps: turn.steps, error: turn.error)
         }
     }

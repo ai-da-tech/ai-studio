@@ -57,11 +57,17 @@ private func collect(_ stream: AsyncThrowingStream<AgentEvent, any Error>) async
     ])
     let waits = Mutex<[TimeInterval]>([])
     var runtime = AgentRuntime(backend: backend, tools: [])
+    let inputs = Mutex<[RequestEstimate]>([])
+    runtime.observeRequest = { value in inputs.withLock { $0.append(value) } }
     runtime.pause = { seconds in waits.withLock { $0.append(seconds) } }
 
     let events = try await collect(runtime.run(profile, messages: [.user("Hi")]))
 
     #expect(backend.asked == 3)
+    let estimates = inputs.withLock { $0 }
+    #expect(estimates.count == 3)
+    #expect(estimates.first?.retries == 0)
+    #expect(estimates.dropFirst().allSatisfy { $0.retries == $0.total && $0.total > 0 })
     // As long as the provider asked first, then longer each time.
     #expect(waits.withLock { $0 } == [7, 4])
     #expect(events.contains(.restarted(.failed(message: "overloaded", attempt: 1, of: Retry.attempts, after: 7))))

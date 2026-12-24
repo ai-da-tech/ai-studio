@@ -24,8 +24,14 @@ reading=NO
 paragraphs=90
 steps=8
 edits=0
+history=0
 chunk=160
-if [[ "${1:-}" == "--reading" ]]; then
+if [[ "${1:-}" == "--history" ]]; then
+    reading=YES
+    history=500
+    steps=2
+    chunk=30
+elif [[ "${1:-}" == "--reading" ]]; then
     reading=YES
     steps=2
     chunk=30
@@ -40,14 +46,14 @@ elif [[ "${1:-}" == "--huge" ]]; then
     steps=2
     chunk=1024
 elif [[ $# != 0 ]]; then
-    echo "Usage: bash scripts/check-chat-scroll.sh [--reading|--long|--huge]" >&2
+    echo "Usage: bash scripts/check-chat-scroll.sh [--reading|--long|--huge|--history]" >&2
     exit 2
 fi
 awk -v paragraphs="$paragraphs" 'BEGIN { for (i=0;i<paragraphs;i++) print "### Check " i "\n\nSome output with a short **highlight** and `a code span` in the agent response.\n" }' > "$temp/stream.md"
 "$binary" -ApplePersistenceIgnoreState YES -glass.level "$glass" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
     -StudioMode agents -StudioOpenTask "Task sources: GitHub issues" -StudioDemoRun live \
     -StudioTraceScroll YES -StudioTestReading "$reading" -StudioDemoSteps "$steps" -StudioDemoAnswer "$temp/stream.md" \
-    -StudioDemoChunk "$chunk" -StudioDemoEdits "$edits" >"$temp/trace" 2>&1 &
+    -StudioDemoChunk "$chunk" -StudioDemoEdits "$edits" -StudioDemoHistory "$history" >"$temp/trace" 2>&1 &
 pid=$!
 # Wait for the demo to finish, including the scripted return to the newest answer.
 for ((attempt=0; attempt<120; attempt++)); do
@@ -64,6 +70,10 @@ if ! grep -q '^stream-finished' "$temp/trace"; then
 fi
 sleep 2
 kill -0 "$pid"
+if ((history > 0)) && ! grep -q "^demo-history $history$" "$temp/trace"; then
+    echo "Missing demo history of $history turns" >&2
+    exit 2
+fi
 LC_ALL=C awk -v reading="$reading" '
     /^reading-start/ { parked=1; next }
     /^reading-end/ { parked=0; next }

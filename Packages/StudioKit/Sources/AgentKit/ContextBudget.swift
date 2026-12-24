@@ -81,15 +81,28 @@ public enum ContextBudget {
     static func compactionCut(_ messages: [ModelMessage], keep: Int) -> Int? {
         let starts = messages.indices.filter { messages[$0].role == .user }
         guard let last = starts.last, last > 0 else { return nil }
-        let sizes = messages.map(tokens)
-        return starts.first { $0 > 0 && sizes[$0...].reduce(0, +) <= keep } ?? last
+        return suffixStart(messages, budget: keep, fallback: last, minimum: 1)
+    }
+
+    // Walk the tail once. Re-summing every candidate suffix was quadratic on long chats.
+    private static func suffixStart(_ messages: [ModelMessage], budget: Int, fallback: Int, minimum: Int) -> Int {
+        var left = budget
+        var start = fallback
+        for i in messages.indices.reversed() {
+            if i < minimum { break }
+            left -= tokens(messages[i])
+            if left < 0 { break }
+            if messages[i].role == .user { start = i }
+            if i == 0 { return 0 }
+        }
+        return start
     }
 
     /// How the earlier conversation's summary opens the one kept.
     public static let summaryHeading = "[Summary of the earlier conversation, written when it grew too long]"
 
     /// The turns to fold as plain text for the model that sums them up: tool calls and their results shortened,
-    /// at most `limit` bytes, the latest kept when there is more.
+    /// Keep the original brief (or previous summary) as well as recent work.
     static func plainText(_ messages: some Collection<ModelMessage>, limit: Int) -> String {
         var lines: [String] = []
         for message in messages {
@@ -109,9 +122,17 @@ public enum ContextBudget {
                 }
             }
         }
-        var text = lines.joined(separator: "\n\n")
-        if text.utf8.count > limit { text = "…" + String(decoding: text.utf8.suffix(limit), as: UTF8.self) }
-        return text
+        let text = lines.joined(separator: "\n\n")
+        guard text.utf8.count > limit else { return text }
+        let marker = "\n…\n"
+        guard limit >= marker.utf8.count else { return "" }
+        let available = limit - marker.utf8.count
+        let head = min(8_192, (available + 3) / 4)
+        var prefix = text.utf8.prefix(head)
+        var suffix = text.utf8.suffix(available - head)
+        while prefix.endIndex.samePosition(in: text.unicodeScalars) == nil { prefix = prefix.dropLast() }
+        while suffix.startIndex.samePosition(in: text.unicodeScalars) == nil { suffix = suffix.dropFirst() }
+        return String(decoding: prefix, as: UTF8.self) + marker + String(decoding: suffix, as: UTF8.self)
     }
 
     /// What of `messages` goes to the model when it may see `limit` tokens with `system` and `tools`
@@ -122,11 +143,8 @@ public enum ContextBudget {
     public static func fit(_ messages: [ModelMessage], system: String, tools: [ToolSpec], limit: Int?) -> [ModelMessage] {
         guard let limit, limit > 0 else { return messages }
         let fixed = tokens(system) + tools.reduce(0) { $0 + tokens($1.name) + tokens($1.description) + $1.inputSchema.json().count / 3 }
-        let sizes = messages.map(tokens)
-        guard fixed + sizes.reduce(0, +) > limit else { return messages }
-        let starts = messages.indices.filter { messages[$0].role == .user }
-        guard let last = starts.last else { return messages }
-        let cut = starts.first { start in fixed + sizes[start...].reduce(0, +) <= limit } ?? last
+        guard let last = messages.lastIndex(where: { $0.role == .user }) else { return messages }
+        let cut = suffixStart(messages, budget: limit - fixed, fallback: last, minimum: 0)
         guard cut > 0 else { return messages }
         return withoutOwnBlocks(Array(messages[cut...]))
     }
@@ -151,7 +169,7 @@ public enum ContextBudget {
     /// Another agent's report as the asking agent reads it: whole up to `limit` characters, else its beginning and
     /// its end — where the findings and the conclusion are — with how much was left out between them. A subagent or
     /// colleague that pastes whole files would otherwise fill the asker's context on every step after.
-    public static func report(_ text: String, limit: Int = 24_000) -> String {
+    public static func report(_ text: String, limit: Int = 3_000) -> String {
         guard text.count > limit else { return text }
         let head = text.prefix(limit * 2 / 3), tail = text.suffix(limit / 3)
         return head + "\n\n[… \(text.count - head.count - tail.count) characters of the report left out by AI Studio …]\n\n" + tail

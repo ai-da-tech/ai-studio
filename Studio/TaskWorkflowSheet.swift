@@ -34,7 +34,7 @@ struct TaskWorkflowSheet: View {
             Text("Task workflow").font(.title2.bold())
             Text(verbatim: task.title).foregroundStyle(.secondary).lineLimit(2)
             if workspace.project.team.isEmpty, workspace.project.engines.values.contains(where: { !$0.model.isEmpty }) {
-                Picker("Project model for tasks of 2,000+ characters", selection: $extendedModel) {
+                Picker("Project model for complex tasks or 2,000+ characters", selection: $extendedModel) {
                     Text("Use role settings").tag("")
                     ForEach(agents, id: \.self) { role in
                         if let engine = workspace.project.engines[role], !engine.model.isEmpty, !engine.provider.isEmpty {

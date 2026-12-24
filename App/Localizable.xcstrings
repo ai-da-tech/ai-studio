@@ -149,7 +149,7 @@
     "Allowed direct chats can use /tasks for status and /task title to queue work after approval.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "В разрешённых личных чатах /tasks показывает статус, а /task название добавляет задачу в очередь после подтверждения." } } } },
     "Codex could not verify the workspace twice. Check network access and the signed-in workspace on the project host. The request was not sent.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Codex дважды не смог проверить рабочее пространство. Проверьте сеть и вход в нужное рабочее пространство на компьютере проекта. Запрос не отправлен." } } } },
     "Merge stopped. Verify the current commit, CI and review status.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Слияние остановлено. Проверьте текущий коммит, CI и результаты ревью." } } } },
-    "Project model for tasks of 2,000+ characters": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Модель проекта для задач от 2000 символов" } } } },
+    "Project model for complex tasks or 2,000+ characters": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Модель проекта для сложных задач или задач от 2000 символов" } } } },
     "Use role settings": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Настройки роли" } } } },
     "Only applies to roles with the same project provider. Chat settings take priority.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Только для ролей с тем же провайдером проекта. Настройки чата имеют приоритет." } } } },
     "Empty stage": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Пустой этап" } } } },
@@ -43229,6 +43229,16 @@
             "value": "%1$@ прочитано · %2$@ написано"
           }
         }
+      }
+    },
+    "Estimated input tokens": {
+      "localizations": {
+        "ru": { "stringUnit": { "state": "translated", "value": "Оценка входных токенов" } }
+      }
+    },
+    "Estimated input tokens · Instructions %lld · Tools %lld · History %lld · Results %lld\nIncluded above · Subagents %lld · Retries %lld · Summaries %lld": {
+      "localizations": {
+        "ru": { "stringUnit": { "state": "translated", "value": "Оценка входных токенов · Инструкции %1$lld · Инструменты %2$lld · История %3$lld · Результаты %4$lld\nВ том числе · Субагенты %5$lld · Повторы %6$lld · Сжатие %7$lld" } }
       }
     },
     "Tokens the turn read and wrote, its teammates’ and subagents’ included: %lld in, %lld out": {
