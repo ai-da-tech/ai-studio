@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AgentKit
 
@@ -56,6 +57,10 @@ import Testing
         #expect(all.total == ContextBudget.size(conversation(), system: "rules", tools: tools))
         #expect(all.delegated == all.total && all.summaries == all.total && all.retries == all.total)
         #expect(all.results > 1_000 && all.tools > 0 && all.history > 1_000)
+        #expect(all.byTool.values.reduce(0, +) > 0)
+        #expect(all.topTools(1).first?.tokens == all.byTool.values.max())
+        let old = try! JSONDecoder().decode(RequestEstimate.self, from: Data(#"{"system":3,"tools":1,"history":2,"results":4,"retries":0,"summaries":0,"delegated":0}"#.utf8))
+        #expect(old.total == 10 && old.byTool.isEmpty)
     }
 
     @Test func reportBatchesPreserveOrderAndNeverSplitReports() {

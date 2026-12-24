@@ -108,6 +108,13 @@ struct TurnEngineLabel: View {
                             LabeledContent("Tools", value: input.tools.formatted())
                             LabeledContent("History", value: input.history.formatted())
                             LabeledContent("Tool results", value: input.results.formatted())
+                            ForEach(input.topTools(), id: \.name) { tool in
+                                LabeledContent {
+                                    Text(tool.tokens.formatted())
+                                } label: {
+                                    Text(verbatim: tool.name).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
+                                }.padding(.leading, 12).foregroundStyle(.secondary)
+                            }
                             Divider()
                             Text("Already included in the total").font(.caption).foregroundStyle(.secondary)
                             LabeledContent("Subagents", value: input.delegated.formatted())

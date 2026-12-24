@@ -195,3 +195,22 @@ func xcodesOwnServerAnswers() async throws {
     // Without any annotation a tool is taken to change things.
     #expect(MCPTool.risk(of: .init()) == .external)
 }
+
+@Suite struct MCPResultCompactionTests {
+    @Test func prettyJSONBecomesOneSortedLine() {
+        let pretty = "{\n  \"b\": [1, 2, 3],\n  \"a\": \"" + String(repeating: "x", count: 220) + "\"\n}"
+        let compact = MCPValues.compactJSON(pretty)
+        #expect(!compact.contains("\n"))
+        #expect(compact.hasPrefix("{\"a\":"))
+        #expect(MCPValues.compactJSON("plain\ntext") == "plain\ntext")
+    }
+
+    @Test func longTextKeepsItsBeginningAndEnd() {
+        let text = "START" + String(repeating: "x", count: 10_000) + "END"
+        let clipped = MCPValues.clip(text, limit: 1_000)
+        #expect(clipped.hasPrefix("START"))
+        #expect(clipped.hasSuffix("END"))
+        #expect(clipped.contains("characters cut by AI Studio"))
+        #expect(MCPValues.clip("short", limit: 1_000) == "short")
+    }
+}

@@ -109,15 +109,35 @@ enum MCPValues {
     static func text(of content: [MCP.Tool.Content], limit: Int = 50_000) -> String {
         let parts = content.map { part -> String in
             switch part {
-            case .text(let text, _, _): text
+            case .text(let text, _, _): compactJSON(text)
             case .image(let data, let mimeType, _, _): "[image, \(mimeType), \(data.count * 3 / 4) bytes]"
             case .audio(let data, let mimeType, _, _): "[audio, \(mimeType), \(data.count * 3 / 4) bytes]"
             case .resource(let resource, _, _): resource.text ?? "[resource \(resource.uri)]"
             case .resourceLink(let uri, let name, _, _, _, _): "[\(name): \(uri)]"
             }
         }
-        let text = parts.joined(separator: "\n")
-        return text.count > limit ? String(text.prefix(limit)) + "\n[cut]" : text
+        return clip(parts.joined(separator: "\n"), limit: limit)
+    }
+
+    /// Pretty-printed JSON as one line: servers often indent it, and the spaces are a third of what the model reads.
+    static func compactJSON(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count > 200, trimmed.contains("\n"), let first = trimmed.first, first == "{" || first == "[",
+              let data = trimmed.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
+              let compact = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes, .sortedKeys]),
+              compact.count < data.count,
+              let result = String(data: compact, encoding: .utf8) else { return text }
+        return result
+    }
+
+    /// A long answer keeps its beginning and its end, where logs and listings put what matters, and says how much
+    /// was left out between them.
+    static func clip(_ text: String, limit: Int) -> String {
+        guard text.count > limit else { return text }
+        let tail = limit / 4
+        let head = limit - tail
+        return String(text.prefix(head)) + "\n[… \(text.count - limit) characters cut by AI Studio …]\n" + String(text.suffix(tail))
     }
 }
 
