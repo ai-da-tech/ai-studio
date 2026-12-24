@@ -19,7 +19,7 @@ public struct WorkspaceChange: Sendable, Identifiable {
 
     public func matches(_ text: String) -> Bool { before.utf8.elementsEqual(text.utf8) }
 
-    private static func changes(_ before: String, _ after: String) -> FileDiff {
+    public static func changes(_ before: String, _ after: String) -> FileDiff {
         let original = before.components(separatedBy: "\n")
         let updated = after.components(separatedBy: "\n")
         var lines: [DiffLine] = []

@@ -17,7 +17,7 @@ struct ExternalAgentsSection: View {
                 Text("Claude Code, Codex and other coding agents").font(.title3.weight(.semibold))
                 // What there is to set up and why, before the cards: each agent works in two kinds of places and
                 // logs in to each separately (the user, 2026-12-11: the cards didn't say what was set up for what).
-                Text("A project gives them tasks as @claude, @codex… Where they work depends on the project: in a Docker Sandbox — a sandbox of its own, where it acts freely, logged in through sbx — or on this Mac or an SSH host, where it asks before changing anything and uses its own login. Each card shows both, and what is still to do.")
+                Text("The project chooses where the agent runs. Sandbox access is separate from Mac and SSH logins. On a Mac or SSH host, agents ask before making changes.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -35,10 +35,18 @@ struct ExternalAgentsSection: View {
                 Spacer()
                 Button("Add Agent…") { showsCatalog = true }
             }
-            if agents.added.isEmpty {
+            let added = agents.added
+            if agents.addedIDs.isEmpty {
                 note("None added yet. Gemini CLI, Qwen Code, goose and others are in the catalog.")
             }
-            ForEach(agents.added) { agent in
+            ForEach(agents.addedIDs.filter { id in !added.contains { $0.id == id } }, id: \.self) { id in
+                VStack(alignment: .leading) {
+                    Text(verbatim: id).font(.headline)
+                    Text("Adapter unavailable. Open Add Agent to refresh the ACP catalog.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            ForEach(added) { agent in
                 ExternalAgentCard(agent: agent)
             }
         }
@@ -148,10 +156,14 @@ private struct CLIAgentCard: View {
                 } actions: {
                     EmptyView()
                 }
-                ExternalAgentDetails(agent: adapter, keyNote: agent == .claude
-                                     ? "Optional: without a key it uses your Claude login on that machine."
-                                     : "Optional: without a key it uses your ChatGPT login on that machine.")
+                ExternalAgentDetails(agent: adapter, keyNote: loginNote)
                     .padding(.leading, 34)
+            } else {
+                Divider()
+                placeRow(symbol: "laptopcomputer", title: "On this Mac and SSH hosts",
+                         caption: "Adapter unavailable. Open Add Agent to refresh the ACP catalog.") {
+                    EmptyView()
+                } actions: { EmptyView() }
             }
             if agent == .claude {
                 Divider()
@@ -161,8 +173,7 @@ private struct CLIAgentCard: View {
                 } actions: {
                     EmptyView()
                 }
-                Form { CompactWindowRow() }
-                    .formStyle(.columns)
+                VStack(spacing: 8) { CompactWindowRow() }
                     .font(.callout)
                     .padding(.leading, 34)
             }
@@ -199,14 +210,23 @@ private struct CLIAgentCard: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(StudioColor.accent).frame(width: 24).padding(.top, 2)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(title).font(.callout.weight(.semibold))
-                    status().font(.caption)
-                }
+                Text(title).font(.callout.weight(.semibold))
+                status().font(.caption)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { actions() }.fixedSize()
+                    VStack(alignment: .leading, spacing: 6) { actions() }
+                }.font(.callout)
                 Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 12)
-            HStack(spacing: 8) { actions() }.font(.callout)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var loginNote: LocalizedStringKey {
+        switch agent {
+        case .claude: "Optional: without a key it uses your Claude login on that machine."
+        case .codex: "Optional: without a key it uses your ChatGPT login on that machine."
+        case .opencode, .kiro, .cursor: "Optional: without a key it logs in its own way."
         }
     }
 
@@ -230,6 +250,7 @@ private struct CLIAgentCard: View {
     }
 
     private func save() async {
+        guard !working, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         working = true
         defer { working = false }
         do {
@@ -260,6 +281,7 @@ private struct CLIAgentCard: View {
     }
 
     private func saveToken() async {
+        guard !working, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         working = true
         defer { working = false }
         do {
@@ -403,7 +425,7 @@ private struct ExternalAgentDetails: View {
                 .font(.callout)
             }
             if !methods.isEmpty {
-                HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text("Log in:").font(.caption).foregroundStyle(.secondary)
                     ForEach(methods) { method in
                         Button(method.name) { Task { await logIn(method) } }
@@ -422,6 +444,7 @@ private struct ExternalAgentDetails: View {
     private var keySaved: Bool { KeychainSecret(account: ExternalAgents.keyAccount(agent)).isSavedForView == true }
 
     private func save() {
+        guard !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do { try ExternalAgents.shared.setAPIKey(key, for: agent) }
         catch { failure = error.localizedDescription; return }
         failure = nil

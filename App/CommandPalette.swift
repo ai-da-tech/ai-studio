@@ -15,6 +15,8 @@ struct PaletteItem: Identifiable {
 struct CommandPalette: View {
     let items: [PaletteItem]
     let close: () -> Void
+    var prompt: LocalizedStringKey = "Tasks, chats, projects, actions"
+    var queryChanged: (String) -> Void = { _ in }
     @State private var query = ""
     @State private var highlighted = 0
     @FocusState private var focused: Bool
@@ -32,7 +34,7 @@ struct CommandPalette: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search", text: $query, prompt: Text("Tasks, chats, projects, actions"))
+                TextField("Search", text: $query, prompt: Text(prompt))
                     .textFieldStyle(.plain)
                     .font(.title3)
                     .focused($focused)
@@ -77,7 +79,7 @@ struct CommandPalette: View {
         }
         .frame(width: 600, height: 440)
         .onAppear { focused = true }
-        .onChange(of: query) { highlighted = 0 }
+        .onChange(of: query) { highlighted = 0; queryChanged(query) }
     }
 
     private func move(_ step: Int) {

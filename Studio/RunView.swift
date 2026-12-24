@@ -10,7 +10,6 @@ import SwiftUI
 struct RunView: View {
     let transcript: RunTranscript
     var added: [AddedMessage] = []
-    @State private var rendering = AnswerText.Stream()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -23,7 +22,7 @@ struct RunView: View {
                 }
             }
             if !transcript.text.isEmpty {
-                answer
+                ChatAnswer(source: transcript.text, finished: transcript.isFinished)
                     .font(.body)
                     .lineSpacing(3)
                     // Measured as placed, as the steps' blocks are.
@@ -46,6 +45,8 @@ private struct RunHistory: View, Equatable {
                 switch entry {
                 case .step(let step):
                     StepRow(step: step).equatable()
+                case .edits(let steps):
+                    QuietStepsRow(steps: steps, edits: true).equatable()
                 case .quiet(let steps):
                     QuietStepsRow(steps: steps).equatable()
                 case .thought(let thought):
@@ -66,6 +67,7 @@ private struct RunHistory: View, Equatable {
         case step(RunTranscript.Step)
         /// Steps in a row that went well and changed no file, folded into one line.
         case quiet([RunTranscript.Step])
+        case edits([RunTranscript.Step])
         case thought(RunTranscript.Thought)
         case message(AddedMessage)
 
@@ -73,6 +75,7 @@ private struct RunHistory: View, Equatable {
             switch self {
             case .step(let step): "step-" + step.id
             case .quiet(let steps): "quiet-" + (steps.first?.id ?? "")
+            case .edits(let steps): "edits-" + (steps.first?.id ?? "")
             case .thought(let thought): "thought-\(thought.id)"
             case .message(let message): "message-\(message.id)"
             }
@@ -91,7 +94,13 @@ private struct RunHistory: View, Equatable {
         let messages = Dictionary(grouping: added) { min($0.afterSteps, steps.count) }
         var entries: [Entry] = []
         var quiet: [RunTranscript.Step] = []
+        let recentEdits = Set(steps.lazy.filter { !$0.changes.isEmpty }.suffix(12).map(\.id))
+        var edits: [RunTranscript.Step] = []
         func flush() {
+            if !edits.isEmpty {
+                entries.append(.edits(edits))
+                edits = []
+            }
             if quiet.count > 1 { entries.append(.quiet(quiet)) } else { entries += quiet.map(Entry.step) }
             quiet = []
         }
@@ -110,7 +119,16 @@ private struct RunHistory: View, Equatable {
             entries += remaining.map(Entry.thought)
             guard index < steps.count else { break }
             let step = steps[index]
-            if Self.isQuiet(step) { quiet.append(step) } else { flush(); entries.append(.step(step)) }
+            if Self.isQuiet(step) {
+                if !edits.isEmpty { flush() }
+                quiet.append(step)
+            } else if step.state == .done, !step.changes.isEmpty, !recentEdits.contains(step.id) {
+                if !quiet.isEmpty || edits.count >= 12 { flush() }
+                edits.append(step)
+            } else {
+                flush()
+                entries.append(.step(step))
+            }
         }
         flush()
         return entries
@@ -144,6 +162,7 @@ struct AnswerAttachment<Label: View>: View {
 private struct AnswerLinkHandler: ViewModifier {
     let text: AttributedString
     var controls = true
+    var blocks: [AnswerText.Block] = []
     @AppStorage(ExternalEditor.key) private var editor = ""
     @State private var editing: URL?
     @State private var line: Int?
@@ -205,7 +224,8 @@ private struct AnswerLinkHandler: ViewModifier {
             return .handled
         })
         if controls {
-            let links = Array(Set(text.runs.compactMap(\.link))).filter { AnswerLink($0) != .external }
+            let links = Set(blocks.isEmpty ? text.runs.compactMap(\.link) : blocks.flatMap(\.links))
+                .filter { AnswerLink($0) != .external }
             ForEach(links.sorted(by: { $0.absoluteString < $1.absoluteString }), id: \.self) { link in
                 HStack {
                     Button { follow(link) } label: {
@@ -237,22 +257,46 @@ private struct AnswerLinkHandler: ViewModifier {
     }
 }
 
-extension RunView {
-    private var answer: some View {
-        let finished = transcript.isFinished
-        let text = finished ? AnswerText.finished(transcript.text, stream: rendering) : rendering.joined(transcript.text)
-        return SelectableAnswer(text: text, streaming: !finished).answerLinks(text, controls: finished)
+/// Keep one text view for selection. A slow parser can skip intermediate snapshots,
+/// but it must always publish progress and process the latest complete source.
+struct ChatAnswer: View {
+    let source: String
+    let finished: Bool
+    @State private var blocks: [AnswerText.Block] = []
+    @State private var input: AsyncStream<String>.Continuation?
+
+    var body: some View {
+        let tail = blocks.last?.text ?? AttributedString()
+        SelectableAnswer(text: tail, streaming: !finished, completed: blocks.dropLast())
+            .modifier(AnswerLinkHandler(text: tail, controls: finished, blocks: blocks))
+            .onChange(of: source) { _, value in input?.yield(value) }
+            .task {
+                let pipe = AsyncStream<String>.makeStream(bufferingPolicy: .bufferingNewest(1))
+                input = pipe.continuation
+                defer { pipe.continuation.finish() }
+                let renderer = AnswerText.Stream()
+                pipe.continuation.yield(source)
+                for await value in pipe.stream {
+                    let result = await renderer.blocks(value)
+                    guard !Task.isCancelled else { return }
+                    blocks = result
+                }
+            }
     }
 }
 
 /// Steps that went well, as one line — how many, which tools, how long — opened to each step's own row.
 private struct QuietStepsRow: View, Equatable {
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.steps == rhs.steps }
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.steps == rhs.steps && lhs.edits == rhs.edits }
 
     let steps: [RunTranscript.Step]
+    var edits = false
     @State private var isOpen = false
 
     private var tools: String {
+        if edits {
+            return steps.flatMap(\.changes).map { ($0.path as NSString).lastPathComponent }.joined(separator: ", ")
+        }
         var seen: [String] = []
         for step in steps where !seen.contains(step.tool) { seen.append(step.tool) }
         return seen.prefix(4).joined(separator: ", ") + (seen.count > 4 ? "…" : "")
@@ -267,8 +311,10 @@ private struct QuietStepsRow: View, Equatable {
                     Image(systemName: "checkmark")
                         .foregroundStyle(StudioColor.success)
                         .frame(width: 16)
-                    Text("\(steps.count) steps")
-                        .fontWeight(.medium)
+                    Group {
+                        if edits { Text("\(steps.count) earlier edits") }
+                        else { Text("\(steps.count) steps") }
+                    }.fontWeight(.medium)
                     Text(verbatim: tools)
                         .foregroundStyle(.secondary)
                         .truncationMode(.tail)
@@ -325,26 +371,24 @@ private struct StepRow: View, Equatable {
     // would move the entire conversation backwards while the scroll view follows its end.
     private var showsInput: Bool { hasInput && (isOpen || (step.state != .done && step.state != .running)) }
 
-    private var canOpen: Bool {
-        hasOutput || (hasInput && (step.state == .done || step.state == .running)) ||
-            step.changes.contains { $0.lines.count > DiffBlock.shortLines }
-    }
-
     private var liveTail: Substring? {
         guard step.state == .running, !isOpen, hasOutput else { return nil }
         return step.output.suffix(300).split(whereSeparator: \.isNewline).last
     }
 
     var body: some View {
+        let diffs = step.changes.map(StepDiff.init)
+        let canOpen = hasOutput || (hasInput && (step.state == .done || step.state == .running)) ||
+            diffs.contains { $0.lines.count > DiffBlock.shortLines }
         VStack(alignment: .leading, spacing: 4) {
-            header
+            header(diffs, canOpen: canOpen)
             VStack(alignment: .leading, spacing: 4) {
                 if showsInput, let input = step.input {
                     CodeBlock(label: "IN", text: input, lineLimit: isOpen ? nil : 8)
                 }
-                ForEach(Array(step.changes.enumerated()), id: \.offset) { _, change in
+                ForEach(diffs.enumerated(), id: \.offset) { _, diff in
                     // One file that the step's line already names needs no heading of its own.
-                    DiffBlock(change: change, isOpen: isOpen, titled: step.changes.count > 1 || step.subject.isEmpty || !change.path.hasSuffix(step.subject))
+                    DiffBlock(diff: diff, isOpen: isOpen, titled: diffs.count > 1 || step.subject.isEmpty || !diff.change.path.hasSuffix(step.subject))
                 }
                 if let shown = shownOutput {
                     CodeBlock(label: "OUT", text: shown, lineLimit: nil, tint: step.state == .failed ? StudioColor.failure : nil)
@@ -355,7 +399,7 @@ private struct StepRow: View, Equatable {
         .padding(.vertical, 3)
     }
 
-    private var header: some View {
+    private func header(_ diffs: [StepDiff], canOpen: Bool) -> some View {
         Button {
             if canOpen { withAnimation(.snappy) { isOpen.toggle() } }
         } label: {
@@ -387,7 +431,7 @@ private struct StepRow: View, Equatable {
                         .truncationMode(.head)
                 }
                 Spacer(minLength: 8)
-                summary
+                summary(diffs)
                     .foregroundStyle(.secondary)
                 clock
                     .foregroundStyle(.secondary)
@@ -412,14 +456,15 @@ private struct StepRow: View, Equatable {
         guard hasOutput else { return nil }
         if isOpen { return outputLines.joined(separator: "\n") }
         guard step.state == .failed else { return nil }
-        let tail = outputLines.suffix(6)
-        return (outputLines.count > tail.count ? "…\n" : "") + tail.joined(separator: "\n")
+        let lines = outputLines
+        let tail = lines.suffix(6)
+        return (lines.count > tail.count ? "…\n" : "") + tail.joined(separator: "\n")
     }
 
-    @ViewBuilder private var summary: some View {
-        if !step.changes.isEmpty {
-            let counts = step.changes.reduce(into: (0, 0)) { total, change in
-                let lines = change.lineCounts
+    @ViewBuilder private func summary(_ diffs: [StepDiff]) -> some View {
+        if !diffs.isEmpty {
+            let counts = diffs.reduce(into: (0, 0)) { total, diff in
+                let lines = diff.counts
                 total.0 += lines.added
                 total.1 += lines.removed
             }
@@ -486,19 +531,34 @@ private struct CodeBlock: View {
 }
 
 /// A file's change as removed and added lines, its first lines only until the step is opened.
+private struct StepDiff {
+    let change: FileChange
+    let lines: [FileChange.Line]
+    let counts: (added: Int, removed: Int)
+
+    init(_ change: FileChange) {
+        self.change = change
+        lines = change.lines
+        counts = lines.reduce(into: (added: 0, removed: 0)) { result, line in
+            if line.kind == .added { result.added += 1 }
+            if line.kind == .removed { result.removed += 1 }
+        }
+    }
+}
+
 private struct DiffBlock: View {
     static let shortLines = 12
-    let change: FileChange
+    let diff: StepDiff
+    private var change: FileChange { diff.change }
     let isOpen: Bool
     var titled = true
 
     var body: some View {
-        let lines = change.lines
-        let counts = change.lineCounts
-        let shown = isOpen ? Array(lines.prefix(600)) : Array(lines.prefix(Self.shortLines))
+        let lines = diff.lines
+        let shown = lines.prefix(isOpen ? 600 : Self.shortLines)
         VStack(alignment: .leading, spacing: 0) {
-            if titled { heading(counts) } else { Color.clear.frame(height: 4) }
-            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+            if titled { heading(diff.counts) } else { Color.clear.frame(height: 4) }
+            ForEach(shown.enumerated(), id: \.offset) { _, line in
                 Text(verbatim: Self.sign(line.kind) + " " + line.text)
                     .font(.code(-2))
                     .foregroundStyle(line.kind == .same ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
@@ -750,7 +810,11 @@ enum AnswerText {
     /// Completed blocks retain their identity across chunks. Only the unfinished tail is replaced.
     final class Block: Sendable {
         let text: AttributedString
-        init(_ text: AttributedString) { self.text = text }
+        let links: [URL]
+        init(_ text: AttributedString) {
+            self.text = text
+            links = text.runs.compactMap(\.link)
+        }
     }
 
     /// Reuse only complete lines. The final line may still acquire Markdown delimiters.
@@ -777,16 +841,10 @@ enum AnswerText {
         return cache
     }()
 
-    @MainActor static func finished(_ text: String, stream: Stream? = nil) -> AttributedString {
-        defer { stream?.reset() }
+    @MainActor static func finished(_ text: String) -> AttributedString {
         let key = text as NSString
         if let found = finishedKept.object(forKey: key) { return found.value }
-        let drawn: AttributedString
-        if let stream, !stream.prefix.isEmpty, stream.matches(text[...]) {
-            drawn = stream.joined(text)
-        } else {
-            drawn = attributed(text)
-        }
+        let drawn = attributed(text)
         let cost = text.utf8.count
         if cost <= finishedKept.totalCostLimit {
             finishedKept.setObject(Rendered(drawn), forKey: key, cost: cost)
@@ -795,7 +853,7 @@ enum AnswerText {
     }
 
     /// Parallel agent replies must not invalidate one another's parsed paragraphs.
-    @MainActor final class Stream {
+    actor Stream {
         fileprivate var prefix = ""
         private var parsed = Lines()
 
@@ -816,16 +874,6 @@ enum AnswerText {
                 }
             }
             return match.flatMap { $0 } ?? text.utf8.starts(with: prefix.utf8)
-        }
-
-        fileprivate func joined(_ text: String) -> AttributedString {
-            let blocks = blocks(text)
-            var answer = blocks[0].text
-            for block in blocks.dropFirst() {
-                answer += AttributedString("\n")
-                answer += block.text
-            }
-            return answer
         }
 
         /// Reuse parsed paragraphs as the last lines change.
@@ -866,7 +914,7 @@ enum AnswerText {
                 continue
             }
             if !lines.first {
-                if splitBlocks && lines.count >= 16 && lines.gapWanted {
+                if splitBlocks && lines.count >= 16 {
                     lines.blocks.append(Block(lines.result))
                     lines.result = AttributedString()
                     lines.count = 0

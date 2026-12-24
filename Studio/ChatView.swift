@@ -37,6 +37,7 @@ struct ChatView<History: View>: View {
     @State private var atEnd = true
     @State private var chatID = UUID()
     @State private var scrollingByHand = false
+    @State private var readingTurns: [AgentSession.Turn]?
     @State private var position = ScrollPosition()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -74,7 +75,8 @@ struct ChatView<History: View>: View {
                             EmptyChat()
                         }
                         history()
-                        SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn)
+                        SessionTurns(session: session, showsFinished: showsFinishedTurns, afterTurn: afterTurn,
+                                     readingTurns: readingTurns)
                             .environment(\.followsChatEnd, atEnd && !scrollingByHand)
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
@@ -144,13 +146,18 @@ struct ChatView<History: View>: View {
                 .onScrollPhaseChange { _, phase, context in
                     switch phase {
                     case .tracking, .interacting, .decelerating:
+                        if !scrollingByHand { readingTurns = session.turns }
                         scrollingByHand = true
+                    case .animating:
+                        if readingTurns == nil { readingTurns = session.turns }
+                        scrollingByHand = false
                     default:
                         if scrollingByHand {
                             atEnd = Self.nearEnd(context.geometry)
                             session.readingOffset = atEnd ? nil : max(0, context.geometry.visibleRect.minY)
                         }
                         scrollingByHand = false
+                        readingTurns = nil
                     }
                 }
                 .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -158,7 +165,14 @@ struct ChatView<History: View>: View {
                 } action: { _, nearEnd in
                     if scrollingByHand { atEnd = nearEnd }
                 }
+                // A large final layout can settle after the scroll anchor was applied.
+                // Correct it once, only for a reader who was following the live response.
+                .onChange(of: session.isRunning) { wasRunning, running in
+                    guard wasRunning, !running, atEnd, !scrollingByHand else { return }
+                    proxy.scrollTo("end", anchor: .bottom)
+                }
                 .task(id: ObjectIdentifier(session)) {
+                    readingTurns = nil
                     scrollingByHand = false
                     atEnd = session.readingOffset == nil
                     await Task.yield()
@@ -203,14 +217,28 @@ struct ChatView<History: View>: View {
                     defer { meter.stop() }
                     do {
                         try await Task.sleep(for: .seconds(7))
+                        FileHandle.standardError.write(Data("opening \(meter.summary)\n".utf8))
+                        let scroll = FrameMeter(view: NSApp.windows.first { $0.identifier?.rawValue == "main" }?.contentView)
+                        defer { scroll.stop() }
+                        scroll.measuring = true
                         atEnd = false
-                        proxy.scrollTo("top", anchor: .top)
+                        withAnimation(.linear(duration: 0.75)) { proxy.scrollTo("top", anchor: .top) }
                         try await Task.sleep(for: .seconds(1))
+                        scroll.measuring = false
+                        let parked = FrameMeter(view: NSApp.windows.first { $0.identifier?.rawValue == "main" }?.contentView)
+                        defer { parked.stop() }
+                        parked.measuring = true
                         FileHandle.standardError.write(Data("reading-start\n".utf8))
                         try await Task.sleep(for: .seconds(5))
+                        parked.stop()
+                        FileHandle.standardError.write(Data("parked \(parked.summary)\n".utf8))
                         FileHandle.standardError.write(Data("reading-end\n".utf8))
+                        scroll.measuring = true
                         returnToEnd(proxy)
-                        try await Task.sleep(for: .seconds(3))
+                        try await Task.sleep(for: .milliseconds(500))
+                        scroll.stop()
+                        FileHandle.standardError.write(Data("scrolling \(scroll.summary)\n".utf8))
+                        try await Task.sleep(for: .milliseconds(2500))
                         FileHandle.standardError.write(Data("resume \(meter.summary)\n".utf8))
                     } catch { return }
                 }
@@ -811,19 +839,21 @@ struct EarlierTurns: View {
 
 private struct SessionTurns: View {
     let session: AgentSession
+    let readingTurns: [AgentSession.Turn]?
     let showsFinished: Bool
     let afterTurn: ((Date, Date?) -> AnyView?)?
     @State private var limit: Int
 
-    init(session: AgentSession, showsFinished: Bool, afterTurn: ((Date, Date?) -> AnyView?)?) {
+    init(session: AgentSession, showsFinished: Bool, afterTurn: ((Date, Date?) -> AnyView?)?, readingTurns: [AgentSession.Turn]?) {
         self.session = session
+        self.readingTurns = readingTurns
         self.showsFinished = showsFinished
         self.afterTurn = afterTurn
         _limit = State(initialValue: session.historyLimit)
     }
 
     var body: some View {
-        let turns = session.turns
+        let turns = readingTurns ?? session.turns
         let firstActive = session.firstActiveTurn ?? turns.count
         let start = min(firstActive, max(0, turns.count - max(session.historyLimit, limit)))
         if showsFinished, start > 0 {

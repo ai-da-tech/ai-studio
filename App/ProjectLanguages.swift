@@ -376,6 +376,56 @@ final class ProjectLanguages {
 
     /// Fixes from each server with a problem at the position — the language's server and its linters — the
     /// preferred first.
+    func hints(_ url: URL, text: String) async -> [Int: String] {
+        let path = url.path(percentEncoded: false)
+        let parts = text.components(separatedBy: "\n")
+        let end = LSPPosition(line: parts.count - 1, character: parts.last?.utf16.count ?? 0)
+        await sync(url, text: text)
+        for server in await answering(path) {
+            if let result = try? await server.inlayHints(path, end: end), !result.isEmpty {
+                return result.mapValues { $0.joined(separator: "  ·  ") }
+            }
+        }
+        return [:]
+    }
+
+    func refactorings(_ url: URL, text: String, selection: EditorRange, action: EditorAction) async -> [EditorFix] {
+        let path = url.path(percentEncoded: false)
+        await sync(url, text: text)
+        guard current[path] == text else { return [] }
+        let version = revisions[path]
+        let range = LSPRange(start: .init(line: selection.startLine, character: selection.startCharacter),
+                             end: .init(line: selection.endLine, character: selection.endCharacter))
+        let filters: [String] = switch action {
+        case .imports: ["source.organizeImports"]
+        case .inlineVariable: ["refactor.inline"]
+        case .extractConstant, .extractVariable, .extractMethod: ["refactor.extract"]
+        default: ["refactor", "source.organizeImports"]
+        }
+        var result: [EditorFix] = []
+        for server in await answering(path) {
+            guard let actions = try? await server.codeActions(path, range: range, problems: [], only: filters) else { continue }
+            for item in actions where !item.edits.isEmpty || item.command != nil {
+                if let kind = item.kind, !filters.contains(where: { kind == $0 || kind.hasPrefix($0 + ".") }) { continue }
+                let words: [String] = switch action {
+                case .extractVariable: ["variable", "local", "переменн"]
+                case .extractConstant: ["constant", "констант"]
+                case .extractMethod: ["method", "function", "метод", "функци"]
+                default: []
+                }
+                let name = (item.title + " " + (item.kind ?? "")).lowercased()
+                let preferred = words.isEmpty ? item.isPreferred : words.contains(where: name.contains)
+                result.append(EditorFix(title: item.title, isPreferred: preferred) { [weak self] in
+                    guard let self, self.revisions[path] == version, self.current[path] == text else { return }
+                    if !item.edits.isEmpty, await self.apply(item.edits) != true { return }
+                    if let command = item.command { try? await server.run(command) }
+                })
+            }
+        }
+        guard revisions[path] == version else { return [] }
+        return result.sorted { $0.isPreferred && !$1.isPreferred }
+    }
+
     private func fixes(_ path: String, line: Int, character: Int) async -> [EditorFix] {
         let revision = revisions[path]
         var found: [EditorFix] = []

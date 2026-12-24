@@ -26,6 +26,23 @@ public struct RemoteProcess: Sendable, Hashable, Identifiable {
     public let elapsed: String
     public let command: String
     public var id: Int { pid }
+
+    /// Compute one snapshot for both the table and its count, away from the UI thread.
+    @concurrent public static func rows(_ processes: [RemoteProcess], search: String,
+                                        order: [KeyPathComparator<RemoteProcess>]) async -> [RemoteProcess] {
+        let words = search.lowercased().split(whereSeparator: \.isWhitespace)
+        var rows: [RemoteProcess] = []
+        if words.isEmpty {
+            rows = processes
+        } else {
+            for process in processes {
+                guard !Task.isCancelled else { return [] }
+                let text = "\(process.pid) \(process.user) \(process.command)".lowercased()
+                if words.allSatisfy({ text.contains($0) }) { rows.append(process) }
+            }
+        }
+        return Task.isCancelled ? [] : rows.sorted(using: order)
+    }
 }
 
 /// What the file manager does on a host — any host, though it's meant for SSH ones: folders with sizes, dates

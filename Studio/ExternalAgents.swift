@@ -36,19 +36,26 @@ final class ExternalAgents {
 
     /// Fetches the registry; the last copy stays for when it can't be reached.
     func refresh() async {
+        guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             let (data, _) = try await URLSession.shared.data(from: AgentCatalog.registryURL)
-            let agents = try AgentCatalog.parse(data)
+            let agents = try await Self.parseAndCache(data, at: Self.cacheURL)
             guard !agents.isEmpty else { return }
             catalog = agents
             loadError = nil
-            try? FileManager.default.createDirectory(at: Self.cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? data.write(to: Self.cacheURL, options: .atomic)
         } catch {
             loadError = error.localizedDescription
         }
+    }
+
+    @concurrent private static func parseAndCache(_ data: Data, at url: URL) async throws -> [ExternalAgent] {
+        let agents = try AgentCatalog.parse(data)
+        guard !agents.isEmpty else { return [] }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+        return agents
     }
 
     var added: [ExternalAgent] {

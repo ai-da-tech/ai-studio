@@ -24,6 +24,19 @@ import Testing
     #expect(processes[1].command == "nginx: worker process" && processes[0].elapsed == "12-03:04:05")
 }
 
+@Test func processTableSearchAndOrdering() async {
+    let rows = RemoteListing.parseProcesses("""
+        1 0 root 0.1 0.2 1200 01:11 /sbin/init
+        2 1 deploy 2.0 0.1 1200 00:11 worker --queue
+        3 1 deploy 3.0 0.2 1800 00:12 worker --web
+    """)
+    let cpu = [KeyPathComparator(\RemoteProcess.cpu, order: .reverse)]
+    #expect(await RemoteProcess.rows(rows, search: "   ", order: cpu).map(\.pid) == [3, 2, 1])
+    #expect(await RemoteProcess.rows(rows, search: "DEPLOY\tqueue 2", order: cpu).map(\.pid) == [2])
+    #expect(await RemoteProcess.rows(rows, search: "root web", order: cpu).isEmpty)
+    #expect(await RemoteProcess.rows(rows, search: "worker", order: [KeyPathComparator(\.pid)]).map(\.pid) == [2, 3])
+}
+
 @Test func deletingTheRootTopFoldersOrHomeIsRefused() {
     for path in ["/", "/etc", "/home/deploy", "/home", "/var/../etc/x", "relative"] {
         #expect(!RemoteListing.mayRemove(path, home: "/home/deploy"), "\(path)")

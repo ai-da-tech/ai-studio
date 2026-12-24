@@ -4,6 +4,10 @@ import SwiftUI
 
 /// What the Navigate menu asks of the file in front: its language server's answers, and the places jumped from.
 struct CodeNavigation {
+    var assist: (() -> Void)?
+    var zen, focusCode, presentCode, panelProfiles: (() -> Void)?
+    var refactor, extractVariable, extractMethod, extractConstant, inlineVariable, imports: (() -> Void)?
+    var everywhere, recentFiles, recentPlaces, switchTabs, reopen, bookmark, bookmarks, nextIssue, prevIssue, quickDoc, parameters, peek: (() -> Void)?
     var definition: (() -> Void)?
     var implementations: (() -> Void)?
     var usages: (() -> Void)?
@@ -18,42 +22,114 @@ extension FocusedValues {
     @Entry var codeNavigation: CodeNavigation?
 }
 
-/// Navigate: VS Code's keys for moving through code — F12, ⌘F12, ⇧F12, ⌘T, ⌥⌘O, ⌃G, ⌃- and ⌃⇧-.
+/// The menu and Settings use the same shortcut profile.
 struct NavigateCommands: Commands {
     @FocusedValue(\.codeNavigation) private var navigation
-
-    private static func function(_ key: Int) -> KeyEquivalent {
-        KeyEquivalent(Character(UnicodeScalar(key)!))
-    }
+    @AppStorage(EditorKeymap.storageKey) private var keymap = EditorKeymap()
 
     var body: some Commands {
         CommandMenu("Navigate") {
             Button("Go to Definition") { navigation?.definition?() }
-                .keyboardShortcut(Self.function(NSF12FunctionKey), modifiers: [])
+                .keyboardShortcut(keymap.shortcut(.definition))
                 .disabled(navigation?.definition == nil)
             Button("Go to Implementations") { navigation?.implementations?() }
-                .keyboardShortcut(Self.function(NSF12FunctionKey), modifiers: .command)
+                .keyboardShortcut(keymap.shortcut(.implementations))
                 .disabled(navigation?.implementations == nil)
             Button("Find Usages") { navigation?.usages?() }
-                .keyboardShortcut(Self.function(NSF12FunctionKey), modifiers: .shift)
+                .keyboardShortcut(keymap.shortcut(.usages))
                 .disabled(navigation?.usages == nil)
             Divider()
             Button("Go to Symbol in File…") { navigation?.fileSymbols?() }
-                .keyboardShortcut("o", modifiers: [.command, .option])
+                .keyboardShortcut(keymap.shortcut(.fileSymbols))
                 .disabled(navigation?.fileSymbols == nil)
             Button("Go to Symbol in Project…") { navigation?.workspaceSymbols?() }
-                .keyboardShortcut("t", modifiers: .command)
+                .keyboardShortcut(keymap.shortcut(.workspaceSymbols))
                 .disabled(navigation?.workspaceSymbols == nil)
             Button("Go to Line…") { navigation?.goToLine?() }
-                .keyboardShortcut("g", modifiers: .control)
+                .keyboardShortcut(keymap.shortcut(.goToLine))
                 .disabled(navigation?.goToLine == nil)
             Divider()
             Button("Go Back") { navigation?.back?() }
-                .keyboardShortcut("-", modifiers: .control)
+                .keyboardShortcut(keymap.shortcut(.back))
                 .disabled(navigation?.back == nil)
             Button("Go Forward") { navigation?.forward?() }
-                .keyboardShortcut("-", modifiers: [.control, .shift])
+                .keyboardShortcut(keymap.shortcut(.forward))
                 .disabled(navigation?.forward == nil)
+        }
+        CommandMenu("Editor") {
+            Button("Edit with AI…") { navigation?.assist?() }
+                .keyboardShortcut(keymap.shortcut(.assist))
+                .disabled(navigation?.assist == nil)
+            Divider()
+            Button("Zen Mode") { navigation?.zen?() }
+                .keyboardShortcut(keymap.shortcut(.zen))
+                .disabled(navigation?.zen == nil)
+            Button("Distraction Free Mode") { navigation?.focusCode?() }
+                .keyboardShortcut(keymap.shortcut(.focusCode))
+                .disabled(navigation?.focusCode == nil)
+            Button("Presentation Mode") { navigation?.presentCode?() }
+                .keyboardShortcut(keymap.shortcut(.presentCode))
+                .disabled(navigation?.presentCode == nil)
+            Button("Panel Layouts…") { navigation?.panelProfiles?() }
+                .keyboardShortcut(keymap.shortcut(.panelProfiles))
+                .disabled(navigation?.panelProfiles == nil)
+            Divider()
+            Button("Refactor…") { navigation?.refactor?() }
+                .keyboardShortcut(keymap.shortcut(.refactor))
+                .disabled(navigation?.refactor == nil)
+            Button("Extract Variable") { navigation?.extractVariable?() }
+                .keyboardShortcut(keymap.shortcut(.extractVariable))
+                .disabled(navigation?.extractVariable == nil)
+            Button("Extract Method") { navigation?.extractMethod?() }
+                .keyboardShortcut(keymap.shortcut(.extractMethod))
+                .disabled(navigation?.extractMethod == nil)
+            Button("Extract Constant") { navigation?.extractConstant?() }
+                .keyboardShortcut(keymap.shortcut(.extractConstant))
+                .disabled(navigation?.extractConstant == nil)
+            Button("Inline Variable") { navigation?.inlineVariable?() }
+                .keyboardShortcut(keymap.shortcut(.inlineVariable))
+                .disabled(navigation?.inlineVariable == nil)
+            Button("Optimize Imports") { navigation?.imports?() }
+                .keyboardShortcut(keymap.shortcut(.imports))
+                .disabled(navigation?.imports == nil)
+        }
+        CommandMenu("Quick Access") {
+            Button("Search Everywhere") { navigation?.everywhere?() }
+                .keyboardShortcut(keymap.shortcut(.everywhere))
+                .disabled(navigation?.everywhere == nil)
+            Button("Recent Files") { navigation?.recentFiles?() }
+                .keyboardShortcut(keymap.shortcut(.recentFiles))
+                .disabled(navigation?.recentFiles == nil)
+            Button("Recent Locations") { navigation?.recentPlaces?() }
+                .keyboardShortcut(keymap.shortcut(.recentPlaces))
+                .disabled(navigation?.recentPlaces == nil)
+            Button("Switch Tabs") { navigation?.switchTabs?() }
+                .keyboardShortcut(keymap.shortcut(.switchTabs))
+                .disabled(navigation?.switchTabs == nil)
+            Button("Reopen Closed Tab") { navigation?.reopen?() }
+                .keyboardShortcut(keymap.shortcut(.reopen))
+                .disabled(navigation?.reopen == nil)
+            Button("Toggle Bookmark") { navigation?.bookmark?() }
+                .keyboardShortcut(keymap.shortcut(.bookmark))
+                .disabled(navigation?.bookmark == nil)
+            Button("Bookmarks") { navigation?.bookmarks?() }
+                .keyboardShortcut(keymap.shortcut(.bookmarks))
+                .disabled(navigation?.bookmarks == nil)
+            Button("Next Problem") { navigation?.nextIssue?() }
+                .keyboardShortcut(keymap.shortcut(.nextIssue))
+                .disabled(navigation?.nextIssue == nil)
+            Button("Previous Problem") { navigation?.prevIssue?() }
+                .keyboardShortcut(keymap.shortcut(.prevIssue))
+                .disabled(navigation?.prevIssue == nil)
+            Button("Quick Documentation") { navigation?.quickDoc?() }
+                .keyboardShortcut(keymap.shortcut(.quickDoc))
+                .disabled(navigation?.quickDoc == nil)
+            Button("Parameter Info") { navigation?.parameters?() }
+                .keyboardShortcut(keymap.shortcut(.parameters))
+                .disabled(navigation?.parameters == nil)
+            Button("Quick Definition") { navigation?.peek?() }
+                .keyboardShortcut(keymap.shortcut(.peek))
+                .disabled(navigation?.peek == nil)
         }
     }
 }

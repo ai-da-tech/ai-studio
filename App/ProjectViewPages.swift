@@ -22,6 +22,21 @@ extension ProjectView {
         let roots = fileRoots.map { $0.path(percentEncoded: false) }
         let close = { navigationSheet = nil }
         switch sheet.kind {
+        case .layouts: PanelProfiles(project: self, close: close)
+        case .refactor(let action, let url, let range):
+            if let buffer = files.buffer(url) {
+                RefactorSheet(action: action, buffer: buffer, range: range, languages: languages, close: close)
+            }
+        case .palette(let action):
+            EditorSearch(project: self, action: action, close: close)
+        case .information(let title, let text):
+            VStack(alignment: .leading) {
+                Text(verbatim: title).font(.headline)
+                ScrollView {
+                    Text(verbatim: text).font(.code()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack { Spacer(); Button("Done", action: close).keyboardShortcut(.defaultAction) }
+            }.padding().frame(width: 620, height: 380)
         case .usages(let symbol, let url, let text, let at):
             CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Usages") : String(localized: "Usages of \(symbol)"), roots: roots,
                             load: { try await languages.usages(url, text: text, at: at) }, open: languages.go, close: close)
@@ -41,11 +56,23 @@ extension ProjectView {
     var codeNavigation: CodeNavigation? {
         let languages = workspace.languages
         var navigation = CodeNavigation()
+        navigation.panelProfiles = { navigationSheet = .init(kind: .layouts) }
+        if focusedCodeURL != nil {
+            navigation.zen = { readingMode = readingMode == .zen ? nil : .zen }
+            navigation.focusCode = { readingMode = readingMode == .focusCode ? nil : .focusCode }
+            navigation.presentCode = { readingMode = readingMode == .presentCode ? nil : .presentCode }
+        }
+        navigation.everywhere = { navigationSheet = .init(kind: .palette(.everywhere)) }
+        navigation.recentFiles = { navigationSheet = .init(kind: .palette(.recentFiles)) }
+        navigation.recentPlaces = { navigationSheet = .init(kind: .palette(.recentPlaces)) }
+        navigation.bookmarks = { navigationSheet = .init(kind: .palette(.bookmarks)) }
+        navigation.switchTabs = { navigationSheet = .init(kind: .palette(.switchTabs)) }
+        if !files.closed.isEmpty {
+            navigation.reopen = { if let url = files.closed.first { files.closed.removeFirst(); show(url) } }
+        }
         if !languages.backStack.isEmpty { navigation.back = { languages.goBack() } }
         if !languages.forwardStack.isEmpty { navigation.forward = { languages.goForward() } }
-        guard case .file(let url) = activeTab, let buffer = files.buffer(url) else {
-            return navigation.back == nil && navigation.forward == nil ? nil : navigation
-        }
+        guard let url = focusedCodeURL, let buffer = files.buffer(url) else { return navigation }
         let path = url.path(percentEncoded: false)
         let marks = workspace.debugger.marks(for: path)
         navigation.goToLine = {
@@ -54,8 +81,25 @@ extension ProjectView {
             guard let line = parts.first, line > 0 else { return }
             languages.go(to: EditorLocation(path: path, line: line - 1, character: max((parts.count > 1 ? parts[1] : 1) - 1, 0)))
         }
-        guard languages.main(for: path) != nil else { return navigation }
         let cursor = { marks.cursor ?? (0, 0) }
+        navigation.bookmark = { let at = cursor(); files.session.toggle(.init(url, at.0, at.1)) }
+        navigation.assist = { startAssistant(url, line: cursor().0) }
+        navigation.nextIssue = { moveToIssue(url, at: cursor(), forward: true) }
+        navigation.prevIssue = { moveToIssue(url, at: cursor(), forward: false) }
+        guard languages.main(for: path) != nil else { return navigation }
+        let refactor: (EditorAction) -> Void = { action in
+            guard let range = languages.editor(for: url, text: buffer.text)?.selectedRange else { return }
+            navigationSheet = .init(kind: .refactor(action, url, range))
+        }
+        navigation.refactor = { refactor(.refactor) }
+        navigation.extractVariable = { refactor(.extractVariable) }
+        navigation.extractConstant = { refactor(.extractConstant) }
+        navigation.extractMethod = { refactor(.extractMethod) }
+        navigation.inlineVariable = { refactor(.inlineVariable) }
+        navigation.imports = { refactor(.imports) }
+        navigation.quickDoc = { showInfo(.quickDoc, url, buffer, cursor()) }
+        navigation.parameters = { showInfo(.parameters, url, buffer, cursor()) }
+        navigation.peek = { showInfo(.peek, url, buffer, cursor()) }
         navigation.definition = {
             Task {
                 if let first = await languages.definitions(url, text: buffer.text, at: cursor()).first { languages.go(to: first) }
@@ -122,6 +166,7 @@ extension ProjectView {
     /// A main tab's Split Right, Split Down, Open in the Other Half or Move to the Other Half.
     func splitAction(_ url: URL, _ action: EditorSplit.Action) {
         switch action {
+        case .main: split.moveToMain(url); activeTab = .file(url); split.isFocused = false
         case .right: split.split(.horizontal, showing: url)
         case .down: split.split(.vertical, showing: url)
         case .open: split.add(url); split.isFocused = true
@@ -342,7 +387,7 @@ extension ProjectView {
                 }
             } trailing: {
                 VStack(spacing: 0) {
-                    SplitTabBar(split: split, files: files, diffAction: diffAction, close: closeInSplit)
+                    SplitTabBar(split: split, files: files, moveHere: { splitAction($0, .move) }, diffAction: diffAction, close: closeInSplit)
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
                     if let url = split.active {
                         fileViewer(url, inSplit: true) { file in
@@ -367,6 +412,17 @@ extension ProjectView {
             entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
             run: { [runs = workspace.runs] in runs.run($0) }, showDiff: diffAction(for: url), openFile: openFile
         )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let input = assistantInput, input.url == url, let buffer = files.buffer(url),
+               !showsSplit || inSplit == split.isFocused {
+                EditorAssistant(project: self, buffer: buffer, input: input).id(input.id)
+            }
+        }
+        .background {
+            if let buffer = files.buffer(url) {
+                FileAnnotations(project: self, buffer: buffer, marks: workspace.debugger.marks(for: url.path(percentEncoded: false)))
+            }
+        }
     }
 
     /// The chosen task, or the way to one; and the open file over it.
@@ -456,6 +512,23 @@ extension ProjectView {
     func marks(for url: URL) -> DebugMarks {
         let path = url.path(percentEncoded: false)
         let marks = workspace.debugger.marks(for: path)
+        marks.contextItems = { line in
+            guard let buffer = files.buffer(url) else { return [] }
+            let problem = workspace.languages.problems[path]?.first { $0.start.line <= line && line <= $0.end.line }
+            var items: [NSMenuItem] = [ClosureMenuItem(EditorAction.assist.title) { startAssistant(url, line: line) }]
+            if let problem {
+                items.append(ClosureMenuItem(String(localized: "Explain Problem")) { startAssistant(url, line: line, problem: problem.message) })
+            }
+            items.append(ClosureMenuItem(String(localized: "Generate Tests")) {
+                let input = editorInput(buffer, line: line)
+                editorTests = TestDraft(file: url.lastPathComponent, source: input.selected)
+            })
+            return items
+        }
+        marks.moved = { [weak session = files.session] line, column in
+            let place = EditorSession.Place(url, line, column)
+            if session?.state.cursors[url] != place { session?.state.cursors[url] = place }
+        }
         marks.entryMenu = { line in
             let text = files.buffer(url)?.text ?? ""
             guard let entry = EntryPoints.find(fileName: url.lastPathComponent, text: text).first(where: { $0.line == line }) else { return nil }

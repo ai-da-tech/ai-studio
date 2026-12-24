@@ -16,6 +16,14 @@ import Testing
       HostName 10.0.0.6
     """
 
+    @Test func singleHostIndexAgreesWithEditing() {
+        let text = config + "\nHOST=cache\n  User root\nMatch host other\n# Host ignored"
+        let names = SSHConfigFile.singleHostNames(in: text)
+        for name in ["staging", "db", "replica", "cache", "other", "ignored"] {
+            #expect(names.contains(name) == (SSHConfigFile.host(named: name, in: text) != nil))
+        }
+    }
+
     @Test func aHostIsAddedAtTheEnd() {
         let added = SSHConfigFile.adding(.init(name: "k2", address: "10.198.34.34", user: "root", port: 2222, identityFile: "~/.ssh/id_k2"), to: config)
         #expect(added.hasSuffix("\n\nHost k2\n  HostName 10.198.34.34\n  User root\n  Port 2222\n  IdentityFile ~/.ssh/id_k2\n"))

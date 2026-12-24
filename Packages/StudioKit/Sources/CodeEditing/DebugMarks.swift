@@ -42,6 +42,19 @@ public final class DebugMarks {
     }
     /// Called with a one-based line when the gutter is clicked.
     public var toggle: (Int) -> Void = { _ in }
+    public var moved: (Int, Int) -> Void = { _, _ in }
+    public var contextItems: ((Int) -> [NSMenuItem])?
+    public var runEditorAction: ((EditorAction) -> Void)?
+    public var selection: NSRange? { controller?.cursorPositions.first?.range }
+    public func replace(_ range: NSRange, with replacement: String, expected: String) -> Bool {
+        guard let controller, let view = controller.textView, view.isEditable,
+              controller.text.utf8.elementsEqual(expected.utf8), range.upperBound <= view.textStorage.length else { return false }
+        view.undoManager?.beginUndoGrouping()
+        view.replaceCharacters(in: range, with: replacement)
+        view.undoManager?.endUndoGrouping()
+        controller.setCursorPositions([CursorPosition(range: NSRange(location: range.location, length: replacement.utf16.count))], scrollToVisible: true)
+        return true
+    }
     /// One-based lines that can be run by themselves, marked with a green triangle; a click there asks
     /// `entryMenu` for the menu to show.
     public var entryLines: Set<Int> = [] {
@@ -51,6 +64,12 @@ public final class DebugMarks {
 
     weak var controller: TextViewController?
     fileprivate var overlay: BreakpointOverlay?
+    fileprivate var guides: EditorGuides?
+    public var hints: [Int: String] = [:] { didSet { guides?.refresh() } }
+    public var authors: [Int: String] = [:] { didSet { guides?.refresh() } }
+    public var changes: [Int: Bool] = [:] { didSet { overlay?.needsDisplay = true } }
+    public var bookmarks: Set<Int> = [] { didSet { overlay?.needsDisplay = true } }
+    public var revertLine: ((Int) -> Void)?
     static let emphasisID = "ai-studio.execution"
 
     public init() {}
@@ -111,6 +130,10 @@ public final class DebugMarks {
         overlay.marks = self
         scrollView.addFloatingSubview(overlay, for: .horizontal)
         self.overlay = overlay
+        let guides = EditorGuides()
+        guides.marks = self
+        guides.attach(controller)
+        self.guides = guides
         self.gutter = gutter
         gutter.postsFrameChangedNotifications = true
         frameObserver = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: gutter, queue: .main) { [weak self] _ in
@@ -151,6 +174,8 @@ public final class DebugMarks {
     }
 
     fileprivate func remove() {
+        if let guides { NotificationCenter.default.removeObserver(guides); guides.removeFromSuperview() }
+        guides = nil
         overlay?.removeFromSuperview()
         overlay = nil
         if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
@@ -220,6 +245,11 @@ final class DebugMarksCoordinator: @preconcurrency TextViewCoordinator {
 
     func textViewDidChangeText(controller: TextViewController) {
         marks.textChanged()
+        marks.guides?.refresh()
+    }
+
+    func textViewDidChangeSelection(controller: TextViewController, newPositions: [CursorPosition]) {
+        marks.guides?.needsDisplay = true
     }
 
     func destroy() {
@@ -262,6 +292,10 @@ final class BreakpointOverlay: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let marks, let line = line(at: event) else { return }
+        if convert(event.locationInWindow, from: nil).x > bounds.width - 8, marks.changes[line - 1] != nil {
+            marks.revertLine?(line - 1)
+            return
+        }
         if event.modifierFlags.contains(.control), let menu = marks.breakpointMenu(line) {
             NSMenu.popUpContextMenu(menu, with: event, for: self)
             return
@@ -287,6 +321,19 @@ final class BreakpointOverlay: NSView {
             guard let position = layout?.textLineForIndex(line - 1) else { return nil }
             let size: CGFloat = 11
             return NSRect(x: 4, y: position.yPos + (position.height - size) / 2, width: size, height: size)
+        }
+        if let first = layout?.textLineForPosition(dirtyRect.minY)?.index {
+            for index in first..<(first + 400) {
+                guard let dot = rect(for: index + 1), dot.minY < dirtyRect.maxY else { break }
+                if let added = marks.changes[index] {
+                    (added ? NSColor.systemGreen : NSColor.systemBlue).setFill()
+                    NSRect(x: bounds.width - 4, y: dot.minY - 2, width: 3, height: dot.height + 4).fill()
+                }
+                if marks.bookmarks.contains(index) {
+                    NSColor.systemOrange.setFill()
+                    NSRect(x: 0, y: dot.minY, width: 3, height: dot.height).fill()
+                }
+            }
         }
         for line in marks.entryLines where !marks.breakpoints.contains(line) {
             guard let dot = rect(for: line), dot.intersects(dirtyRect) else { continue }

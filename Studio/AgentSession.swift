@@ -1208,6 +1208,16 @@ final class AgentSession {
             @MainActor func apply(_ event: AgentEvent) { record(event, in: index) }
             defer { if !Task.isCancelled { isRunning = false } }
             let steps = max(UserDefaults.standard.integer(forKey: "StudioDemoSteps"), 1)
+            let edits = min(500, max(0, UserDefaults.standard.integer(forKey: "StudioDemoEdits")))
+            for index in 0..<edits {
+                let call = ToolCall(id: "edit\(index)", name: "Edit", arguments: .object([
+                    "path": .string("Sources/Demo\(index).swift"),
+                    "old_string": .string("let index = 0"),
+                    "new_string": .string((1...12).map { "let value\($0) = \(index)" }.joined(separator: "\n"))
+                ]))
+                apply(.toolStarted(call))
+                apply(.toolFinished(call, ToolResult("OK")))
+            }
             for step in 0..<steps {
                 guard !Task.isCancelled else { return }
                 apply(.thinking("Looking at step \(step): the adapter and its tests"))

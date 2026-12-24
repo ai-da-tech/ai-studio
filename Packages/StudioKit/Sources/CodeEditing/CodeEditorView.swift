@@ -7,6 +7,7 @@ import SwiftUI
 /// A file in CodeEdit's source editor: tree-sitter highlighting for the file's language, line numbers, code
 /// folding, a minimap, find and replace, bracket pairs — in the JetBrains New UI colours.
 public struct CodeEditorView: View {
+    @Environment(\.editorReadingMode) private var readingMode
     // Keep tree-sitter queries off the main thread when scrolling large documents.
     private static let configureHighlighting: Void = {
         TreeSitterClient.Constants.maxSyncContentLength = 64 * 1024
@@ -24,6 +25,7 @@ public struct CodeEditorView: View {
     private let closeFile: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     // Settings → Editor.
+    @AppStorage(EditorKeymap.storageKey) private var keymap = EditorKeymap()
     @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
     @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.Defaults.fontSize
     @AppStorage(EditorSettings.Key.lineHeight) private var lineHeight = EditorSettings.Defaults.lineHeight
@@ -61,7 +63,7 @@ public struct CodeEditorView: View {
             configuration: SourceEditorConfiguration(
                 appearance: .init(
                     theme: colorScheme == .dark ? JetBrainsTheme.dark : JetBrainsTheme.light,
-                    font: EditorSettings.font(family: fontName, size: fontSize),
+                    font: EditorSettings.font(family: fontName, size: readingMode == .presentCode ? max(21, fontSize + 6) : fontSize),
                     lineHeightMultiple: min(max(lineHeight, 1), 2.5),
                     letterSpacing: min(max(letterSpacing, 0.8), 1.5),
                     wrapLines: wrapLines,
@@ -83,7 +85,7 @@ public struct CodeEditorView: View {
             ),
             state: $state,
             highlightProviders: coordinators.highlighters(for: url),
-            coordinators: coordinators.for(marks: marks, language: language, history: history, save: saveFile,
+            coordinators: coordinators.for(url: url, marks: marks, language: language, history: history, keymap: keymap, save: saveFile,
                                            close: closeFile, find: { [binding = $state] in binding.wrappedValue.findPanelVisible = true }),
             completionDelegate: language,
             jumpToDefinitionDelegate: language
@@ -94,7 +96,12 @@ public struct CodeEditorView: View {
         // Each file has its own editor, which finds the file as it was left: the cursor, the scroll and what ⌘Z
         // takes back survive switching tabs, Git and the Tasks side, which make the editor anew.
         .id(url)
-        .onChange(of: state) { EditorMemory.shared.keep(state, text: text, of: url) }
+        .onChange(of: state) {
+            EditorMemory.shared.keep(state, text: text, of: url)
+            if let cursor = state.cursorPositions?.first, cursor.start.line > 0 {
+                marks?.moved(cursor.start.line - 1, max(0, cursor.start.column - 1))
+            }
+        }
         .onChange(of: text) { EditorMemory.shared.keep(state, text: text, of: url) }
         .task(id: url) {
             // The scroll comes back once the text is laid out: set before, it stops at the top.
@@ -104,7 +111,7 @@ public struct CodeEditorView: View {
             await Task.yield()
             state.scrollPosition = scroll
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { statusBar }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if readingMode == nil { statusBar } }
     }
 
     /// Where the cursor is, at the editor's foot as Xcode shows it: line and column, and how much is selected.
@@ -211,8 +218,11 @@ private final class Coordinators {
         return vue.map { [$0] }
     }
 
-    func `for`(marks: DebugMarks?, language: EditorLanguage?, history: EditorHistory,
+    func `for`(url: URL, marks: DebugMarks?, language: EditorLanguage?, history: EditorHistory, keymap: EditorKeymap,
                save: (() -> Void)?, close: (() -> Void)?, find: @escaping () -> Void) -> [any TextViewCoordinator] {
+        commands.keymap = keymap
+        commands.marks = marks
+        commands.ext = url.pathExtension.lowercased()
         commands.find = find
         commands.history = history
         commands.save = save

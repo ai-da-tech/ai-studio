@@ -316,7 +316,9 @@ struct FileTree: View {
             }
         } primaryAction: { urls in
             // Return or a double click: a folder opens or closes.
-            if let url = urls.first, rows.first(where: { $0.entry.url == url })?.entry.isFolder == true { toggle(url) }
+            if let url = urls.first {
+                if isFolder(url) { toggle(url) } else { files.keep(url) }
+            }
         }
         .onKeyPress(keys: [.rightArrow]) { press in
             guard press.modifiers.intersection([.option, .command]).isEmpty, let url = highlight, isFolder(url), !expanded.contains(url) else { return .ignored }
@@ -350,7 +352,10 @@ struct FileTree: View {
         })
         .navigatorFocusTarget()
         .onChange(of: highlight) { _, url in
-            if let url, !isFolder(url), url != selection { selection = url }
+            if let url, !isFolder(url), url != selection {
+                files.treeRequest = url
+                selection = url
+            }
         }
         .onChange(of: selection, initial: true) { _, url in
             if let url, url != highlight { highlight = url }
@@ -520,6 +525,24 @@ final class OpenFiles {
     }
 
     private(set) var urls: [URL] = []
+    let session = EditorSession()
+    var treeRequest: URL?
+    var preview: URL?
+    var pinned: Set<URL> = []
+    var closed: [URL] = []
+    func keep(_ url: URL) {
+        if preview == url { preview = nil }
+        if treeRequest == url { treeRequest = nil }
+    }
+
+    func togglePin(_ url: URL) {
+        keep(url)
+        if pinned.remove(url) == nil { pinned.insert(url) }
+    }
+
+    func ordered(_ tabs: [URL]) -> [URL] {
+        tabs.filter(pinned.contains) + tabs.filter { !pinned.contains($0) }
+    }
     private(set) var contents: [URL: Content] = [:]
     /// Where the files are read from and saved to; set to the project's host when its page opens.
     var host: any ProjectHost = LocalHost()
@@ -530,10 +553,14 @@ final class OpenFiles {
     var beforeSave: (URL, String) async -> String? = { _, _ in nil }
 
     func open(_ url: URL) {
+        closed.removeAll { $0 == url }
         if !urls.contains(url) { urls.append(url) }
         guard contents[url] == nil else { return }
         let host = host
-        let changed: (URL, String) -> Void = { [weak self] in self?.changed($0, $1) }
+        let changed: (URL, String) -> Void = { [weak self] url, text in
+            self?.keep(url)
+            self?.changed(url, text)
+        }
         let saved: (URL, String) -> Void = { [weak self] in self?.saved($0, $1) }
         let beforeSave: (URL, String) async -> String? = { [weak self] url, text in await self?.beforeSave(url, text) }
         Task {
@@ -549,12 +576,22 @@ final class OpenFiles {
     }
 
     func close(_ url: URL) {
+        if preview != url {
+            closed.removeAll { $0 == url }
+            closed.insert(url, at: 0)
+            closed = Array(closed.prefix(40))
+        }
+        keep(url)
+        pinned.remove(url)
         buffer(url)?.stopAutoSave()
         urls.removeAll { $0 == url }
         contents[url] = nil
     }
 
     func closeAll() {
+        pinned.removeAll()
+        preview = nil
+        closed.removeAll()
         for url in urls { buffer(url)?.stopAutoSave() }
         urls = []
         contents = [:]
@@ -646,6 +683,7 @@ final class FileBuffer {
             guard !text.utf8.elementsEqual(oldValue.utf8) else { return }
             revision &+= 1
             didChange(url, text)
+            snapshot(text, delay: true)
             scheduleAutoSave()
         }
     }
@@ -671,6 +709,28 @@ final class FileBuffer {
         if entries != found { entries = found }
     }
     private(set) var savedText: String
+    var supportsHistory: Bool { host is LocalHost && text.utf8.count <= 1_000_000 }
+    private var snapshotTask: Task<Void, Never>?
+    private func snapshot(_ value: String, delay: Bool = false) {
+        guard host is LocalHost, UserDefaults.standard.bool(forKey: LocalHistory.preference) else { return }
+        if delay { snapshotTask?.cancel() }
+        let task = Task { [url] in
+            if delay {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            }
+            guard UserDefaults.standard.bool(forKey: LocalHistory.preference) else { return }
+            try? await LocalHistory.shared.record(url, text: value)
+        }
+        if delay { snapshotTask = task }
+    }
+
+    func restoreVersion(_ value: String) {
+        guard !savingFile else { return }
+        snapshotTask?.cancel()
+        snapshot(text)
+        diskRevision &+= 1
+        text = value
+    }
     private let autoSave = EditorAutoSave()
     @ObservationIgnored private var closed = false
     @ObservationIgnored var confirmingClose = false {
@@ -691,6 +751,7 @@ final class FileBuffer {
         self.didChange = didChange
         self.beforeSave = beforeSave
         Self.openBuffers.add(self)
+        snapshot(text)
     }
 
     var isDirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
@@ -760,6 +821,8 @@ final class FileBuffer {
     }
 
     private func replaceFromDisk(_ other: String) {
+        snapshotTask?.cancel()
+        snapshot(text)
         readGeneration &+= 1
         diskRevision &+= 1
         savedText = other
@@ -827,6 +890,7 @@ final class FileBuffer {
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
             savedText = saving
+            snapshot(saving)
             externalChange = nil
             errorMessage = nil
             didSave(url, saving)
@@ -891,6 +955,8 @@ struct DiskConflictView: View {
 
 /// One file in its tab: the code editor for text, the image itself, or why it can't be shown.
 struct FileViewer: View {
+    @Environment(\.editorReadingMode) private var readingMode
+    @AppStorage(EditorKeymap.storageKey) private var keymap = EditorKeymap()
     private struct ScanKey: Equatable {
         let buffer: ObjectIdentifier
         let revision: Int
@@ -981,7 +1047,7 @@ struct FileViewer: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let entry, let actions = entryActions?(entry), !actions.isEmpty {
+            if readingMode == nil, let entry, let actions = entryActions?(entry), !actions.isEmpty {
                 EntryBar(entry: entry, actions: actions) {
                     if let flutter, url.pathExtension == "dart", let place = flutterPlace {
                         FlutterDeviceMenu(targets: flutter, folder: place.folder, host: files.host, localRoot: place.localRoot)
@@ -989,7 +1055,7 @@ struct FileViewer: View {
                 }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
             }
-            if let run, url.lastPathComponent == "pubspec.yaml", case .text(let buffer)? = files.contents[url] {
+            if readingMode == nil, let run, url.lastPathComponent == "pubspec.yaml", case .text(let buffer)? = files.contents[url] {
                 PubspecBar(text: buffer.text, folder: url.deletingLastPathComponent().path(percentEncoded: false), run: run) {
                     Task { await buffer.save() }
                 }
@@ -998,6 +1064,7 @@ struct FileViewer: View {
             HStack(spacing: 8) {
                 JumpBar(root: root, url: url, isLocal: FileManager.default.fileExists(atPath: root.path(percentEncoded: false)))
                     .help(Text(verbatim: relativePath))
+                if let buffer = files.buffer(url) { LocalHistoryButton(buffer: buffer) }
                 if let error = files.buffer(url)?.errorMessage {
                     Text(verbatim: error)
                         .font(.caption)
@@ -1009,26 +1076,26 @@ struct FileViewer: View {
                     if languages.status(for: spec, url: url) == .running {
                         Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }
                             .buttonStyle(.borderless)
-                            .keyboardShortcut("f", modifiers: [.shift, .option])
-                            .help("Format the file (⇧⌥F)")
+                            .keyboardShortcut(keymap.shortcut(.format))
+                            .help(keymap.help(.format))
                             .accessibilityLabel("Format the file")
                         Button { languages.editor(for: url, text: files.buffer(url)?.text ?? "")?.showFixesAtCursor() } label: { Image(systemName: "lightbulb") }
                             .buttonStyle(.borderless)
-                            .keyboardShortcut(.return, modifiers: [.option])
-                            .help("Fixes at the cursor (⌥⏎)")
+                            .keyboardShortcut(keymap.shortcut(.fixes))
+                            .help(keymap.help(.fixes))
                             .accessibilityLabel("Fixes at the cursor")
                         Button { Task { await rename(languages) } } label: { Image(systemName: "character.cursor.ibeam") }
                             .buttonStyle(.borderless)
-                            .keyboardShortcut(KeyEquivalent(Character(UnicodeScalar(NSF2FunctionKey)!)), modifiers: [])
-                            .help("Rename the symbol at the cursor everywhere (F2)")
+                            .keyboardShortcut(keymap.shortcut(.rename))
+                            .help(keymap.help(.rename))
                             .accessibilityLabel("Rename symbol")
                     }
                 }
                 if let languages, let buffer = files.buffer(url), !isPreviewable || sourceShown.contains(url) {
                     Button { languages.editor(for: url, text: buffer.text)?.showCompletions() } label: { Image(systemName: "text.badge.plus") }
                         .buttonStyle(.borderless)
-                        .keyboardShortcut(.space, modifiers: [.option])
-                        .help("Completions at the cursor (⌥Space or Esc)")
+                        .keyboardShortcut(keymap.shortcut(.completions))
+                        .help(keymap.help(.completions))
                         .accessibilityLabel("Completions at the cursor")
                     EditorSnippetMenu(languages: languages, url: url, buffer: buffer)
                 }
@@ -1101,6 +1168,7 @@ struct FileViewer: View {
             .padding(.horizontal, 12)
             .frame(height: 28)
             .studioGlassBar()
+            .frame(height: readingMode == nil ? nil : 0).clipped().opacity(readingMode == nil ? 1 : 0)
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             if let buffer = files.buffer(url), let change = buffer.externalChange {
                 HStack {
@@ -1157,6 +1225,7 @@ struct FileViewer: View {
                 note("A binary file, \(size.formatted(.byteCount(style: .file))).")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .unreadable(let message)?:
+                if files.host is LocalHost { RecoverHistory(url: url, files: files) }
                 Text(verbatim: message)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

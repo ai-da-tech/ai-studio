@@ -4,6 +4,39 @@ import CodeEditSourceEditor
 import Testing
 
 @Suite struct CompletionInteractionTests {
+    @Test @MainActor func selectionAndProposalInNativeEditor() throws {
+        _ = NSApplication.shared
+        let history = EditorHistory()
+        let commands = EditorCommandCoordinator()
+        let marks = DebugMarks()
+        commands.history = history
+        commands.marks = marks
+        let text = "call(foo, foo)"
+        let editor = TextViewController(string: text, language: .swift,
+            configuration: .init(appearance: .init(theme: JetBrainsTheme.dark, font: .monospacedSystemFont(ofSize: 13, weight: .regular), wrapLines: false)),
+            cursorPositions: [], highlightProviders: [], coordinators: [commands])
+        _ = editor.view
+        editor.textView.setText(text)
+        marks.controller = editor
+        commands.controllerDidAppear(controller: editor)
+        defer { commands.destroy() }
+        let range = NSRange(location: 5, length: 3)
+        editor.setCursorPositions([CursorPosition(range: range)])
+        #expect(commands.run(.expand, in: editor))
+        #expect(editor.cursorPositions.first?.range == NSRange(location: 5, length: 8))
+        #expect(commands.run(.shrink, in: editor))
+        #expect(editor.cursorPositions.first?.range == range)
+        marks.runEditorAction?(.nextMatch)
+        #expect(editor.cursorPositions.map(\.range.location).sorted() == [5, 10])
+        #expect(!commands.perform(.delete, in: editor))
+        editor.setCursorPositions([CursorPosition(range: range)])
+        #expect(!marks.replace(range, with: "x", expected: "outdated"))
+        #expect(marks.replace(range, with: "bar", expected: text))
+        #expect(editor.text == "call(bar, foo)")
+        #expect(commands.perform("z", shifted: false, in: editor.textView))
+        #expect(editor.text == text)
+    }
+
     @Test @MainActor func undoSurvivesReopeningATabButNotReplacingItsText() {
         _ = NSApplication.shared
         let history = EditorHistory()
@@ -39,6 +72,11 @@ import Testing
         #expect(actions == ["save", "close"])
         #expect(commands.perform("a", shifted: false, in: second.textView))
         #expect(second.cursorPositions.first?.range.length == 4)
+        #expect(commands.perform(.duplicate, in: second))
+        #expect(second.text == "abcdabcd")
+        #expect(second.cursorPositions.first?.range == NSRange(location: 4, length: 4))
+        #expect(commands.perform("z", shifted: false, in: second.textView))
+        #expect(second.text == "abcd")
         commands.controllerDidDisappear(controller: second)
         let external = make("new disk contents")
         #expect(external.textView.undoManager?.canUndo == false)

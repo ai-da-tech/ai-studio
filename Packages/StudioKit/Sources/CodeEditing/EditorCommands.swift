@@ -26,6 +26,12 @@ public final class EditorHistory {
 @MainActor
 final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
     var history: EditorHistory?
+    weak var marks: DebugMarks?
+    private var secondary: Any?
+    private var zoomDelta: CGFloat = 0
+    var keymap = EditorKeymap()
+    var ext = ""
+    private var expansions: [(before: NSRange, after: NSRange)] = []
     var save: (() -> Void)?
     var close: (() -> Void)?
     var find: (() -> Void)?
@@ -37,18 +43,58 @@ final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
         let view = controller.textView!
         if view.isEditable { history?.attach(view) }
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak view] event in
+        marks?.runEditorAction = { [weak self, weak controller] action in
+            guard let self, let controller else { return }
+            _ = self.run(action, in: controller)
+        }
+        secondary = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .scrollWheel]) { [weak self, weak view] event in
+            if event.type == .scrollWheel && !event.modifierFlags.contains(.command) { return event }
+            let handled = MainActor.assumeIsolated {
+                guard let view, let window = view.window, window == event.window,
+                      !view.isHiddenOrHasHiddenAncestor, let self,
+                      let hit = window.contentView?.hitTest(event.locationInWindow), hit === view || hit.isDescendant(of: view) else { return false }
+                if event.type == .scrollWheel {
+                    if event.phase == .began { self.zoomDelta = 0 }
+                    guard event.momentumPhase.isEmpty else { return true }
+                    self.zoomDelta += event.scrollingDeltaY
+                    if abs(self.zoomDelta) >= (event.hasPreciseScrollingDeltas ? 14 : 1) {
+                        let defaults = UserDefaults.standard
+                        let key = EditorSettings.Key.fontSize
+                        let size = defaults.object(forKey: key) as? Double ?? EditorSettings.Defaults.fontSize
+                        defaults.set(min(24, max(9, size + (self.zoomDelta > 0 ? 1 : -1))), forKey: key)
+                        self.zoomDelta = 0
+                    }
+                    return true
+                }
+                guard let items = self.marks?.contextItems, let menu = view.menu(for: event) else { return false }
+                let point = view.convert(event.locationInWindow, from: nil)
+                guard let line = view.layoutManager.textLineForPosition(point.y)?.index else { return false }
+                let extra = items(line)
+                guard !extra.isEmpty else { return false }
+                menu.addItem(.separator())
+                for item in extra { menu.addItem(item) }
+                NSMenu.popUpContextMenu(menu, with: event, for: view)
+                return true
+            }
+            return handled ? nil : event
+        }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self, weak view, weak controller] event in
             let flags = event.modifierFlags.intersection([.command, .shift, .control, .option])
-            guard flags == .command || flags == [.command, .shift] else { return event }
+            guard !flags.isEmpty || event.modifierFlags.contains(.function) else { return event }
             let characters = event.charactersIgnoringModifiers?.lowercased() ?? ""
             let code = event.keyCode
             let number = event.windowNumber
             let handled = MainActor.assumeIsolated {
                 guard let self, let view, let window = view.window, window.windowNumber == number,
                       window.firstResponder === view, !view.isHiddenOrHasHiddenAncestor else { return false }
+                let key = Self.key(characters, code: code)
+                if !view.hasMarkedText(), let controller, let action = self.keymap.action(for: .eventKey(event)) {
+                    return self.run(action, in: controller)
+                }
+                guard flags == .command || flags == [.command, .shift] else { return false }
                 // CodeEdit handles Latin ⌘F itself.
                 guard characters != "f" else { return false }
-                return self.perform(Self.key(characters, code: code), shifted: flags.contains(.shift), in: view)
+                return self.perform(key, shifted: flags.contains(.shift), in: view)
             }
             return handled ? nil : event
         }
@@ -56,7 +102,70 @@ final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
 
     static func key(_ characters: String, code: UInt16) -> String {
         guard let letter = characters.first, letter.isLetter, !letter.isASCII else { return characters }
-        return [0: "a", 3: "f", 6: "z", 7: "x", 8: "c", 9: "v", 1: "s", 13: "w"][code] ?? characters
+        return [0: "a", 2: "d", 3: "f", 6: "z", 7: "x", 8: "c", 9: "v", 1: "s", 13: "w"][code] ?? characters
+    }
+
+    func perform(_ command: LineCommand, in controller: TextViewController) -> Bool {
+        guard let view = controller.textView, view.isEditable, !view.hasMarkedText(),
+              controller.cursorPositions.count == 1, let cursor = controller.cursorPositions.first else { return false }
+        guard let edit = command.edit(view.textStorage.mutableString, selection: cursor.range) else { return true }
+        return apply(edit, controller)
+    }
+
+    func run(_ action: EditorAction, in controller: TextViewController) -> Bool {
+        guard let view = controller.textView, !view.hasMarkedText(), let first = controller.cursorPositions.first else { return false }
+        if action == .selectLine { view.selectLine(nil); return true }
+        if action == .selectWord || action == .toggleCase {
+            guard controller.cursorPositions.count == 1, action == .selectWord || view.isEditable else { return false }
+            if first.range.length == 0 { view.selectWord(nil) }
+            if action == .selectWord { return true }
+        }
+        if let command = LineCommand(rawValue: action.rawValue) { return perform(command, in: controller) }
+        let text = view.textStorage.mutableString
+        let range = first.range
+        func select(_ ranges: [NSRange]) {
+            controller.setCursorPositions(ranges.map { CursorPosition(range: $0) }, scrollToVisible: true)
+        }
+        switch action {
+        case .nextMatch, .allMatches:
+            if range.length == 0 {
+                view.selectWord(nil)
+                if action == .nextMatch { return true }
+            }
+            let selections = controller.cursorPositions.map(\.range)
+            let hits = SmartEditing.occurrences(text, selections: selections, all: action == .allMatches)
+            if !hits.isEmpty { select(hits) }
+        case .expand:
+            guard controller.cursorPositions.count == 1 else { return false }
+            if expansions.last?.after != range { expansions.removeAll() }
+            if range.length == 0 { view.selectWord(nil) }
+            let next = controller.cursorPositions.first?.range ?? range
+            let expanded = next == range ? SmartEditing.expanded(text, range) : next
+            if expanded != range { expansions.append((range, expanded)); select([expanded]) }
+        case .shrink:
+            if let last = expansions.last, last.after == range { expansions.removeLast(); select([last.before]) }
+        case .deleteWordEnd where view.isEditable: view.deleteWordForward(nil)
+        case .moveScopeUp, .moveScopeDown, .join, .blockComment, .smartPaste, .finish:
+            guard view.isEditable, controller.cursorPositions.count == 1 else { return false }
+            let paste = action == .smartPaste ? NSPasteboard.general.string(forType: .string) : nil
+            if let edit = SmartEditing.edit(action, text: text, selection: range, ext: ext, paste: paste) {
+                return apply(edit, controller)
+            }
+            NSSound.beep()
+        default: return false
+        }
+        return true
+    }
+
+    private func apply(_ edit: LineCommand.Edit, _ controller: TextViewController) -> Bool {
+        guard let view = controller.textView else { return false }
+        // Keep a command separate from adjacent typing in CodeEdit's undo history.
+        let undo = view.undoManager
+        undo?.beginUndoGrouping()
+        view.replaceCharacters(in: edit.range, with: edit.replacement)
+        undo?.endUndoGrouping()
+        controller.setCursorPositions([CursorPosition(range: edit.selection)], scrollToVisible: true)
+        return true
     }
 
     func perform(_ key: String, shifted: Bool, in view: TextView) -> Bool {
@@ -79,12 +188,15 @@ final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
     }
 
     func textViewDidChangeText(controller: TextViewController) {
+        expansions.removeAll()
         if controller.textView.isEditable { history?.edited(controller.textView) }
     }
 
     func controllerDidDisappear(controller: TextViewController) { destroy() }
 
     func destroy() {
+        if let secondary { NSEvent.removeMonitor(secondary) }
+        secondary = nil
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
     }

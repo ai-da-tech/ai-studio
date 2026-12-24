@@ -237,6 +237,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .dictation: ["language", "dictation", "microphone", "glossary", "speech", "язык", "диктовка", "микрофон", "глоссарий", "речь"]
         case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
         case .editor: ["editor", "font", "tab", "indent", "minimap", "wrap", "folding", "autosave", "save files", "external editor",
+                       "keymap", "shortcuts", "jetbrains", "клавиши", "горячие", "раскладка",
                        "редактор", "шрифт", "отступ", "перенос", "сворачивание", "автосохранение", "внешний редактор"]
         case .completion: ["autocomplete", "autocompletion", "автокомплит", "code completion", "suggestions", "inline", "delay", "подсказки", "автодополнение", "задержка"]
         case .snippets: ["code snippets", "templates", "vs code", "сниппеты", "шаблоны"]
@@ -682,6 +683,7 @@ private struct EditorSettingsView: View {
     var body: some View {
         Form {
 
+            EditorKeymapSettings()
             Section("Font") {
                 Picker("Font", selection: $fontName) {
                     Text("SF Mono (system)").tag("")

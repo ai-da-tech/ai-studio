@@ -34,7 +34,7 @@ struct TabBar: View {
     let closeGit: () -> Void
 
     /// The files with tabs here.
-    private var shownFiles: [URL] { files.urls.filter { !hidden.contains($0) } }
+    private var shownFiles: [URL] { files.ordered(files.urls.filter { !hidden.contains($0) }) }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -52,6 +52,11 @@ struct TabBar: View {
             }
         }
         .frame(height: 36)
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first, hidden.contains(url), let splitAction else { return false }
+            splitAction(url, .main)
+            return true
+        }
         .background {
             if case .file(let url) = active {
                 Button("Close Tab") { close([url]) }
@@ -116,7 +121,9 @@ struct TabBar: View {
                     .font(.caption)
                     .foregroundStyle(isActive ? StudioColor.accent : .secondary)
             }
+            if let closable, files.pinned.contains(closable) { Image(systemName: "pin.fill").font(.caption2) }
             title
+                .italic(closable != nil && closable == files.preview)
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
@@ -153,9 +160,12 @@ struct TabBar: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { active = tab }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { if let closable { files.keep(closable) } })
+        .modifier(TabDrag(url: closable))
         .contextMenu {
             if let closable {
-                let urls = shownFiles
+                Button(files.pinned.contains(closable) ? "Unpin Tab" : "Pin Tab") { files.togglePin(closable) }
+                let urls = shownFiles.filter { $0 == closable || !files.pinned.contains($0) }
                 let index = urls.firstIndex(of: closable) ?? 0
                 Button("Save") { Task { await files.buffer(closable)?.save() } }
                     .disabled(!files.isDirty(closable))
@@ -163,14 +173,15 @@ struct TabBar: View {
                     .disabled(!files.urls.contains(where: files.isDirty))
                 Divider()
                 Button("Close") { close([closable]) }
-                Button("Close Saved Tabs") { close(urls.filter { !files.isDirty($0) }) }
+                Button("Close Saved Tabs") { close(urls.filter { !files.isDirty($0) && !files.pinned.contains($0) }) }
                     .disabled(urls.allSatisfy(files.isDirty))
                 Button("Close Others") { close(urls.filter { $0 != closable }) }
                     .disabled(urls.count < 2)
+                Button("Close Tabs to the Left") { close(Array(urls.prefix(index))) }.disabled(index == 0)
                 Button("Close Tabs to the Right") { close(Array(urls.dropFirst(index + 1))) }
                     .disabled(index == urls.count - 1)
                 Divider()
-                Button("Close All") { close(urls) }
+                Button("Close All") { close(urls.filter { !files.pinned.contains($0) }) }
                 Divider()
                 if let splitAction {
                     if isSplit {
@@ -187,7 +198,7 @@ struct TabBar: View {
                 }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([closable]) }
             } else if !files.urls.isEmpty {
-                Button("Close All Files") { close(files.urls) }
+                Button("Close All Files") { close(files.urls.filter { !files.pinned.contains($0) }) }
             }
         }
     }

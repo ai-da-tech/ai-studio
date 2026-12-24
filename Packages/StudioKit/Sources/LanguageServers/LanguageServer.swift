@@ -355,6 +355,7 @@ public actor LanguageServer {
             "workspaceFolders": .array([.object(["uri": .string(rootURI), "name": .string((root as NSString).lastPathComponent)])]),
             "capabilities": .object([
                 "textDocument": .object([
+                    "inlayHint": .object(["dynamicRegistration": .bool(false)]),
                     "synchronization": .object(["didSave": .bool(true)]),
                     "completion": .object([
                         "completionItem": .object([
@@ -715,6 +716,24 @@ public actor LanguageServer {
     }
 
     public var formats: Bool { capabilities["documentFormattingProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+
+    public func inlayHints(_ path: String, end: LSPPosition) async throws -> [Int: [String]] {
+        guard let provider = capabilities["inlayHintProvider"], provider != .bool(false), provider != .null else { return [:] }
+        let value = try await connection.request("textDocument/inlayHint", .object([
+            "textDocument": .object(["uri": .string(Self.uri(path))]),
+            "range": .object([
+                "start": .object(["line": .number(0), "character": .number(0)]),
+                "end": .object(["line": .number(Double(end.line)), "character": .number(Double(end.character))])
+            ])
+        ]), timeout: .seconds(8))
+        var result: [Int: [String]] = [:]
+        for item in value.arrayValue ?? [] {
+            guard let line = item["position"]?["line"]?.intValue, let label = item["label"] else { continue }
+            let string = label.stringValue ?? label.arrayValue?.compactMap { $0["value"]?.stringValue }.joined() ?? ""
+            if !string.isEmpty { result[line, default: []].append(string) }
+        }
+        return result
+    }
     public var renames: Bool { capabilities["renameProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
 
     /// Renames the symbol at a position everywhere the server knows it: the edits by file path.
@@ -729,7 +748,7 @@ public actor LanguageServer {
     }
 
     /// Fixes and refactorings for a range, given the problems there; quick fixes first.
-    public func codeActions(_ path: String, range: LSPRange, problems: [LSPDiagnostic]) async throws -> [LSPCodeAction] {
+    public func codeActions(_ path: String, range: LSPRange, problems: [LSPDiagnostic], only: [String] = []) async throws -> [LSPCodeAction] {
         func position(_ value: LSPPosition) -> JSONValue { .object(["line": .number(Double(value.line)), "character": .number(Double(value.character))]) }
         func rangeJSON(_ value: LSPRange) -> JSONValue { .object(["start": position(value.start), "end": position(value.end)]) }
         let diagnostics: [JSONValue] = problems.map { problem in
@@ -738,12 +757,14 @@ public actor LanguageServer {
             if let code = problem.code { item["code"] = code }
             return .object(item)
         }
+        var context: [String: JSONValue] = ["diagnostics": .array(diagnostics)]
+        if !only.isEmpty { context["only"] = .array(only.map(JSONValue.string)) }
         let result = try await connection.request("textDocument/codeAction", .object([
             "textDocument": .object(["uri": .string(Self.uri(path))]), "range": rangeJSON(range),
-            "context": .object(["diagnostics": .array(diagnostics)]),
+            "context": .object(context),
         ]), timeout: .seconds(30))
         let actions: [LSPCodeAction] = (result.arrayValue ?? []).compactMap { item in
-            guard let title = item["title"]?.stringValue else { return nil }
+            guard item["disabled"] == nil, let title = item["title"]?.stringValue else { return nil }
             // A bare Command, or a CodeAction with an edit and maybe a command.
             if item["command"]?.stringValue != nil {
                 return LSPCodeAction(title: title, kind: nil, isPreferred: false, edits: [:], command: item)

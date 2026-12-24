@@ -57,6 +57,10 @@ struct ProjectView: View {
     @State var activeTab = Tab.tasks
     @AppStorage(CodeGitLayout.key) var codeLayout = CodeGitLayout.studio
     @State var gitDockOpen = false
+    @State var readingMode: EditorAction?
+    @State var assistantInput: EditorInput?
+    @State var editorTests: TestDraft?
+    var isolatedEditor: Bool { readingMode != nil && codeVisible && focusedCodeURL != nil }
     @State var changesNavigator = false
     @AppStorage("StudioCodeChat") var studioChat = false
     /// The code's other half, when it is split right or down.
@@ -141,12 +145,12 @@ struct ProjectView: View {
     /// The page itself, with its sheets.
     private var page: some View {
         VStack(spacing: 0) {
-            if codeVisible && codeLayout == .studio {
+            if codeVisible && codeLayout == .studio && !isolatedEditor {
                 studioBar
                 Divider()
             }
             // Split, the tab bar is the main half's own, over it.
-            if showsTabBar, !showsSplit {
+            if showsTabBar, !showsSplit, !isolatedEditor {
                 tabBar
             }
             Rectangle().fill(.clear).frame(height: 0)
@@ -205,9 +209,18 @@ struct ProjectView: View {
                 .onChange(of: closing) { old, new in
                     for url in old where !new.contains(url) { files.buffer(url)?.confirmingClose = false }
                 }
-            followingGit(codeWorkspace)
+            if isolatedEditor, let url = focusedCodeURL {
+                fileViewer(url, inSplit: split.isFocused, openFile: show)
+                    .environment(\.editorReadingMode, readingMode)
+                    .frame(maxWidth: readingMode == .focusCode ? 900 : .infinity)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .topTrailing) {
+                        Button { readingMode = nil } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
+                            .buttonStyle(.borderless).help("Exit Focus Mode").padding(8)
+                    }
+            } else { followingGit(codeWorkspace) }
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
-            if dockItems.count > (layout == .modes ? 1 : 0) {
+            if !isolatedEditor && dockItems.count > (layout == .modes ? 1 : 0) {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 // The code workspace owns Git in each of the three layouts.
                 ProjectDock(items: dockItems, chosen: mode, openInWindow: openInWindow) { page in
@@ -446,6 +459,9 @@ struct ProjectView: View {
         }
         #endif
         .onChange(of: project.id) {
+            assistantInput = nil
+            editorTests = nil
+            readingMode = nil
             // Each project keeps its open files, so another of its windows keeps them too.
             activeTab = .tasks
             gitDockOpen = false
@@ -455,6 +471,7 @@ struct ProjectView: View {
         }
         // A file closed in another window of the project goes here too.
         .onChange(of: files.urls) { _, urls in
+            if let assistantInput, !urls.contains(assistantInput.url) { self.assistantInput = nil }
             for url in split.urls where !urls.contains(url) { split.forget(url) }
             if case .file(let url) = activeTab, !urls.contains(url) { activeTab = fallbackTab }
         }
@@ -469,6 +486,10 @@ struct ProjectView: View {
         } : nil)
         .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
         .focusedSceneValue(\.codeNavigation, codeNavigation)
+        .sheet(item: $editorTests) { TestDraftSheet(draft: $0) }
+        .background(DoubleShift { if codeVisible && navigationSheet == nil { navigationSheet = .init(kind: .palette(.everywhere)) } })
+        .onChange(of: tabSnapshot) { _, snapshot in saveEditorSession(snapshot) }
+        .onDisappear { files.session.flush() }
         .onChange(of: activeTab) { _, tab in
             // A file opened from the Git page or the Tasks side shows in the code.
             if mode.isResource, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
@@ -527,6 +548,7 @@ struct ProjectView: View {
             addSuggestedJira()
             #endif
             await loadRoots()
+            restoreEditorSession()
         }
         .onChange(of: activeTab) { _, tab in
             // A tab picked in the main half: files open there again.
@@ -539,6 +561,14 @@ struct ProjectView: View {
             if let url { followRepository(of: url.path(percentEncoded: false)) }
             // Folders open in the tree, not as tabs.
             guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
+            if files.treeRequest == url {
+                files.treeRequest = nil
+                if UserDefaults.standard.bool(forKey: "editor.previewTabs"), !files.urls.contains(url) {
+                    if let old = files.preview, !files.isDirty(old), !files.pinned.contains(old),
+                       !split.urls.contains(old), files.buffer(old)?.externalChange == nil { forceClose(old) }
+                    files.preview = url
+                }
+            }
             show(url)
             // A file opened while Git, a database or a cluster is shown goes back to the code.
             if mode.isResource { mode = .editor }
@@ -547,6 +577,10 @@ struct ProjectView: View {
 
     struct NavigationSheet: Identifiable {
         enum Kind {
+            case palette(EditorAction)
+            case layouts
+            case refactor(EditorAction, URL, EditorRange)
+            case information(String, String)
             case usages(symbol: String, url: URL, text: String, at: (line: Int, character: Int))
             case implementations(symbol: String, url: URL, text: String, at: (line: Int, character: Int))
             case fileSymbols(URL, text: String)

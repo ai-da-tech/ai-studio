@@ -77,7 +77,9 @@ struct TurnView: View, Equatable {
                         .foregroundStyle(.secondary)
                 }
                 RunView(transcript: turn.transcript, added: turn.added)
-                    .modifier(StreamingHeight(active: !turn.transcript.isFinished && turn.errorMessage == nil))
+                    // Animating the entire height relays every edit and paragraph on each display tick.
+                    .modifier(StreamingHeight(active: !turn.transcript.isFinished && turn.errorMessage == nil
+                        && turn.transcript.steps.count < 24 && turn.transcript.text.utf8.count < 65_536))
                 if let steps = turn.transcript.pausedAfter {
                     HStack(spacing: 10) {
                         Label("Paused after \(steps) steps; the work so far is kept.", systemImage: "pause.circle")

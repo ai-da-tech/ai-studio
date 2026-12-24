@@ -24,7 +24,12 @@ extension ProjectView {
         let languages = workspace.languages
         languages.host = host
         let changes = workspace.changes
-        files.changed = { languages.changed($0, text: $1) }
+        files.changed = { [weak session = files.session] url, text in
+            languages.changed(url, text: text)
+            if let cursor = debugger.marks(for: url.path(percentEncoded: false)).cursor {
+                session?.edit(.init(url, cursor.line, cursor.character))
+            }
+        }
         files.saved = {
             debugger.saved($0)
             languages.saved($0, text: $1)

@@ -97,6 +97,15 @@ public enum SSHConfigFile {
         return first == "host" || first == "match"
     }
 
+    /// Names with a dedicated Host block. A shared block must never be edited as a single host.
+    public static func singleHostNames(in config: String) -> Set<String> {
+        Set(config.components(separatedBy: "\n").compactMap { line -> String? in
+            let parts = words(line)
+            guard parts.count == 2, parts[0].lowercased() == "host" else { return nil }
+            return parts[1]
+        })
+    }
+
     /// Where `name`'s own block is: its `Host` line names it alone. Nil when there is none, or the line names others too.
     private static func block(of name: String, in lines: [String]) -> Range<Int>? {
         guard let start = lines.firstIndex(where: { let parts = words($0); return parts.first?.lowercased() == "host" && Array(parts.dropFirst()) == [name] })

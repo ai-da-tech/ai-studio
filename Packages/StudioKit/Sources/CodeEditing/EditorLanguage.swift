@@ -170,6 +170,14 @@ public final class EditorLanguage: CodeSuggestionDelegate, @preconcurrency JumpT
               selection.length > 0, NSMaxRange(selection) <= (controller.text as NSString).length else { return "" }
         return (controller.text as NSString).substring(with: selection)
     }
+
+    public var selectedRange: EditorRange? {
+        guard let controller, let selection = controller.cursorPositions.first?.range else { return nil }
+        let text = controller.text as NSString
+        let start = Self.lineAndCharacter(of: selection.location, in: text)
+        let end = Self.lineAndCharacter(of: selection.upperBound, in: text)
+        return EditorRange(startLine: start.0, startCharacter: start.1, endLine: end.0, endCharacter: end.1)
+    }
     /// AI suggestions as you type: set by AI Studio, nil in the editor alone. Asked with the file around the cursor,
     /// answers what to put in there.
     nonisolated(unsafe) public static var suggestInline: (@Sendable (InlineRequest) async -> String?)?

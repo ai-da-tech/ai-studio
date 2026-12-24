@@ -5,11 +5,15 @@ import SwiftUI
 struct SelectableAnswer: NSViewRepresentable {
     let text: AttributedString
     var streaming = false
+    var completed: ArraySlice<AnswerText.Block> = []
     @Environment(\.openURL) private var openURL
     @Environment(\.selectTaskConversation) private var selectConversation
 
     final class View: NSTextView {
         var source: AttributedString?
+        var completed: ArraySlice<AnswerText.Block> = []
+        var prefixLength = 0
+        var measured: CGSize?
         var follow: ((URL) -> Void)?
         var selectConversation: (() -> Void)?
 
@@ -73,20 +77,38 @@ struct SelectableAnswer: NSViewRepresentable {
     }
 
     func updateText(in view: View) {
-        view.streaming = streaming
-        view.needsDisplay = true
-        guard view.source != text, let storage = view.textStorage else { return }
+        if view.streaming != streaming {
+            view.streaming = streaming
+            view.needsDisplay = true
+        }
+        guard let storage = view.textStorage else { return }
+        // Completed blocks keep their identity until the stream is rewritten. Keep them
+        // in the same text storage so a selection can cross any number of blocks.
+        let extends = completed.count >= view.completed.count &&
+            zip(view.completed, completed).allSatisfy { $0 === $1 }
+        guard !extends || completed.count != view.completed.count || view.source != text else { return }
         let selection = view.selectedRange()
-        let next = Self.render(text)
-        // Avoid replacing the selected paragraphs when the response grows.
-        let prefix = (storage.string as NSString).commonPrefix(with: next.string, options: .literal).utf16.count
-        if prefix == storage.length && storage.isEqual(to: next.attributedSubstring(from: NSRange(location: 0, length: prefix))) {
-            storage.append(next.attributedSubstring(from: NSRange(location: prefix, length: next.length - prefix)))
+        let start = extends ? view.prefixLength : 0
+        let next = NSMutableAttributedString(string: "")
+        for block in completed.dropFirst(extends ? view.completed.count : 0) {
+            next.append(Self.render(block.text + AttributedString("\n")))
+        }
+        view.prefixLength = start + next.length
+        view.completed = completed
+        next.append(Self.render(text))
+        let tail = NSRange(location: start, length: storage.length - start)
+        let old = storage.attributedSubstring(from: tail)
+        let shared = (old.string as NSString).commonPrefix(with: next.string, options: .literal).utf16.count
+        if shared == old.length && old.isEqual(to: next.attributedSubstring(from: NSRange(location: 0, length: shared))) {
+            if next.length > shared {
+                storage.append(next.attributedSubstring(from: NSRange(location: shared, length: next.length - shared)))
+            }
         } else {
-            storage.setAttributedString(next)
+            storage.replaceCharacters(in: tail, with: next)
         }
         view.source = text
-        if selection.location != NSNotFound, NSMaxRange(selection) <= prefix {
+        view.measured = nil
+        if selection.location != NSNotFound, NSMaxRange(selection) <= start + shared, view.selectedRange() != selection {
             view.setSelectedRange(selection)
         }
         view.invalidateIntrinsicContentSize()
@@ -95,9 +117,14 @@ struct SelectableAnswer: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView view: View, context: Context) -> CGSize? {
         guard let width = proposal.width, width.isFinite, width > 0,
               let container = view.textContainer, let manager = view.layoutManager else { return nil }
-        container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        if let size = view.measured, size.width == width, container.containerSize.width == width { return size }
+        if container.containerSize.width != width {
+            container.containerSize = CGSize(width: width, height: CGFloat.greatestFiniteMagnitude)
+        }
         manager.ensureLayout(for: container)
-        return CGSize(width: width, height: ceil(manager.usedRect(for: container).maxY))
+        let size = CGSize(width: width, height: ceil(manager.usedRect(for: container).maxY))
+        view.measured = size
+        return size
     }
 
     private static func render(_ text: AttributedString) -> NSAttributedString {

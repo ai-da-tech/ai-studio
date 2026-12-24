@@ -31,6 +31,7 @@ struct SingleFileEditor: View {
                 Text(verbatim: (url.deletingLastPathComponent().path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer()
+                if let buffer { LocalHistoryButton(buffer: buffer) }
                 if let close {
                     if isChanged {
                         Button("Discard Changes", role: .destructive) { buffer?.stopAutoSave(); close() }

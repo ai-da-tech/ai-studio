@@ -19,7 +19,7 @@ final class EditorSplit {
         /// Opens the file in the other half too.
         case open
         /// Takes the file from the main half to the other.
-        case move
+        case move, main
     }
 
     /// Right (`.horizontal`) or down (`.vertical`); nil while the code is one half.
@@ -115,6 +115,7 @@ final class EditorSplit {
 struct SplitTabBar: View {
     let split: EditorSplit
     let files: OpenFiles
+    let moveHere: (URL) -> Void
     /// A changed file's way to its diff, nil for one with no change.
     var diffAction: (URL) -> (() -> Void)? = { _ in nil }
     /// Closes the tab; the file itself closes when no half shows it.
@@ -124,7 +125,13 @@ struct SplitTabBar: View {
         HStack(spacing: 0) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
-                    ForEach(split.urls, id: \.self) { url in tab(url) }
+                    ForEach(files.ordered(split.urls), id: \.self) { url in tab(url) }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    guard let url = urls.first, files.urls.contains(url), !split.hiddenInMain.contains(url) else { return false }
+                    files.keep(url)
+                    moveHere(url)
+                    return true
                 }
             }
             Spacer(minLength: 4)
@@ -154,8 +161,10 @@ struct SplitTabBar: View {
     private func tab(_ url: URL) -> some View {
         let isActive = split.active == url
         return HStack(spacing: 6) {
+            if files.pinned.contains(url) { Image(systemName: "pin.fill").font(.caption2) }
             FileIcon(fileName: url.lastPathComponent, size: 14)
             Text(verbatim: url.lastPathComponent)
+                .italic(files.preview == url)
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
@@ -183,13 +192,20 @@ struct SplitTabBar: View {
             split.active = url
             split.isFocused = true
         }
+        .draggable(url)
+        .simultaneousGesture(TapGesture(count: 2).onEnded { files.keep(url) })
         .contextMenu {
+            Button(files.pinned.contains(url) ? "Unpin Tab" : "Pin Tab") { files.togglePin(url) }
             Button("Save") { Task { await files.buffer(url)?.save() } }.disabled(!files.isDirty(url))
             Button("Save All") { Task { await files.saveAll() } }.disabled(!files.urls.contains(where: files.isDirty))
             Divider()
             Button("Close") { close([url]) }
-            Button("Close Others") { close(split.urls.filter { $0 != url }) }.disabled(split.urls.count < 2)
-            Button("Close Saved Tabs") { close(split.urls.filter { !files.isDirty($0) }) }
+            let tabs = files.ordered(split.urls).filter { !files.pinned.contains($0) || $0 == url }
+            let index = tabs.firstIndex(of: url) ?? 0
+            Button("Close Others") { close(tabs.filter { $0 != url }) }.disabled(tabs.count < 2)
+            Button("Close Tabs to the Left") { close(Array(tabs.prefix(index))) }.disabled(index == 0)
+            Button("Close Tabs to the Right") { close(Array(tabs.dropFirst(index + 1))) }.disabled(index + 1 >= tabs.count)
+            Button("Close Saved Tabs") { close(tabs.filter { !files.isDirty($0) && !files.pinned.contains($0) }) }
                 .disabled(split.urls.allSatisfy(files.isDirty))
             Button("Move to the Main Half") { split.moveToMain(url) }
             if let showDiff = diffAction(url) {
@@ -198,5 +214,12 @@ struct SplitTabBar: View {
             Divider()
             Button("Close the Split") { split.unsplit() }
         }
+    }
+}
+
+struct TabDrag: ViewModifier {
+    let url: URL?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let url { content.draggable(url) } else { content }
     }
 }

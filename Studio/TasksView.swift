@@ -1026,11 +1026,12 @@ struct KeptTurn: View {
                         .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                     if !answer.isEmpty {
-                        let text = AnswerText.finished(answer)
-                        let rendered = SelectableAnswer(text: text).answerLinks(text)
                         if answer.utf8.count > 6_000 {
-                            LongReplyLayout { rendered }
-                        } else { rendered }
+                            LongReplyLayout { ChatAnswer(source: answer, finished: true) }
+                        } else {
+                            let text = AnswerText.finished(answer)
+                            SelectableAnswer(text: text).answerLinks(text)
+                        }
                     }
                     if let error {
                         Label { Text(verbatim: error).textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }

@@ -24,6 +24,32 @@ struct ServerEntry: Hashable, Identifiable {
 final class ServersModel {
     var selection: String?
     private var browsers: [String: ServerBrowser] = [:]
+    private struct Config: Sendable {
+        var names: [String] = []
+        var details: [String: (address: String?, user: String?, port: Int?)] = [:]
+        var editable: Set<String> = []
+        var passwords: Set<String> = []
+    }
+    private var snapshot = Config()
+
+    func refreshConfig() async {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemo") { return }
+        #endif
+        let next = await Self.readConfig()
+        guard !Task.isCancelled else { return }
+        snapshot = next
+    }
+
+    @concurrent private static func readConfig() async -> Config {
+        let text = (try? String(contentsOf: SSHConfigFile.url, encoding: .utf8)) ?? ""
+        return Config(names: ProjectSetupCatalog.sshHosts(config: text),
+                      details: ProjectSetupCatalog.sshHostDetails(config: text),
+                      editable: SSHConfigFile.singleHostNames(in: text),
+                      passwords: Set(UserDefaults.standard.stringArray(forKey: passwordHostsKey) ?? []))
+    }
+
+    func hasBlock(_ name: String) -> Bool { snapshot.editable.contains(name) }
 
     func servers(projects: [Project]) -> [ServerEntry] {
         // This Mac first, always: its files and processes are as much the page's as a server's.
@@ -35,7 +61,8 @@ final class ServersModel {
                             ServerEntry(name: "build-box", login: nil, project: nil, detail: "ci@build-box.invalid")]
         }
         #endif
-        let config = ProjectSetupCatalog.sshHostDetails()
+        let config = snapshot.details
+        var seen = Set([ServerBrowser.thisMac])
         func detail(_ host: String, user: String?, port: Int?) -> String? {
             let known = config[host]
             let address = known?.address ?? host
@@ -45,19 +72,20 @@ final class ServersModel {
             return text == host ? nil : text
         }
         for project in projects {
-            if case .ssh(let host, let login) = project.environment, !found.contains(where: { $0.name == host }) {
+            if case .ssh(let host, let login) = project.environment, seen.insert(host).inserted {
                 found.append(ServerEntry(name: host, login: login, project: project.name, detail: detail(host, user: login?.user, port: login?.port)))
             }
         }
-        for host in ProjectSetupCatalog.sshHosts() where !found.contains(where: { $0.name == host }) {
-            found.append(ServerEntry(name: host, login: Self.login(of: host), project: nil, detail: detail(host, user: nil, port: nil)))
+        for host in snapshot.names where seen.insert(host).inserted {
+            let login = snapshot.passwords.contains(host) ? SSHLogin(method: .password) : nil
+            found.append(ServerEntry(name: host, login: login, project: nil, detail: detail(host, user: nil, port: nil)))
         }
         return found
     }
 
     /// The hosts of `~/.ssh/config` signed in to with a password, which ssh's config can't say; the password is in
     /// the keychain under the login's account.
-    static let passwordHostsKey = "ServerPasswordHosts"
+    nonisolated static let passwordHostsKey = "ServerPasswordHosts"
 
     /// How a Host of `~/.ssh/config` is signed in to: nil for ssh's own way (its config, keys and agent).
     static func login(of host: String) -> SSHLogin? {
@@ -115,10 +143,30 @@ final class ServerBrowser {
     private(set) var isLoading = false
     var picked = Set<RemoteEntry.ID>()
     /// Names starting with a dot, hidden as Finder hides them.
-    var showsHidden = false
-    var shownEntries: [RemoteEntry] { showsHidden ? entries : entries.filter { !$0.name.hasPrefix(".") } }
+    var showsHidden = false { didSet { updateFiles() } }
+    var fileOrder = [KeyPathComparator(\RemoteEntry.name)] { didSet { updateFiles() } }
+    private(set) var shownEntries: [RemoteEntry] = []
+    private var fileRequest = 0
+    private var previewRequest = 0
+    private func updateFiles() {
+        shownEntries = (showsHidden ? entries : entries.filter { !$0.name.hasPrefix(".") }).sorted(using: fileOrder)
+    }
+
+    func closePreview() {
+        previewRequest += 1
+        preview = nil
+        picked = []
+    }
     private(set) var preview: (name: String, text: String)?
-    private(set) var processes: [RemoteProcess] = []
+    private var processes: [RemoteProcess] = []
+    private(set) var shownProcesses: [RemoteProcess] = []
+    var processOrder = [KeyPathComparator(\RemoteProcess.cpu, order: .reverse)] {
+        didSet { updateProcesses() }
+    }
+    var processSearch = "" { didSet { updateProcesses(debounce: true) } }
+    private var processRefresh: ContinuousClock.Instant?
+    private var processRequest = 0
+    @ObservationIgnored private var filtering: Task<Void, Never>?
     private(set) var processError: String?
     /// What a write said when it failed.
     var problem: String?
@@ -135,7 +183,7 @@ final class ServerBrowser {
     }
 
     func start() async {
-        guard home == nil else { return }
+        guard home == nil, !isLoading else { return }
         isLoading = true
         do {
             let home = try await host.home()
@@ -148,16 +196,22 @@ final class ServerBrowser {
     }
 
     func open(_ folder: String) async {
+        fileRequest += 1
+        let request = fileRequest
+        previewRequest += 1
         isLoading = true
-        defer { isLoading = false }
+        defer { if request == fileRequest { isLoading = false } }
         do {
-            entries = try await host.entries(in: folder)
+            let listing = try await host.entries(in: folder)
+            guard request == fileRequest else { return }
+            entries = listing
+            updateFiles()
             path = folder
             typedPath = folder
-            picked = []
-            preview = nil
+            closePreview()
             error = nil
         } catch {
+            guard request == fileRequest else { return }
             self.error = error.localizedDescription
         }
     }
@@ -173,6 +227,8 @@ final class ServerBrowser {
 
     /// A folder opens; a file shows its text when it's small and text.
     func activate(_ entry: RemoteEntry) async {
+        previewRequest += 1
+        let request = previewRequest
         if entry.isFolder {
             await open(full(entry.name))
             return
@@ -182,11 +238,18 @@ final class ServerBrowser {
             return
         }
         do {
-            let data = try await host.read(full(entry.name))
-            preview = (entry.name, String(data: data, encoding: .utf8) ?? String(localized: "Not text: download it."))
+            let text = try await Self.readPreview(host, path: full(entry.name))
+            guard request == previewRequest else { return }
+            preview = (entry.name, text)
         } catch {
+            guard request == previewRequest else { return }
             problem = error.localizedDescription
         }
+    }
+
+    @concurrent private static func readPreview(_ host: any ProjectHost, path: String) async throws -> String {
+        let data = try await host.read(path)
+        return String(data: data, encoding: .utf8) ?? String(localized: "Not text: download it.")
     }
 
     func makeFolder(_ name: String) async {
@@ -230,13 +293,41 @@ final class ServerBrowser {
         await reload()
     }
 
-    func loadProcesses() async {
+    private func updateProcesses(debounce: Bool = false) {
+        filtering?.cancel()
+        filtering = Task { [weak self, processes, processOrder, processSearch] in
+            if debounce { try? await Task.sleep(for: .milliseconds(120)) }
+            guard !Task.isCancelled else { return }
+            let rows = await RemoteProcess.rows(processes, search: processSearch, order: processOrder)
+            guard !Task.isCancelled else { return }
+            self?.shownProcesses = rows
+        }
+    }
+
+    func pollProcesses() async {
+        while !Task.isCancelled {
+            if let processRefresh {
+                try? await Task.sleep(until: processRefresh.advanced(by: .seconds(5)), clock: .continuous)
+            }
+            guard !Task.isCancelled else { return }
+            await loadProcesses()
+        }
+    }
+
+    private func loadProcesses() async {
+        processRequest += 1
+        let request = processRequest
         do {
-            processes = try await host.processes().sorted { $0.cpu > $1.cpu }
+            let rows = try await host.processes()
+            guard request == processRequest, !Task.isCancelled else { return }
+            processes = rows
+            updateProcesses()
             processError = nil
         } catch {
+            guard request == processRequest, !Task.isCancelled else { return }
             processError = error.localizedDescription
         }
+        processRefresh = .now
     }
 
     func signal(_ pid: Int, kill: Bool) async {
@@ -300,7 +391,7 @@ struct ServersPage: View {
 
     /// A Host of `~/.ssh/config` with a block of its own: a project's server is edited in its project, This Mac not at all.
     private func canEdit(_ server: ServerEntry) -> Bool {
-        server.project == nil && server.name != ServerBrowser.thisMac && hostBlock(server.name) != nil
+        server.project == nil && server.name != ServerBrowser.thisMac && model.hasBlock(server.name)
     }
 
     private func hostBlock(_ name: String) -> SSHConfigFile.Host? {
@@ -347,7 +438,6 @@ struct ServersPage: View {
     }
 
     var body: some View {
-        let _ = configVersion
         let servers = model.servers(projects: projects.projects)
         let chosen = servers.first { $0.name == model.selection }
         // As the project pages: the servers where Code has the file tree, what's on the chosen one in the middle.
@@ -469,6 +559,10 @@ struct ServersPage: View {
         } message: {
             Text(verbatim: configProblem ?? "")
         }
+        .task(id: configVersion) { await model.refreshConfig() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            configVersion += 1
+        }
         .onAppear {
             #if DEBUG
             // `-StudioServer local` picks This Mac, `-StudioServer name` that server.
@@ -547,7 +641,6 @@ private struct ServerView: View {
 
 private struct ServerFilesView: View {
     @Bindable var browser: ServerBrowser
-    @State private var order = [KeyPathComparator(\RemoteEntry.name)]
     @State private var asksToDelete = false
     @State private var newFolder: String?
     @State private var renaming: RemoteEntry?
@@ -586,8 +679,7 @@ private struct ServerFilesView: View {
                                 Text(verbatim: preview.name).font(.headline).lineLimit(1)
                                 Spacer()
                                 Button {
-                                    browser.picked = []
-                                    Task { await browser.open(browser.path) }
+                                    browser.closePreview()
                                 } label: {
                                     Image(systemName: "xmark")
                                 }
@@ -641,7 +733,10 @@ private struct ServerFilesView: View {
         browser.picked.count == 1 ? String(localized: "Delete “\(browser.picked.first!)”?") : String(localized: "Delete \(browser.picked.count) items?")
     }
 
-    private var pickedEntries: [RemoteEntry] { browser.entries.filter { browser.picked.contains($0.id) } }
+    private var pickedEntries: [RemoteEntry] {
+        guard !browser.picked.isEmpty else { return [] }
+        return browser.entries.filter { browser.picked.contains($0.id) }
+    }
 
     /// As Finder's toolbar: where to go, the path, then what to do — each kind in a group of its own.
     private var pathBar: some View {
@@ -674,7 +769,7 @@ private struct ServerFilesView: View {
                     .help("Upload Files…")
                 Button(action: download) { Label("Download…", systemImage: "square.and.arrow.down") }
                     .help("Download…")
-                    .disabled(pickedEntries.count != 1 || pickedEntries.first?.isFolder == true)
+                    .disabled(browser.picked.count != 1 || pickedEntries.first?.isFolder != false)
                 Button { asksToDelete = true } label: { Label("Delete…", systemImage: "trash") }
                     .help("Delete…")
                     .disabled(browser.picked.isEmpty)
@@ -688,7 +783,7 @@ private struct ServerFilesView: View {
     }
 
     private var table: some View {
-        Table(browser.shownEntries.sorted(using: order), selection: $browser.picked, sortOrder: $order) {
+        Table(browser.shownEntries, selection: $browser.picked, sortOrder: $browser.fileOrder) {
             TableColumn("Name", value: \.name) { entry in
                 Label {
                     Text(verbatim: entry.name)
@@ -773,8 +868,6 @@ private struct ServerFilesView: View {
 
 private struct ServerProcessesView: View {
     @Bindable var browser: ServerBrowser
-    @State private var order = [KeyPathComparator(\RemoteProcess.cpu, order: .reverse)]
-    @State private var search = ""
     @State private var picked: RemoteProcess.ID?
     @State private var stopping: (process: RemoteProcess, kill: Bool)?
 
@@ -783,14 +876,14 @@ private struct ServerProcessesView: View {
             HStack(spacing: 8) {
                 HStack(spacing: 4) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search", text: $search, prompt: Text("PID, user or command"))
+                    TextField("Search", text: $browser.processSearch, prompt: Text("PID, user or command"))
                         .textFieldStyle(.plain)
                 }
                 .padding(.horizontal, 7)
                 .padding(.vertical, 4)
                 .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .frame(maxWidth: 280)
-                Text("\(shown.count) processes").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Text("\(browser.shownProcesses.count) processes").font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 ControlGroup {
                     Button("Stop…") { if let process { stopping = (process, false) } }
@@ -807,7 +900,7 @@ private struct ServerProcessesView: View {
             if let error = browser.processError {
                 SQLProblem(text: error)
             } else {
-                Table(shown, selection: $picked, sortOrder: $order) {
+                Table(browser.shownProcesses, selection: $picked, sortOrder: $browser.processOrder) {
                     TableColumn("PID", value: \.pid) { Text(verbatim: "\($0.pid)").monospacedDigit() }.width(min: 50, ideal: 60)
                     TableColumn("User", value: \.user) { Text(verbatim: $0.user) }.width(min: 50, ideal: 80)
                     TableColumn("CPU %", value: \.cpu) { Text(verbatim: String(format: "%.1f", $0.cpu)).monospacedDigit() }.width(min: 44, ideal: 54)
@@ -823,12 +916,7 @@ private struct ServerProcessesView: View {
                 }
             }
         }
-        .task {
-            while !Task.isCancelled {
-                await browser.loadProcesses()
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
+        .task { await browser.pollProcesses() }
         .confirmationDialog(stopTitle, isPresented: Binding(get: { stopping != nil }, set: { if !$0 { stopping = nil } })) {
             Button(stopping?.kill == true ? "Force Stop" : "Stop", role: .destructive) {
                 if let stopping { Task { await browser.signal(stopping.process.pid, kill: stopping.kill) } }
@@ -839,21 +927,13 @@ private struct ServerProcessesView: View {
         }
     }
 
-    private var process: RemoteProcess? { browser.processes.first { $0.pid == picked } }
+    private var process: RemoteProcess? { browser.shownProcesses.first { $0.pid == picked } }
 
     private var stopTitle: String {
         guard let stopping else { return "" }
         return String(localized: "Stop process \(stopping.process.pid) on \(browser.entry.name)?")
     }
 
-    private var shown: [RemoteProcess] {
-        let words = search.lowercased().split(separator: " ")
-        let found = words.isEmpty ? browser.processes : browser.processes.filter { process in
-            let text = "\(process.pid) \(process.user) \(process.command)".lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
-        return found.sorted(using: order)
-    }
 }
 
 private extension String {

@@ -766,6 +766,7 @@ struct EngineRows: View {
     @Binding var model: String
     @Binding var effort: String
     var inheritedHandle: String?
+    @State private var pendingProvider: String?
 
     private var kind: ProviderKind? { ProviderKind(rawValue: provider) }
     private var defaultProvider: ProviderKind {
@@ -793,9 +794,11 @@ struct EngineRows: View {
             provider
         } set: { chosen in
             guard chosen != provider else { return }
-            provider = chosen
-            model = ""
-            effort = ""
+            if model.isEmpty && effort.isEmpty {
+                provider = chosen
+            } else {
+                pendingProvider = chosen
+            }
         }
     }
 
@@ -808,6 +811,19 @@ struct EngineRows: View {
             }
             Divider()
             ForEach(ProviderKind.allCases) { Text(verbatim: $0.title).tag($0.rawValue) }
+            if !provider.isEmpty, kind == nil { Text(verbatim: provider).tag(provider) }
+        }
+        .alert("Change provider and reset model and effort?", isPresented: Binding(
+            get: { pendingProvider != nil }, set: { if !$0 { pendingProvider = nil } }
+        ), presenting: pendingProvider) { chosen in
+            Button("Change Provider", role: .destructive) {
+                provider = chosen
+                model = ""
+                effort = ""
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("The new provider will use its defaults. Cancel to keep the current settings.")
         }
         .help(Text("Default: \(defaultProvider.title)"))
         let effective = kind ?? defaultProvider

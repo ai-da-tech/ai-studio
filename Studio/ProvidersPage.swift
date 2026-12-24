@@ -22,17 +22,12 @@ struct ProvidersPage: View {
                 HStack(spacing: 10) {
                     // What is for every agent — the default model, the limits — on a tab of its own: it stood over the
                     // API keys, so every tab looked the same (the user, 2026-12-13).
-                    Picker("Section", selection: $part) {
-                        Text("Default Model").tag(Part.defaults)
-                        // API keys and subscriptions on one tab: both are what a model is paid through (the user, 2026-12-14).
-                        Text("Keys & Subscriptions").tag(Part.api)
-                        Text("Coding Agents").tag(Part.coding)
-                        Text("On This Mac").tag(Part.mac)
+                    ViewThatFits(in: .horizontal) {
+                        sectionPicker.pickerStyle(.segmented).fixedSize()
+                        sectionPicker.pickerStyle(.menu)
                     }
-                    .pickerStyle(.segmented)
                     .labelsHidden()
-                    .fixedSize()
-                    Spacer()
+                    Spacer(minLength: 0)
                 }
                 .font(.callout)
                 .controlSize(.small)
@@ -40,16 +35,22 @@ struct ProvidersPage: View {
                 .frame(height: 40)
                 .studioGlassBar()
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                // The part as a value read here, and a view of its own per part: switched inside the page's closure, the
-                // picker moved and the page kept showing the keys (the user, 2026-12-14).
                 ProvidersPart(part: shown)
                     .id(shown)
             }
         }
         #if DEBUG
-        // `-StudioProvidersPart api|coding|mac` opens that part, for screenshots.
         .onAppear { if let shown = UserDefaults.standard.string(forKey: "StudioProvidersPart").flatMap(Part.init(rawValue:)) { part = shown } }
         #endif
+    }
+
+    private var sectionPicker: some View {
+        Picker("Section", selection: $part) {
+            Text("Default Model").tag(Part.defaults)
+            Text("Keys & Subscriptions").tag(Part.api)
+            Text("Coding Agents").tag(Part.coding)
+            Text("On This Mac").tag(Part.mac)
+        }
     }
 }
 
@@ -83,27 +84,37 @@ struct CompactWindowRow: View {
     @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
 
     var body: some View {
-        LabeledContent("New session for a turn after") {
+        HStack {
+            Text("New session for a turn after").fixedSize(horizontal: false, vertical: true)
+            Spacer()
             Picker("New session for a turn after", selection: $freshSession) {
                 Text(verbatim: "80K").tag(80_000)
                 Text(verbatim: "120K").tag(120_000)
                 Text(verbatim: "200K").tag(200_000)
                 Text("Never").tag(0)
+                if ![0, 80_000, 120_000, 200_000].contains(freshSession) {
+                    Text(verbatim: freshSession.formatted()).tag(freshSession)
+                }
             }
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 140)
             .help("When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.")
         }
-        LabeledContent("Stop a turn at") {
+        HStack {
+            Text("Stop a turn at").fixedSize(horizontal: false, vertical: true)
+            Spacer()
             Picker("Stop a turn at", selection: $turnBudget) {
                 Text(verbatim: "3M").tag(3_000_000)
                 Text(verbatim: "5M").tag(5_000_000)
                 Text(verbatim: "10M").tag(10_000_000)
                 Text(verbatim: "20M").tag(20_000_000)
                 Text("No limit").tag(0)
+                if ![0, 3_000_000, 5_000_000, 10_000_000, 20_000_000].contains(turnBudget) {
+                    Text(verbatim: turnBudget.formatted()).tag(turnBudget)
+                }
             }
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 140)
             .help("Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.")
         }
     }

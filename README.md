@@ -63,6 +63,56 @@ Language servers, debug adapters and local model engines may require separate in
 >
 > A remote provider receives the context sent to it, even when your repository is local. For isolation, use a sandbox and review its network rules.
 
+## Editor shortcuts
+
+In **Settings → Editor → Keyboard shortcuts**, choose **AI Studio** (default) or **JetBrains (macOS)**. Open **Customize Shortcuts…**, find an action, click its shortcut and press the new keys. Escape cancels recording and × clears a binding. Each app keeps separate overrides for each profile. Reset only affects the selected profile.
+
+| Action | AI Studio | JetBrains (macOS) |
+|---|---|---|
+| Go to definition / implementations | F12 / ⌘F12 | ⌘B / ⌥⌘B |
+| Find usages | ⇧F12 | ⌥F7 |
+| Go to line | ⌃G | ⌘L |
+| File / project symbols | ⌥⌘O / ⌘T | ⌘F12 / ⌥⌘O |
+| Rename symbol | F2 | ⇧F6 |
+| Format file | ⇧⌥F | ⌥⌘L |
+| Toggle case | Unassigned | ⇧⌘U |
+| Expand / shrink selection | Unassigned | ⌥↑ / ⌥↓ |
+| Select next occurrence | Unassigned | ⌃G |
+| Move adjacent functions | Unassigned | ⇧⌘↑ / ⇧⌘↓ |
+| Next problem | Unassigned | F2 |
+| Quick definition | ⌥⌘Space | ⌥Space |
+
+Symbol actions and formatting depend on language server support. Back and forward keep ⌃− and ⌃⇧− because ⌘[ and ⌘] change indentation. Both profiles include these single-cursor commands.
+
+| Keys | Action |
+|---|---|
+| ⌘D | Duplicate the selection or current line |
+| ⌘⌫ | Delete the current line or all lines touched by the selection |
+| ⇧⌥↑ / ⇧⌥↓ | Move the current line or selected lines up / down |
+| ⇧Return | Start a new line below with the same indentation |
+| ⌥⌘Return | Start a new line above with the same indentation |
+| ⌃⇧J / ⌥⌘/ | Join lines / toggle block comment |
+| ⇧⌘Return / ⌃⇧V | Complete statement / paste with indentation |
+| ⌃⌘G | Add cursors to all exact matches of the selection |
+| ⌘E / ⌃⌘E | Recent files / edit locations |
+| ⌃Tab / ⇧⌘T | Switch tabs / reopen closed tab |
+| F3 / ⌘F3 | Toggle bookmark / show bookmarks |
+| F1 / ⌘P | Quick documentation / parameter info |
+| ⌃T / ⌃⌥O | Refactoring choices / organize imports |
+| ⌘I | Edit the selection with AI |
+
+Press Shift twice or ⌃⌘K to search files, project symbols, actions and settings. The **Editor** menu includes Zen, Presentation and Distraction Free modes and named panel layouts. Hold ⌘ while scrolling to adjust the font size.
+
+Enable single-click previews in Editor settings. Double-click or edit to keep a preview. Use the tab menu to pin a file or close nearby tabs. **Code Guides** controls bracket colors, sticky headers, end-of-line language hints and comparison with Git HEAD. By default the marks beside line numbers show edits since the last save. Click a mark to review and revert a block.
+
+**Local History** is opt-in. It keeps up to 30 unencrypted snapshots per local text file up to 1 MB on this Mac, including unsaved edits. The clock with a checkmark opens the comparison, labels, selectable version text and restore controls. For a deleted file, reopen its path through Recent Files and choose a snapshot. Recovery never overwrites an existing file. Turning history off keeps existing snapshots. Clear them in the file history window.
+
+Right-click code to draft tests or explain a diagnostic. Check the displayed source before generating. AI Studio Code uses the on-device model when available. AI Studio also offers a configured provider or a new task for a selected agent. Review the proposed blocks and choose **Apply Selected Changes**. Sending to an agent starts a normal project task with its own permissions.
+
+Selection expansion, statement completion and moving adjacent functions use text rules for common constructs. They may miss complex declarations. Refactoring choices, hints and symbols depend on the language server.
+
+Use **Restore Block** in Local History to restore one change. You can also enable Git authors for the current line in unmodified files.
+
 ## Install
 
 Both apps require **macOS 26 or later on Apple silicon (arm64)**. They share a local snippet library.

@@ -23,6 +23,7 @@ mkdir "$temp/demo"
 reading=NO
 paragraphs=90
 steps=8
+edits=0
 chunk=160
 if [[ "${1:-}" == "--reading" ]]; then
     reading=YES
@@ -32,15 +33,21 @@ elif [[ "${1:-}" == "--long" ]]; then
     paragraphs=480
     steps=15
     chunk=96
+elif [[ "${1:-}" == "--huge" ]]; then
+    reading=YES
+    paragraphs=5000
+    edits=120
+    steps=2
+    chunk=1024
 elif [[ $# != 0 ]]; then
-    echo "Usage: bash scripts/check-chat-scroll.sh [--reading|--long]" >&2
+    echo "Usage: bash scripts/check-chat-scroll.sh [--reading|--long|--huge]" >&2
     exit 2
 fi
 awk -v paragraphs="$paragraphs" 'BEGIN { for (i=0;i<paragraphs;i++) print "### Check " i "\n\nSome output with a short **highlight** and `a code span` in the agent response.\n" }' > "$temp/stream.md"
 "$binary" -ApplePersistenceIgnoreState YES -glass.level "$glass" -StudioDemo YES -StudioSelectProject YES -StudioDemoFolder "$temp/demo" \
     -StudioMode agents -StudioOpenTask "Task sources: GitHub issues" -StudioDemoRun live \
     -StudioTraceScroll YES -StudioTestReading "$reading" -StudioDemoSteps "$steps" -StudioDemoAnswer "$temp/stream.md" \
-    -StudioDemoChunk "$chunk" >"$temp/trace" 2>&1 &
+    -StudioDemoChunk "$chunk" -StudioDemoEdits "$edits" >"$temp/trace" 2>&1 &
 pid=$!
 # Wait for the demo to finish, including the scripted return to the newest answer.
 for ((attempt=0; attempt<120; attempt++)); do
@@ -60,6 +67,7 @@ kill -0 "$pid"
 LC_ALL=C awk -v reading="$reading" '
     /^reading-start/ { parked=1; next }
     /^reading-end/ { parked=0; next }
+    /^(opening|parked|scrolling) / { print; next }
     /^(resume|display) / {
         if ((reading == "YES") == ($1 == "resume")) {
             split($2, metric, "=")
@@ -88,6 +96,9 @@ LC_ALL=C awk -v reading="$reading" '
         if (reading == "YES") {
             printf "reading samples=%d growth=%.1f drift=%.1f endGap=%.1f\n", observed, growth, high-low, height-y
             if (observed < 5 || growth < 200 || high-low > 3 || height-y > 16) exit 1
-        } else if (drops || backwards > 64 || height-y > 16) exit 1
+        } else {
+            printf "endGap=%.1f\n", height-y
+            if (drops || backwards > 64 || height-y > 16) exit 1
+        }
     }
 ' "$temp/trace"

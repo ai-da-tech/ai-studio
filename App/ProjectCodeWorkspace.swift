@@ -201,6 +201,9 @@ extension ProjectView {
                 }
             }
             ProblemSummary(languages: workspace.languages)
+            #if !EDITOR_ONLY
+            AgentEditorActivity(workspace: workspace, roots: fileRoots)
+            #endif
             Spacer(minLength: 4)
             if codeLayout == .studio {
                 Button { toggleRunPanel(.terminal) } label: { Label("Terminal", systemImage: "terminal") }

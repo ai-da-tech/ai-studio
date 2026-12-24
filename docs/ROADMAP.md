@@ -50,6 +50,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 ## Stage 1 — Agent core (1.5–2 weeks) — in progress
 
 - [x] Smooth live output and folded steps with a single scroll anchor. Keep the reader’s place when background turns arrive.
+- [x] Reuse rendered answer blocks and text measurements in long chats. Exercise reading during a 5,000-paragraph reply with 120 file edits using `bash scripts/check-chat-scroll.sh --huge`.
 - [x] Chat responsiveness (2026-12-17). Page earlier turns, batch text and tool output every 80 ms in view and 350 ms away, group completed thoughts by step, and log main loop delays of 250 ms or more under Responsiveness.
 - [x] `Providers` module: tool calling for the Anthropic API and OpenAI-compatible servers (OpenAI, DeepSeek, Ollama, LM Studio, OpenRouter). Gemini, xAI Grok and Apple's on-device model were removed on 2026-12-13 (the user's call): Gemini and Grok 4 don't show their thinking, and nobody codes on the on-device model.
 - [x] **Models on this Mac** — llama.cpp is the only managed runtime. Local Models installs and updates llama-server, searches Hugging Face for GGUF variants, verifies available digests and runs a file or repository on loopback. Older local assignments stay local.
@@ -238,6 +239,12 @@ One environment per project; files, shell and git tools run through it, so agent
 ## Stage 3.7 — Run and debug (2–3 weeks)
 
 - [x] Both editors keep undo history per open file, mark unsaved changes in tabs and the file tree, and offer Save All and Close Saved Tabs. Settings → Editor supports manual saving, saving on focus loss, or saving after 1–60 seconds without edits.
+- [x] Both editors support single-cursor shortcuts to duplicate a selection or line (⌘D), delete lines (⌘⌫), move lines (⇧⌥↑/↓) and insert an indented line above (⌥⌘Return) or below (⇧Return).
+- [x] Settings → Editor offers AI Studio and JetBrains (macOS) profiles with 58 configurable actions. Search, record, clear and reset bindings per profile. Reject duplicates and reserved shortcuts.
+- [x] Editing and navigation — occurrence cursors, selection history, indentation-aware paste, line operations, text-based function moves and statement completion. Search Everywhere, recent files and edits, bookmarks, diagnostics and LSP previews.
+- [x] Editor UI — indentation and occurrence guides, sticky headers, bracket colors, end-of-line LSP hints, change marks with reviewed rollback and font zoom. Pinned and preview tabs, split transfers, session restoration, named panel layouts and three focus modes.
+- [x] Opt-in local history for local files up to 1 MB with 30 snapshots, labels, comparison, selective copying, restore and recovery of deleted files.
+- [x] LSP refactoring choices for the selection, quick fixes and import organization. AI panel with selectable change blocks and stale-source checks, tests and explanations. AI Studio can send code to a project agent and show files reported by active agents.
 
 - Run configurations: VS Code's `tasks.json` and `launch.json`, Makefile targets, `package.json` scripts, `cargo`/`go`/`dotnet`/`flutter` defaults; output in a run panel, on the project's host.
 - Debugging over the Debug Adapter Protocol: breakpoints in the editor's gutter, threads, call stack, variables, watch, debug console, stepping. Adapters: `lldb-dap` (C, C++, Rust, Swift), Delve (Go), debugpy (Python), vscode-js-debug (TypeScript, JavaScript), netcoredbg (C#), `flutter debug_adapter` (Dart/Flutter).

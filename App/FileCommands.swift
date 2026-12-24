@@ -1,3 +1,4 @@
+import CodeEditing
 import SwiftUI
 
 /// What the File menu asks of the main window.
@@ -37,6 +38,7 @@ extension FocusedValues {
 
 /// File → New Chat, Add Project…, Open Project…: projects come in from here, not from the sidebar.
 struct FileCommands: Commands {
+    @AppStorage(EditorKeymap.storageKey) private var keymap = EditorKeymap()
     @FocusedValue(\.saveAllFiles) private var saveAllFiles
     @FocusedValue(\.fileActions) private var actions
     @FocusedValue(\.goToFile) private var goToFile
@@ -50,7 +52,7 @@ struct FileCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .saveItem) {
             Button("Save All") { saveAllFiles?.run() }
-                .keyboardShortcut("s", modifiers: [.option, .command])
+                .keyboardShortcut(keymap.shortcut(.saveAll))
                 .disabled(saveAllFiles == nil)
         }
         CommandGroup(replacing: .newItem) {
@@ -99,19 +101,19 @@ struct FileCommands: Commands {
                     .keyboardShortcut("o", modifiers: [.command, .shift])
             } else {
                 Button("Go to File…") { goToFile?.run() }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
+                    .keyboardShortcut(keymap.shortcut(.goToFile))
                     .disabled(goToFile == nil)
             }
             #if EDITOR_ONLY
             Button("Find in Files…") { findInFiles?.run() }
-                .keyboardShortcut("f", modifiers: [.command, .shift])
+                .keyboardShortcut(keymap.shortcut(.findInFiles))
                 .disabled(findInFiles == nil)
             #else
             // ⇧⌘F finds in a project's files where there are files to search, as Go to Resource takes ⇧⌘O on the
             // Kubernetes page; elsewhere in the main window it searches chats and tasks, which ⌥⇧⌘F always does.
             let searchTakesKey = findInFiles == nil && searchHistory != nil
             Button("Find in Files…") { findInFiles?.run() }
-                .keyboardShortcut(searchTakesKey ? nil : KeyboardShortcut("f", modifiers: [.command, .shift]))
+                .keyboardShortcut(searchTakesKey ? nil : keymap.shortcut(.findInFiles))
                 .disabled(findInFiles == nil)
             Button("Search Chats and Tasks…") { searchHistory?.run() }
                 .keyboardShortcut("f", modifiers: searchTakesKey ? [.command, .shift] : [.command, .shift, .option])
