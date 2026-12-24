@@ -126,3 +126,14 @@ private struct Writer: Tool {
     let spec = ToolSpec(name: "write_file", description: "", risk: .write)
     func call(_ arguments: JSONValue) async throws -> ToolResult { ToolResult("") }
 }
+
+/// yq, xxd and rg are readers only without their writing or running forms.
+@Test func readersThatCanWriteOrRunAreRefusedInTheirDangerousForms() {
+    for line in ["yq '.a' f.yaml", "yq -o=json '.a' f.yaml", "xxd f.bin", "xxd -p f.bin", "rg foo src", "rg -n --glob '*.swift' foo"] {
+        #expect(ShellRisk.onlyReads(line), "\(line)")
+    }
+    for line in ["yq -i '.a = 1' f.yaml", "yq --inplace '.a = 1' f.yaml", "yq -ei '.a = 1' f.yaml", "xxd -r dump.hex out.bin", "xxd -r -p dump.hex",
+                 "xxd in.bin out.hex", "rg --pre ./run.sh foo", "rg --pre=./run.sh foo", "rg --pre-glob '*.x' foo"] {
+        #expect(!ShellRisk.onlyReads(line), "\(line)")
+    }
+}

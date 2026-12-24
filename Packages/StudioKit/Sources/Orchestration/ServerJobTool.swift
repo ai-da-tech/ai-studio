@@ -83,9 +83,11 @@ public struct ServerJobTool: Tool {
         let profile = text("release_profile"), target = text("target_tag"), previous = text("previous_tag")
         var release: GitLabRelease?
         let fields = [profile, target, previous, text("release_project"), text("service"), text("environment")]
-        if arguments["release_provider"] != nil || fields.contains(where: { !$0.isEmpty }) {
+        // An empty or blank string is the same as the field left out.
+        let givenProvider = !text("release_provider").isEmpty
+        if givenProvider || fields.contains(where: { !$0.isEmpty }) {
             let provider = GitLabRelease.Provider(rawValue: text("release_provider"))
-            guard arguments["release_provider"] == nil || provider != nil else {
+            guard !givenProvider || provider != nil else {
                 return .failure(ToolProblem("Choose github or gitlab for release_provider."))
             }
             guard fields.allSatisfy({ !$0.isEmpty }), previous != target,
@@ -114,7 +116,7 @@ public struct ServerJobTool: Tool {
         }
         guard let date else { return .failure(ToolProblem("Give the time as ISO 8601 with a time zone, such as 2026-12-15T03:00:00+03:00.")) }
         guard timing == .immediate || date > now else { return .failure(ToolProblem("That time has passed; it is now \(ISO8601DateFormatter().string(from: now)).")) }
-        if arguments["weekdays"] != nil || arguments["time_zone"] != nil {
+        if !text("weekdays").isEmpty || !text("time_zone").isEmpty {
             let parts = text("weekdays").split(separator: ",", omittingEmptySubsequences: false)
             let days = parts.compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
             let weekly = ServerTiming.weekly(days: Set(days), zone: text("time_zone"))

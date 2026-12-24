@@ -586,11 +586,16 @@ public struct TaskStore: Sendable {
             }
             let dismissed = Set(try String.fetchAll(db, sql: "SELECT reference FROM dismissedItem WHERE sourceID = ?", arguments: [source.id.uuidString]))
             for item in items {
-                if let task = known[item.reference], item.isCancelled, !(task.assignee != nil && task.status == .running) {
-                    // Cancelled in its tracker: gone from the project at once, with its history. One an agent is
-                    // working on now stays until it stops, as done.
-                    try TaskEntry.filter(Column("taskID") == task.id).deleteAll(db)
-                    _ = try task.delete(db)
+                if let task = known[item.reference], item.isCancelled,
+                   case let subtree = [task] + (try Self.allSubtasks(of: task.id, db: db)),
+                   !subtree.contains(where: { $0.assignee != nil && $0.status == .running }) {
+                    // Cancelled in its tracker: gone from the project at once, with its history and its subtasks —
+                    // leaves first, so ON DELETE SET NULL never promotes one onto the board. One an agent is
+                    // working on now (or a subtask of it) stays until it stops, as done.
+                    for gone in subtree.reversed() {
+                        try TaskEntry.filter(Column("taskID") == gone.id).deleteAll(db)
+                        _ = try gone.delete(db)
+                    }
                     result.cancelled += 1
                 } else if var task = known[item.reference] {
                     var changed = false

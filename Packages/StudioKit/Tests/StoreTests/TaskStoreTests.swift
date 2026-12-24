@@ -545,3 +545,27 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(throws: AnswerDataset.Problem.self) { try ProjectDataset.open(in: url) }
     #expect(throws: (any Error).self) { try result.save(in: url.deletingLastPathComponent()) }
 }
+
+/// A task cancelled in its tracker takes its subtasks with it rather than leaving them on the board; one with an
+/// agent working in its subtree stays.
+@Test func aCancelledItemsSubtasksGoWithIt() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .linear(team: "ENG"))
+    let tasks = database.tasks
+    func item(_ key: String, cancelled: Bool = false) -> SourceItem {
+        SourceItem(reference: key, title: key, details: "", url: "", isOpen: !cancelled, isCancelled: cancelled)
+    }
+    let created = try tasks.sync([item("A"), item("B")], from: source, in: owner.id).created
+    let a = try #require(created.first { $0.title == "A" }), b = try #require(created.first { $0.title == "B" })
+    let child = try tasks.add(ProjectTask(projectID: owner.id, title: "child", parentID: a.id))
+    _ = try tasks.add(ProjectTask(projectID: owner.id, title: "grandchild", parentID: child.id))
+    var busy = try tasks.add(ProjectTask(projectID: owner.id, title: "busy", parentID: b.id))
+    busy.status = .running
+    busy.assignee = "dev"
+    try tasks.update(busy)
+
+    let result = try tasks.sync([item("A", cancelled: true), item("B", cancelled: true)], from: source, in: owner.id)
+    #expect(result.cancelled == 1)
+    #expect(try tasks.tasks(in: owner.id).map(\.title).sorted() == ["B", "busy"])
+}

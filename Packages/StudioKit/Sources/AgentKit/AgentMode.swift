@@ -120,11 +120,11 @@ public enum ShellRisk {
 
     /// Commands that only read and print, whatever their arguments.
     static let readers: Set<String> = [
-        "cat", "head", "tail", "grep", "egrep", "fgrep", "rg", "ag", "ls", "wc", "cut",
+        "cat", "head", "tail", "grep", "egrep", "fgrep", "ag", "ls", "wc", "cut",
         "tr", "column", "nl", "fold", "rev", "comm", "diff", "cmp", "file", "stat", "du", "df", "pwd", "echo", "printf", "which",
         "whereis", "type", "uname", "date", "whoami", "id", "hostname", "sw_vers", "uptime", "ps", "pgrep", "lsof", "netstat",
-        "jq", "yq", "md5", "md5sum", "shasum", "sha256sum", "basename", "dirname", "realpath", "readlink", "strings", "otool",
-        "nm", "hexdump", "xxd", "od", "mdfind", "mdls", "true", "false", "test", "[", "seq", "getconf", "vm_stat",
+        "jq", "md5", "md5sum", "shasum", "sha256sum", "basename", "dirname", "realpath", "readlink", "strings", "otool",
+        "nm", "hexdump", "od", "mdfind", "mdls", "true", "false", "test", "[", "seq", "getconf", "vm_stat",
     ]
     /// Commands that only read with these first words: `log show`, `git log`, `docker logs`.
     static let readingSubcommands: [String: Set<String>] = [
@@ -182,6 +182,19 @@ public enum ShellRisk {
                 let rest = arguments.filter { !["-n", "-E", "-r"].contains($0) }
                 guard let script = rest.first, script.range(of: printing, options: .regularExpression) != nil,
                       !rest.dropFirst().contains(where: { $0.hasPrefix("-") }) else { return false }
+                continue
+            case "yq":
+                // `-i` / `--inplace` (also inside a cluster such as `-ei`) rewrites the file.
+                if arguments.contains(where: { $0 == "--inplace" || ($0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains("i")) }) { return false }
+                continue
+            case "xxd":
+                // `-r` turns hex back into bytes, and a second file argument is where it writes.
+                if arguments.contains(where: { $0 == "-revert" || ($0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains("r")) }) { return false }
+                if arguments.filter({ !$0.hasPrefix("-") }).count > 1 { return false }
+                continue
+            case "rg":
+                // `--pre` runs a program on every file; `--hostname-bin` runs one too.
+                if arguments.contains(where: { ["--pre", "--pre-glob", "--hostname-bin"].contains(String($0.split(separator: "=").first ?? "")) }) { return false }
                 continue
             case "sort", "tree":
                 // `-o file` writes one.

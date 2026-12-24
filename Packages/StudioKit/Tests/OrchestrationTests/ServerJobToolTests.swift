@@ -94,3 +94,15 @@ import Testing
         #expect(said.content == "Scheduled R on prod." && !said.isError)
     }
 }
+
+extension ServerJobToolTests {
+    @Test func emptyOptionalFieldsAreAsIfLeftOut() throws {
+        let request = try tool.request(.object([
+            "name": .string("Report"), "at": .string("2026-12-15T03:00:00Z"), "deploy": .string("uptime"),
+            "release_provider": .string(""), "release_profile": .string(" "), "weekdays": .string(""), "time_zone": .string("  "),
+            "target_tag": .string(""), "folder": .string(""),
+        ]), now: now).get()
+        #expect(request.release == nil)
+        #expect(request.timing == nil)
+    }
+}
