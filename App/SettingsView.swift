@@ -397,7 +397,7 @@ private struct InlineSuggestionSettings: View {
             Toggle("Suggest code as I type", isOn: $isOn)
             if isOn {
                 Picker("Provider", selection: $provider) {
-                    ForEach(ProviderKind.allCases) { kind in
+                    ForEach(ProviderKind.models) { kind in
                         Text(verbatim: kind.title).tag(kind.rawValue)
                     }
                 }
