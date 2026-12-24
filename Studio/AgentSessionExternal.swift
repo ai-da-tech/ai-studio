@@ -160,7 +160,9 @@ extension AgentSession {
                 pendingHandOff = nil
                 await consumeExternal(try await session.prompt(prompt), in: index, session: session)
                 // Kept, so the next launch goes on with this session rather than starting over from a summary.
-                if let claude = session as? ClaudeCodeSession, let id = await claude.sessionID { keptSession = id }
+                if let claude = session as? ClaudeCodeSession {
+                    if let id = await claude.sessionID { keptSession = id } else if await claude.resumeFailed { keptSession = nil }
+                }
             } catch is CancellationError {
                 pendingHandOff = nil
             } catch {
@@ -505,15 +507,24 @@ extension AgentSession {
             if freely { return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id }
             return await self?.decideExternal(request, handle: handle)
         }
-        try await session.connect()
+        await session.setProgram(agent.program)
         do {
+            try await session.connect()
             let tools = await studioTools(on: place.host)
             try await begin(session, tools: tools)
-        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
+        } catch {
+            if error is CancellationError { await session.close(); throw error }
+            // The ways to log in are the agent's own, from what it reported; its standard error says why it refused.
+            let detail = await session.explained(error)
+            let written = await session.standardError()
             await session.close()
-            throw HostFailure(agent.service == nil
-                ? String(localized: "\(agent.name) needs you to log in: open a terminal in its sandbox (Sandboxes) and run \(agent.program) login.")
-                : String(localized: "\(agent.name) needs you to log in: open Agents and log it in for sandboxes."))
+            if let remote = error as? ACPConnection.RemoteError, remote.needsAuthentication {
+                let how = agent.service == nil
+                    ? String(localized: "\(agent.name) needs you to log in: \(detail)")
+                    : String(localized: "\(agent.name) needs you to log in: open Agents and log it in for sandboxes.") + (written.isEmpty ? "" : "\n" + written)
+                throw HostFailure(how)
+            }
+            throw HostFailure(detail)
         }
         await adopt(session)
         external = session

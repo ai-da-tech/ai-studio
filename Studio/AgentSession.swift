@@ -1055,6 +1055,14 @@ final class AgentSession {
         guard let other = consultants().first(where: { $0.id == handle }) else { throw HostFailure("No agent @\(handle).") }
         let rules = policy(other)
         let (provider, model) = (rules.provider, rules.model)
+        // An agent that is a program over ACP (Cursor, Kiro, OpenCode, …) isn't started for a one-off look; answering for
+        // it with the default provider would pass that model off under its name and bill it there.
+        if let program = ExternalAgents.shared.cliAgent(for: other), Self.reader(for: other, rules: rules) == nil {
+            throw HostFailure("@\(other.id) runs on \(program.name), which can’t answer ask_agent; ask the user to hand the task to it instead, or go on without it.")
+        }
+        if let program = ExternalAgents.shared.agent(for: other) {
+            throw HostFailure("@\(other.id) runs on \(program.name), which can’t answer ask_agent; ask the user to hand the task to it instead, or go on without it.")
+        }
         if rules.isPaid { try await approvePaidCall(to: other, rules: rules, question: question) }
         if let program = Self.reader(for: other, rules: rules) {
             return try await consultReading(program, other: other, question: question)
