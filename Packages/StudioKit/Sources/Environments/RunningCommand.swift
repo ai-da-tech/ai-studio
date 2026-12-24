@@ -49,10 +49,13 @@ public final class RunningCommand: Sendable {
         // A callback may already be reading when the termination handler detaches it.
         // Consume, decode and publish under the same lock as the final drain.
         let decoder = Mutex<OutputDecoder?>(OutputDecoder())
-        pipe.fileHandleForReading.readabilityHandler = { handle in
+        // Non-blocking, so the final drain returns even while a grandchild still holds the pipe open.
+        let readFD = pipe.fileHandleForReading.fileDescriptor
+        _ = fcntl(readFD, F_SETFL, fcntl(readFD, F_GETFL) | O_NONBLOCK)
+        pipe.fileHandleForReading.readabilityHandler = { _ in
             decoder.withLock { state in
                 guard state != nil else { return }
-                let chunk = handle.availableData
+                let chunk = Self.readAvailable(readFD)
                 if !chunk.isEmpty, let text = state?.decode(chunk) {
                     continuation.yield(.output(text))
                 }
@@ -62,7 +65,7 @@ public final class RunningCommand: Sendable {
             ChannelRegistry.remove(id)
             pipe.fileHandleForReading.readabilityHandler = nil
             decoder.withLock { state in
-                let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                let rest = Self.readAvailable(readFD)
                 if let text = state?.decode(rest, final: true) { continuation.yield(.output(text)) }
                 state = nil
                 continuation.yield(.exited(finished.terminationStatus))
@@ -79,6 +82,17 @@ public final class RunningCommand: Sendable {
             continuation.yield(.failed(error.localizedDescription))
             continuation.finish()
         }
+    }
+
+    /// Reads what is in a non-blocking descriptor now, without waiting for its end.
+    static func readAvailable(_ fd: Int32) -> Data {
+        var result = Data()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let count = buffer.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            if count > 0 { result.append(contentsOf: buffer.prefix(count)) } else { break }
+        }
+        return result
     }
 
     /// A command that couldn't start, for a host that can't run one.
@@ -105,11 +119,14 @@ public final class RunningCommand: Sendable {
         if let remoteStop { Task { await remoteStop() } }
         let pid = process.processIdentifier
         // `Process` starts the child in a process group of its own.
-        if getpgid(pid) == pid { kill(-pid, SIGTERM) } else { process.terminate() }
+        let grouped = getpgid(pid) == pid
+        if grouped { kill(-pid, SIGTERM) } else { process.terminate() }
         let box = box
         Task {
             try? await Task.sleep(for: .seconds(2))
-            if box.process.isRunning { kill(-pid, SIGKILL); kill(pid, SIGKILL) }
+            // The leader may be gone while others in its group ignored SIGTERM.
+            if grouped { kill(-pid, SIGKILL) }
+            if box.process.isRunning { kill(pid, SIGKILL) }
         }
     }
 }

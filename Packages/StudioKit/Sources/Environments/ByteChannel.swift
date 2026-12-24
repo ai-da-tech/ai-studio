@@ -20,6 +20,8 @@ public final class ProcessChannel: ByteChannel {
         /// Whether the input is closed. Writing to a closed FileHandle raises an Objective-C exception, which no
         /// `catch` takes: a stopped agent's cancel arriving after the close took the whole app down (2026-12-15).
         let closed = Mutex(false)
+        /// Held while a write is under way, which can hang when the program doesn't read.
+        let writing = NSLock()
     }
 
     public let incoming: AsyncStream<Data>
@@ -40,6 +42,8 @@ public final class ProcessChannel: ByteChannel {
         let output = Pipe()
         let error = Pipe()
         process.standardInput = box.input
+        // A write to a program that has gone fails with an error instead of raising SIGPIPE.
+        _ = fcntl(box.input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         process.standardOutput = output
         process.standardError = error
         output.fileHandleForReading.readabilityHandler = { handle in
@@ -65,10 +69,10 @@ public final class ProcessChannel: ByteChannel {
     }
 
     public func send(_ data: Data) throws {
-        try box.closed.withLock { closed in
-            guard !closed else { throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The program's input is closed."]) }
-            try box.input.fileHandleForWriting.write(contentsOf: data)
-        }
+        box.writing.lock()
+        defer { box.writing.unlock() }
+        guard !box.closed.withLock({ $0 }) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "The program's input is closed."]) }
+        try box.input.fileHandleForWriting.write(contentsOf: data)
     }
 
     /// Closes the program's input and ends it with everything it started: an adapter's `flutter run`, the dart
@@ -83,7 +87,13 @@ public final class ProcessChannel: ByteChannel {
         guard first else { return }
         // Take the tree before EOF can detach the children from their parent.
         ProcessTree.end(box.process)
-        try? box.input.fileHandleForWriting.close()
+        // A write stuck on a full pipe ends when the program dies; close the handle after it, off this thread.
+        let box = box
+        DispatchQueue.global().async {
+            box.writing.lock()
+            defer { box.writing.unlock() }
+            try? box.input.fileHandleForWriting.close()
+        }
     }
 
     deinit { close() }
