@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Programs started by AI Studio": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Программы, запущенные AI Studio"}}}},
+    "No programs started by AI Studio are running.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Запущенных AI Studio программ сейчас нет."}}}},
+    "PID %@ · %lld child processes": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"PID %@ · дочерних процессов: %lld"}}}},
+    "CPU time": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Время процессора"}}}},
+    "Stopping one ends it with its child processes. The agent or editor that used it starts it again when needed.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Остановка завершает программу вместе с её дочерними процессами. Агент или редактор, которому она нужна, запустит её снова."}}}},
     "Timed out waiting for debugger startup.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Истекло время ожидания запуска отладчика."}}}},
     "Live process monitoring": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Мониторинг процессов"}}}},
     "Polling keeps the sandbox running.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Пока идёт опрос, песочница остаётся запущенной."}}}},

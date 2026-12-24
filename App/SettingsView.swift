@@ -350,6 +350,7 @@ private struct GeneralSettings: View {
             #if !EDITOR_ONLY
             EngineStartupSection()
             DiagnosticsSection()
+            StudioProcessesSection()
             Section {
                 Toggle("Hide from the Dock", isOn: $hidesFromDock)
                     .onChange(of: hidesFromDock) { DockPresence.apply() }
