@@ -24,7 +24,7 @@ struct AgentBackupSection: View {
     var body: some View {
         Section {
             Picker("Provider", selection: $provider) {
-                ForEach(ProviderKind.allCases.filter { $0 != .claudeSubscription && $0 != .chatGPTSubscription }) {
+                ForEach(ProviderKind.models.filter { $0 != .claudeSubscription && $0 != .chatGPTSubscription }) {
                     Text(verbatim: $0.title).tag($0)
                 }
             }

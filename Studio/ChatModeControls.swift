@@ -236,8 +236,9 @@ struct EngineCheckNote: View {
     /// Codex's app-server, kept for the conversation. Agents and roles with tools run on this Mac through the adapters
     /// AI Studio fetches itself, so they need nothing installed.
     private var needed: CLIAgent? {
-        guard ExternalAgents.shared.cliAgent(for: session.agent) == nil, ExternalAgents.shared.agent(for: session.agent) == nil,
-              session.engineProgram == nil else { return nil }
+        guard ExternalAgents.shared.cliAgent(for: session.agent) == nil, ExternalAgents.shared.agent(for: session.agent) == nil else { return nil }
+        // Cursor, Kiro and OpenCode aren't fetched by AI Studio: a role on one needs the program itself.
+        if let program = session.engineProgram { return program.acpCommand(freely: false) != nil ? program : nil }
         return session.policy(session.agent).provider.subscription?.agent
     }
 

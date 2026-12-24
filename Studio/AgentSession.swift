@@ -1061,7 +1061,7 @@ final class AgentSession {
         }
         // A program over ACP (Cursor, Kiro, OpenCode, an added acp: agent) answers in a short-lived read-only session
         // of its own; answering for it with the default provider would pass that model off under its name.
-        if let program = ExternalAgents.shared.cliAgent(for: other) {
+        if let program = ExternalAgents.shared.cliAgent(for: other) ?? (rules.tools == .none ? nil : rules.provider.acpProgram) {
             return try await consultACP(other: other, question: question, name: program.name, usageKey: "cli:" + program.rawValue,
                                         place: { try await self.cliPlace(program) { _ in } }) { place, permission in
                 guard let command = program.acpCommand(freely: false) else { throw HostFailure("\(program.name) can’t answer ask_agent.") }
@@ -1141,7 +1141,7 @@ final class AgentSession {
     static let subagentSteps = 40
 
     static func offersSubagents(provider: ProviderKind, tools: [any AgentKit.Tool]) -> Bool {
-        !tools.isEmpty && provider.subscription == nil
+        !tools.isEmpty && provider.program == nil
     }
 
     /// The command line that answers for `other` by reading the project itself: a command-line agent, or a teammate
@@ -1150,11 +1150,9 @@ final class AgentSession {
         // Those over ACP aren't started for a one-off look.
         if let agent = ExternalAgents.shared.cliAgent(for: other) { return agent.acpCommand(freely: false) == nil ? agent : nil }
         guard rules.tools != .none else { return nil }
-        switch rules.provider.subscription {
-        case .claude?: return .claude
-        case .codex?: return .codex
-        case nil: return nil
-        }
+        // A role on Claude or Codex reads through its command line; on an ACP program, `consult` runs its read-only session.
+        guard let program = rules.provider.program, program.acpCommand(freely: false) == nil else { return nil }
+        return program
     }
 
     /// `ask_agent` answered by Claude Code or Codex in a session of its own on the project's host: it looks at the

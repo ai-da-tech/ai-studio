@@ -186,8 +186,8 @@ struct AgentAndModelMenu: View {
             let policy = session.policy(session.agent)
             // A subscription's "default" is its program's own choice: said so, with which program.
             var model = displayModel(policy.model, for: policy.provider)
-            if policy.model == SubscriptionBackend.defaultModel, let program = policy.provider.subscription {
-                model = program == .claude ? String(localized: "Claude Code’s default") : String(localized: "Codex’s default")
+            if policy.model == SubscriptionBackend.defaultModel, let program = policy.provider.program {
+                model = String(localized: "\(program.name)’s default")
             }
             // The effort beside it, its own or Settings'.
             let effort = policy.effort ?? ProviderSettings.effort(for: policy.provider)
@@ -320,7 +320,7 @@ struct AgentAndModelMenu: View {
     }
 
     private func engineTitle(_ kind: ProviderKind, model: String) -> String {
-        let provider = kind.subscription?.name ?? kind.title
+        let provider = kind.programName
         guard !model.isEmpty, model != SubscriptionBackend.defaultModel else { return provider }
         return provider + " · " + displayModel(model, for: kind)
     }
@@ -340,7 +340,7 @@ struct AgentAndModelMenu: View {
                     Section(kind.title) {
                         Text("\(Text("Default")): \(engineTitle(kind, model: ProviderSettings.model(for: kind)))").tag("\(kind.rawValue)|")
                         ForEach(models.models(of: kind)) { model in
-                            Text(verbatim: "\(kind.subscription?.name ?? kind.title) · \(model.name ?? model.id)").tag("\(kind.rawValue)|\(model.id)")
+                            Text(verbatim: "\(kind.programName) · \(model.name ?? model.id)").tag("\(kind.rawValue)|\(model.id)")
                         }
                     }
                 }

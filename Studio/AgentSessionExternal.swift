@@ -35,8 +35,8 @@ extension AgentSession {
     var engineProgram: CLIAgent? {
         guard ExternalAgents.shared.cliAgent(for: agent) == nil, ExternalAgents.shared.agent(for: agent) == nil else { return nil }
         let rules = policy(agent)
-        guard rules.tools != .none, let program = rules.provider.subscription else { return nil }
-        return program == .claude ? .claude : .codex
+        guard rules.tools != .none else { return nil }
+        return rules.provider.program
     }
 
     /// The role's instructions, for the program that acts for it.

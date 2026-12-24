@@ -1,5 +1,6 @@
 import AgentClients
 import AgentKit
+import Environments
 import Foundation
 import Observation
 import LocalInference
@@ -11,8 +12,29 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     case openAI, anthropic, deepSeek, openRouter, llamaCpp, ollama, lmStudio
     /// Subscriptions, through the vendor's own command line on this Mac.
     case claudeSubscription, chatGPTSubscription
+    /// Coding agents that run as a role's engine over ACP: not models to ask, so only an agent's own engine can be one.
+    case cursorAgent = "cursor", kiroAgent = "kiro", openCodeAgent = "opencode"
 
     var id: Self { self }
+
+    /// The providers Settings, the chat's helpers and any non-agent feature can use: those that answer as a model.
+    static var models: [ProviderKind] { allCases.filter { $0.acpProgram == nil } }
+
+    /// The ACP coding agent this provider is, which acts as a role with its own tools; nil for a model's provider.
+    var acpProgram: CLIAgent? {
+        switch self {
+        case .cursorAgent: .cursor
+        case .kiroAgent: .kiro
+        case .openCodeAgent: .opencode
+        default: nil
+        }
+    }
+
+    /// The command-line agent a role on this provider acts through: Claude Code, Codex, Cursor, Kiro or OpenCode.
+    var program: CLIAgent? { subscription?.agent ?? acpProgram }
+
+    /// The program's name for messages; the provider's title otherwise.
+    var programName: String { program?.name ?? title }
 
     /// Whether its models take pictures in a message; the others get the text read off them.
     var seesImages: Bool {
@@ -34,6 +56,9 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .lmStudio: "LM Studio"
         case .claudeSubscription: "Claude Pro/Max · Claude Code"
         case .chatGPTSubscription: "ChatGPT Plus/Pro · Codex"
+        case .cursorAgent: "Cursor"
+        case .kiroAgent: "Kiro"
+        case .openCodeAgent: "OpenCode"
         }
     }
 
@@ -47,7 +72,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .llamaCpp: EngineSettings.suggestedGGUF[0]
         case .ollama: "llama3.1"
         case .lmStudio: "local-model"
-        case .claudeSubscription, .chatGPTSubscription: SubscriptionBackend.defaultModel
+        case .claudeSubscription, .chatGPTSubscription, .cursorAgent, .kiroAgent, .openCodeAgent: SubscriptionBackend.defaultModel
         }
     }
 
@@ -71,6 +96,8 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI, .openRouter: ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
         case .anthropic, .claudeSubscription, .chatGPTSubscription: ["low", "medium", "high", "xhigh", "max"]
+        // Their own thinking levels, if any, come from the program's options once it runs.
+        case .cursorAgent, .kiroAgent, .openCodeAgent: []
         case .deepSeek: ["none", "low", "high", "max"]
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
         // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
@@ -112,13 +139,15 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .lmStudio: try await ModelCatalog.models(on: .lmStudio, apiKey: nil)
         case .claudeSubscription: await SubscriptionBackend.models(.claude)
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
+        // The program lists its models itself when it starts.
+        case .cursorAgent, .kiroAgent, .openCodeAgent: nil
         case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
         }
     }
 
     /// Local servers and subscriptions run without a key.
     var needsKey: Bool {
-        ![.llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription].contains(self)
+        ![.llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription, .cursorAgent, .kiroAgent, .openCodeAgent].contains(self)
     }
 
     /// The command line a subscription goes through.
@@ -151,6 +180,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .claudeSubscription: SubscriptionBackend(.claude)
         case .chatGPTSubscription: SubscriptionBackend(.codex)
+        case .cursorAgent, .kiroAgent, .openCodeAgent: ProgramOnlyBackend(name: title)
         }
     }
 }
@@ -167,7 +197,8 @@ enum ProviderSettings {
     }
 
     static var provider: ProviderKind {
-        get { UserDefaults.standard.string(forKey: providerKey).flatMap(ProviderKind.init) ?? .openAI }
+        // A coding agent's program isn't a model to ask: left from an agent's engine, it falls back to the default.
+        get { UserDefaults.standard.string(forKey: providerKey).flatMap(ProviderKind.init).flatMap { $0.acpProgram == nil ? $0 : nil } ?? .openAI }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: providerKey) }
     }
 
@@ -463,5 +494,15 @@ final class ProviderModels {
                 lists[kind] = list
             }
         }
+    }
+}
+
+
+/// What a coding agent's provider gives where a model is asked directly: nothing, with the reason.
+struct ProgramOnlyBackend: ModelBackend {
+    let name: String
+
+    func stream(_ request: ModelRequest) -> AsyncThrowingStream<ModelEvent, any Error> {
+        AsyncThrowingStream { $0.finish(throwing: HostFailure("\(name) works as an agent with tools in a project; choose a model's provider for this.")) }
     }
 }

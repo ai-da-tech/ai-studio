@@ -176,7 +176,7 @@ private struct APIProvidersForm: View {
             if !showsKeys {
                 Section {
                     Picker("Provider", selection: $providerID) {
-                        ForEach(ProviderKind.allCases) { kind in
+                        ForEach(ProviderKind.models) { kind in
                             Text(verbatim: kind.title + (Self.isReady(kind) ? "" : " — " + String(localized: "no key"))).tag(kind.rawValue)
                         }
                     }
