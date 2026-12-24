@@ -590,6 +590,12 @@ enum AgentLook {
         case "architect": Color(red: 0.61, green: 0.45, blue: 0.86)
         case "devops": Color(red: 0.36, green: 0.66, blue: 0.40)
         case "designer": Color(red: 0.86, green: 0.42, blue: 0.62)
+        // The coding engines
+        case "claude": Color(red: 0.85, green: 0.47, blue: 0.34)
+        case "codex": Color(red: 0.20, green: 0.55, blue: 0.45)
+        case "opencode": Color(red: 0.30, green: 0.34, blue: 0.40)
+        case "kiro": Color(red: 0.52, green: 0.38, blue: 0.85)
+        case "cursor": Color(red: 0.15, green: 0.17, blue: 0.22)
         default: Color(red: 0.55, green: 0.57, blue: 0.62)
         }
     }
@@ -602,6 +608,11 @@ enum AgentLook {
         case "architect": "building.columns"
         case "devops": "server.rack"
         case "designer": "paintpalette"
+        case "claude": "asterisk"
+        case "codex": "terminal"
+        case "opencode": "curlybraces"
+        case "kiro": "bolt.fill"
+        case "cursor": "cursorarrow.rays"
         default: "sparkle"
         }
     }

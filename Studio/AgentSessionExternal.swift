@@ -39,6 +39,11 @@ extension AgentSession {
         return rules.provider.program
     }
 
+    /// Whose Tokens settings (Setup → Coding Agents) apply to this agent's turns: its engine's.
+    var tokenSettingsID: String {
+        (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram)?.rawValue ?? agent.id
+    }
+
     /// The role's instructions, for the program that acts for it.
     var engineRole: String? {
         guard engineProgram != nil else { return nil }
@@ -118,7 +123,7 @@ extension AgentSession {
                 }
                 // The last turn came near the budget without being stopped at it: this one may well be.
                 if let note = Self.nearBudgetNote(last: index > 0 && turns[index - 1].agentID == self.agent.id ? turns[index - 1].usage : nil, stopped: lastExternalFinish == "budget",
-                                                  budget: ProviderSettings.turnBudget) {
+                                                  budget: ProviderSettings.turnBudget(for: tokenSettingsID)) {
                     record(.text(note + "\n\n"), in: index)
                 }
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
@@ -187,7 +192,7 @@ extension AgentSession {
         // total brings only what that didn't count.
         let meterCounted = MeterTally()
         // Held only for the turn: the meter stops at its end.
-        let budget = ProviderSettings.turnBudget
+        let budget = ProviderSettings.turnBudget(for: tokenSettingsID)
         // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
         // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
         let overBudget = { @MainActor [self] (spent: TokenUsage) in
@@ -208,7 +213,7 @@ extension AgentSession {
             guard budget > 0, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
             meterCounted.stopped = true
             let limit = "\(budget / 1_000_000)M"
-            record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.") + "\n"), in: index)
+            record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Setup → Coding Agents → Tokens). Write “go on” to continue in the same session.") + "\n"), in: index)
             Task {
                 guard !meterCounted.ended else { return }
                 try? await session.cancel()
@@ -306,14 +311,14 @@ extension AgentSession {
     static func nearBudgetNote(last: TokenUsage?, stopped: Bool, budget: Int) -> String? {
         guard budget > 0, !stopped, let last, last.input + last.output >= budget / 5 * 4 else { return nil }
         let took = shortTokens(last.input + last.output), limit = shortTokens(budget)
-        return String(localized: "The last turn took \(took) of the turn’s budget of \(limit) tokens: this one may stop at it (Agents → Providers → Keys & Subscriptions).")
+        return String(localized: "The last turn took \(took) of the turn’s budget of \(limit) tokens: this one may stop at it (Setup → Coding Agents → Tokens).")
     }
 
     /// The size of the Claude Code session's conversation when its last turn finished, if it is over the setting's
     /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was. Read where the
     /// program runs: this Mac, an SSH host, a sandbox.
     private func largeFinishedSession() async -> Int? {
-        let limit = ProviderSettings.freshSessionAbove
+        let limit = ProviderSettings.freshSession(for: tokenSettingsID)
         guard limit > 0, lastExternalFinish == "end_turn", acpResume == nil, claudeResume == nil,
               (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
               let place = place(), let id = keptSession else { return nil }

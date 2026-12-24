@@ -61,7 +61,7 @@ struct ExternalAgentsSection: View {
 }
 
 /// A command-line agent: its handle, and its log-in for sandboxes, kept by sbx and handed to the sandbox's
-/// requests by its proxy — the key never enters a sandbox.
+/// requests by its proxy — the key never enters a sandbox. Every engine gets this same card.
 private struct CLIAgentCard: View {
     let agent: CLIAgent
     @State private var key = ""
@@ -76,111 +76,64 @@ private struct CLIAgentCard: View {
     @State private var signsOut = false
     /// The sign-in running in a terminal inside AI Studio.
     @State private var signInTerminal: TerminalSession?
+    /// Cards fold away; the one that needs a sign-in opens by itself.
+    @State private var expanded = false
+    @State private var showsBalance = false
+    @State private var limits: AgentLimitsModel
+    @AppStorage private var macCheck: String
+
+    init(agent: CLIAgent) {
+        self.agent = agent
+        _limits = State(initialValue: AgentLimitsModel(agent: agent))
+        _macCheck = AppStorage(wrappedValue: "", AgentMacRow.checkKey(agent.rawValue))
+    }
+
+    private var sandboxStatus: AgentPlaceStatus {
+        guard agent.service != nil else {
+            return .note(agent == .opencode ? String(localized: "Uses the provider keys of other agents") : String(localized: "Signs in inside its sandbox"))
+        }
+        switch loggedIn {
+        case true?: return .signedIn
+        case false?: return .signedOut
+        case nil: return .checking
+        }
+    }
+
+    private var summary: AgentSummary {
+        var works: [String] = [], needs: [String] = []
+        if agent.service != nil {
+            if loggedIn == true { works.append(String(localized: "Sandbox")) } else if loggedIn == false { needs.append(String(localized: "Sandbox")) }
+        }
+        if macCheck == "ok" { works.append(String(localized: "Mac")) } else if macCheck == "needs" { needs.append(String(localized: "Mac")) }
+        if !needs.isEmpty {
+            return .text(String(localized: "Needs sign-in: \(needs.joined(separator: ", "))"), works: false)
+        }
+        if !works.isEmpty { return .text(String(localized: "Works: \(works.joined(separator: ", "))"), works: true) }
+        return agent.service != nil && loggedIn == nil ? .text(String(localized: "Checking…"), works: false) : .none
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                AgentAvatar(agentID: agent.rawValue, size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "@\(agent.rawValue)").font(.headline)
-                    Text(verbatim: agent.name).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
+        AgentCardShell(agentID: agent.rawValue, title: "@\(agent.rawValue)", subtitle: agent.name, summary: summary, expanded: $expanded) {
+            AgentBalanceButton(model: limits, shown: $showsBalance)
+        } content: {
+            sandboxSection
+            macSection
+            AgentSection {
+                AgentTokensSection(agentID: agent.rawValue, exact: agent == .claude || agent == .codex, canStartFresh: agent == .claude)
             }
-            placeRow(symbol: "shippingbox", title: "In Docker Sandboxes",
-                     caption: agent.service == nil
-                         ? (agent == .opencode
-                            ? "Projects run in a Docker Sandbox. It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code's or Codex's card."
-                            : "Projects run in a Docker Sandbox. It logs in inside its sandbox: the first time, open a terminal in it (Sandboxes) and run kiro-cli login.")
-                         : "Projects run in a Docker Sandbox. sbx keeps the login and hands it to the sandbox's requests; it never enters the sandbox.") {
-                if agent.service != nil {
-                    switch loggedIn {
-                    case true?: Label("Logged in", systemImage: "checkmark.circle.fill").foregroundStyle(StudioColor.success)
-                    case false?: Label("Not logged in", systemImage: "exclamationmark.circle").foregroundStyle(StudioColor.waiting)
-                    case nil: ProgressView().controlSize(.small)
-                    }
-                }
-            } actions: {
-                if agent.service != nil, loggedIn == false, !usesKey {
-                    signInButton.buttonStyle(.glassProminent)
-                    if agent.service == "openai" || agent.service == "anthropic" {
-                        Button("Use an API Key") { usesKey = true }
-                    }
-                } else if agent.service != nil, loggedIn == true, !usesKey {
-                    Menu("Change") {
-                        signInButton
-                        Button("Use an API Key") { usesKey = true }
-                        Divider()
-                        Button("Sign Out", role: .destructive) { signsOut = true }
-                    }
-                    .fixedSize()
-                    .disabled(working)
-                }
-            }
-            if usesKey {
-                HStack(spacing: 8) {
-                    SecureField(text: $key, prompt: keyPrompt) { Text(verbatim: agent.service ?? "") }
-                        .labelsHidden()
-                        .onSubmit { Task { await save() } }
-                    Button("Save Key") { Task { await save() } }.disabled(key.isEmpty || working)
-                    Button("Cancel") { usesKey = false; key = "" }
-                }
-                .font(.callout)
-                .padding(.leading, 34)
-            }
-            if awaitsToken, signInTerminal == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Paste the token “claude setup-token” printed. It stays with sbx and never enters a sandbox.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    HStack {
-                        SecureField(text: $token, prompt: Text(verbatim: "sk-ant-oat01-…")) { Text("Token") }
-                            .onSubmit { Task { await saveToken() } }
-                        Button("Save Token") { Task { await saveToken() } }.disabled(token.isEmpty || working)
-                        Button("Cancel") {
-                            awaitsToken = false
-                            Task { await DockerSandboxes.removeClaudeLogin() }
-                        }
-                    }
-                }
-                .font(.callout)
-            }
-            if let failure {
-                Text(verbatim: failure).font(.caption).foregroundStyle(StudioColor.failure).textSelection(.enabled).lineLimit(4)
-            }
-            if let adapter = ExternalAgents.shared.adapter(for: agent) {
-                Divider()
-                placeRow(symbol: "laptopcomputer", title: "On this Mac and SSH hosts",
-                         caption: "Other projects. It runs through \(adapter.name) \(adapter.version), installed where the project is when a task first goes to it, and uses its own login there.") {
-                    EmptyView()
+            AgentSection {
+                AgentPlaceRow(symbol: "gauge.with.needle", title: "Account",
+                              caption: "Plan, usage windows and when they reset. Read from this Mac’s login, only when asked.") {
+                    AgentStatusView(status: .note(accountNote))
                 } actions: {
-                    EmptyView()
+                    Button("Balance…") { showsBalance = true }
                 }
-                ExternalAgentDetails(agent: adapter, keyNote: loginNote)
-                    .padding(.leading, 34)
-            } else {
-                Divider()
-                placeRow(symbol: "laptopcomputer", title: "On this Mac and SSH hosts",
-                         caption: "Adapter unavailable. Open Add Agent to refresh the ACP catalog.") {
-                    EmptyView()
-                } actions: { EmptyView() }
-            }
-            if agent == .claude {
-                Divider()
-                placeRow(symbol: "gauge.with.dots.needle.33percent", title: "Tokens",
-                         caption: "A long conversation goes on in a new session, and a turn stops at its limit; where it is summed up is set for every agent on Default Model.") {
-                    EmptyView()
-                } actions: {
-                    EmptyView()
-                }
-                VStack(spacing: 8) { CompactWindowRow() }
-                    .font(.callout)
-                    .padding(.leading, 34)
             }
         }
-        .padding(16)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .task { loggedIn = await isLoggedIn() }
+        .task {
+            loggedIn = await isLoggedIn()
+            if loggedIn == false || macCheck == "needs" { expanded = true }
+        }
         .sheet(item: $signInTerminal) { session in
             SignInTerminalSheet(session: session, service: agent.service ?? "") { found in
                 // The Claude token, read off the screen as it is printed: kept by sbx, no pasting.
@@ -204,49 +157,94 @@ private struct CLIAgentCard: View {
         }
     }
 
-    /// One place the agent works: what it is, what it means for this agent, its state and what to do.
-    private func placeRow(symbol: String, title: LocalizedStringKey, caption: LocalizedStringKey,
-                          @ViewBuilder status: () -> some View, @ViewBuilder actions: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol).foregroundStyle(StudioColor.accent).frame(width: 24).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.callout.weight(.semibold))
-                status().font(.caption)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { actions() }.fixedSize()
-                    VStack(alignment: .leading, spacing: 6) { actions() }
-                }.font(.callout)
-                Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
+    private var accountNote: String {
+        if let found = limits.limits {
+            return found.plan ?? String(localized: "Read \(found.fetchedAt.formatted(date: .omitted, time: .shortened))")
         }
+        return String(localized: "Not read yet")
     }
 
-    private var loginNote: LocalizedStringKey {
+    // MARK: Docker Sandbox
+
+    private var sandboxCaption: LocalizedStringKey {
         switch agent {
-        case .claude: "Optional: without a key it uses your Claude login on that machine."
-        case .codex: "Optional: without a key it uses your ChatGPT login on that machine."
-        case .opencode, .kiro, .cursor: "Optional: without a key it logs in its own way."
+        case .opencode: "It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code’s or Codex’s card."
+        case .kiro: "It logs in inside its sandbox: open a terminal in it (Sandboxes) and run kiro-cli login."
+        default: "sbx keeps the login and hands it to the sandbox’s requests; it never enters the sandbox."
         }
     }
 
-    private var keyPrompt: Text {
-        switch agent.service {
-        case "openai": Text("OpenAI API key")
-        case "anthropic": Text("Anthropic API key")
-        default: Text("Cursor API key")
-        }
-    }
-
-    private var signInButton: some View {
-        Group {
-            switch agent.service {
-            case "openai": Button("Sign In with ChatGPT") { Task { await signIn() } }
-            case "anthropic": Button("Sign In with Claude…") { Task { await startClaudeLogin() } }
-            default: Button("Enter a Key…") { usesKey = true }
+    @ViewBuilder private var sandboxSection: some View {
+        AgentPlaceRow(symbol: "shippingbox", title: "Docker Sandbox", caption: sandboxCaption) {
+            AgentStatusView(status: sandboxStatus)
+        } actions: {
+            if agent.service != nil, !usesKey {
+                if loggedIn == false {
+                    Button("Sign In") { signInAction() }.buttonStyle(.glassProminent).disabled(working)
+                    Button("Use API Key…") { usesKey = true }
+                } else if loggedIn == true {
+                    Menu("Manage") {
+                        if agent.service != "cursor" { Button("Sign In Again") { signInAction() } }
+                        Button("Use API Key…") { usesKey = true }
+                        Divider()
+                        Button("Sign Out", role: .destructive) { signsOut = true }
+                    }
+                    .fixedSize()
+                    .disabled(working)
+                }
             }
         }
-        .disabled(working)
+        if usesKey, agent.service != nil {
+            AgentKeyField(prompt: "\(agent.name) API key", destination: "Kept by sbx on this Mac; it never enters the sandbox.",
+                          key: $key, disabled: working, save: { Task { await save() } }, cancel: { usesKey = false; key = "" })
+        }
+        if awaitsToken, signInTerminal == nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Paste the token “claude setup-token” printed. It stays with sbx and never enters a sandbox.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    SecureField(text: $token, prompt: Text(verbatim: "sk-ant-oat01-…")) { Text("Token") }
+                        .labelsHidden()
+                        .onSubmit { Task { await saveToken() } }
+                    Button("Save") { Task { await saveToken() } }.disabled(token.isEmpty || working)
+                    Button("Cancel") {
+                        awaitsToken = false
+                        Task { await DockerSandboxes.removeClaudeLogin() }
+                    }
+                }
+            }
+            .font(.caption)
+            .controlSize(.small)
+            .padding(.leading, AgentRowMetrics.inset)
+        }
+        AgentFailureLine(text: failure)
+    }
+
+    // MARK: This Mac
+
+    @ViewBuilder private var macSection: some View {
+        AgentSection {
+            if let adapter = ExternalAgents.shared.adapter(for: agent) {
+                AgentMacRow(agent: adapter, checkID: agent.rawValue, title: "This Mac and SSH",
+                            caption: "Other projects. It runs through \(adapter.name) \(adapter.version), installed where the project is when a task first goes to it, and uses its own login there.")
+            } else {
+                AgentPlaceRow(symbol: "laptopcomputer", title: "This Mac and SSH",
+                              caption: "Open Add Agent to refresh the ACP catalog.") {
+                    AgentStatusView(status: .note(String(localized: "Adapter unavailable")))
+                } actions: {
+                    EmptyView()
+                }
+            }
+        }
+    }
+
+    private func signInAction() {
+        switch agent.service {
+        case "openai": Task { await signIn() }
+        case "anthropic": Task { await startClaudeLogin() }
+        default: usesKey = true
+        }
     }
 
     private func save() async {
@@ -345,99 +343,146 @@ private struct CLIAgentCard: View {
 /// An added agent: its handle, and how it logs in.
 private struct ExternalAgentCard: View {
     let agent: ExternalAgent
+    @State private var expanded = false
+    @AppStorage private var macCheck: String
+
+    init(agent: ExternalAgent) {
+        self.agent = agent
+        _macCheck = AppStorage(wrappedValue: "", AgentMacRow.checkKey(agent.id))
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                AgentAvatar(agentID: ExternalAgents.handle(agent), size: 30)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(verbatim: "@\(ExternalAgents.handle(agent))").font(.headline)
-                    Text(verbatim: "\(agent.name) \(agent.version)").font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Menu {
-                    Button("Remove", role: .destructive) { ExternalAgents.shared.remove(agent) }
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+        AgentCardShell(agentID: ExternalAgents.handle(agent), title: "@\(ExternalAgents.handle(agent))", subtitle: "\(agent.name) \(agent.version)",
+                       summary: macCheck == "ok" ? .text(String(localized: "Works: Mac"), works: true)
+                           : macCheck == "needs" ? .text(String(localized: "Needs sign-in: Mac"), works: false) : .none,
+                       expanded: $expanded) {
+            Menu {
+                Button("Remove", role: .destructive) { ExternalAgents.shared.remove(agent) }
+            } label: {
+                Image(systemName: "ellipsis")
             }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+        } content: {
             Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            ExternalAgentDetails(agent: agent)
+            AgentSection {
+                AgentMacRow(agent: agent, checkID: agent.id, title: "This Mac", caption: nil)
+            }
         }
-        .padding(16)
-        .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-/// An ACP agent's API key, and a check that starts it here and shows how it logs in.
-private struct ExternalAgentDetails: View {
+/// The login on this Mac and SSH hosts, in the rows and words of the sandbox's: an API key, a check that starts the
+/// agent here, and the ways it offers to log in. The result of the last check is kept, so a card doesn't start unchecked.
+private struct AgentMacRow: View {
     let agent: ExternalAgent
-    /// What the key is for, under its field.
-    var keyNote: LocalizedStringKey = "Optional: without a key it logs in its own way."
+    /// What the last check's result is kept under.
+    let checkID: String
+    let title: LocalizedStringKey
+    let caption: LocalizedStringKey?
     @State private var key = ""
     @State private var showsKey = false
     @State private var checking = false
-    @State private var status: String?
+    @State private var progress: String?
     @State private var failure: String?
     @State private var methods: [AgentAuthMethod] = []
     @State private var session: ExternalAgentSession?
     @State private var codex: CodexAppServerSession?
+    @AppStorage private var stored: String
+
+    static func checkKey(_ id: String) -> String { "agentMacCheck.\(id)" }
+
+    init(agent: ExternalAgent, checkID: String, title: LocalizedStringKey, caption: LocalizedStringKey?) {
+        self.agent = agent
+        self.checkID = checkID
+        self.title = title
+        self.caption = caption
+        _stored = AppStorage(wrappedValue: "", Self.checkKey(checkID))
+    }
+
+    private var status: AgentPlaceStatus {
+        if checking { return .checking }
+        if let failure { return .failed(failure) }
+        switch stored {
+        case "ok": return .signedIn
+        case "needs": return .signedOut
+        default: return .notChecked
+        }
+    }
+
+    /// Where an engine offers a login before a check has listed its methods.
+    private var signInMethods: [AgentAuthMethod] {
+        if !methods.isEmpty { return methods }
+        if agent.id == AgentCatalog.codex.id {
+            return [AgentAuthMethod(id: "chatgpt", name: String(localized: "ChatGPT"), description: String(localized: "Sign in with ChatGPT in Terminal"), type: "terminal", args: ["login"])]
+        }
+        if checkID == CLIAgent.kiro.rawValue {
+            return [AgentAuthMethod(id: "kiro-login", name: "Kiro", description: String(localized: "Sign in with kiro-cli login in Terminal"), type: "terminal", args: ["login"])]
+        }
+        return []
+    }
+
+    private var keyAvailable: Bool { agent.apiKeyVariable != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                if checking {
-                    ProgressView().controlSize(.small)
-                    Text(verbatim: status ?? "").foregroundStyle(.secondary).lineLimit(1)
-                } else if let failure {
-                    Label { Text(verbatim: failure).textSelection(.enabled).lineLimit(6) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure) }
-                } else if let status {
-                    Label { Text(verbatim: status) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success) }
-                } else {
-                    Text("Not checked on this Mac yet").foregroundStyle(.secondary)
-                }
-                Spacer()
-                if agent.apiKeyVariable != nil {
-                    Button(keySaved ? "API Key Saved…" : "API Key…") { showsKey.toggle() }
-                        .buttonStyle(.borderless)
-                }
-                Button("Check") { Task { await check() } }
-                    .disabled(checking)
-                    .help("Install and start it on this Mac, and see whether it is logged in")
+        VStack(alignment: .leading, spacing: 8) {
+            AgentPlaceRow(symbol: "laptopcomputer", title: title, caption: caption) {
+                AgentStatusView(status: status)
+            } actions: {
+                actions
             }
-            .font(.caption)
-            if showsKey, let variable = agent.apiKeyVariable {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        // Outside a Form a field shows no label of its own: the variable it fills is named before it.
-                        Text(verbatim: variable).font(.code()).foregroundStyle(.secondary)
-                        SecureField(text: $key, prompt: Text(keySaved ? "Saved in the keychain" : "Key")) {
-                            Text(verbatim: variable)
-                        }
-                        .labelsHidden()
-                        .onSubmit { save() }
-                        Button("Save") { save() }.disabled(key.isEmpty)
-                    }
-                    Text(keyNote).font(.caption).foregroundStyle(.secondary)
-                }
-                .font(.callout)
+            if checking, let progress {
+                Text(verbatim: progress).font(.caption).foregroundStyle(.secondary).lineLimit(1).padding(.leading, AgentRowMetrics.inset)
             }
-            if !methods.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Log in:").font(.caption).foregroundStyle(.secondary)
-                    ForEach(methods) { method in
-                        Button(method.name) { Task { await logIn(method) } }
-                            .controlSize(.small)
-                            .help(Text(verbatim: method.description ?? ""))
-                    }
-                }
+            if showsKey, keyAvailable {
+                AgentKeyField(prompt: "\(agent.name) API key",
+                              destination: keySaved ? "Stored in the Keychain; a key is saved. Without one it uses its own login on that machine."
+                                  : "Stored in the Keychain. Optional: without one it uses its own login on that machine.",
+                              key: $key, save: save, cancel: { showsKey = false; key = "" })
             }
+            AgentFailureLine(text: failure)
         }
         .onDisappear {
             if let session { Task { await session.close() } }
             if let codex { Task { await codex.close() } }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        if checking {
+            EmptyView()
+        } else if stored == "ok" {
+            Menu("Manage") {
+                Button("Check Again") { Task { await check() } }
+                if !signInMethods.isEmpty {
+                    Menu("Sign In Again") { ForEach(signInMethods) { method in Button(method.name) { Task { await logIn(method) } } } }
+                }
+                Button("Use API Key…") { showsKey = true }.disabled(!keyAvailable)
+            }
+            .fixedSize()
+        } else if stored == "needs" {
+            signInControl
+            Button("Use API Key…") { showsKey = true }
+                .disabled(!keyAvailable)
+                .help(keyAvailable ? "" : "This agent takes no API key.")
+        } else {
+            Button("Check") { Task { await check() } }
+                .help("Install and start it on this Mac, and see whether it is signed in")
+            Button("Use API Key…") { showsKey = true }
+                .disabled(!keyAvailable)
+                .help(keyAvailable ? "" : "This agent takes no API key.")
+        }
+    }
+
+    @ViewBuilder private var signInControl: some View {
+        let list = signInMethods
+        if list.count > 1 {
+            Menu("Sign In") { ForEach(list) { method in Button(method.name) { Task { await logIn(method) } } } }
+                .fixedSize()
+        } else if let only = list.first {
+            Button("Sign In") { Task { await logIn(only) } }.buttonStyle(.glassProminent)
+        } else {
+            Button("Check") { Task { await check() } }
         }
     }
 
@@ -464,38 +509,29 @@ private struct ExternalAgentDetails: View {
             return
         }
         do {
-            let started = try await ExternalAgents.shared.start(agent, on: LocalHost(), in: NSHomeDirectory(), progress: { status = $0 }) { _ in nil }
+            let started = try await ExternalAgents.shared.start(agent, on: LocalHost(), in: NSHomeDirectory(), progress: { progress = $0 }) { _ in nil }
             session = started
             methods = await started.authMethods
-            let info = await started.agentInfo ?? agent.name
-            status = methods.isEmpty
-                ? String(localized: "\(info) runs on this Mac.")
-                : String(localized: "\(info) runs on this Mac. Log in if it asks:")
+            stored = methods.isEmpty ? "ok" : "needs"
         } catch {
             failure = error.localizedDescription
-            status = nil
         }
     }
 
     /// Codex here through its app-server: whether it is logged in, and the ways to log in when it isn't.
     private func checkCodex() async {
         do {
-            let started = try await ExternalAgents.shared.startCodex(on: LocalHost(), in: NSHomeDirectory(), progress: { status = $0 }) { _ in nil }
+            let started = try await ExternalAgents.shared.startCodex(on: LocalHost(), in: NSHomeDirectory(), progress: { progress = $0 }) { _ in nil }
             codex = started
-            let info = await started.version.map { $0.split(separator: " ").first.map(String.init) ?? $0 } ?? agent.name
             if try await started.isLoggedIn() {
                 methods = []
-                status = String(localized: "\(info) runs on this Mac and is logged in.")
+                stored = "ok"
             } else {
-                methods = [AgentAuthMethod(id: "chatgpt", name: String(localized: "ChatGPT"), description: String(localized: "Sign in with ChatGPT in Terminal"), type: "terminal", args: ["login"])]
-                if ExternalAgents.shared.codexKey != nil {
-                    methods.append(AgentAuthMethod(id: "apiKey", name: String(localized: "The Key Above"), description: String(localized: "Log Codex in with the OpenAI key saved here"), type: "agent", args: []))
-                }
-                status = String(localized: "\(info) runs on this Mac. Log in:")
+                methods = []
+                stored = "needs"
             }
         } catch {
             failure = error.localizedDescription
-            status = nil
         }
     }
 
@@ -506,18 +542,21 @@ private struct ExternalAgentDetails: View {
             return
         }
         if method.type == "terminal" {
+            if method.id == "kiro-login" {
+                openLoginScript(agentID: agent.id, line: AgentConfiguration.launch("kiro-cli", agent: "kiro", arguments: method.args))
+                return
+            }
             guard let command = agent.command(platform: AgentCatalog.platform(uname: "Darwin \(Self.machine)") ?? "") else { return }
-            let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
-            let line = AgentConfiguration.launch(command, agent: agent.id, arguments: method.args)
-            try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-            NSWorkspace.shared.open(script)
+            openLoginScript(agentID: agent.id, line: AgentConfiguration.launch(command, agent: agent.id, arguments: method.args))
             return
         }
-        guard let session else { return }
+        guard let session else {
+            await check()
+            return
+        }
         do {
             try await session.authenticate(method.id)
-            status = String(localized: "Logged in.")
+            stored = "ok"
             failure = nil
         } catch {
             failure = error.localizedDescription
@@ -526,26 +565,11 @@ private struct ExternalAgentDetails: View {
 
     private func logInCodex(_ method: AgentAuthMethod) async {
         do {
-            if method.type == "terminal" {
-                let program = try await ExternalAgents.shared.codexProgram(on: LocalHost(), in: NSHomeDirectory())
-                openInTerminal(AgentConfiguration.launch(program, agent: agent.id, arguments: method.args))
-                return
-            }
-            guard let codex, let key = ExternalAgents.shared.codexKey else { return }
-            try await codex.logIn(apiKey: key)
-            methods = []
-            status = String(localized: "Logged in.")
-            failure = nil
+            let program = try await ExternalAgents.shared.codexProgram(on: LocalHost(), in: NSHomeDirectory())
+            openLoginScript(agentID: agent.id, line: AgentConfiguration.launch(program, agent: agent.id, arguments: method.args))
         } catch {
             failure = error.localizedDescription
         }
-    }
-
-    private func openInTerminal(_ line: String) {
-        let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agent.id).command")
-        try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        NSWorkspace.shared.open(script)
     }
 
     private static var machine: String {
@@ -555,6 +579,14 @@ private struct ExternalAgentDetails: View {
         "x86_64"
         #endif
     }
+}
+
+/// A login that runs in Terminal: a script with the agent's command, opened.
+private func openLoginScript(agentID: String, line: String) {
+    let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agentID).command")
+    try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
+    try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+    NSWorkspace.shared.open(script)
 }
 
 /// The ACP Registry's agents, to add.

@@ -76,50 +76,6 @@ private struct ProvidersPart: View {
     }
 }
 
-/// How agents on Claude Code keep their turns bounded: on Claude Code's card under Coding Agents, since they are the
-/// agent's and not the subscription's (the check of 2026-12-15). Where the conversation is summed up is set for every
-/// agent, Claude Code's too, on Providers.
-struct CompactWindowRow: View {
-    @AppStorage(ProviderSettings.freshSessionKey) private var freshSession = ProviderSettings.defaultFreshSession
-    @AppStorage(ProviderSettings.turnBudgetKey) private var turnBudget = ProviderSettings.defaultTurnBudget
-
-    var body: some View {
-        HStack {
-            Text("New session for a turn after").fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Picker("New session for a turn after", selection: $freshSession) {
-                Text(verbatim: "80K").tag(80_000)
-                Text(verbatim: "120K").tag(120_000)
-                Text(verbatim: "200K").tag(200_000)
-                Text("Never").tag(0)
-                if ![0, 80_000, 120_000, 200_000].contains(freshSession) {
-                    Text(verbatim: freshSession.formatted()).tag(freshSession)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 140)
-            .help("When a turn finished with the conversation above this, the agent's next turn starts a new session with the task's history instead of reading the whole conversation again at every step. A stopped turn goes on in its session.")
-        }
-        HStack {
-            Text("Stop a turn at").fixedSize(horizontal: false, vertical: true)
-            Spacer()
-            Picker("Stop a turn at", selection: $turnBudget) {
-                Text(verbatim: "3M").tag(3_000_000)
-                Text(verbatim: "5M").tag(5_000_000)
-                Text(verbatim: "10M").tag(10_000_000)
-                Text(verbatim: "20M").tag(20_000_000)
-                Text("No limit").tag(0)
-                if ![0, 3_000_000, 5_000_000, 10_000_000, 20_000_000].contains(turnBudget) {
-                    Text(verbatim: turnBudget.formatted()).tag(turnBudget)
-                }
-            }
-            .labelsHidden()
-            .frame(width: 140)
-            .help("Tokens a Claude Code turn may spend, the prompt cache's included, before it stops; “go on” continues it in the same session.")
-        }
-    }
-}
-
 /// What runs on this Mac — the engines AI Studio installs, local servers — and the way to Local Models,
 /// where models are found and downloaded.
 private struct OnThisMacForm: View {

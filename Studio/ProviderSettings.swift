@@ -259,17 +259,29 @@ enum ProviderSettings {
     /// A Claude Code session whose conversation ended a turn above this many tokens isn't taken up again for the
     /// next one: a new session starts with the task's history in its first message. Going on, every step of the
     /// next turn read the whole of it again — review fixes began at 100K (the user, 2026-12-14). 0 always goes on.
-    static let freshSessionKey = "claude.freshSessionAbove"
+    /// Each coding agent has its own: `freshSession.<agent>` and `turnBudget.<agent>`. The global values of before
+    /// (`claude.freshSessionAbove`, `claude.turnBudget`) belong to Claude Code and are copied to its keys once.
+    static let legacyFreshSessionKey = "claude.freshSessionAbove"
+    static let legacyTurnBudgetKey = "claude.turnBudget"
     static let defaultFreshSession = 120_000
-    static var freshSessionAbove: Int {
-        UserDefaults.standard.object(forKey: freshSessionKey) as? Int ?? defaultFreshSession
-    }
-    /// The tokens a Claude Code turn may spend before it is stopped, to go on when asked; 0 for no limit. Turns
-    /// of 10–20M went by unnoticed (the user, 2026-12-14).
-    static let turnBudgetKey = "claude.turnBudget"
     static let defaultTurnBudget = 10_000_000
-    static var turnBudget: Int {
-        UserDefaults.standard.object(forKey: turnBudgetKey) as? Int ?? defaultTurnBudget
+    static func freshSessionKey(for agentID: String) -> String { "freshSession.\(agentID)" }
+    static func turnBudgetKey(for agentID: String) -> String { "turnBudget.\(agentID)" }
+
+    /// Copies the old global values into Claude Code's keys, once; the other agents stay at their defaults.
+    static func migrateTokenSettings(_ defaults: UserDefaults = .standard) {
+        for (legacy, key) in [(legacyFreshSessionKey, freshSessionKey(for: "claude")), (legacyTurnBudgetKey, turnBudgetKey(for: "claude"))] {
+            if defaults.object(forKey: key) == nil, let old = defaults.object(forKey: legacy) as? Int { defaults.set(old, forKey: key) }
+        }
+    }
+
+    static func freshSession(for agentID: String) -> Int {
+        migrateTokenSettings()
+        return UserDefaults.standard.object(forKey: freshSessionKey(for: agentID)) as? Int ?? defaultFreshSession
+    }
+    static func turnBudget(for agentID: String) -> Int {
+        migrateTokenSettings()
+        return UserDefaults.standard.object(forKey: turnBudgetKey(for: agentID)) as? Int ?? defaultTurnBudget
     }
     static func contextKey(for provider: ProviderKind) -> String { "context.\(provider.rawValue)" }
 
