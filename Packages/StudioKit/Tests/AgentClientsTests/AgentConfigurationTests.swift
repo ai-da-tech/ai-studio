@@ -30,6 +30,37 @@ struct AgentConfigurationTests {
         #expect(first != second && first.hasPrefix(home.path + "/.ai-studio/profiles/"))
     }
 
+    @Test func otherAgentsFindTheSavedLoginAndGitSettings() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "agent's home \(UUID())")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let files = ["opencode": ".local/share/opencode/auth.json", "cursor": ".config/cursor/auth.json", "git": ".gitconfig", "ssh": ".ssh/config"]
+        for path in files.values {
+            let url = home.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(path.utf8).write(to: url)
+        }
+        // Kiro's folder is made at the first start, then login written later into the real one shows in the profile.
+        let probe = #"sh -c 'cat "$HOME/.local/share/opencode/auth.json" "$HOME/.config/cursor/auth.json" "$HOME/.gitconfig" "$HOME/.ssh/config"; echo; ls -d "$HOME/Library/Application Support/kiro-cli" "$HOME/.local/share/kiro-cli" 2>/dev/null; true'"#
+        let result = try await ProcessRunner.run("/bin/sh", ["-c", "exec " + AgentConfiguration.launch(probe, agent: "kiro")],
+                                                 environment: ["HOME": home.path], timeout: .seconds(10))
+        #expect(result.status == 0)
+        for path in files.values { #expect(result.output.contains(path)) }
+        #expect(result.output.contains("kiro-cli"))
+        let profile = home.appending(path: ".ai-studio/profiles/" + "kiro".utf8.map { String(format: "%02x", $0) }.joined())
+        let linked = try FileManager.default.destinationOfSymbolicLink(atPath: profile.appending(path: ".gitconfig").path)
+        #expect(linked == home.appending(path: ".gitconfig").path)
+    }
+
+    @Test func loginHintFollowsWhatTheAgentReports() {
+        let terminal = AgentAuthMethod(id: "login", name: "Login", description: nil, type: "terminal", args: ["login", "--social"])
+        let own = AgentAuthMethod(id: "key", name: "API key", description: nil, type: "agent", args: [])
+        #expect(AgentAuthMethod.loginHint(program: "kiro-cli", methods: [terminal]).contains("`kiro-cli login --social`"))
+        #expect(AgentAuthMethod.loginHint(program: "kiro-cli", methods: [terminal, own]).contains("API key"))
+        #expect(AgentAuthMethod.loginHint(program: "kiro-cli", methods: []).contains("`kiro-cli login`"))
+        #expect(ACPConnection.RemoteError(code: -32603, message: "Please log in first").needsAuthentication)
+        #expect(!ACPConnection.RemoteError(code: -32603, message: "Rate limited").needsAuthentication)
+    }
+
     @Test func claudeIgnoresPersonalSettingsWithoutABridge() {
         let command = ClaudeCodeSession.command(skipPermissions: false)
         #expect(command.contains("--setting-sources ''"))

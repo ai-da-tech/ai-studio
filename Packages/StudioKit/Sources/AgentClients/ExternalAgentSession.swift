@@ -51,6 +51,16 @@ public struct AgentAuthMethod: Sendable, Equatable, Identifiable {
         self.type = type
         self.args = args
     }
+
+    /// How to log in, in the agent's own words: the terminal methods it reported as the command to run, the others as
+    /// something AI Studio does for it. Without any, `program login`.
+    public static func loginHint(program: String, methods: [AgentAuthMethod]) -> String {
+        let commands = methods.filter { $0.type == "terminal" }.map { ([program] + $0.args).joined(separator: " ") }
+        var parts = commands.isEmpty ? [] : ["run " + commands.map { "`\($0)`" }.joined(separator: " or ") + " where the project runs"]
+        let own = methods.filter { $0.type != "terminal" }.map(\.name)
+        if !own.isEmpty { parts.append("log in with " + own.joined(separator: " or ") + " in Agents") }
+        return parts.isEmpty ? "run `\(program) login` where the project runs" : parts.joined(separator: ", or ")
+    }
 }
 
 /// What the user is asked when the agent wants to do something, and the options it gives.
@@ -92,6 +102,10 @@ public actor ExternalAgentSession {
     public private(set) var authMethods: [AgentAuthMethod] = []
     public private(set) var agentInfo: String?
     private let connection: ACPConnection
+    /// The end of what the program wrote to its standard error: why it refused, where it says.
+    private var errorTail = ""
+    /// The command that starts it, as the login hint names it; the lowercased name until told.
+    public var program: String?
     private let host: any ProjectHost
     private let folder: String
     /// The session the agent works in; kept by the client to continue it after the process is closed.
@@ -173,6 +187,9 @@ public actor ExternalAgentSession {
             return try await self.answer(method, params)
         }
         Task { [connection] in
+            for await text in connection.diagnostics { self.noteError(text) }
+        }
+        Task { [connection] in
             for await notification in connection.notifications {
                 if notification.method == "session/update" { self.received(notification.params["update"] ?? .null) }
                 self.countHandled()
@@ -202,6 +219,28 @@ public actor ExternalAgentSession {
                 type: item["type"]?.stringValue ?? "agent", args: item["args"]?.arrayValue?.compactMap(\.stringValue) ?? []
             )
         }
+    }
+
+    public func setProgram(_ program: String) { self.program = program }
+
+    private func noteError(_ text: String) {
+        errorTail = String((errorTail + text).suffix(2_000))
+    }
+
+    /// What the program has written to its standard error lately, trimmed; empty when nothing.
+    public func standardError() -> String {
+        errorTail.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Why a call failed, with the program's own words: a login the agent asks for says how to log in, and what it wrote to
+    /// its standard error follows.
+    public func explained(_ error: any Error) -> String {
+        var text = error.localizedDescription
+        if let remote = error as? ACPConnection.RemoteError, remote.needsAuthentication {
+            text += " — log in: " + AgentAuthMethod.loginHint(program: program ?? name.lowercased(), methods: authMethods) + "."
+        }
+        let written = standardError()
+        return written.isEmpty ? text : text + "\n" + written
     }
 
     /// Logs in with one of the agent's own methods (not a terminal one).
@@ -311,7 +350,7 @@ public actor ExternalAgentSession {
                 finishUpdates(result["stopReason"]?.stringValue ?? "end_turn")
             } catch {
                 guard answered(turn) else { return }
-                updates?.yield(.message("\n\(error.localizedDescription)"))
+                updates?.yield(.message("\n" + explained(error)))
                 guard openPrompts[turn] == nil else { return }
                 finishUpdates("error")
             }

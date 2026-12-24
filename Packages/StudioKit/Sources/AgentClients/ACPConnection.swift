@@ -16,8 +16,14 @@ public actor ACPConnection {
         public let code: Int
         public let message: String
         public var errorDescription: String? { message }
-        /// -32000: the agent wants the client to authenticate first.
-        public var needsAuthentication: Bool { code == -32000 }
+        /// -32000, or words that say so: the agent wants the client to authenticate first. Agents differ in the code
+        /// they use (Kiro answers with others), so the message counts too.
+        public var needsAuthentication: Bool {
+            if code == -32000 { return true }
+            let text = message.lowercased()
+            return ["log in", "login", "logged in", "sign in", "signed in", "authenticat", "unauthorized", "not authorized", "credentials"]
+                .contains { text.contains($0) }
+        }
     }
 
     /// Answers a request from the agent; a thrown `RemoteError` goes back as is, any other error as -32603.
