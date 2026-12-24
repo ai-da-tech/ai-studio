@@ -193,6 +193,18 @@ public struct SourceItem: Hashable, Sendable {
     }
 }
 
+/// A task a sync took away, with what its worktree was.
+public struct CancelledTask: Sendable, Equatable {
+    public let id: UUID
+    public let branch: String?
+    public let folders: [String: String]
+    public init(id: UUID, branch: String? = nil, folders: [String: String] = [:]) {
+        self.id = id
+        self.branch = branch
+        self.folders = folders
+    }
+}
+
 /// What a sync changed.
 public struct SourceSyncResult: Sendable, Equatable {
     /// File names from the issue list, keyed by tracker reference for the subsequent download pass.
@@ -207,6 +219,9 @@ public struct SourceSyncResult: Sendable, Equatable {
     public var reopened = 0
     /// Tasks whose items were cancelled in their tracker, taken away.
     public var cancelled = 0
+    /// The tasks taken away with them (subtasks too): their worktrees are still on disk, for the caller to remove
+    /// once the transaction is over.
+    public var cancelledTasks: [CancelledTask] = []
     /// Tracker comments brought into tasks' histories.
     public var comments = 0
     /// The tasks that got them, with how many each: the user is shown something happened there.

@@ -1228,6 +1228,20 @@ extension TaskWorkspace {
                     sourceErrors[source.id] = nil
                     // A task closed in its tracker closed the ones under it here.
                     closedWithGoal(result.closedSubtasks)
+                    // Tasks cancelled there are gone from the database; their worktrees are removed here, as for a deleted task.
+                    if !result.cancelledTasks.isEmpty {
+                        let host = ProjectHosts.host(for: project)
+                        let homes = MacBuildCopy.homes(for: project)
+                        for gone in result.cancelledTasks {
+                            TaskAttachments.removeAll(of: gone.id)
+                            if let branch = gone.branch {
+                                for (folder, worktree) in gone.folders {
+                                    await TaskWorktrees.remove(worktree, of: folder, branch: branch, on: host)
+                                }
+                            }
+                            for home in homes { await MacBuildCopy.remove(task: "\(gone.id)", from: home) }
+                        }
+                    }
                     // New comments mark their tasks, unless open now; a source read the first time brings its
                     // items' old comments, which are nothing new.
                     if !isFirst {

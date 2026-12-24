@@ -22,11 +22,18 @@ public enum AgentConfiguration {
     /// one has it (the login and git's and ssh's settings, not the agents' own config): OpenCode's, Cursor's and Kiro's
     /// saved logins, `.gitconfig` and `.ssh`. A login the agent's program writes into the profile stays there, so a
     /// login done in a terminal, which writes to the real home, is the one it finds. Kiro's folders are made first, so
-    /// a login done after the first start still lands where the link goes.
+    /// a login done after the first start still lands where the link goes. A real Kiro folder an earlier run left in the
+    /// profile is moved aside (or becomes the real home's, when that has none) so the link can be made.
     static let linkLogins = #"""
     link() { [ -e "$HOME/$1" ] || return 0; [ -e "$profile/$1" ] || [ -L "$profile/$1" ] && return 0; mkdir -p "$(dirname "$profile/$1")" && ln -s "$HOME/$1" "$profile/$1" 2>/dev/null; return 0; }
     for item in .gitconfig .ssh .config/git .local/share/opencode/auth.json .config/cursor/auth.json; do link "$item"; done
     case "$(uname -s)" in Darwin) kiro="Library/Application Support/kiro-cli";; *) kiro=".local/share/kiro-cli";; esac
+    if [ -d "$profile/$kiro" ] && [ ! -L "$profile/$kiro" ]; then
+      # A real folder from earlier runs: kept (moved aside, never deleted) so the link can take its place; with no
+      # folder in the real home yet, it becomes the real one.
+      if [ -e "$HOME/$kiro" ]; then mv "$profile/$kiro" "$profile/$kiro.old.$(date +%s).$$" 2>/dev/null
+      else mkdir -p "$(dirname "$HOME/$kiro")" 2>/dev/null && mv "$profile/$kiro" "$HOME/$kiro" 2>/dev/null; fi
+    fi
     mkdir -p "$HOME/$kiro" 2>/dev/null; link "$kiro"
     """#
 

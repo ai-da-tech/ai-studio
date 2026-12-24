@@ -550,9 +550,15 @@ extension AgentSession {
         do {
             let tools = await studioTools(on: place.host)
             try await begin(session, tools: tools)
-        } catch let error as ACPConnection.RemoteError where error.needsAuthentication {
+        } catch {
+            if error is CancellationError { await session.close(); throw error }
+            // The ways to log in are the agent's own, from what it reported; its standard error says why it refused.
+            let detail = await session.explained(error)
             await session.close()
-            throw HostFailure(String(localized: "\(agent.name) needs you to log in: open Agents, choose Check on its card and log in, or give it an API key."))
+            if let remote = error as? ACPConnection.RemoteError, remote.needsAuthentication {
+                throw HostFailure(String(localized: "\(agent.name) needs you to log in: \(detail)"))
+            }
+            throw error
         }
         await adopt(session)
         external = session

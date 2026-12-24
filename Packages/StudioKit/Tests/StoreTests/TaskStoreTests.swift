@@ -569,3 +569,23 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(result.cancelled == 1)
     #expect(try tasks.tasks(in: owner.id).map(\.title).sorted() == ["B", "busy"])
 }
+
+/// The worktrees of a task cancelled in its tracker, and of its subtasks, are handed back for removal from disk.
+@Test func aCancelledItemReportsItsWorktrees() throws {
+    let database = try StudioDatabase()
+    let owner = try project(in: database)
+    let source = TaskSourceConfig(kind: .linear(team: "ENG"))
+    let tasks = database.tasks
+    func item(_ key: String, cancelled: Bool = false) -> SourceItem {
+        SourceItem(reference: key, title: key, details: "", url: "", isOpen: !cancelled, isCancelled: cancelled)
+    }
+    let a = try #require(try tasks.sync([item("A")], from: source, in: owner.id).created.first)
+    let child = try tasks.add(ProjectTask(projectID: owner.id, title: "child", parentID: a.id))
+    try tasks.append(TaskEntry(taskID: a.id, kind: .worktree(branch: "task/a", folders: ["/repo": "/repo-wt/a"])))
+    try tasks.append(TaskEntry(taskID: child.id, kind: .worktree(branch: "task/c", folders: ["/repo": "/repo-wt/c"])))
+
+    let result = try tasks.sync([item("A", cancelled: true)], from: source, in: owner.id)
+    #expect(Set(result.cancelledTasks.map(\.id)) == [a.id, child.id])
+    #expect(result.cancelledTasks.first { $0.id == a.id }?.folders == ["/repo": "/repo-wt/a"])
+    #expect(result.cancelledTasks.first { $0.id == child.id }?.branch == "task/c")
+}

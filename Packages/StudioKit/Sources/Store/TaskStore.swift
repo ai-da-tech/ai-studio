@@ -593,6 +593,10 @@ public struct TaskStore: Sendable {
                     // leaves first, so ON DELETE SET NULL never promotes one onto the board. One an agent is
                     // working on now (or a subtask of it) stays until it stops, as done.
                     for gone in subtree.reversed() {
+                        let own = try Self.entries(of: gone.id)
+                            .filter(sql: "json_type(CAST(kind AS TEXT), '$.worktree') = 'object'")
+                            .fetchAll(db).worktree
+                        result.cancelledTasks.append(CancelledTask(id: gone.id, branch: own?.branch, folders: own?.folders ?? [:]))
                         try TaskEntry.filter(Column("taskID") == gone.id).deleteAll(db)
                         _ = try gone.delete(db)
                     }

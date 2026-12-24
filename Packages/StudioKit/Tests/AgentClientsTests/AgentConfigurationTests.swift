@@ -51,6 +51,31 @@ struct AgentConfigurationTests {
         #expect(linked == home.appending(path: ".gitconfig").path)
     }
 
+    @Test func kiroFolderFromEarlierRunsIsMovedNotDeleted() async throws {
+        let fm = FileManager.default
+        let id = "kiro".utf8.map { String(format: "%02x", $0) }.joined()
+        let kiro = "Library/Application Support/kiro-cli"
+        for realHasOne in [false, true] {
+            let home = fm.temporaryDirectory.appending(path: "kiro home \(UUID())")
+            defer { try? fm.removeItem(at: home) }
+            let profile = home.appending(path: ".ai-studio/profiles/" + id)
+            try fm.createDirectory(at: profile.appending(path: kiro), withIntermediateDirectories: true)
+            try Data("old".utf8).write(to: profile.appending(path: kiro + "/data.db"))
+            if realHasOne {
+                try fm.createDirectory(at: home.appending(path: kiro), withIntermediateDirectories: true)
+                try Data("real".utf8).write(to: home.appending(path: kiro + "/data.db"))
+            }
+            let result = try await ProcessRunner.run("/bin/sh", ["-c", "exec " + AgentConfiguration.launch("true", agent: "kiro")],
+                                                     environment: ["HOME": home.path], timeout: .seconds(10))
+            #expect(result.status == 0)
+            #expect((try? fm.destinationOfSymbolicLink(atPath: profile.appending(path: kiro).path)) == home.appending(path: kiro).path)
+            let real = try String(contentsOf: home.appending(path: kiro + "/data.db"), encoding: .utf8)
+            #expect(real == (realHasOne ? "real" : "old"))
+            let aside = try fm.contentsOfDirectory(atPath: profile.appending(path: "Library/Application Support").path).filter { $0.hasPrefix("kiro-cli.old.") }
+            #expect(aside.count == (realHasOne ? 1 : 0))
+        }
+    }
+
     @Test func loginHintFollowsWhatTheAgentReports() {
         let terminal = AgentAuthMethod(id: "login", name: "Login", description: nil, type: "terminal", args: ["login", "--social"])
         let own = AgentAuthMethod(id: "key", name: "API key", description: nil, type: "agent", args: [])
