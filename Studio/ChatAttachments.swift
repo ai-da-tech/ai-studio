@@ -50,8 +50,8 @@ struct FileThumbnail: View {
                 }
                 let file = file
                 let made = await Task.detached(priority: .userInitiated) { Thumbnails.make(file, pixels: pixels) }.value
-                if let made {
-                    Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString)
+                if let made, !Task.isCancelled {
+                    Thumbnails.cache.setObject(made, forKey: "\(pixels) \(file.path)" as NSString, cost: pixels * pixels * 4)
                     image = made
                 }
             }
@@ -60,7 +60,12 @@ struct FileThumbnail: View {
 
 /// Small pictures of attached images, made with ImageIO without decoding the whole picture.
 enum Thumbnails {
-    nonisolated(unsafe) static let cache = NSCache<NSString, NSImage>()
+    nonisolated(unsafe) static let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 256
+        cache.totalCostLimit = 24 * 1024 * 1024
+        return cache
+    }()
 
     nonisolated static func make(_ file: URL, pixels: Int) -> NSImage? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }

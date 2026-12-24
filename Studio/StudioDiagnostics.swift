@@ -20,6 +20,7 @@ struct DiagnosticsSection: View {
     @State private var report = ""
     @State private var longest = 0
     @State private var stalls = 0
+    @State private var delays: [Int] = []
     @State private var copied = false
     @State private var generation = 0
 
@@ -56,12 +57,15 @@ struct DiagnosticsSection: View {
             defer { meter.stop() }
             longest = 0
             stalls = 0
+            delays.removeAll(keepingCapacity: true)
             var tick = 0
             while !Task.isCancelled {
                 let start = ProcessInfo.processInfo.systemUptime
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                 let delay = max(0, Int((ProcessInfo.processInfo.systemUptime - start) * 1000) - 100)
                 longest = max(longest, delay)
+                if delays.count >= 300 { delays.removeFirst() }
+                delays.append(delay)
                 if delay >= 100 { stalls += 1 }
                 if tick % 10 == 0 {
                     report = snapshot()
@@ -99,6 +103,7 @@ struct DiagnosticsSection: View {
         return [
             "\(String(localized: "Memory usage"))  \(memory) MiB",
             "\(String(localized: "Main thread delay")) (max)  \(longest) ms",
+            "\(String(localized: "Main thread delay")) (p95)  \(delays.isEmpty ? 0 : delays.sorted()[(delays.count - 1) * 95 / 100]) ms",
             "\(String(localized: "Delays over 100 ms"))  \(stalls)",
             "\(String(localized: "Task sessions"))  \(active.count)",
             "\(String(localized: "Pending approvals"))  \(waiting)",

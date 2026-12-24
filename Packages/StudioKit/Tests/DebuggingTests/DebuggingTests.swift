@@ -6,6 +6,23 @@ import Foundation
 import Testing
 
 @Suite struct LaunchJSONTests {
+    @Test func silentAdapterTimesOut() async throws {
+        let (events, sink) = AsyncStream.makeStream(of: RunEvent.self)
+        defer { sink.finish() }
+        await #expect(throws: DAPError.self) {
+            _ = try await DebugSession.startupOutput(events, timeout: .milliseconds(20)) { _ in false }
+        }
+    }
+
+    @Test func splitReadinessMarker() async throws {
+        let (events, sink) = AsyncStream.makeStream(of: RunEvent.self)
+        defer { sink.finish() }
+        sink.yield(.output("rea"))
+        sink.yield(.output("dy"))
+        let text = try await DebugSession.startupOutput(events, timeout: .seconds(2)) { $0.contains("ready") }
+        #expect(text == "ready")
+    }
+
     /// t.project's configurations, cut down.
     let launch = """
     {

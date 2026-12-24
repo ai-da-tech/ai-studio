@@ -613,6 +613,7 @@ final class ProjectLanguages {
         let closing = tails.values.flatMap { $0.values }
         tails.removeAll()
         let running = servers.values
+        for task in running { task.cancel() }
         servers = [:]
         retried.removeAll()
         status.removeAll()

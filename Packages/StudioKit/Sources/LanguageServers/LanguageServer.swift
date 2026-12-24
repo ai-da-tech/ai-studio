@@ -317,14 +317,18 @@ public actor LanguageServer {
             let npmRoot = found.flatMap { $0.status == 0 ? $0.output.trimmingCharacters(in: .whitespacesAndNewlines) : nil } ?? ""
             spec.initializationOptions = Self.replacing(options, "${npmRoot}", with: npmRoot)
         }
-        let channel = try ProcessChannel(host.launch("sh -c " + quote(spec.launchScript), in: root))
+        try Task.checkCancellation()
+        let channel = try ProcessChannel(host.launch("sh -c " + quote(spec.launchScript), in: root), label: "LSP · " + spec.id)
         let server = LanguageServer(spec: spec, root: root, connection: LSPConnection(channel: channel))
         // What the server says on standard error, kept for when it doesn't start.
         Task { [weak server] in
             for await text in channel.diagnostics { await server?.remember(text) }
         }
         do {
-            try await server.initialize()
+            try await withTaskCancellationHandler {
+                try await server.initialize()
+                try Task.checkCancellation()
+            } onCancel: { channel.close() }
         } catch {
             try? await Task.sleep(for: .milliseconds(200))
             let said = await server.log.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -888,7 +892,15 @@ public actor LanguageServer {
         pendingPush.removeAll()
     }
 
+    private var stopping: Task<Void, Never>?
     public func stop() async {
+        if let stopping { await stopping.value; return }
+        let task = Task { await self.shutdownServer() }
+        stopping = task
+        await task.value
+    }
+
+    private func shutdownServer() async {
         cancelPendingPushes()
         documents.removeAll()
         for pull in pulls.values { pull.cancel() }

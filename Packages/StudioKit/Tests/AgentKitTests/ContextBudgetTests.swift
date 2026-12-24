@@ -2,6 +2,16 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ContextBudgetTests {
+    @Test func longHistoryOnlyMeasuresTheNextPage() {
+        let turns = Array(repeating: 16_000, count: 10_000)
+        var measured = 0
+        let size = ChatHistoryPage.count(turns.dropLast(12)) { measured += 1; return $0 }
+        #expect(size == 1)
+        #expect(measured == 2)
+        #expect(turns.suffix(12).reduce(0, +) == 192_000)
+        #expect(turns.suffix(size).reduce(0, +) == 16_000)
+    }
+
     @Test func instructionCacheTracksScopeAndExactBytes() {
         var cache = InstructionCache()
         #expect(cache.assemble(["role", nil, "rules"]) == "role\n\nrules")

@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Timed out waiting for debugger startup.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Истекло время ожидания запуска отладчика."}}}},
+    "Live process monitoring": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Мониторинг процессов"}}}},
+    "Polling keeps the sandbox running.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Пока идёт опрос, песочница остаётся запущенной."}}}},
+    "Process monitoring paused": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Мониторинг процессов приостановлен"}}}},
     "Check MCP tools first": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сначала проверять инструменты MCP"}}}},
     "All agents check permitted project tools before using a browser or another method. Checking the catalog does not start services.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Все агенты сначала ищут подходящий инструмент проекта среди разрешённых. Если он есть, используют его перед браузером или другим способом. Просмотр каталога не запускает сервисы."}}}},
     "Usage and limits": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Расход и лимиты"}}}},

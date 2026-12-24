@@ -13,6 +13,8 @@ public enum RunEvent: Sendable, Equatable {
 /// A command started on a project's host whose output streams while it runs, such as a server or a build —
 /// unlike `ProjectHost.run`, which waits for the end. Stopping it stops what it started too.
 public final class RunningCommand: Sendable {
+    public let id = UUID()
+    private let stopping = Mutex(false)
     /// `Process` is not `Sendable`; the box is only read and signalled from here.
     private final class ProcessBox: @unchecked Sendable {
         let process = Process()
@@ -56,7 +58,8 @@ public final class RunningCommand: Sendable {
                 }
             }
         }
-        process.terminationHandler = { finished in
+        process.terminationHandler = { [id] finished in
+            ChannelRegistry.remove(id)
             pipe.fileHandleForReading.readabilityHandler = nil
             decoder.withLock { state in
                 let rest = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
@@ -68,6 +71,8 @@ public final class RunningCommand: Sendable {
         }
         do {
             try process.run()
+            ChannelRegistry.register(self, process: process, label: URL(filePath: executable).lastPathComponent)
+            if !process.isRunning { ChannelRegistry.remove(id) }
         } catch {
             process.terminationHandler = nil
             pipe.fileHandleForReading.readabilityHandler = nil
@@ -93,7 +98,10 @@ public final class RunningCommand: Sendable {
     /// its process group; over SSH and in a sandbox, ending the connection's terminal hangs the remote side up.
     public func stop() {
         let process = box.process
-        guard process.isRunning else { return }
+        guard process.isRunning, stopping.withLock({ value in
+            defer { value = true }
+            return !value
+        }) else { return }
         if let remoteStop { Task { await remoteStop() } }
         let pid = process.processIdentifier
         // `Process` starts the child in a process group of its own.

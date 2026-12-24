@@ -3,6 +3,23 @@ import Testing
 @testable import Environments
 
 struct ProcessChannelTests {
+    @Test func repeatedStopIsScopedToOneChannel() async throws {
+        let launch = ProcessLaunch(executable: "/bin/cat", arguments: [])
+        let other = try ProcessChannel(launch)
+        defer { other.close() }
+        for _ in 0..<10 {
+            let channel = try ProcessChannel(launch, label: "test")
+            let row = try #require(ChannelRegistry.snapshot().first { $0.id == channel.id })
+            #expect(row.label == "test")
+            ChannelRegistry.stop(channel.id)
+            channel.close()
+            for _ in 0..<100 where ProcessTree.isAlive(row.pid) { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(!ProcessTree.isAlive(row.pid))
+            #expect(!ChannelRegistry.snapshot().contains { $0.id == channel.id })
+            try other.send(Data("ok\n".utf8))
+        }
+    }
+
     /// Closing a program ends what it started too, even what ignores SIGTERM: a debug adapter's `flutter run`
     /// and the dart servers under it outlived it before.
     @Test func closeEndsTheWholeTree() async throws {

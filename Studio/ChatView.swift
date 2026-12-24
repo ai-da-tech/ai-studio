@@ -829,11 +829,12 @@ extension ChatView where History == EmptyView {
 struct EarlierTurns: View {
     let count: Int
     @Binding var limit: Int
+    var pageSize = 12
 
     var body: some View {
         if count > limit {
-            Button { limit += 12 } label: {
-                Label("Show \(min(count - limit, 12)) Earlier of \(count - limit)", systemImage: "chevron.up")
+            Button { limit = min(count, limit + pageSize) } label: {
+                Label("Show \(min(count - limit, pageSize)) Earlier of \(count - limit)", systemImage: "chevron.up")
             }
             .buttonStyle(.link)
             .font(.callout)
@@ -860,16 +861,18 @@ private struct SessionTurns: View {
         // Keep the newest turn outside the page budget even when it finishes.
         // Otherwise a long answer can evict the paragraph being read above it.
         let pinned = min(session.firstActiveTurn ?? turns.count, max(0, turns.count - 1))
-        let recent = ChatHistoryPage.count(turns.prefix(pinned)) { turn in
+        let recent = ChatHistoryPage.count(turns.prefix(showsFinished ? pinned : 0)) { turn in
             turn.question.utf8.count + turn.transcript.text.utf8.count + turn.transcript.steps.count * 80
         }
         let visible = max(limit, recent + turns.count - pinned)
-        let start = max(0, turns.count - visible)
+        let start = showsFinished ? max(0, turns.count - visible) : (session.firstActiveTurn ?? turns.count)
         if showsFinished, start > 0 {
             EarlierTurns(count: turns.count, limit: Binding(get: { visible }, set: {
                 limit = $0
                 session.historyLimit = $0
-            }))
+            }), pageSize: ChatHistoryPage.count(turns.prefix(start)) { turn in
+                turn.question.utf8.count + turn.transcript.text.utf8.count + turn.transcript.steps.count * 80
+            })
         }
         ForEach(turns[start...].enumerated(), id: \.element.id) { offset, turn in
             if showsFinished || !turn.transcript.isFinished && turn.errorMessage == nil {

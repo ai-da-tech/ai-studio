@@ -68,6 +68,31 @@ public struct DebugBreakpoint: Hashable, Sendable {
 /// One debugging session: the adapter started or reached on the project's host, the program launched or joined
 /// with the breakpoints set, then stepping and inspecting while it is stopped.
 public actor DebugSession {
+    /// Race the deadline against the stream itself. A silent adapter never emits a next event.
+    static func startupOutput(_ events: AsyncStream<RunEvent>, timeout: Duration,
+                              ready: @escaping @Sendable (String) -> Bool) async throws -> String {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            group.addTask {
+                var log = ""
+                for await event in events {
+                    try Task.checkCancellation()
+                    guard case .output(let chunk) = event else { break }
+                    log += chunk
+                    if log.utf8.count > 131_072 { log = String(log.suffix(65_536)) }
+                    if ready(log) { break }
+                }
+                try Task.checkCancellation()
+                return log
+            }
+            group.addTask {
+                try await Task.sleep(for: timeout)
+                throw DAPError(String(localized: "Timed out waiting for debugger startup."))
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? ""
+        }
+    }
+
     public let configuration: DebugConfiguration
     /// The adapter's events — `stopped`, `continued`, `output`, `terminated`, `exited`… — and, as `output`
     /// events of category `console`, what AI Studio and the adapter process say about the session.
@@ -182,23 +207,16 @@ public actor DebugSession {
             try Task.checkCancellation()
             switch start {
             case .stdio(let command):
-                opened = try ProcessChannel(host.launch(command, in: configuration.folder))
+                opened = try ProcessChannel(host.launch(command, in: configuration.folder), label: "DAP · " + configuration.type)
             case .server(let command):
                 let running = host.start(command, in: configuration.folder)
                 server = running
-                var port: Int?
-                var iterator = running.events.makeAsyncIterator()
-                let deadline = ContinuousClock.now + .seconds(60)
-                while port == nil, ContinuousClock.now < deadline, let event = await iterator.next() {
-                    switch event {
-                    case .output(let text):
-                        serverLog += text
-                        port = DebugAdapters.listeningPort(in: serverLog)
-                    case .exited, .failed:
-                        throw DAPError(serverLog.isEmpty ? String(localized: "The debug adapter stopped at once.") : serverLog)
-                    }
+                serverLog += try await startupOutput(running.events, timeout: .seconds(60)) {
+                    DebugAdapters.listeningPort(in: $0) != nil
                 }
-                guard let port else { running.stop(); throw DAPError(String(localized: "The debug adapter didn’t say where it listens.\n\(serverLog)")) }
+                guard let port = DebugAdapters.listeningPort(in: serverLog) else {
+                    throw DAPError(String(localized: "The debug adapter didn’t say where it listens.\n\(serverLog)"))
+                }
                 opened = try await connect(to: "127.0.0.1", port: port, on: host)
                 reconnect = { try await connect(to: "127.0.0.1", port: port, on: host) }
             case .connect(let address, let port):
@@ -221,21 +239,8 @@ public actor DebugSession {
             if let command = configuration.background {
                 let running = host.start(command, in: configuration.folder)
                 background = running
-                var said = ""
-                var ready = false
-                var iterator = running.events.makeAsyncIterator()
-                let deadline = ContinuousClock.now + .seconds(900)
-                waiting: while ContinuousClock.now < deadline, let event = await iterator.next() {
-                    switch event {
-                    case .output(let text):
-                        said += text
-                        if said.contains("@ai-studio:ready") { ready = true; break waiting }
-                    case .exited, .failed:
-                        break waiting
-                    }
-                }
-                guard ready else {
-                    running.stop()
+                let said = try await startupOutput(running.events, timeout: .seconds(900)) { $0.contains("@ai-studio:ready") }
+                guard said.contains("@ai-studio:ready") else {
                     throw DAPError(String(localized: "The program to debug ended before the debugger could join it:") + "\n" + String(said.suffix(6000)))
                 }
                 configuration = configuration.filled(fromPrepared: said)

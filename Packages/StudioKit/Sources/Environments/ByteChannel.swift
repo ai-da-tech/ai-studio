@@ -26,7 +26,8 @@ public final class ProcessChannel: ByteChannel {
     public let diagnostics: AsyncStream<String>
     private let box = Box()
 
-    public init(_ launch: ProcessLaunch) throws {
+    public let id = UUID()
+    public init(_ launch: ProcessLaunch, label: String? = nil) throws {
         let (incoming, sink) = AsyncStream.makeStream(of: Data.self)
         let (diagnostics, errors) = AsyncStream.makeStream(of: String.self)
         self.incoming = incoming
@@ -49,7 +50,8 @@ public final class ProcessChannel: ByteChannel {
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil; errors.finish() } else { errors.yield(String(decoding: data, as: UTF8.self)) }
         }
-        process.terminationHandler = { _ in
+        process.terminationHandler = { [id] _ in
+            ChannelRegistry.remove(id)
             // Readers end on their own at end of file; this covers a program whose children keep the pipes.
             Task {
                 try? await Task.sleep(for: .milliseconds(300))
@@ -58,6 +60,8 @@ public final class ProcessChannel: ByteChannel {
             }
         }
         try process.run()
+        ChannelRegistry.register(self, process: process, label: label ?? URL(filePath: launch.executable).lastPathComponent)
+        if !process.isRunning { ChannelRegistry.remove(id) }
     }
 
     public func send(_ data: Data) throws {
@@ -71,14 +75,18 @@ public final class ProcessChannel: ByteChannel {
     /// servers and the browser under it would otherwise outlive it, running and holding memory. They are asked to
     /// end first, as Flutter cleans up on SIGTERM, and killed if they are still there a few seconds later.
     public func close() {
-        box.closed.withLock { closed in
-            guard !closed else { return }
+        let first = box.closed.withLock { closed in
+            guard !closed else { return false }
             closed = true
-            try? box.input.fileHandleForWriting.close()
+            return true
         }
-        let process = box.process
-        ProcessTree.end(process)
+        guard first else { return }
+        // Take the tree before EOF can detach the children from their parent.
+        ProcessTree.end(box.process)
+        try? box.input.fileHandleForWriting.close()
     }
+
+    deinit { close() }
 }
 
 /// The processes a program started, and theirs.
@@ -86,15 +94,15 @@ public enum ProcessTree {
     /// Ends the program and everything it started: SIGTERM to them all, then SIGKILL to what is left a few seconds
     /// later. `dart devtools` starts a tooling daemon of its own, which a plain `terminate()` leaves running.
     public static func end(_ process: Process) {
-        guard process.isRunning else { return }
+        guard process.isRunning, let stamp = identity(process.processIdentifier) else { return }
         let tree = descendants(of: process.processIdentifier).compactMap { pid in
             identity(pid).map { (pid, $0) }
         }
-        process.terminate()
+        if process.isRunning, identity(process.processIdentifier) == stamp { process.terminate() }
         for (pid, stamp) in tree where identity(pid) == stamp { kill(pid, SIGTERM) }
         Task.detached {
             try? await Task.sleep(for: .seconds(3))
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            if process.isRunning, identity(process.processIdentifier) == stamp { kill(process.processIdentifier, SIGKILL) }
             for (pid, stamp) in tree where identity(pid) == stamp { kill(pid, SIGKILL) }
         }
     }

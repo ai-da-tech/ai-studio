@@ -370,7 +370,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate()
     }
 
+    private var memoryPressure: DispatchSourceMemoryPressure?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        pressure.setEventHandler {
+            Thumbnails.cache.removeAllObjects()
+        }
+        pressure.activate()
+        memoryPressure = pressure
         MainLoopDiagnostics.install()
         Task.detached(priority: .utility) { _ = SimulatorTools.isAvailable }
         UNUserNotificationCenter.current().delegate = NotificationRouter.shared

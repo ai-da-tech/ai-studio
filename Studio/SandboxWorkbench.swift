@@ -65,7 +65,7 @@ final class SandboxActivityMonitor {
         let name = sandbox
         do {
             let now = try await SandboxActivity.read(name)
-            guard name == sandbox else { return }
+            guard !Task.isCancelled, name == sandbox else { return }
             apply(now)
             error = nil
         } catch is CancellationError {
@@ -131,17 +131,31 @@ struct SandboxWorkbench: View {
     let start: () -> Void
     @State private var monitor = SandboxActivityMonitor()
     @State private var watch = SandboxNetworkWatch()
+    @State private var monitoredSandbox: String?
 
     var body: some View {
         if sandbox.isRunning {
             VStack(spacing: 0) {
-                charts
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                HStack {
+                    Toggle("Live process monitoring", isOn: Binding(
+                        get: { monitoredSandbox == sandbox.name },
+                        set: { monitoredSandbox = $0 ? sandbox.name : nil }
+                    )).toggleStyle(.switch)
+                    Text("Polling keeps the sandbox running.").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+                if monitoredSandbox == sandbox.name {
+                    charts.padding(.horizontal, 16).padding(.bottom, 10)
+                }
                 Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 switch tab {
                 case .processes:
-                    SandboxProcessTable(monitor: monitor, tab: $tab, waiting: watch.approvals.count)
+                    if monitoredSandbox == sandbox.name {
+                        SandboxProcessTable(monitor: monitor, tab: $tab, waiting: watch.approvals.count)
+                    } else {
+                        tabPicker.padding(.horizontal, 16)
+                        ContentUnavailableView("Process monitoring paused", systemImage: "pause.circle")
+                    }
                 case .network:
                     VStack(alignment: .leading, spacing: 10) {
                         tabPicker
@@ -153,7 +167,12 @@ struct SandboxWorkbench: View {
                 }
             }
             // Read only while it runs and shows: `sbx exec` would start a stopped one, and keeps it going while read.
-            .task(id: sandbox.name) { await monitor.watch(sandbox.name) }
+            .onDisappear { monitoredSandbox = nil }
+            .onChange(of: sandbox.name) { monitoredSandbox = nil; monitor = SandboxActivityMonitor() }
+            .task(id: monitoredSandbox) {
+                guard monitoredSandbox == sandbox.name else { return }
+                await monitor.watch(sandbox.name)
+            }
             .task(id: sandbox.name) {
                 watch.sandbox = sandbox.name
                 while !Task.isCancelled {

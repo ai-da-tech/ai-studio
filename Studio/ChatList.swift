@@ -265,7 +265,10 @@ private struct KeptChatHistory: View, Equatable {
             turn.prompt.utf8.count + turn.answer.utf8.count + turn.steps.count * 80
         }
         let visible = max(recent, limit)
-        EarlierTurns(count: turns.count, limit: Binding(get: { visible }, set: { limit = $0 }))
+        EarlierTurns(count: turns.count, limit: Binding(get: { visible }, set: { limit = $0 }),
+                     pageSize: ChatHistoryPage.count(turns.dropLast(visible)) { turn in
+                         turn.prompt.utf8.count + turn.answer.utf8.count + turn.steps.count * 80
+                     })
         ForEach(turns.suffix(visible)) { turn in
             KeptTurn(agent: turn.agentID, prompt: turn.prompt, answer: turn.answer, steps: turn.steps, error: turn.error)
         }

@@ -1433,7 +1433,15 @@ private struct TrackerPicture: View {
                     .help("Comes with the tracker’s next sync")
             }
         }
-        .task(id: file) { image = NSImage(contentsOf: file) }
+        .task(id: file) {
+            image = nil
+            let file = file
+            let preview = await Task.detached(priority: .utility) {
+                Thumbnails.make(file, pixels: 960)
+            }.value
+            guard !Task.isCancelled else { return }
+            image = preview
+        }
     }
 }
 
