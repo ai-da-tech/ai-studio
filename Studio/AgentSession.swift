@@ -1055,17 +1055,43 @@ final class AgentSession {
         guard let other = consultants().first(where: { $0.id == handle }) else { throw HostFailure("No agent @\(handle).") }
         let rules = policy(other)
         let (provider, model) = (rules.provider, rules.model)
-        // An agent that is a program over ACP (Cursor, Kiro, OpenCode, …) isn't started for a one-off look; answering for
-        // it with the default provider would pass that model off under its name and bill it there.
-        if let program = ExternalAgents.shared.cliAgent(for: other), Self.reader(for: other, rules: rules) == nil {
-            throw HostFailure("@\(other.id) runs on \(program.name), which can’t answer ask_agent; ask the user to hand the task to it instead, or go on without it.")
-        }
-        if let program = ExternalAgents.shared.agent(for: other) {
-            throw HostFailure("@\(other.id) runs on \(program.name), which can’t answer ask_agent; ask the user to hand the task to it instead, or go on without it.")
-        }
         if rules.isPaid { try await approvePaidCall(to: other, rules: rules, question: question) }
         if let program = Self.reader(for: other, rules: rules) {
             return try await consultReading(program, other: other, question: question)
+        }
+        // A program over ACP (Cursor, Kiro, OpenCode, an added acp: agent) answers in a short-lived read-only session
+        // of its own; answering for it with the default provider would pass that model off under its name.
+        if let program = ExternalAgents.shared.cliAgent(for: other) {
+            return try await consultACP(other: other, question: question, name: program.name, usageKey: "cli:" + program.rawValue,
+                                        place: { try await self.cliPlace(program) { _ in } }) { place, permission in
+                guard let command = program.acpCommand(freely: false) else { throw HostFailure("\(program.name) can’t answer ask_agent.") }
+                let found = try await place.host.run(Self.presence(of: program), in: place.folder, timeout: .seconds(60))
+                guard found.output.contains("yes") else {
+                    throw HostFailure("\(program.name) isn’t on the project’s host, so @\(other.id) can’t answer; go on without it.")
+                }
+                let session = try ExternalAgentSession(name: program.name, launch: place.host.launch(program.found(running: command, isolated: true), in: place.folder),
+                                                       host: place.host, folder: place.folder, permission: permission)
+                await session.setProgram(program.program)
+                do {
+                    try await session.connect()
+                } catch {
+                    // The program started but won't talk: stop it, saying what it wrote.
+                    let detail = await session.explained(error)
+                    await session.close()
+                    if error is CancellationError { throw error }
+                    throw HostFailure(detail)
+                }
+                return session
+            }
+        }
+        if let program = ExternalAgents.shared.agent(for: other) {
+            return try await consultACP(other: other, question: question, name: program.name, usageKey: "acp:" + program.id,
+                                        place: {
+                guard let place = self.place() else { throw HostFailure("External agents work in a project.") }
+                return (place.host, place.folder, false)
+            }) { place, permission in
+                try await ExternalAgents.shared.start(program, on: place.host, in: place.folder, permission: permission)
+            }
         }
         let apiKey = try? provider.keychain.read()
         if provider.needsKey, (apiKey ?? "").isEmpty {
@@ -1154,6 +1180,68 @@ final class AgentSession {
         }
         if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
+        return try await answer(from: session, prompt: prompt, other: other, usageKey: "cli:" + program.rawValue, usageName: program.name)
+    }
+
+    /// `ask_agent` answered by a program over ACP (Cursor, Kiro, OpenCode, an added agent) in a short-lived session of
+    /// its own on the project's host: in its plan or read-only mode where it has one, refusing whatever isn't reading,
+    /// and closed with its process once it has answered. If it can't start, the error says why, with its login hint.
+    func consultACP(
+        other: AgentProfile, question: String, name: String, usageKey: String,
+        place: () async throws -> (host: any ProjectHost, folder: String, freely: Bool),
+        start: ((host: any ProjectHost, folder: String, freely: Bool), @escaping @Sendable (AgentPermissionRequest) async -> String?) async throws -> ExternalAgentSession
+    ) async throws -> String {
+        let where_ = try await place()
+        // Only looking is allowed: reads go through, anything else is refused, in a sandbox too.
+        let session: ExternalAgentSession
+        do {
+            session = try await start(where_) { request in
+                guard ["read", "search", "think"].contains(request.kind ?? "") else { return nil }
+                return (request.options.first { $0.kind == "allow_once" } ?? request.options.first { $0.kind.hasPrefix("allow") })?.id
+            }
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw HostFailure("@\(other.id) runs on \(name), which couldn’t be started for ask_agent: \(error.localizedDescription) Ask the user to hand the task to it instead, or go on without it.")
+        }
+        do {
+            try await session.startSession()
+            if let option = await session.configOptions.first(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
+               let readOnly = Self.readOnlyMode(in: option) {
+                try? await session.setOption(option.id, to: readOnly)
+            }
+        } catch {
+            if error is CancellationError { await session.close(); throw error }
+            let detail = await session.explained(error)
+            let written = await session.standardError()
+            await session.close()
+            var text = "@\(other.id) runs on \(name), which couldn’t answer: \(detail)"
+            if let remote = error as? ACPConnection.RemoteError, remote.needsAuthentication { text = "\(name) needs you to log in: \(detail)" }
+            if !written.isEmpty { text += "\n" + written }
+            throw HostFailure(text + "\nAsk the user to hand the task to it instead, or go on without it.")
+        }
+        var prompt = "You are @\(other.id)"
+        if !other.systemPrompt.isEmpty { prompt += ". " + other.systemPrompt }
+        if let own = roleRules(other.id) { prompt += "\n\n" + own }
+        prompt += "\n\nThe project is in \(where_.folder). Read what you need there; don’t change anything."
+        if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
+        prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
+        return try await answer(from: session, prompt: prompt, other: other, usageKey: usageKey, usageName: name)
+    }
+
+    /// The choice of a mode option that only plans or answers, if the agent has one.
+    static func readOnlyMode(in option: AgentConfigOption) -> String? {
+        for word in ["plan", "ask", "read"] {
+            if let choice = option.choices.first(where: { $0.value.lowercased().contains(word) || $0.name.lowercased().contains(word) }) {
+                return choice.value
+            }
+        }
+        return nil
+    }
+
+    /// Sends `prompt` on `session` and collects what the agent says as the answer, showing its steps under its name;
+    /// the session is closed either way.
+    func answer(from session: any CodingAgentSession, prompt: String, other: AgentProfile, usageKey: String, usageName: String) async throws -> String {
         var said: [String] = []
         var calls: [String: ToolCall] = [:]
         do {
@@ -1178,7 +1266,7 @@ final class AgentSession {
                 case .usage(let usage):
                     runningTurn { $0.usage = $0.usage + usage }
                     // Into the project's spend too: the colleague's program spends the user's subscription.
-                    onUsage(other.id, "cli:" + program.rawValue, program.name, usage, false)
+                    onUsage(other.id, usageKey, usageName, usage, false)
                     if session is CodexAppServerSession { try checkBudget() }
                 default:
                     break
@@ -1189,8 +1277,8 @@ final class AgentSession {
             throw error
         }
         await session.close()
-        let answer = said.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        return answer.isEmpty ? "@\(other.id) gave no answer." : answer
+        let text = said.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "@\(other.id) gave no answer." : text
     }
 
     /// A teammate's steps, as it works on what it was asked, in the turn that asked it: under its name, so the
