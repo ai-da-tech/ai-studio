@@ -1,5 +1,10 @@
 import Foundation
 
+enum MCPPreference {
+    static let key = "PreferProjectMCPTools"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
 /// What Send does with a message written while the agent works, chosen in Settings → Agents at Work; the composer's second
 /// button (⌥⌘↩) does the other of adding it and starting a subtask.
 enum WhileWorking: String, CaseIterable, Identifiable {

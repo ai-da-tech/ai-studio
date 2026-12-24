@@ -31,6 +31,37 @@ public enum ToolLoading {
     """
 
     public static let name = "load_tools"
+
+    /// Discovery uses the catalog already available to this agent. It never calls a server.
+    public static func preference(external: Bool) -> String {
+        let discovery = external
+            ? "Search the available MCP catalog for the relevant capability, including deferred tools."
+            : "Check the provided tools and, if present, load_tools. Load only relevant names."
+        return """
+        Before choosing how to act on each request, check permitted project MCP tools first. \(discovery) \
+        Prefer a matching tool over a browser, shell or other workaround. Use a browser for explicit browser \
+        requests, visual checks, or uncovered work only when allowed. Never probe services for discovery \
+        or bypass permissions, denials or service rules.
+        """
+    }
+
+    /// External sessions keep earlier instructions. Send changes once, including a reset on resume.
+    public static func preferenceUpdate(enabled: Bool, previous: Bool?, resumed: Bool) -> String? {
+        guard previous != enabled else { return nil }
+        if enabled { return preference(external: true) }
+        guard previous == true || resumed else { return nil }
+        return "The general MCP-first preference is now off. All project service rules and permissions still apply."
+    }
+
+    /// Keep a large server discoverable without repeating its schemas or all its names.
+    public static func catalogHint(_ names: [String], preferMCP: Bool) -> String {
+        guard names.count > 12 else { return names.joined(separator: ", ") }
+        let count = "\(names.count) tools, see the tool catalog"
+        guard preferMCP else { return count }
+        let sorted = names.sorted()
+        let samples = [sorted[0], sorted[sorted.count / 2], sorted[sorted.count - 1]]
+        return count + " (examples: " + samples.map { String($0.prefix(64)) }.joined(separator: ", ") + ")"
+    }
     /// Deferrable tools at most this size, in tokens, are all sent as they are.
     static let threshold = 4_000
 

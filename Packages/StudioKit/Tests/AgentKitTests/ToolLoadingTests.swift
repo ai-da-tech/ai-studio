@@ -2,6 +2,48 @@ import Testing
 @testable import AgentKit
 
 @Suite struct ToolLoadingTests {
+    @Test func mcpPreferenceUsesTheCatalogWithoutProbing() {
+        let local = ToolLoading.preference(external: false)
+        let external = ToolLoading.preference(external: true)
+        #expect(local.contains("load_tools"))
+        #expect(!external.contains("load_tools"))
+        #expect(external.contains("deferred tools"))
+        for rule in [local, external] {
+            #expect(rule.contains("project MCP tools first"))
+            #expect(rule.contains("explicit browser requests, visual checks"))
+            #expect(rule.contains("Never probe services"))
+            #expect(rule.contains("denials"))
+        }
+    }
+
+    @Test func preferenceChangesReachExistingSessionsOnlyOnce() {
+        let on = ToolLoading.preference(external: true)
+        #expect(ToolLoading.preferenceUpdate(enabled: true, previous: nil, resumed: false) == on)
+        #expect(ToolLoading.preferenceUpdate(enabled: true, previous: nil, resumed: true) == on)
+        #expect(ToolLoading.preferenceUpdate(enabled: true, previous: true, resumed: true) == nil)
+        #expect(ToolLoading.preferenceUpdate(enabled: false, previous: true, resumed: true)?.contains("now off") == true)
+        #expect(ToolLoading.preferenceUpdate(enabled: false, previous: nil, resumed: true)?.contains("permissions still apply") == true)
+        #expect(ToolLoading.preferenceUpdate(enabled: false, previous: nil, resumed: false) == nil)
+        #expect(ToolLoading.preferenceUpdate(enabled: false, previous: false, resumed: true) == nil)
+        #expect(ToolLoading.preferenceUpdate(enabled: true, previous: false, resumed: true) == on)
+    }
+
+    @Test func largeGitHubCatalogShowsBoundedExamplesFromVisibleTools() {
+        let names = (0..<51).map { "github_get_issue_\($0)" }
+        let hint = ToolLoading.catalogHint(names, preferMCP: true)
+        #expect(hint.contains("51 tools"))
+        #expect(hint.contains("github_get_issue_0"))
+        #expect(hint == ToolLoading.catalogHint(names.reversed(), preferMCP: true))
+        #expect(hint.count < 150)
+        #expect(!ToolLoading.catalogHint(names, preferMCP: false).contains("github_get"))
+        let allowed = names.map { Server($0, size: 600) }
+        let listing = ToolLoading.specs(allowed, conversation: [])
+        #expect(listing.first?.name == "load_tools")
+        #expect(listing.first?.description.contains("github_get_issue_42") == true)
+        #expect(!hint.contains("delete_issue"))
+        #expect(listing.first?.description.contains("delete_issue") == false)
+    }
+
     @Test func serviceInstructionsDoNotRequestStartupChecks() {
         #expect(!ToolLoading.serviceScope.contains("docker_engine_status"))
         #expect(ToolLoading.serviceScope.contains("Never probe"))

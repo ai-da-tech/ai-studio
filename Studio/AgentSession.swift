@@ -583,7 +583,7 @@ final class AgentSession {
 
     /// What an agent's own program is told of its role's skills, when the project sets them.
     func engineSkills() async -> String? {
-        guard setsSkills(agent.id) else { return nil }
+        guard policy(agent).tools != .none, setsSkills(agent.id) else { return nil }
         let book = await skillBook()
         guard let list = book.prompt() else {
             return "As @\(agent.id) in this project you have no skills: don't use your program's own skills."
@@ -600,6 +600,7 @@ final class AgentSession {
         didSet {
             guard (external as AnyObject?) !== (oldValue as AnyObject?) else { return }
             sentServiceScope = false
+            sentMCPPreference = nil
             stopListening()
             stopListening = {}
             if let external { listen(to: external) }
@@ -609,6 +610,7 @@ final class AgentSession {
     /// Whether the external session has had a question yet.
     var externalAsked = false
     var sentServiceScope = false
+    var sentMCPPreference: Bool?
     /// How the external agent's last turn ended (`end_turn`, `cancelled`, `budget`…): only one that finished starts
     /// the next in a new session when its conversation grew large.
     var lastExternalFinish: String?
@@ -725,8 +727,10 @@ final class AgentSession {
         }
         var profile = agent
         ProviderSettings.configure(&profile, provider: provider, model: model, effort: rules.effort)
+        let preferMCP = rules.tools != .none && MCPPreference.enabled
         let sections: [String?] = [profile.systemPrompt, workplace(), roleRules(agent.id),
-                                   rules.tools != .none ? ToolLoading.serviceScope : nil]
+                                   rules.tools != .none ? ToolLoading.serviceScope : nil,
+                                   preferMCP ? ToolLoading.preference(external: false) : nil]
         // Subagents' instructions: the role, the workplace, its rules and the project's AGENTS.md — not the memory
         // notes or the skills list, which a one-job copy doesn't use and pays for on every one of its steps.
         // What changes from turn to turn goes in the message, not the instructions: those stay the same bytes for the
@@ -748,8 +752,6 @@ final class AgentSession {
         if loadedMemory?.agent != agent.id { loadedMemory = (agent.id, memory?.prompt()) }
         let notes = loadedMemory?.notes
         var tools = rules.allowed(baseTools() + extraTools(agent) + (memory?.tools ?? []) + dockerTools)
-        // AI Studio and its tools, with the first message: before the briefing, so the agent reads the task knowing them.
-        if messages.isEmpty, !tools.isEmpty { lead.insert(AgentProductNote.note(tools: tools, external: false), at: 0) }
         if plans {
             // In Plan, the agent shows its plan for approval itself, and carries it out in the same turn once approved.
             let handle = agent.id
@@ -761,8 +763,7 @@ final class AgentSession {
         let gate = RiskPolicy { [weak self] call, spec in
             await self?.decide(call, spec: spec) ?? .deny
         }
-        let asked = lead.isEmpty ? question : (lead + ["The user's message:\n" + question]).joined(separator: "\n\n")
-        let conversation = messages + [MessageAttachments.message(asked, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
+        let history = messages
         var started = turn
         started.engine = ([provider.title, model.isEmpty ? nil : model, rules.effort] as [String?]).compactMap { $0 }.joined(separator: " · ")
         turns.append(started)
@@ -785,6 +786,15 @@ final class AgentSession {
                 tools.removeAll { $0 is MCPTool }
                 tools += rules.allowed(extraTools(agent).filter { $0 is MCPTool })
             }
+            // Build the first-turn inventory only after MCP discovery and the agent's allowlist.
+            if history.isEmpty {
+                let visible = tools.filter { profile.toolNames?.contains($0.spec.name) ?? true }
+                if !visible.isEmpty {
+                    lead.insert(AgentProductNote.note(tools: visible, external: false, preferMCP: preferMCP), at: 0)
+                }
+            }
+            let asked = lead.isEmpty ? question : (lead + ["The user's message:\n" + question]).joined(separator: "\n\n")
+            let conversation = history + [MessageAttachments.message(asked, files: files, sees: provider.seesImages, imageText: TaskAttachments.imageText)]
             let book = tools.isEmpty ? nil : await skillBook()
             profile.systemPrompt = mainInstructions.assemble(sections + [notes, projectInstructions, book?.prompt()])
             let tools = tools + (book?.tools ?? [])
@@ -1021,6 +1031,7 @@ final class AgentSession {
         if let workplace = workplace() { profile.systemPrompt += "\n\n" + workplace }
         if case let text?? = loadedInstructions { profile.systemPrompt += "\n\n" + text }
         if rules.tools != .none { profile.systemPrompt += "\n\n" + ToolLoading.serviceScope }
+        if rules.tools != .none, MCPPreference.enabled { profile.systemPrompt += "\n\n" + ToolLoading.preference(external: false) }
         if let own = roleRules(other.id) { profile.systemPrompt += "\n\n" + own }
         // A condensed context: what the task is and what happened on it, not the whole conversation.
         let questionWithContext = briefing().map {
@@ -1091,6 +1102,10 @@ final class AgentSession {
         if !other.systemPrompt.isEmpty { prompt += ". " + other.systemPrompt }
         if let own = roleRules(other.id) { prompt += "\n\n" + own }
         prompt += "\n\nThe project is in \(place.folder). Read what you need there; don’t change anything."
+        // A one-off reader has no Studio bridge. Never imply it can access the caller's tools.
+        if MCPPreference.enabled, policy(other).tools != .none {
+            prompt += "\n\nCheck only the read-only MCP tools already available in this session first. Prefer a matching tool over browser or shell. Do not start services or bypass permissions."
+        }
         if let briefing = briefing() { prompt += "\n\nThe task, in short:\n" + String(briefing.prefix(4_000)) }
         prompt += "\n\n@\(agent.id) asks you this as a colleague; answer it fully, since your answer is all it gets:\n\n" + question
         var said: [String] = []

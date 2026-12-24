@@ -46,7 +46,9 @@ extension AgentSession {
         var text = "You work as @\(agent.id) in AI Studio."
         if !instructions.isEmpty { text += " Your instructions:\n" + instructions }
         if let own = roleRules(agent.id) { text += "\n\n" + own }
-        if policy(agent).tools == .readOnly { text += "\nYou may only read: don't change files or run commands that change anything. The project's browser is yours all the same: open its pages and HTML files, click and type in them to check how they work." }
+        if policy(agent).tools == .readOnly {
+            text += "\nYou may only read: don't change files or run commands that change anything. For visual or interaction checks, use the project's browser only within these permissions."
+        }
         return text
     }
 
@@ -134,13 +136,20 @@ extension AgentSession {
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
-                let product = bridgeToken == nil || externalAsked ? nil : AgentProductNote.note(tools: bridgedTools(), external: true)
+                let preferMCP = MCPPreference.enabled
+                let product = bridgeToken == nil || externalAsked ? nil : AgentProductNote.note(tools: bridgedTools(), external: true, preferMCP: preferMCP)
                 let map = externalAsked ? nil : await projectMap()
                 try Task.checkCancellation()
                 var opening = externalAsked ? [] : [engineRole, product, skillsNote, briefing(), map].compactMap { $0 }
                 if !sentServiceScope, bridgeToken != nil {
                     if externalAsked { opening.append(ToolLoading.serviceScope) }
                     sentServiceScope = true
+                }
+                if bridgeToken != nil, policy(agent).tools != .none {
+                    if let update = ToolLoading.preferenceUpdate(enabled: preferMCP, previous: sentMCPPreference, resumed: externalAsked) {
+                        opening.append(update)
+                    }
+                    sentMCPPreference = preferMCP
                 }
                 if let note = modeNote(presentsPlan: bridgeToken != nil) { opening.append(note) }
                 externalAsked = true

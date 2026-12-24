@@ -153,6 +153,22 @@ private let profile = AgentProfile(id: "test", displayName: "Test", systemPrompt
     #expect(backend.recorded[0].tools.map(\.name) == ["echo"])
 }
 
+@Test func restrictedMCPDiscoveryDoesNotExposeHiddenTools() async throws {
+    let backend = ScriptedBackend([reply("OK")])
+    var reader = profile
+    reader.toolNames = ["github_read"]
+    reader.systemPrompt = ToolLoading.preference(external: false)
+    let runtime = AgentRuntime(backend: backend, tools: [
+        ToolLoadingTests.Server("github_read", size: 20_000),
+        ToolLoadingTests.Server("github_delete", size: 20_000)
+    ])
+    _ = try await collect(runtime.run(reader, messages: [.user("Read the GitHub issue")]))
+    let request = try #require(backend.recorded.first)
+    #expect(request.tools.map(\.name) == ["load_tools"])
+    #expect(request.tools.first?.description.contains("github_read") == true)
+    #expect(request.tools.first?.description.contains("github_delete") == false)
+}
+
 @Test func providerBlocksStayInTheirPlace() async throws {
     let thinking = MessagePart.opaque(provider: "anthropic", block: .object(["type": .string("thinking"), "signature": .string("s")]))
     let call = ToolCall(id: "1", name: "echo", arguments: .object(["text": .string("a")]))

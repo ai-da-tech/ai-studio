@@ -9,7 +9,7 @@ import MCPKit
 enum AgentProductNote {
     /// The note for `tools`, the AI Studio tools the agent has; `external` when they come to the agent's own program
     /// as an MCP server.
-    static func note(tools: [any AgentKit.Tool], external: Bool) -> String {
+    static func note(tools: [any AgentKit.Tool], external: Bool, preferMCP: Bool) -> String {
         var groups: [(title: String, names: [String])] = []
         func add(_ title: String, _ name: String) {
             if let index = groups.firstIndex(where: { $0.title == title }) { groups[index].names.append(name) } else { groups.append((title, [name])) }
@@ -40,9 +40,11 @@ enum AgentProductNote {
             ? "\nKeep the conversation small: every line in it is read again at every later step. Read files with your Read tool — the lines you need of a long one — and change them with Edit, not with cat, sed or scripts that rewrite them; hand wide searches and reading through many files to an Explore subagent, which brings back only what it found."
             : "\nKeep the conversation small: every line in it is read again at every later step. Read the lines you need of a long file, and change files with the edit tool, not with scripts that rewrite them."
         if !groups.isEmpty {
-            text += "\nAI Studio's tools you have here:\n" + groups.map { group in
-                if group.names.count > 12, group.title.hasPrefix("The project's MCP server") {
-                    return "- \(group.title) (\(group.names.count) tools, see the tool catalog)"
+            let mcpTitle = "The project's MCP server"
+            let ordered = preferMCP ? groups.filter { $0.title.hasPrefix(mcpTitle) } + groups.filter { !$0.title.hasPrefix(mcpTitle) } : groups
+            text += "\nAI Studio's tools you have here:\n" + ordered.map { group in
+                if group.title.hasPrefix(mcpTitle) {
+                    return "- \(group.title): \(ToolLoading.catalogHint(group.names, preferMCP: preferMCP))"
                 }
                 return "- \(group.title): \(group.names.joined(separator: ", "))"
             }.joined(separator: "\n")

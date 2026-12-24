@@ -18,6 +18,9 @@ extension AgentSession {
     func studioTools(on host: any ProjectHost) async -> StudioToolsServer? {
         guard let executable = Bundle.main.executablePath else { return nil }
         await prepareTools()
+        // A resumed program remembers the briefing, but a new Studio session has no skill cache.
+        // Restore the role's tools before the program lists them, without repeating the briefing.
+        await prepareBridgeSkills()
         guard !Task.isCancelled else { return nil }
         bridgedRevision = projectToolRevision()
         bridgedServers = serverToolNames()
@@ -100,7 +103,21 @@ extension AgentSession {
     /// What an agent's program does itself: its files and its shell, where the project is.
     static let programsOwn: Set<String> = HostTools.names
 
+    private func prepareBridgeSkills() async {
+        guard policy(agent).tools != .none, setsSkills(agent.id), loadedSkills?.agent != agent.id else { return }
+        _ = await skillBook()
+        bridgeSpecs = nil
+    }
+
     func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        if name == "use_skill" {
+            let generation = conversationGeneration
+            let handle = agent.id
+            await prepareBridgeSkills()
+            guard !Task.isCancelled, generation == conversationGeneration, agent.id == handle else {
+                return ToolResult("The conversation changed. Retry in the current session.", isError: true)
+            }
+        }
         if name.hasPrefix("docker_"), let bridgeEngine,
            bridgeEngine != (UserDefaults.standard.string(forKey: "ContainersEngine") ?? "") {
             bridgeSpecs = nil

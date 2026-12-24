@@ -432,6 +432,7 @@ private struct NotificationSettings: View {
 
 /// How the user works with agents at work: what Send does meanwhile, how a request for a tool reaches them.
 private struct AgentWorkSettings: View {
+    @AppStorage(MCPPreference.key) private var preferMCP = true
     @AppStorage(WhileWorking.key) private var whileWorking = WhileWorking.add
     @AppStorage(ApprovalStyle.key) private var approvals = ApprovalStyle.notification
 
@@ -442,6 +443,11 @@ private struct AgentWorkSettings: View {
             }
             Picker("An agent asks for a tool", selection: $approvals) {
                 ForEach(ApprovalStyle.allCases) { Text($0.title).tag($0) }
+            }
+            Toggle(isOn: $preferMCP) {
+                Text("Check MCP tools first")
+                Text("All agents check permitted project tools before using a browser or another method. Checking the catalog does not start services.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         } header: {
             Text("Agents at Work")
