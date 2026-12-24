@@ -191,6 +191,7 @@ extension JobCheck {
         case .check: String(localized: "Check syntax")
         case .rollback: String(localized: "Rollback syntax")
         case .access: String(localized: "Access check command")
+        case .credential: String(localized: "Private credential file on the server")
         case .time: String(localized: "Start time is in the future on the server")
         }
     }
@@ -241,7 +242,7 @@ struct ServerJobSheet: View {
     }
 
     private var validTiming: Bool {
-        !job.repeats || job.timing?.next(after: .now, time: job.runAt) != nil
+        job.repeats ? job.timing?.next(after: .now, time: job.runAt) != nil : job.timing == .immediate || job.runAt > .now
     }
 
     private var scheduledDraft: ServerJob {
@@ -284,6 +285,13 @@ struct ServerJobSheet: View {
                     ServerTimingEditor(job: $job)
                 } footer: {
                     Text("The time is this Mac’s; the server starts the job at that moment by its own clock. Servers come from the Servers page: your projects’ SSH hosts and ~/.ssh/config.")
+                }
+                Section {
+                    TextField("Server credential file", text: Binding(get: { job.credentialFile ?? "" }, set: {
+                        job.credentialFile = $0.isEmpty ? nil : $0
+                    }), prompt: Text(verbatim: "api-token"))
+                } footer: {
+                    Text("Optional file name in ~/.ai-studio/secrets on the server (mode 600 or 400). Use $AI_STUDIO_SECRET_FILE in your script. Command output is discarded when a file is selected.")
                 }
                 Section {
                     field("Command", text: $job.deploy, prompt: "./run.sh", lines: 2...6)
@@ -354,7 +362,7 @@ struct ServerJobSheet: View {
                 Button("Verify access") { submit(schedule: false) }
                     .disabled(job.server.isEmpty || working || !validTiming)
                 Button { submit(schedule: true) } label: {
-                    if job.timing == .immediate { Text("Run Now") } else { Text("Schedule on the Server") }
+                    if job.timing == .immediate { Text("Verify and run now") } else { Text("Verify and schedule") }
                 }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
@@ -386,12 +394,6 @@ extension ServerJob {
         var format = Date.FormatStyle(date: .omitted, time: .shortened)
         format.timeZone = timeZone
         return "\(daysText) · \(runAt.formatted(format)) · \(zone)"
-    }
-
-    static func releaseDraft() -> ServerJob {
-        var job = draft(for: nil)
-        job.release = GitLabRelease()
-        return job
     }
 
     /// A new one for tonight at 03:00 on the project's own server, if it runs on one.

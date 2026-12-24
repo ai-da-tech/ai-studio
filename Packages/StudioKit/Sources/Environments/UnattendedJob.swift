@@ -13,6 +13,7 @@ public struct UnattendedJob: Identifiable, Hashable, Sendable, Codable {
     public var deploy: String
     public var isRelease: Bool?
     public var timing: ServerTiming?
+    public var credentialFile: String?
     public var repeats: Bool { timing?.repeats == true }
     /// Tells whether it worked — exit status 0; empty when the deploy's own status is all there is.
     public var check: String
@@ -129,6 +130,7 @@ public enum UnattendedJobs {
         """
         #!/bin/sh
         # AI Studio — \(job.name.replacingOccurrences(of: "\n", with: " "))
+        umask 077
         dir="$(cd "$(dirname "$0")" && pwd)"
         cd "$dir" || exit 1
         \(startGuard(job))
@@ -142,7 +144,7 @@ public enum UnattendedJobs {
         if command -v timeout >/dev/null 2>&1; then limited="timeout $limit"; else limited=""; fi
         step() {
             printf '\\n=== %s · %s ===\\n' "$1" "$(stamp)" >> log
-            ( cd \(folderExpression(job.folder)) && $limited $shell "$dir/$2" ) >> log 2>&1 < /dev/null
+            ( cd \(folderExpression(job.folder)) && $limited $shell "$dir/$2" ) \(job.credentialFile == nil ? ">> log" : "> /dev/null") 2>&1 < /dev/null
             status=$?
             printf '=== %s: exit %s ===\\n' "$1" "$status" >> log
             return $status
@@ -159,7 +161,10 @@ public enum UnattendedJobs {
         }
         say state running
         say startedAt "$(stamp)"
-        if \(job.isRelease == true ? "true" : "false") && [ "$(date +%s)" -gt \(Int(job.runAt.timeIntervalSince1970) + 600) ]; then
+        if ! ( \(credentialCheck(job)) ); then
+            echo "Credential file unavailable or unsafe." >> log
+            outcome=failed
+        elif \(job.isRelease == true ? "true" : "false") && [ "$(date +%s)" -gt \(Int(job.runAt.timeIntervalSince1970) + 600) ]; then
             echo "Release skipped: more than ten minutes late." >> log
             outcome=missed
         elif \(job.isRelease == true ? "true" : "false"); then
@@ -171,7 +176,7 @@ public enum UnattendedJobs {
                 22) outcome=failed ;;
                 *) outcome=needsAttention ;;
             esac
-        elif step deploy deploy.sh && checked; then
+        elif \(credentialExport(job)) && step deploy deploy.sh && checked; then
             outcome=succeeded
         elif [ -f rollback.sh ]; then
             say state rollingBack
@@ -319,7 +324,7 @@ public enum UnattendedJobs {
             throw HostFailure("Invalid server schedule.")
         }
         let directory = directory(job.id)
-        let made = try await host.run("mkdir -p \"$HOME/\(directory)\" && cd \"$HOME/\(directory)\" && rm -rf started state log sched cancelled && pwd", in: "/", timeout: .seconds(30))
+        let made = try await host.run("umask 077 && mkdir -p \"$HOME/\(directory)\" && cd \"$HOME/\(directory)\" && chmod 700 . && rm -rf started state log sched cancelled && pwd", in: "/", timeout: .seconds(30))
         guard made.status == 0, let path = made.output.split(separator: "\n").last.map(String.init), path.hasPrefix("/") else {
             throw HostFailure("The server couldn’t make the job’s folder: \(made.output.trimmingCharacters(in: .whitespacesAndNewlines))")
         }

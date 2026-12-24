@@ -7,7 +7,7 @@ struct ReleaseSummary: View {
     var body: some View {
         if let info = release.snapshot {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: "\(info.project) · \(info.service) · \(info.environment)").bold()
+                Text(verbatim: "\(release.provider == .github ? "GitHub Actions" : "GitLab") · \(info.project) · \(info.service) · \(info.environment)").bold()
                 Text(verbatim: "\(info.previous) → \(release.target)").font(.headline)
                 Text("Target image").font(.caption)
                 Text(verbatim: info.newDigest).font(.caption.monospaced())
@@ -40,7 +40,7 @@ struct ReleaseSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("GitLab release") {
+                Section(job.release?.provider == .github ? "GitHub release" : "GitLab release") {
                     TextField("Name", text: $job.name)
                     Picker("Project", selection: $job.projectID) {
                         Text("Choose…").tag(nil as UUID?)
@@ -67,7 +67,9 @@ struct ReleaseSheet: View {
                         Label("Server and images verified", systemImage: "checkmark.circle")
                             .foregroundStyle(.green)
                     }
-                    Text("The server profile defines the GitLab project, service, environment and health check. Verification reads the current version and both images. Only a pipeline launch confirms permission to deploy.")
+                    Text(job.release?.provider == .github
+                         ? "The server profile selects the GitHub repository, Actions workflow and GHCR package. Verification checks the protected branch and both images. Write access is confirmed only at launch."
+                         : "The server profile defines the GitLab project, service, environment and health check. Verification reads the current version and both images. Only a pipeline launch confirms permission to deploy.")
                         .font(.callout).foregroundStyle(.secondary)
                     if let problem { Text(verbatim: problem).foregroundStyle(.red).textSelection(.enabled) }
                 }
@@ -111,7 +113,7 @@ struct ReleaseSheet: View {
             }
         } message: {
             if let draft = checked, let release = draft.release, let info = release.snapshot {
-                Text(verbatim: "\(draft.server) · \(draft.runAt.formatted())\n\(info.project) · \(info.service) · \(info.environment)\n\(info.previous) → \(release.target)")
+                Text(verbatim: "\(draft.server) · \(draft.runAt.formatted())\n\(release.provider == .github ? "GitHub Actions" : "GitLab") · \(info.project) · \(info.service) · \(info.environment)\n\(info.previous) → \(release.target)")
             }
         }
     }

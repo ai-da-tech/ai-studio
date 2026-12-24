@@ -41,6 +41,9 @@ public enum ServerTiming: Codable, Hashable, Sendable {
 
 /// Non-secret inputs. The server owns the profile, CI policy and credentials.
 public struct GitLabRelease: Codable, Hashable, Sendable {
+    public enum Provider: String, Codable, Sendable { case gitlab, github }
+    // Older persisted release snapshots have no provider and always use GitLab.
+    public var provider: Provider?
     public var profile: String
     public var target: String
     public var previous: String
@@ -49,7 +52,8 @@ public struct GitLabRelease: Codable, Hashable, Sendable {
     public var expectedService: String?
     public var expectedEnvironment: String?
 
-    public init(profile: String = "", target: String = "", previous: String = "") {
+    public init(profile: String = "", target: String = "", previous: String = "", provider: Provider? = nil) {
+        self.provider = provider
         self.profile = profile
         self.target = target
         self.previous = previous
@@ -84,6 +88,8 @@ public struct ServerJob: Identifiable, Hashable, Sendable, Codable {
     public var check: String
     public var rollback: String
     public var preflight: String
+    /// A file name under ~/.ai-studio/secrets on the server. Never store its contents.
+    public var credentialFile: String?
     public var release: GitLabRelease?
     public var timing: ServerTiming?
     public var checkTries: Int

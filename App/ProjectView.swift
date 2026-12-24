@@ -187,7 +187,8 @@ struct ProjectView: View {
                         closing = []
                         Task {
                             for url in saving {
-                                if let buffer = files.buffer(url), await buffer.save() == false { continue }
+                                guard let buffer = files.buffer(url), await buffer.save(),
+                                      files.buffer(url) === buffer, !buffer.isDirty else { continue }
                                 forceClose(url)
                             }
                         }
@@ -196,9 +197,13 @@ struct ProjectView: View {
                         for url in closing { forceClose(url) }
                         closing = []
                     }
+                    .disabled(closing.contains { files.buffer($0)?.savingFile == true })
                     Button("Cancel", role: .cancel) { closing = [] }
                 } message: {
                     Text("Your changes are lost if you don’t save them.")
+                }
+                .onChange(of: closing) { old, new in
+                    for url in old where !new.contains(url) { files.buffer(url)?.confirmingClose = false }
                 }
             followingGit(codeWorkspace)
             // Tasks is the project's page; the code, Git, databases and clusters are icons along its bottom.
@@ -459,6 +464,9 @@ struct ProjectView: View {
         .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
         // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
         .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : ProjectMenuAction { showsGoToFile = true })
+        .focusedSceneValue(\.saveAllFiles, files.urls.contains(where: files.isDirty) ? ProjectMenuAction {
+            Task { await files.saveAll() }
+        } : nil)
         .focusedSceneValue(\.findInFiles, fileRoots.isEmpty ? nil : ProjectMenuAction { showsFindInFiles = true })
         .focusedSceneValue(\.codeNavigation, codeNavigation)
         .onChange(of: activeTab) { _, tab in

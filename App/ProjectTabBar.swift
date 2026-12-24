@@ -131,7 +131,7 @@ struct TabBar: View {
                     // A dot while the file has unsaved changes, as editors mark them.
                     Image(systemName: files.isDirty(closable) ? "circle.fill" : "xmark")
                         .font(files.isDirty(closable) ? .caption2.weight(.semibold) : .caption.weight(.semibold))
-                        .foregroundStyle(files.isDirty(closable) || isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(files.isDirty(closable) ? AnyShapeStyle(StudioColor.accent) : (isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary)))
                         .frame(width: 22, height: 22)
                         .contentShape(Rectangle())
                 }
@@ -157,7 +157,14 @@ struct TabBar: View {
             if let closable {
                 let urls = shownFiles
                 let index = urls.firstIndex(of: closable) ?? 0
+                Button("Save") { Task { await files.buffer(closable)?.save() } }
+                    .disabled(!files.isDirty(closable))
+                Button("Save All") { Task { await files.saveAll() } }
+                    .disabled(!files.urls.contains(where: files.isDirty))
+                Divider()
                 Button("Close") { close([closable]) }
+                Button("Close Saved Tabs") { close(urls.filter { !files.isDirty($0) }) }
+                    .disabled(urls.allSatisfy(files.isDirty))
                 Button("Close Others") { close(urls.filter { $0 != closable }) }
                     .disabled(urls.count < 2)
                 Button("Close Tabs to the Right") { close(Array(urls.dropFirst(index + 1))) }

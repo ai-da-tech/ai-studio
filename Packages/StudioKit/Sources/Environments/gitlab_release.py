@@ -1,4 +1,4 @@
-"""Server-side release worker. Only the server reads its private GitLab token."""
+"""Server-side GitLab and GitHub Actions releases. Tokens stay on the SSH host."""
 import base64
 import fcntl
 import hashlib
@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 
 
@@ -26,11 +26,15 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(url, token=None, body=None):
+def request(url, token=None, body=None, github=False):
     parts = urlsplit(url)
     require(parts.scheme == "https" and parts.hostname and not parts.username, "HTTPS required")
     headers = {"Accept": "application/json", "Cache-Control": "no-cache"}
-    if token:
+    if github:
+        require(parts.netloc == "api.github.com", "Invalid GitHub API host")
+        headers.update({"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+                        "X-GitHub-Api-Version": "2026-03-10"})
+    elif token:
         headers["PRIVATE-TOKEN"] = token
     data = None
     if body is not None:
@@ -72,7 +76,14 @@ class Release:
         self.p = p = json.loads(raw)
         require(p["rollbackSafe"] is True and p["compareAndSwap"] is True, "Unsafe rollback or missing CI guard")
         require(all(valid_name(p[key]) for key in ("service", "environment", "ref")), "Invalid profile fields")
-        self.base = p["gitlab"].rstrip("/") + "/api/v4/projects/" + str(int(p["project"]))
+        require(plan.get("provider", "gitlab") == p.get("provider", "gitlab"), "Wrong release provider")
+        if isinstance(self, GitHubRelease):
+            owner, repo = p["project"].split("/")
+            require(all(valid_name(v) for v in (owner, repo, p["workflow"], p["job"])), "Invalid GitHub profile")
+            require(all(valid_name(v) for v in p["package"].split("/")), "Invalid GHCR package")
+            self.base = "https://api.github.com/repos/" + p["project"]
+        else:
+            self.base = p["gitlab"].rstrip("/") + "/api/v4/projects/" + str(int(p["project"]))
         self.lock = root / (hashlib.sha256((self.base + "/" + p["environment"]).encode()).hexdigest() + ".lock")
 
     def api(self, path, body=None):
@@ -172,9 +183,83 @@ class Release:
             return 21
 
 
+class GitHubRelease(Release):
+    def api(self, path, body=None):
+        return request(self.base + path, self.token, body, github=True)
+
+    def digest(self, tag):
+        require(valid_name(tag), "Invalid version tag")
+        owner = self.p["project"].split("/")[0]
+        scope = "orgs" if self.p["ownerType"] == "organization" else "users"
+        package = quote(self.p["package"], safe="")
+        url = f"https://api.github.com/{scope}/{owner}/packages/container/{package}/versions"
+        for page in range(1, 11):
+            versions = request(f"{url}?per_page=100&page={page}", self.token, github=True)
+            for version in versions:
+                if tag in version["metadata"]["container"]["tags"]:
+                    require(re.fullmatch(r"sha256:[0-9a-f]{64}", version["name"]), "Invalid image digest")
+                    return version["name"]
+            if len(versions) < 100:
+                break
+        raise Stop("GHCR tag not found in latest 1000 versions")
+
+    def revision(self):
+        p = self.p
+        branch = self.api("/branches/" + p["ref"])
+        require(branch["protected"] is True and branch["name"] == p["ref"], "Protected branch required")
+        workflow = self.api("/actions/workflows/" + p["workflow"])
+        require(workflow["state"] == "active" and workflow["path"] == ".github/workflows/" + p["workflow"],
+                "Workflow unavailable")
+        runs = self.api("/actions/workflows/%d/runs?per_page=100" % workflow["id"])
+        require(all(r["status"] == "completed" for r in runs["workflow_runs"]), "Workflow still active")
+        return branch["commit"]["sha"], workflow["id"]
+
+    def snapshot(self):
+        p = self.p
+        project = self.api("")
+        require(project["full_name"] == p["project"] and not project["archived"], "Wrong or archived repository")
+        require(p["ownerType"] in ("organization", "user") and
+                project["owner"]["type"].lower() == p["ownerType"], "Wrong GitHub owner type")
+        commit, _ = self.revision()
+        current = self.live()
+        require(current["healthy"], "Initial service is unhealthy")
+        before, after = self.digest(current["tag"]), self.digest(self.plan["target"])
+        require(before == current["digest"] and before != after, "Stale rollback tag or identical images")
+        return dict(project=p["project"], service=p["service"], environment=p["environment"],
+                    previous=current["tag"], oldDigest=before, newDigest=after, config=self.config, commit=commit)
+
+    def pipeline(self, expected, target, tag):
+        p = self.p
+        require(self.digest(tag) == target and self.live()["digest"] == expected, "Environment or image changed")
+        commit, workflow = self.revision()
+        require(commit == self.plan["snapshot"]["commit"], "Workflow revision changed")
+        inputs = dict(AIS_SERVICE=p["service"], AIS_ENVIRONMENT=p["environment"], AIS_TAG=tag,
+                      AIS_DIGEST=target, AIS_EXPECTED_DIGEST=expected, AIS_COMMIT=commit)
+        reply = self.api(f"/actions/workflows/{workflow}/dispatches", dict(ref=p["ref"], inputs=inputs))
+        number = reply.get("workflow_run_id")
+        require(type(number) is int and number > 0, "Unconfirmed workflow dispatch")
+        path = f"/actions/runs/{number}"
+        deadline = time.monotonic() + 1800
+        while time.monotonic() < deadline:
+            run = self.api(path)
+            require(run["id"] == number and run["workflow_id"] == workflow and run["head_sha"] == commit
+                    and run["event"] == "workflow_dispatch" and run["run_attempt"] == 1, "Unexpected workflow run")
+            if run["status"] == "completed":
+                jobs = self.api(path + "/jobs?per_page=100")
+                matches = [j for j in jobs["jobs"] if j["name"] == p["job"]]
+                require(jobs["total_count"] <= 100 and len(matches) == 1, "Cannot identify deployment job")
+                print("GitHub Actions", number, run["conclusion"])
+                return run["conclusion"] == "success" and matches[0]["conclusion"] == "success"
+            time.sleep(10)
+        raise Stop("Workflow timeout")
+
+
 def main():
     try:
-        job = Release(json.loads(base64.b64decode(sys.argv[2])))
+        plan = json.loads(base64.b64decode(sys.argv[2]))
+        provider = plan.get("provider", "gitlab")
+        require(provider in ("github", "gitlab"), "Invalid release provider")
+        job = (GitHubRelease if provider == "github" else Release)(plan)
         if sys.argv[1] == "inspect":
             print(json.dumps(job.snapshot()))
             return 0

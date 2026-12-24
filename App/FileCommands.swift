@@ -21,6 +21,7 @@ struct ProjectMenuAction {
 
 extension FocusedValues {
     @Entry var fileActions: FileActions?
+    @Entry var saveAllFiles: ProjectMenuAction?
     /// Go to File in the project shown: across all its repositories.
     @Entry var goToFile: ProjectMenuAction?
     /// Go to Resource on the Kubernetes page: ⇧⌘O there, where Go to File has nothing to find.
@@ -36,6 +37,7 @@ extension FocusedValues {
 
 /// File → New Chat, Add Project…, Open Project…: projects come in from here, not from the sidebar.
 struct FileCommands: Commands {
+    @FocusedValue(\.saveAllFiles) private var saveAllFiles
     @FocusedValue(\.fileActions) private var actions
     @FocusedValue(\.goToFile) private var goToFile
     @FocusedValue(\.findInFiles) private var findInFiles
@@ -46,6 +48,11 @@ struct FileCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(after: .saveItem) {
+            Button("Save All") { saveAllFiles?.run() }
+                .keyboardShortcut("s", modifiers: [.option, .command])
+                .disabled(saveAllFiles == nil)
+        }
         CommandGroup(replacing: .newItem) {
             #if !EDITOR_ONLY
             Button("New Chat") { actions?.newChat?() }

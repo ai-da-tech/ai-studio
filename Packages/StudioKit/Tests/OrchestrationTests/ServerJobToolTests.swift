@@ -7,6 +7,21 @@ import Testing
     private let now = ISO8601DateFormatter().date(from: "2026-12-14T12:00:00Z")!
     private let tool = ServerJobTool(servers: ["staging", "prod"], defaultServer: "staging") { request in "Scheduled \(request.name) on \(request.server)." }
 
+    @Test func serverJobsRequireSeparateConsentAndRespectDenials() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let project = UUID()
+        for start in ["now", "2026-12-15T03:00:00Z"] {
+            let spec = tool.spec(for: .object(["at": .string(start), "name": .string("Check"), "deploy": .string("uptime")]))
+            #expect(!spec.canBeGranted)
+            #expect(AgentAction.restriction(for: spec, handle: "dev", project: project, defaults: defaults) == .ask)
+            defaults.set("deny", forKey: AgentAction.external.key("dev", project: project))
+            #expect(AgentAction.restriction(for: spec, handle: "dev", project: project, defaults: defaults) == .deny)
+            defaults.removeObject(forKey: AgentAction.external.key("dev", project: project))
+        }
+    }
+
     @Test func aJobIsReadFromItsArguments() throws {
         let request = try tool.request(.object([
             "name": .string("Release 2.4"), "at": .string("2026-12-15T03:00:00+03:00"), "deploy": .string(" ./deploy 2.4 "),
@@ -38,6 +53,13 @@ import Testing
         #expect(release?.previous == "v1")
         #expect(release?.target == "v2")
         #expect(release?.expectedEnvironment == "test")
+        #expect(release?.provider == nil)
+        var github = args
+        github["release_provider"] = .string("github")
+        let parsed = try tool.request(.object(github), now: now).get()
+        #expect(parsed.release?.provider == .github)
+        github["release_provider"] = .string("unknown")
+        #expect(throws: ServerJobTool.ToolProblem.self) { try tool.request(.object(github), now: now).get() }
         var repeatRelease = args
         repeatRelease["weekdays"] = .string("2")
         repeatRelease["time_zone"] = .string("UTC")

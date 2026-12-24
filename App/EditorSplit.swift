@@ -118,7 +118,7 @@ struct SplitTabBar: View {
     /// A changed file's way to its diff, nil for one with no change.
     var diffAction: (URL) -> (() -> Void)? = { _ in nil }
     /// Closes the tab; the file itself closes when no half shows it.
-    let close: (URL) -> Void
+    let close: ([URL]) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -160,10 +160,10 @@ struct SplitTabBar: View {
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
             // The same as the main half's tabs: one size, one contrast, one hint (an audit, 2026-12-17).
-            Button { close(url) } label: {
+            Button { close([url]) } label: {
                 Image(systemName: files.isDirty(url) ? "circle.fill" : "xmark")
                     .font(files.isDirty(url) ? .caption2.weight(.semibold) : .caption.weight(.semibold))
-                    .foregroundStyle(files.isDirty(url) || isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(files.isDirty(url) ? AnyShapeStyle(StudioColor.accent) : (isActive ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary)))
                     .frame(width: 22, height: 22)
                     .contentShape(Rectangle())
             }
@@ -184,7 +184,13 @@ struct SplitTabBar: View {
             split.isFocused = true
         }
         .contextMenu {
-            Button("Close") { close(url) }
+            Button("Save") { Task { await files.buffer(url)?.save() } }.disabled(!files.isDirty(url))
+            Button("Save All") { Task { await files.saveAll() } }.disabled(!files.urls.contains(where: files.isDirty))
+            Divider()
+            Button("Close") { close([url]) }
+            Button("Close Others") { close(split.urls.filter { $0 != url }) }.disabled(split.urls.count < 2)
+            Button("Close Saved Tabs") { close(split.urls.filter { !files.isDirty($0) }) }
+                .disabled(split.urls.allSatisfy(files.isDirty))
             Button("Move to the Main Half") { split.moveToMain(url) }
             if let showDiff = diffAction(url) {
                 Button("Show the Diff") { showDiff() }

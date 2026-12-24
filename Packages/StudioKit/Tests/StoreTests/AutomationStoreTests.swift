@@ -17,6 +17,24 @@ private func date(_ text: String) -> Date {
     return formatter.date(from: text)!
 }
 
+@Test func oneTimeAutomationCatchesUpAndStopsEvenOnFailure() throws {
+    let store = try StudioDatabase().automations
+    let start = date("2026-11-30 09:00")
+    let draft = Automation(name: "Once", trigger: .once(start), projectID: nil, agentID: "default",
+                           prompt: "Check", createdAt: start.addingTimeInterval(-3600))
+    let saved = try store.add(draft)
+    #expect(!saved.isDue(now: start.addingTimeInterval(-1)))
+    #expect(saved.isDue(now: start))
+    #expect(saved.isDue(now: start.addingTimeInterval(3600)))
+    try store.record(AutomationRun(automationID: saved.id, startedAt: start, outcome: .failed, reason: "Scheduled"))
+    var finished = try #require(try store.all().first)
+    #expect(!finished.isEnabled)
+    finished.isEnabled = true
+    #expect(!finished.isDue(now: start.addingTimeInterval(86400)))
+    finished.trigger = .once(start.addingTimeInterval(3600))
+    #expect(finished.isDue(now: start.addingTimeInterval(3600)))
+}
+
 @Test func schedulesKnowTheirNextTime() {
     // 09:00 on weekdays; 2026-11-28 is a Saturday.
     let mornings = Automation.Trigger.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
@@ -129,6 +147,7 @@ private func date(_ text: String) -> Date {
     #expect(try database.serverJobs.all() == [job])
     job.release = nil
     job.timing = .weekly(days: [1, 3, 5], zone: "Europe/Moscow")
+    job.credentialFile = "api-token"
     try database.serverJobs.save(job)
     #expect(try database.serverJobs.all() == [job])
     job.state = "rolledBack"

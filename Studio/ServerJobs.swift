@@ -179,6 +179,7 @@ extension ServerJob {
                       checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes)
         result.isRelease = release != nil
         result.timing = timing
+        result.credentialFile = credentialFile
         return result
     }
 
@@ -195,8 +196,9 @@ extension ServerJob {
         if next <= now { next = Calendar.current.date(byAdding: .day, value: 1, to: next) ?? next }
         var copy = ServerJob(name: name, projectID: projectID, server: server, login: login, folder: folder, runAt: next, deploy: deploy, check: check,
                          rollback: rollback, checkTries: checkTries, checkWait: checkWait, limitMinutes: limitMinutes, preflight: preflight)
-        if let release { copy.release = GitLabRelease(profile: release.profile) }
+        if let release { copy.release = GitLabRelease(profile: release.profile, provider: release.provider) }
         copy.timing = timing
+        copy.credentialFile = credentialFile
         return copy
     }
 }
@@ -227,7 +229,7 @@ extension UnattendedJobState {
         case .rolledBack: String(localized: "failed; the last version is back and passes the check.")
         case .rollbackFailed: String(localized: "failed, and so did going back: the server needs you.")
         case .failed: String(localized: "failed. See the server log.")
-        case .needsAttention: String(localized: "needs manual verification. Check GitLab before retrying.")
+        case .needsAttention: String(localized: "needs manual verification. Check the CI run before retrying.")
         case .cancelled: String(localized: "was cancelled.")
         case .missed: String(localized: "didn’t start at its time: the server was off, or what was to start it was lost.")
         }
@@ -264,7 +266,7 @@ extension TaskWorkspace {
             job.timing = request.timing
             if let problem = await jobs.schedule(job) { throw HostFailure(problem) }
             let how = await jobs.jobs.first { $0.id == job.id }?.jobScheduler?.note ?? ""
-            let access = request.release != nil ? "GitLab release verified. Pipeline creation permissions are confirmed only at launch." :
+            let access = request.release != nil ? "Release verified. CI launch permissions are confirmed only at launch." :
                 (request.preflight.isEmpty ? "Release permissions were not verified." : "The supplied access check passed.")
             let when = request.timing == .immediate ? "once now" : request.timing?.calendarExpression(first: request.runAt) ?? request.runAt.formatted()
             return "Submitted to \(request.server): \(when). \(how) \(access) Results appear in the Feed and Automations."

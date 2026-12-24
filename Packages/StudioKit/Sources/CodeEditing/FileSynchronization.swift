@@ -3,8 +3,8 @@ import Foundation
 public enum FileSynchronization: Equatable, Sendable {
     case unchanged, reload, synchronized, conflict, unsupported
 
-    public static func compare(saved: String, edited: String, disk: Data) -> Self {
-        guard disk.count <= 8_000_000, !disk.prefix(8000).contains(0),
+    public static func compare(saved: String, edited: String, disk: Data, limit: Int = 8_000_000) -> Self {
+        guard disk.count <= limit, !disk.prefix(8000).contains(0),
               String(data: disk, encoding: .utf8) != nil else { return .unsupported }
         if disk.elementsEqual(saved.utf8) { return .unchanged }
         if disk.elementsEqual(edited.utf8) { return .synchronized }

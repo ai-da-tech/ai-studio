@@ -147,8 +147,10 @@ extension ProjectView {
     }
 
     /// Closes a tab of the other half; the file closes too when the main half doesn't show it.
-    func closeInSplit(_ url: URL) {
-        if split.close(url) { close([url]) }
+    func closeInSplit(_ urls: [URL]) {
+        let lastCopies = urls.filter { split.hiddenInMain.contains($0) }
+        for url in urls where !lastCopies.contains(url) { split.close(url) }
+        closeLastCopies(lastCopies)
     }
 
     /// Opens a file Go to File found, in the code.
@@ -175,9 +177,13 @@ extension ProjectView {
         // A file the other half shows only leaves the main half.
         let kept = urls.filter { split.keepsOpen($0) }
         if case .file(let url) = activeTab, kept.contains(url) { activeTab = fallbackTab }
-        let urls = urls.filter { !kept.contains($0) }
+        closeLastCopies(urls.filter { !kept.contains($0) })
+    }
+
+    private func closeLastCopies(_ urls: [URL]) {
         let dirty = urls.filter(files.isDirty)
         for url in urls where !dirty.contains(url) { forceClose(url) }
+        for url in dirty { files.buffer(url)?.confirmingClose = true }
         closing = dirty
     }
 
@@ -339,7 +345,7 @@ extension ProjectView {
                     SplitTabBar(split: split, files: files, diffAction: diffAction, close: closeInSplit)
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
                     if let url = split.active {
-                        fileViewer(url) { file in
+                        fileViewer(url, inSplit: true) { file in
                             split.isFocused = true
                             show(file)
                         }
@@ -353,9 +359,10 @@ extension ProjectView {
     }
 
     /// An open file's page, opening the files it links to with `openFile`.
-    func fileViewer(_ url: URL, openFile: @escaping (URL) -> Void) -> some View {
+    func fileViewer(_ url: URL, inSplit: Bool = false, openFile: @escaping (URL) -> Void) -> some View {
         FileViewer(
-            url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files, marks: marks(for: url),
+            url: url, root: fileRoots.first { url.path.hasPrefix($0.path) } ?? url.deletingLastPathComponent(), files: files,
+            closeFile: { if inSplit { closeInSplit([url]) } else { close(url) } }, marks: marks(for: url),
             editorTarget: EditorTarget(path: url.path(percentEncoded: false), line: workspace.debugger.marks(for: url.path(percentEncoded: false)).executionLine, environment: project.environment),
             entryActions: { entryActions(url, $0) }, flutter: workspace.flutter, languages: workspace.languages,
             run: { [runs = workspace.runs] in runs.run($0) }, showDiff: diffAction(for: url), openFile: openFile

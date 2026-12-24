@@ -759,7 +759,7 @@ extension ProjectView {
 
     @ViewBuilder var filesPanel: some View {
         if !fileRoots.isEmpty {
-            FileTree(roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
                      focused: $focusedRoot,
                      summaries: workspace.git.summaries,
                      changes: changeCounts,

@@ -1,5 +1,6 @@
 import AppKit
 import CodeEditing
+import Environments
 import StudioArt
 import SwiftUI
 
@@ -11,38 +12,41 @@ struct SingleFileEditor: View {
     var close: (() -> Void)? = nil
     let openFolder: () -> Void
     @State private var marks = DebugMarks()
-    @State private var text = ""
-    @State private var saved = ""
+    @Environment(\.dismiss) private var dismiss
+    @State private var buffer: FileBuffer?
+    @State private var confirmingFolder = false
     @State private var problem: String?
-    @State private var loaded = false
 
     /// Files past this are not opened as text: a log or a dump would freeze the editor.
     static let largest = 20_000_000
 
-    private var isChanged: Bool { loaded && text != saved }
+    private var isChanged: Bool { buffer?.isDirty == true }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Image(systemName: "doc.text").foregroundStyle(.secondary)
                 Text(verbatim: url.lastPathComponent).fontWeight(.semibold)
-                if isChanged { Circle().fill(.secondary).frame(width: 7, height: 7).help("Not saved") }
+                if isChanged { Circle().fill(StudioColor.accent).frame(width: 7, height: 7).help("Not saved") }
                 Text(verbatim: (url.deletingLastPathComponent().path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer()
                 if let close {
                     if isChanged {
-                        Button("Discard Changes", role: .destructive) { text = saved; close() }
+                        Button("Discard Changes", role: .destructive) { buffer?.stopAutoSave(); close() }
+                            .disabled(buffer?.savingFile == true)
                     }
                     Button("Show in Finder", action: openFolder)
                     Button("Done", action: close).keyboardShortcut(.cancelAction).disabled(isChanged)
                 } else {
-                    Button("Open Its Folder", action: openFolder)
+                    Button("Open Its Folder") {
+                        if isChanged { confirmingFolder = true } else { openFolder() }
+                    }
                     .help("Open the folder this file is in: its files, Git, the terminal and runs")
                 }
-                Button("Save") { save() }
+                Button("Save") { Task { await buffer?.save() } }
                     .keyboardShortcut("s")
-                    .disabled(!isChanged)
+                    .disabled(!isChanged || buffer?.savingFile == true || buffer?.externalChange != nil)
             }
             .font(.callout)
             .padding(.horizontal, 14)
@@ -56,8 +60,25 @@ struct SingleFileEditor: View {
                 } actions: {
                     Button("Open in Its App") { NSWorkspace.shared.open(url) }
                 }
-            } else if loaded {
-                CodeEditorView(text: $text, url: url, marks: line == nil ? nil : marks)
+            } else if let buffer {
+                if let error = buffer.errorMessage { Text(verbatim: error).foregroundStyle(StudioColor.failure) }
+                if let change = buffer.externalChange {
+                    HStack {
+                        switch change {
+                        case .conflict: DiskConflictView(buffer: buffer)
+                        case .missing:
+                            Text("The file was deleted or moved.")
+                            Button("Recreate File") { Task { await buffer.save(resolving: change) } }
+                        case .unreadable(let reason):
+                            Text(verbatim: reason)
+                            Button("Reload") { Task { await buffer.refresh() } }
+                        }
+                    }.padding(8).disabled(buffer.savingFile)
+                }
+                CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url,
+                               marks: line == nil ? nil : marks, history: buffer.history,
+                               saveFile: { if buffer.isDirty { Task { await buffer.save() } } })
+                    .id(buffer.diskRevision)
                     .task {
                         if let line, line > 0 {
                             await Task.yield()
@@ -68,14 +89,34 @@ struct SingleFileEditor: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .interactiveDismissDisabled(close != nil && isChanged)
-        .task(id: url) { load() }
-        // Closing the window keeps what was typed, as the folder's editor does with its files.
-        .onDisappear { if isChanged { save() } }
+        .task(id: url) {
+            if buffer?.url != url { load() }
+            await buffer?.watchDisk()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            guard UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == "focus", isChanged else { return }
+            Task { await buffer?.saveOnFocusLoss() }
+        }
+        .onChange(of: confirmingFolder) { _, showing in buffer?.confirmingClose = showing }
+        .dismissalConfirmationDialog("Save changes to \(url.lastPathComponent)?", shouldPresent: isChanged) {
+            closeActions { if let close { close() } else { dismiss() } }
+        }
+        .confirmationDialog("Save changes to \(url.lastPathComponent)?", isPresented: $confirmingFolder) {
+            closeActions(openFolder)
+        }
+    }
+
+    @ViewBuilder private func closeActions(_ finish: @escaping () -> Void) -> some View {
+        Button("Save") {
+            Task { if let buffer, await buffer.save(), !buffer.isDirty { finish() } }
+        }
+        Button("Don’t Save", role: .destructive) { buffer?.stopAutoSave(); finish() }
+            .disabled(buffer?.savingFile == true)
+        Button("Cancel", role: .cancel) {}
     }
 
     private func load() {
-        loaded = false
+        buffer = nil
         problem = nil
         do {
             let size = (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
@@ -88,20 +129,10 @@ struct SingleFileEditor: View {
                 problem = String(localized: "It isn't text in UTF-8.")
                 return
             }
-            text = string
-            saved = string
-            loaded = true
+            buffer = FileBuffer(url: url, text: string, host: LocalHost())
         } catch {
             problem = error.localizedDescription
         }
     }
 
-    private func save() {
-        do {
-            try Data(text.utf8).write(to: url, options: .atomic)
-            saved = text
-        } catch {
-            NSAlert(error: error).runModal()
-        }
-    }
 }

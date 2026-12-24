@@ -71,7 +71,8 @@ enum AgentProductNote {
             ("run_", "The project's run configurations"), ("debug_", "The debugger"), ("start_debugging", "The debugger"),
             ("find_symbol", "The code graph, from the language servers"), ("find_references", "The code graph, from the language servers"),
             ("code_outline", "The code graph, from the language servers"),
-            ("schedule_server_job", "Jobs on the project's servers"), ("remember", "Your memory"), ("forget", "Your memory"),
+            ("schedule_server_job", "Only when the user explicitly requests a scheduled action or server job, never for ordinary SSH commands or diagnostics"),
+            ("remember", "Your memory"), ("forget", "Your memory"),
             ("hand_off", "The project's other agents — pass the task on and ask them with these, never through Orca or other tools"),
             ("ask_agent", "The project's other agents — pass the task on and ask them with these, never through Orca or other tools"),
         ]

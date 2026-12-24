@@ -36,13 +36,15 @@ public struct ServerJobTool: Tool {
         ToolSpec(
             name: "schedule_server_job",
             description: """
+            Only when the user explicitly asks to create a server job or schedule work. Even 'now' creates a saved \
+            job in Automations. Never use this as a substitute for SSH, diagnostics or a one-off status check. \
             Hands a server a job to run on its own at a set time, with the user's Mac off — a deploy at night. The \
             server runs `deploy` in `folder`, then `check` (it worked if that ends with status 0; tried several \
             times while a service comes up); if either fails it runs `rollback` and checks again. No agent runs \
             then, so the commands must be complete and need no input: find out the version deployed now and write \
             `rollback` to bring exactly that one back. Servers: \(servers.isEmpty ? "none are set up" : servers.joined(separator: ", ")). \
             The user approves every job. Optional preflight runs immediately on approval, before scheduling. \
-            Use only a non-mutating access check. For GitLab releases supply release_profile, release_project, service, environment, target_tag and previous_tag \
+            Use only a non-mutating access check. For GitHub Actions or GitLab releases supply release_provider, release_profile, release_project, service, environment, target_tag and previous_tag \
             instead of shell commands. This invokes the server's trusted release profile with automatic rollback. \
             The outcome shows in AI Studio's Feed when the Mac is next on.
             """,
@@ -52,12 +54,13 @@ public struct ServerJobTool: Tool {
                     "name": .object(["type": .string("string"), "description": .string("What the job is, in a few words, such as “Release 2.4 to production”.")]),
                     "server": .object(["type": .string("string"), "description": .string("One of the servers listed; the project's own when left out.")]),
                     "folder": .object(["type": .string("string"), "description": .string("Where the commands run on the server; ~/ is its home. ~ when left out.")]),
-                    "at": .object(["type": .string("string"), "description": .string("First start in ISO 8601 with offset, or 'now' for one immediate SSH command. GitLab releases require a future time.")]),
+                    "at": .object(["type": .string("string"), "description": .string("First start in ISO 8601 with offset, or 'now' for one immediate SSH command. Releases require a future time.")]),
                     "weekdays": .object(["type": .string("string"), "description": .string("Optional recurring SSH schedule. Comma-separated ISO weekdays 1 (Mon) to 7 (Sun). Requires time_zone, a matching first start and systemd. Omit for one run.")]),
                     "time_zone": .object(["type": .string("string"), "description": .string("IANA zone for weekdays, e.g. Europe/Moscow.")]),
                     "deploy": .object(["type": .string("string"), "description": .string("The shell command that deploys.")]),
-                    "release_profile": .object(["type": .string("string"), "description": .string("Server-side GitLab release profile name. Never pass a token.")]),
-                    "release_project": .object(["type": .string("string"), "description": .string("Exact GitLab path with namespace.")]),
+                    "release_provider": .object(["type": .string("string"), "enum": .array([.string("gitlab"), .string("github")])]),
+                    "release_profile": .object(["type": .string("string"), "description": .string("Server-side release profile name. Never pass a token.")]),
+                    "release_project": .object(["type": .string("string"), "description": .string("Exact GitLab path or GitHub owner/repository.")]),
                     "service": .object(["type": .string("string"), "description": .string("Exact service from the server profile.")]),
                     "environment": .object(["type": .string("string"), "description": .string("Exact environment from the server profile.")]),
                     "target_tag": .object(["type": .string("string"), "description": .string("Target container tag.")]),
@@ -80,12 +83,16 @@ public struct ServerJobTool: Tool {
         let profile = text("release_profile"), target = text("target_tag"), previous = text("previous_tag")
         var release: GitLabRelease?
         let fields = [profile, target, previous, text("release_project"), text("service"), text("environment")]
-        if fields.contains(where: { !$0.isEmpty }) {
+        if arguments["release_provider"] != nil || fields.contains(where: { !$0.isEmpty }) {
+            let provider = GitLabRelease.Provider(rawValue: text("release_provider"))
+            guard arguments["release_provider"] == nil || provider != nil else {
+                return .failure(ToolProblem("Choose github or gitlab for release_provider."))
+            }
             guard fields.allSatisfy({ !$0.isEmpty }), previous != target,
                   ["deploy", "check", "rollback", "preflight", "folder"].allSatisfy({ text($0).isEmpty }) else {
                 return .failure(ToolProblem("Supply a profile, project, service, environment and two distinct tags without shell commands or folder."))
             }
-            release = GitLabRelease(profile: profile, target: target, previous: previous)
+            release = GitLabRelease(profile: profile, target: target, previous: previous, provider: provider)
             release?.expectedProject = text("release_project")
             release?.expectedService = text("service")
             release?.expectedEnvironment = text("environment")

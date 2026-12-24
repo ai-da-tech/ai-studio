@@ -675,6 +675,7 @@ private struct EditorSettingsView: View {
     @AppStorage(EditorSettings.Key.bracketEmphasis) private var bracketEmphasis = EditorSettings.Defaults.bracketEmphasis
     @AppStorage(EditorSettings.Key.filesOnRight) private var filesOnRight = true
     @AppStorage(EditorSettings.Key.autoSave) private var autoSave = "off"
+    @AppStorage(EditorSettings.Key.autoSaveSeconds) private var autoSaveSeconds = EditorSettings.Defaults.autoSaveSeconds
 
     @State private var families: [String] = []
 
@@ -762,6 +763,11 @@ private struct EditorSettingsView: View {
                     Text("After a pause in typing").tag("delay")
                     Text("On leaving the window").tag("focus")
                 }
+                if autoSave == "delay" {
+                    Stepper(value: $autoSaveSeconds, in: EditorAutoSave.range) {
+                        LabeledContent("Delay, seconds", value: autoSaveSeconds.formatted())
+                    }
+                }
             } header: {
                 Text("Saving")
             } footer: {
@@ -772,7 +778,8 @@ private struct EditorSettingsView: View {
                 Button("Restore Defaults") {
                     for key in [EditorSettings.Key.fontName, EditorSettings.Key.fontSize, EditorSettings.Key.lineHeight, EditorSettings.Key.letterSpacing,
                                 EditorSettings.Key.tabWidth, EditorSettings.Key.indentWithTabs, EditorSettings.Key.wrapLines, EditorSettings.Key.showMinimap,
-                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis] {
+                                EditorSettings.Key.showFolding, EditorSettings.Key.showInvisibles, EditorSettings.Key.columnGuide, EditorSettings.Key.bracketEmphasis,
+                                EditorSettings.Key.autoSave, EditorSettings.Key.autoSaveSeconds] {
                         UserDefaults.standard.removeObject(forKey: key)
                     }
                 }
@@ -782,6 +789,8 @@ private struct EditorSettingsView: View {
         }
         .formStyle(.grouped)
         .task { families = await FontChoices.shared.value }
+        .onChange(of: autoSave) { FileBuffer.updateAutoSave() }
+        .onChange(of: autoSaveSeconds) { FileBuffer.updateAutoSave() }
     }
 }
 

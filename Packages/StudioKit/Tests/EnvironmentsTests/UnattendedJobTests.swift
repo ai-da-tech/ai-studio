@@ -4,10 +4,17 @@ import Store
 @testable import Environments
 
 /// Runs a job's script as the server would at its time, in a folder of its own, and reads what it left.
-private func ran(_ job: UnattendedJob) throws -> UnattendedJobStatus {
+private func ran(_ job: UnattendedJob, withCredential: Bool = false) throws -> UnattendedJobStatus {
     let folder = FileManager.default.temporaryDirectory.appending(path: "job-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
+    if withCredential {
+        let secrets = folder.appending(path: ".ai-studio/secrets")
+        try FileManager.default.createDirectory(at: secrets, withIntermediateDirectories: true)
+        let file = secrets.appending(path: "token")
+        try Data("private-test-value".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+    }
     for file in UnattendedJobs.files(job) { try Data(file.content.utf8).write(to: folder.appending(path: file.name)) }
     func sh(_ arguments: [String]) throws -> String {
         let process = Process()
@@ -33,6 +40,17 @@ private func job(deploy: String, check: String = "", rollback: String = "") -> U
 }
 
 @Suite struct UnattendedJobTests {
+    @Test func credentialIsRequiredAtRunTimeAndOutputStaysPrivate() throws {
+        var input = job(deploy: "test -r \"$AI_STUDIO_SECRET_FILE\" && head -c 100 \"$AI_STUDIO_SECRET_FILE\"", rollback: "echo unexpected")
+        input.credentialFile = "token"
+        let missing = try ran(input)
+        #expect(missing.state == .failed)
+        #expect(!missing.log.contains("rollback"))
+        let result = try ran(input, withCredential: true)
+        #expect(result.state == .succeeded)
+        #expect(!result.log.contains("private-test-value"))
+    }
+
     @Test func immediateScheduleActuallyLaunchesTheDetachedRunner() async throws {
         let home = FileManager.default.temporaryDirectory.appending(path: "ssh job \(UUID())")
         var input = job(deploy: "echo immediate")
@@ -136,6 +154,15 @@ private func job(deploy: String, check: String = "", rollback: String = "") -> U
         let release = GitLabRelease(profile: "service-test", target: "v2")
         let command = try GitLabReleases.command(release, execute: false)
         #expect(command.contains("class Release:"))
+        let legacy = try JSONDecoder().decode(GitLabRelease.self, from: Data(#"{"profile":"demo","target":"v2","previous":"v1"}"#.utf8))
+        #expect(legacy.provider == nil)
+        var github = legacy
+        github.provider = .github
+        let encoded = try JSONEncoder().encode(github)
+        #expect(try JSONDecoder().decode(GitLabRelease.self, from: encoded) == github)
+        let inspection = try GitLabReleases.command(github, execute: false)
+        #expect(inspection.contains("class GitHubRelease(Release):"))
+        #expect(throws: HostFailure.self) { try GitLabReleases.command(github, execute: true) }
         #expect(throws: HostFailure.self) { try GitLabReleases.command(release, execute: true) }
         #expect(!GitLabReleases.schedulers.contains(.background))
     }

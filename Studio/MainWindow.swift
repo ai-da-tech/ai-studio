@@ -565,6 +565,7 @@ private struct Sidebar: View {
     let newTask: (Project) -> Void
     @State private var expandedTasks = Set<UUID>()
     @State private var keyboardTarget: SidebarSelection?
+    @FocusState private var projectListFocused: Bool
     @State private var collapsed: Set<Project.ID> = []
     /// The tab each Setup row showed last, so coming back to the row opens it again.
     @State private var lastTab: [SetupGroup: SidebarItem] = [:]
@@ -592,6 +593,10 @@ private struct Sidebar: View {
                     // Its own row beside Feed, where its results go: as a tab of Agents nobody found it (the user,
                     // 2026-12-14: "I didn't find where to create a new automation").
                     row(.automations)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .simultaneousGesture(TapGesture().onEnded { openAutomations() })
+                        .accessibilityAction { openAutomations() }
                 }
                 Section {
                     // Each project opens into its tasks, as worktrees do in Orca.
@@ -643,6 +648,7 @@ private struct Sidebar: View {
             .scrollContentBackground(.hidden)
             // ⌥⌘← folds every project, ⌥⌘→ opens them all; ⌘⇧E comes here from a page without a navigator.
             .treeKeys(all: { open in withAnimation(.snappy) { collapsed = open ? [] : Set(projects.projects.map(\.id)) } })
+            .focused($projectListFocused)
             .navigatorFocusTarget(sidebar: true)
             // Move the highlight on every key press. Only open a conversation once key repeat settles.
             .task(id: keyboardTarget) {
@@ -699,6 +705,11 @@ private struct Sidebar: View {
         return KanbanSettings.sidebarSelection(task, expanded: expandedTasks, lookup: workspace.task)
     }
 
+    private func openAutomations() {
+        keyboardTarget = nil
+        selection = .section(.automations)
+    }
+
     /// Chat and setup pages share a sidebar row with their siblings.
     private var listSelection: Binding<SidebarSelection?> {
         Binding(
@@ -711,6 +722,14 @@ private struct Sidebar: View {
             },
             set: { new in
                 guard let new else { return }
+                // The last row before the projects can become the list's fallback when task rows
+                // disappear. Only keyboard navigation uses the binding to open it. Clicks and
+                // accessibility activation go through the row itself.
+                if new == .section(.automations) {
+                    guard projectListFocused, NSApp.currentEvent?.type == .keyDown else { return }
+                    openAutomations()
+                    return
+                }
                 if case .task = new, let event = NSApp.currentEvent, event.type == .keyDown,
                    [125, 126].contains(event.keyCode) {
                     keyboardTarget = new

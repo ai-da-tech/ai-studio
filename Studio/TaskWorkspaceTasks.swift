@@ -80,6 +80,10 @@ extension TaskWorkspace {
     /// How a team member runs: its own provider and model (Settings' when it names none), its tools, its price;
     /// only the coordinator consults the others. Built-in agents run as Settings say.
     func policy(for agent: AgentProfile) -> AgentPolicy {
+        Self.policy(for: agent, in: project)
+    }
+
+    static func policy(for agent: AgentProfile, in project: Project) -> AgentPolicy {
         guard let member = project.team.first(where: { $0.handle == agent.id }) else { return .standard(agent, project: project.engines[agent.id]) }
         // A team's member is the project's own: its engine, else that of the agent with its handle, else Settings'.
         var rules = AgentPolicy.standard(agent)

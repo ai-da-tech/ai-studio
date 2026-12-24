@@ -21,12 +21,14 @@ public enum EditorSettings {
         public static let bracketEmphasis = "editor.bracketEmphasis"
         /// The files panel on the code's right, as it is by default, or on its left.
         public static let filesOnRight = "editor.filesOnRight"
-        /// When changed files save by themselves: `off`, `delay` (a second after typing stops) or `focus` (on leaving
+        /// When changed files save by themselves: `off`, `delay` (after typing stops) or `focus` (on leaving
         /// the window or the app).
         public static let autoSave = "editor.autoSave"
+        public static let autoSaveSeconds = "editor.autoSaveSeconds"
     }
 
     public enum Defaults {
+        public static let autoSaveSeconds = 2
         public static let fontSize = 12.5
         public static let lineHeight = 1.35
         public static let letterSpacing = 1.0

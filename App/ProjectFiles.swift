@@ -11,6 +11,7 @@ import SwiftUI
 /// several repositories shows each at the top with its branch and changes — open from the start when there are a
 /// few, closed when there are many — and a switch to show one of them alone.
 struct FileTree: View {
+    let files: OpenFiles
     let roots: [URL]
     /// Where the files are: this Mac, an SSH host or a sandbox.
     let host: any ProjectHost
@@ -266,6 +267,10 @@ struct FileTree: View {
                             .help(Text(verbatim: row.entry.url.lastPathComponent))
                             .foregroundStyle(kind.map { AnyShapeStyle($0.color) }
                                              ?? (decorations.isIgnored(Self.key(row.entry.url)) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary)))
+                        if !row.entry.isFolder, files.isDirty(row.entry.url) {
+                            Circle().fill(StudioColor.accent).frame(width: 7, height: 7)
+                                .help("Not saved").accessibilityLabel("Not saved")
+                        }
                         if let kind {
                             Spacer(minLength: 4)
                             gitMark(kind, isFolder: row.entry.isFolder, showDiff: row.entry.isFolder ? nil : diffAction(row.entry.url))
@@ -544,13 +549,22 @@ final class OpenFiles {
     }
 
     func close(_ url: URL) {
+        buffer(url)?.stopAutoSave()
         urls.removeAll { $0 == url }
         contents[url] = nil
     }
 
     func closeAll() {
+        for url in urls { buffer(url)?.stopAutoSave() }
         urls = []
         contents = [:]
+    }
+
+    func saveAll() async {
+        for url in urls {
+            guard let buffer = buffer(url), buffer.isDirty else { continue }
+            await buffer.save()
+        }
     }
 
     /// Each project's open files, the same in each of its windows: an edit in the Code window is the Tasks window's
@@ -579,7 +593,7 @@ final class OpenFiles {
                     guard UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == "focus" else { return }
                     for files in byProject.values {
                         for case .text(let buffer) in files.contents.values where buffer.isDirty {
-                            Task { await buffer.save(formatting: false) }
+                            Task { await buffer.saveOnFocusLoss() }
                         }
                     }
                 }
@@ -621,6 +635,11 @@ final class OpenFiles {
 @MainActor
 @Observable
 final class FileBuffer {
+    let history = EditorHistory()
+    private static let openBuffers = NSHashTable<FileBuffer>.weakObjects()
+    static func updateAutoSave() {
+        for buffer in openBuffers.allObjects { buffer.scheduleAutoSave() }
+    }
     let url: URL
     var text: String {
         didSet {
@@ -652,7 +671,11 @@ final class FileBuffer {
         if entries != found { entries = found }
     }
     private(set) var savedText: String
-    @ObservationIgnored private var autoSave: Task<Void, Never>?
+    private let autoSave = EditorAutoSave()
+    @ObservationIgnored private var closed = false
+    @ObservationIgnored var confirmingClose = false {
+        didSet { scheduleAutoSave() }
+    }
     private(set) var errorMessage: String?
     private let host: any ProjectHost
     private let didSave: (URL, String) -> Void
@@ -667,6 +690,7 @@ final class FileBuffer {
         self.didSave = didSave
         self.didChange = didChange
         self.beforeSave = beforeSave
+        Self.openBuffers.add(self)
     }
 
     var isDirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
@@ -694,7 +718,7 @@ final class FileBuffer {
     }
 
     private func reconcile(_ data: Data) {
-        switch FileSynchronization.compare(saved: savedText, edited: text, disk: data) {
+        switch FileSynchronization.compare(saved: savedText, edited: text, disk: data, limit: max(8_000_000, savedText.utf8.count)) {
         case .unchanged: externalChange = nil
         case .synchronized:
             savedText = text
@@ -744,28 +768,44 @@ final class FileBuffer {
         errorMessage = nil
     }
 
-    /// With Settings → Editor → Save files "After a pause", the file saves a second after typing stops — not
-    /// formatted, so the text doesn't change under the cursor.
+    func stopAutoSave() {
+        closed = true
+        autoSave.cancel()
+        Self.openBuffers.remove(self)
+    }
+
+    func saveOnFocusLoss() async {
+        guard isDirty, !confirmingClose else { return }
+        await save(formatting: false, automaticMode: "focus")
+    }
+
     private func scheduleAutoSave() {
-        autoSave?.cancel()
-        guard isDirty, UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == "delay" else { return }
-        autoSave = Task { [weak self] in
-            guard (try? await Task.sleep(for: .seconds(1))) != nil, let self, self.isDirty else { return }
-            await self.save(formatting: false)
+        let delay = EditorAutoSave.delay()
+        autoSave.schedule(after: !closed && !confirmingClose && isDirty && externalChange == nil ? delay : nil) { [weak self] in
+            guard let self, self.isDirty, EditorAutoSave.delay() == delay else { return }
+            await self.save(formatting: false, automaticMode: "delay")
         }
     }
 
     /// Writes the editor's text through the project's host; returns whether it was saved.
     @discardableResult
-    func save(formatting: Bool = true, resolving: ExternalChange? = nil) async -> Bool {
-        guard !savingFile, resolving == externalChange else { return false }
+    func save(formatting: Bool = true, resolving: ExternalChange? = nil, automaticMode: String? = nil) async -> Bool {
+        guard !closed, !savingFile, resolving == externalChange else { return false }
         savingFile = true
-        defer { savingFile = false }
+        let started = revision
+        defer {
+            savingFile = false
+            if revision != started && isDirty { scheduleAutoSave() }
+        }
         readGeneration &+= 1
-        autoSave?.cancel()
+        autoSave.cancel()
         // Formatted first when Settings → Editor says so; the editor shows what was saved.
         let original = text
-        if formatting, let formatted = await beforeSave(url, original), text == original { text = formatted }
+        if formatting, let formatted = await beforeSave(url, original), revision == started, formatted != text {
+            text = formatted
+            diskRevision &+= 1
+        }
+        let prepared = revision
         do {
             let data = try await host.read(url.path(percentEncoded: false))
             if case .conflict(let expected) = resolving, data.elementsEqual(expected.utf8) {
@@ -779,6 +819,10 @@ final class FileBuffer {
             readFailure(error)
             guard resolving == .missing, externalChange == .missing else { return false }
         }
+        guard !closed, prepared == revision else { return false }
+        if let automaticMode {
+            guard !confirmingClose, UserDefaults.standard.string(forKey: EditorSettings.Key.autoSave) == automaticMode else { return false }
+        }
         let saving = text
         do {
             try await host.write(Data(saving.utf8), to: url.path(percentEncoded: false))
@@ -786,7 +830,7 @@ final class FileBuffer {
             externalChange = nil
             errorMessage = nil
             didSave(url, saving)
-            return true
+            return !isDirty
         } catch {
             errorMessage = error.localizedDescription
             return false
@@ -794,7 +838,7 @@ final class FileBuffer {
     }
 }
 
-private struct DiskConflictView: View {
+struct DiskConflictView: View {
     let buffer: FileBuffer
     @State private var comparing = false
 
@@ -856,6 +900,7 @@ struct FileViewer: View {
     /// The project's folder, to show the file's path from it.
     let root: URL
     let files: OpenFiles
+    var closeFile: (() -> Void)?
     /// Breakpoints and the debugger's stop in this file.
     var marks: DebugMarks?
     /// The file for the editor chosen in Settings → Editor.
@@ -1095,7 +1140,8 @@ struct FileViewer: View {
                 PlantUMLPreview(text: buffer.text, file: url)
             case .text(let buffer)?:
                 CodeEditorView(text: Binding(get: { buffer.text }, set: { buffer.text = $0 }), url: url, marks: marks,
-                               language: languages?.editor(for: url, text: buffer.text))
+                               language: languages?.editor(for: url, text: buffer.text), history: buffer.history,
+                               saveFile: { if buffer.isDirty { Task { await buffer.save() } } }, closeFile: closeFile)
                     .id(buffer.diskRevision)
                     .task(id: ScanKey(buffer: ObjectIdentifier(buffer), revision: buffer.revision,
                                       marks: marks.map(ObjectIdentifier.init))) {

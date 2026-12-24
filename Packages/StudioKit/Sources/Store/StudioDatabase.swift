@@ -397,6 +397,9 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v42: server job timing") { db in
             try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN timing BLOB")
         }
+        migrator.registerMigration("v43: server credential references") { db in
+            try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN credentialFile TEXT")
+        }
         return migrator
     }
 }

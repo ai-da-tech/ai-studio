@@ -5,6 +5,7 @@ import GRDB
 /// when Shortcuts runs it. Each run's answer lands in the Feed.
 public struct Automation: Identifiable, Hashable, Sendable, Codable {
     public enum Trigger: Hashable, Sendable, Codable {
+        case once(Date)
         /// At a time of day, on some weekdays (1 = Sunday … 7 = Saturday, as `Calendar` counts); every day when empty.
         case daily(hour: Int, minute: Int, weekdays: Set<Int>)
         /// Again and again, so many minutes after its last run: a command a project repeats — is the build green,
@@ -162,7 +163,12 @@ public struct AutomationStore: Sendable {
         try writer.write { db in
             try run.insert(db)
             guard var automation = try Automation.fetchOne(db, key: run.automationID) else { return }
-            if run.outcome != .skipped { automation.lastRunAt = run.startedAt }
+            if run.outcome != .skipped {
+                automation.lastRunAt = run.startedAt
+                if case .once(let date) = automation.trigger, run.startedAt >= date {
+                    automation.isEnabled = false
+                }
+            }
             try automation.update(db)
         }
     }
@@ -190,6 +196,7 @@ public struct AutomationStore: Sendable {
 extension Automation.Trigger {
     /// The first scheduled time after `date` — for a repeated one, its interval after it; nil for Shortcuts.
     public func nextDate(after date: Date, calendar: Calendar = .current) -> Date? {
+        if case .once(let start) = self { return start > date ? start : nil }
         if case .every(let minutes) = self { return date.addingTimeInterval(Double(max(1, minutes)) * 60) }
         guard case .daily(let hour, let minute, let weekdays) = self else { return nil }
         var date = date

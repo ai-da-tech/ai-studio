@@ -43,7 +43,7 @@ public enum AgentAction: String, Sendable, CaseIterable {
             if let project { rules.append(rule(project, environment)) }
         }
         if rules.contains(.deny) { return .deny }
-        if action == .merge || spec.name == "docker_engine_start" || rules.contains(.ask) { return .ask }
+        if action == .merge || spec.name == "docker_engine_start" || spec.name == "schedule_server_job" || rules.contains(.ask) { return .ask }
         return .inherit
     }
 }

@@ -8,6 +8,8 @@ struct ProjectAutomationsSection: View {
     let project: Project
     let projects: ProjectList
     let automations: Automations
+    let jobs: ServerJobs
+    @State private var creating = false
     @State private var editing: Automation?
 
     private var own: [Automation] { automations.automations.filter { $0.projectID == project.id } }
@@ -22,8 +24,7 @@ struct ProjectAutomationsSection: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
             }
             Menu {
-                Button("Repeatedly…") { editing = draft(.every(minutes: 60)) }
-                Button("At a time of day…") { editing = draft(.daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])) }
+                Button("New Automation…") { creating = true }
                 // A team of people's own: read through `team_board` (the user's Jira team mode, stage 3).
                 ForEach(project.peopleTeams) { team in
                     Section(String(localized: "Team “\(team.name)”")) {
@@ -41,6 +42,9 @@ struct ProjectAutomationsSection: View {
             Text("Automations")
         } footer: {
             Text("While AI Studio is open, this project’s automations run in Auto without routine approval prompts. Results appear in the Feed. Changes are saved immediately. Manage all projects in Agents → Automations.")
+        }
+        .sheet(isPresented: $creating) {
+            NewAutomationSheet(projects: projects, automations: automations, jobs: jobs, project: project)
         }
         .sheet(item: $editing) { automation in
             AutomationSheet(automation: automation, projects: projects, ofProject: true) { saved in

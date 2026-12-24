@@ -19,6 +19,9 @@ public struct CodeEditorView: View {
     let language: EditorLanguage?
     @State private var state: SourceEditorState
     @State private var coordinators = Coordinators()
+    @State private var history: EditorHistory
+    private let saveFile: (() -> Void)?
+    private let closeFile: (() -> Void)?
     @Environment(\.colorScheme) private var colorScheme
     // Settings → Editor.
     @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
@@ -36,13 +39,17 @@ public struct CodeEditorView: View {
 
     /// `marks` shows breakpoints and where the program stopped, and reports clicks in the gutter.
     /// `language` brings a language server's completions, definitions and problems.
-    public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil, language: EditorLanguage? = nil) {
+    public init(text: Binding<String>, url: URL, isEditable: Bool = true, marks: DebugMarks? = nil, language: EditorLanguage? = nil,
+                history: EditorHistory? = nil, saveFile: (() -> Void)? = nil, closeFile: (() -> Void)? = nil) {
         _ = Self.configureHighlighting
         _text = text
         self.url = url
         self.isEditable = isEditable
         self.marks = marks
         self.language = language
+        self.saveFile = saveFile
+        self.closeFile = closeFile
+        _history = State(initialValue: history ?? EditorHistory())
         language?.marks = marks
         _state = State(initialValue: EditorMemory.shared.state(of: url, text: text.wrappedValue))
     }
@@ -76,8 +83,8 @@ public struct CodeEditorView: View {
             ),
             state: $state,
             highlightProviders: coordinators.highlighters(for: url),
-            undoManager: EditorMemory.shared.undoManager(of: url),
-            coordinators: coordinators.for(marks: marks, language: language),
+            coordinators: coordinators.for(marks: marks, language: language, history: history, save: saveFile,
+                                           close: closeFile, find: { [binding = $state] in binding.wrappedValue.findPanelVisible = true }),
             completionDelegate: language,
             jumpToDefinitionDelegate: language
         )
@@ -191,6 +198,7 @@ private final class ScrollingHighlighter: HighlightProviding {
 /// The editor's coordinators. CodeEdit keeps them weakly, so the view holds them for as long as it shows its file.
 @MainActor
 private final class Coordinators {
+    private let commands = EditorCommandCoordinator()
     private var marks: DebugMarksCoordinator?
     private var language: EditorLanguageCoordinator?
     private var vue: VueHighlightProvider?
@@ -203,10 +211,15 @@ private final class Coordinators {
         return vue.map { [$0] }
     }
 
-    func `for`(marks: DebugMarks?, language: EditorLanguage?) -> [any TextViewCoordinator] {
+    func `for`(marks: DebugMarks?, language: EditorLanguage?, history: EditorHistory,
+               save: (() -> Void)?, close: (() -> Void)?, find: @escaping () -> Void) -> [any TextViewCoordinator] {
+        commands.find = find
+        commands.history = history
+        commands.save = save
+        commands.close = close
         if self.marks?.marks !== marks { self.marks = marks.map(DebugMarksCoordinator.init) }
         if self.language?.language !== language { self.language = language.map(EditorLanguageCoordinator.init) }
-        return [self.marks as (any TextViewCoordinator)?, self.language].compactMap { $0 }
+        return [commands as (any TextViewCoordinator)?, self.marks, self.language].compactMap { $0 }
     }
 }
 
@@ -257,19 +270,15 @@ public enum JetBrainsTheme {
     }
 }
 
-/// What each file's editor leaves behind for the next one made for it: its cursor and scroll, and its undo
-/// history — kept while AI Studio runs, dropped when the file's text changed in between (from disk or elsewhere),
-/// as the history's ranges would no longer fit.
+/// Cursor and scroll survive closing a file. Undo history belongs to the open buffer.
 @MainActor
 final class EditorMemory {
     static let shared = EditorMemory()
     private var states: [URL: SourceEditorState] = [:]
     private var texts: [URL: Int] = [:]
-    private var undoManagers: [URL: CEUndoManager] = [:]
 
     func state(of url: URL, text: String) -> SourceEditorState {
         guard let kept = texts[url], kept == text.hashValue else {
-            undoManagers[url]?.clearStack()
             states[url]?.cursorPositions = nil
             return states[url].map { SourceEditorState(scrollPosition: $0.scrollPosition) } ?? SourceEditorState()
         }
@@ -277,13 +286,6 @@ final class EditorMemory {
         var state = states[url] ?? SourceEditorState()
         state.findPanelVisible = nil
         return state
-    }
-
-    func undoManager(of url: URL) -> CEUndoManager {
-        if let manager = undoManagers[url] { return manager }
-        let manager = CEUndoManager()
-        undoManagers[url] = manager
-        return manager
     }
 
     func keep(_ state: SourceEditorState, text: String, of url: URL) {

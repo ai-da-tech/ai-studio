@@ -4,6 +4,46 @@ import CodeEditSourceEditor
 import Testing
 
 @Suite struct CompletionInteractionTests {
+    @Test @MainActor func undoSurvivesReopeningATabButNotReplacingItsText() {
+        _ = NSApplication.shared
+        let history = EditorHistory()
+        let commands = EditorCommandCoordinator()
+        commands.history = history
+        func make(_ text: String) -> TextViewController {
+            let controller = TextViewController(string: text, language: .swift,
+                configuration: .init(appearance: .init(theme: JetBrainsTheme.dark, font: .monospacedSystemFont(ofSize: 13, weight: .regular), wrapLines: false)),
+                cursorPositions: [], highlightProviders: [], coordinators: [commands])
+            _ = controller.view
+            controller.textView.setText(text)
+            commands.controllerDidAppear(controller: controller)
+            return controller
+        }
+        let first = make("abc")
+        first.textView.replaceCharacters(in: NSRange(location: 3, length: 0), with: "d")
+        #expect(first.text == "abcd")
+        commands.controllerDidDisappear(controller: first)
+        let second = make("abcd")
+        defer { commands.destroy() }
+        var actions: [String] = []
+        commands.save = { actions.append("save") }
+        commands.close = { actions.append("close") }
+        #expect(EditorCommandCoordinator.key("я", code: 6) == "z")
+        #expect(EditorCommandCoordinator.key("y", code: 6) == "y")
+        #expect(commands.perform(EditorCommandCoordinator.key("ы", code: 1), shifted: false, in: second.textView))
+        #expect(commands.perform("z", shifted: false, in: second.textView))
+        #expect(second.text == "abc")
+        #expect(commands.perform("z", shifted: true, in: second.textView))
+        #expect(second.text == "abcd")
+        #expect(!commands.perform("s", shifted: true, in: second.textView))
+        #expect(commands.perform("w", shifted: false, in: second.textView))
+        #expect(actions == ["save", "close"])
+        #expect(commands.perform("a", shifted: false, in: second.textView))
+        #expect(second.cursorPositions.first?.range.length == 4)
+        commands.controllerDidDisappear(controller: second)
+        let external = make("new disk contents")
+        #expect(external.textView.undoManager?.canUndo == false)
+    }
+
     @Test func projectSources() {
         #expect(ProjectCompletion.context("import x from './lib/fo", extension: "ts")?.source == .directory("./lib/"))
         #expect(ProjectCompletion.context("process.env.US", extension: "js")?.source == .environment)

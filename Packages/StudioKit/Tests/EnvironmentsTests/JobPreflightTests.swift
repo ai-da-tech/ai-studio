@@ -30,6 +30,25 @@ import Testing
             return UnattendedJobs.report(reply, steps: probe.steps).failed
         }
         #expect(try check() == nil)
+        job.credentialFile = "../outside"
+        #expect(try check() == .credential)
+        job.credentialFile = "token"
+        #expect(try check() == .credential)
+        let secrets = home.appending(path: ".ai-studio/secrets")
+        try FileManager.default.createDirectory(at: secrets, withIntermediateDirectories: true)
+        let file = secrets.appending(path: "token")
+        try Data("test-value".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path)
+        #expect(try check() == .credential)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o777], ofItemAtPath: secrets.path)
+        #expect(try check() == .credential)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: secrets.path)
+        #expect(try check("test -r \"$AI_STUDIO_SECRET_FILE\"") == nil)
+        try FileManager.default.createSymbolicLink(at: secrets.appending(path: "alias"), withDestinationURL: file)
+        job.credentialFile = "alias"
+        #expect(try check() == .credential)
+        job.credentialFile = nil
         #expect(try check("exit 7") == .access)
         #expect(try check("exit 0") == nil)
         #expect(try check(allowed: []) == .scheduler)

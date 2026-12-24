@@ -1,7 +1,7 @@
 import Foundation
 
 public enum JobCheck: Int32, CaseIterable, Sendable {
-    case connection = 40, folder, storage, scheduler, deploy, check, rollback, access, time
+    case connection = 40, folder, storage, scheduler, deploy, check, rollback, access, time, credential
 }
 
 public struct JobPreflight: Sendable {
@@ -10,6 +10,26 @@ public struct JobPreflight: Sendable {
 }
 
 extension UnattendedJobs {
+    static func credentialExport(_ job: UnattendedJob) -> String {
+        guard let file = job.credentialFile else { return "true" }
+        return "export AI_STUDIO_SECRET_FILE=\"$HOME/.ai-studio/secrets/\"" + quoted(file)
+    }
+
+    static func credentialCheck(_ job: UnattendedJob) -> String {
+        guard let file = job.credentialFile else { return "true" }
+        guard job.isRelease != true, file.utf8.count <= 128,
+              file.range(of: #"\A[A-Za-z0-9][A-Za-z0-9_.-]*\z"#, options: .regularExpression) != nil else { return "false" }
+        return """
+        \(credentialExport(job)) &&
+        for parent in "$HOME/.ai-studio" "$HOME/.ai-studio/secrets"; do
+            [ ! -L "$parent" ] && [ -n "$(find "$parent" -prune -type d -user "$(id -un)" ! -perm -020 ! -perm -002 -print)" ] || exit \(JobCheck.credential.rawValue)
+        done &&
+        [ ! -L "$AI_STUDIO_SECRET_FILE" ] && [ -f "$AI_STUDIO_SECRET_FILE" ] &&
+        [ -r "$AI_STUDIO_SECRET_FILE" ] && [ -s "$AI_STUDIO_SECRET_FILE" ] &&
+        [ -n "$(find "$AI_STUDIO_SECRET_FILE" -type f -user "$(id -un)" \\( -perm 600 -o -perm 400 \\) -print)" ]
+        """
+    }
+
     /// One SSH round trip. Only the separately approved access probe executes now.
     public static func preflight(_ job: UnattendedJob, access: String, on host: any ProjectHost) async throws -> JobPreflight {
         let probe = preflightScript(job, access: access, allowed: job.isRelease == true ? GitLabReleases.schedulers : Set(JobScheduler.allCases))
@@ -42,6 +62,7 @@ extension UnattendedJobs {
         let folder = job.folder.trimmingCharacters(in: .whitespaces)
         let absolute = folder.isEmpty || folder == "~" || folder.hasPrefix("~/") || folder.hasPrefix("/")
         requireStep(.folder, absolute ? "cd \(folderExpression(folder))" : "false")
+        if job.credentialFile != nil { requireStep(.credential, credentialCheck(job)) }
         requireStep(.storage, """
         base="$HOME/.ai-studio/jobs" && mkdir -p "$base" &&
         tmp=$(mktemp "$base/.probe.XXXXXXXX") &&

@@ -152,7 +152,7 @@ struct ProjectSettingsSheet: View {
                         HooksSection(draft: draft)
                     case .automations:
                         if let automations = AppDelegate.current?.automations, let jobs = AppDelegate.current?.serverJobs {
-                            ProjectAutomationsSection(project: project, projects: projects, automations: automations)
+                            ProjectAutomationsSection(project: project, projects: projects, automations: automations, jobs: jobs)
                             ProjectServerJobsSection(project: project, projects: projects, jobs: jobs)
                         }
                     #endif

@@ -154,6 +154,7 @@ struct AutomationsPage: View {
     let projects: ProjectList
     @State private var editing: Automation?
     @State private var editingJob: ServerJob?
+    @State private var creating = false
     @AppStorage("FocusPausesAutomations") private var pausedByFocus = false
 
     private struct Group {
@@ -180,7 +181,7 @@ struct AutomationsPage: View {
     }
 
     var body: some View {
-        SectionPage(title: "Automations", subtitle: "What agents look into on their own: at a time of day or again and again") {
+        SectionPage(title: "Automations", subtitle: "Run once or repeat on this Mac or a remote server.") {
             VStack(spacing: 0) {
                 // Only when there is something to say: an error, or the Focus pausing them.
                 if let error = automations.errorMessage {
@@ -194,9 +195,7 @@ struct AutomationsPage: View {
                 }
                 if automations.automations.isEmpty, jobs.jobs.isEmpty {
                     EmptyPage(symbol: "clock.arrow.2.circlepath", title: "No automations", message: "A scenario is a question an agent answers on its own each morning — what fell over in a cluster, which tasks moved, what waits for your review.") {
-                        Button("New Automation…") { editing = .morningSummary(projectID: projects.projects.first?.id) }
-                        Button("Scheduled Release…") { editingJob = .releaseDraft() }
-                        Button("SSH Server Job…") { editingJob = .draft(for: nil) }
+                        Button("New Automation…") { creating = true }
                             .buttonStyle(.glass)
                     }
                 } else {
@@ -224,16 +223,8 @@ struct AutomationsPage: View {
             }
         } accessory: {
             HStack {
-                Button { editingJob = .releaseDraft() } label: {
-                    Label("Scheduled Release…", systemImage: "shippingbox").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.glass)
-                Button { editingJob = .draft(for: nil) } label: {
-                    Label("SSH Server Job…", systemImage: "server.rack").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.glass)
-                Button { editing = .morningSummary(projectID: projects.projects.first?.id) } label: {
-                    Label("A Scenario for an Agent…", systemImage: "plus").labelStyle(.titleAndIcon)
+                Button { creating = true } label: {
+                    Label("New Automation…", systemImage: "plus").labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.glassProminent)
             }
@@ -256,6 +247,9 @@ struct AutomationsPage: View {
                 ?? automations.automations.first ?? .morningSummary(projectID: projects.projects.first?.id)
         }
         #endif
+        .sheet(isPresented: $creating) {
+            NewAutomationSheet(projects: projects, automations: automations, jobs: jobs)
+        }
         .sheet(item: $editing) { automation in
             AutomationSheet(automation: automation, projects: projects) { saved in
                 if let saved { automations.save(saved) }
@@ -288,7 +282,7 @@ struct AutomationCard: View {
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: automation.name).font(.body.weight(.medium))
-                    Text(verbatim: ([automation.trigger.summary] + (showsProject ? [project?.name ?? String(localized: "Chat")] : []) + ["@\(automation.agentID)"]).joined(separator: " · "))
+                    Text(verbatim: ([String(localized: "This Mac"), automation.trigger.summary] + (showsProject ? [project?.name ?? String(localized: "Chat")] : []) + ["@\(automation.agentID)"]).joined(separator: " · "))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -332,6 +326,7 @@ struct AutomationCard: View {
 extension Automation.Trigger {
     var symbol: String {
         switch self {
+        case .once: "calendar"
         case .daily: "calendar.badge.clock"
         case .every: "repeat"
         case .shortcut: "square.2.layers.3d"
@@ -340,6 +335,7 @@ extension Automation.Trigger {
 
     var summary: String {
         switch self {
+        case .once(let date): date.formatted(date: .abbreviated, time: .shortened)
         case .daily(let hour, let minute, let weekdays):
             String(format: "%02d:%02d", hour, minute) + (weekdays.isEmpty ? String(localized: " daily")
                 : " " + weekdays.sorted().map { Calendar.current.shortWeekdaySymbols[$0 - 1] }.joined(separator: ", "))
@@ -364,7 +360,9 @@ struct AutomationSheet: View {
     var ofProject = false
     let finish: (Automation?) -> Void
 
-    private enum Kind: Hashable { case daily, every, shortcut }
+    private enum Kind: Hashable { case once, daily, every, shortcut }
+    @State private var checked: Automation?
+    @State private var issue: String?
     @State private var attaching = false
     /// An attached file opened to read or edit.
     @State private var opened: OpenedFile?
@@ -376,7 +374,7 @@ struct AutomationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SheetHeader(title: "Automation", subtitle: "The agent runs the scenario in Auto. Results appear in the Feed.")
+            SheetHeader(title: "Automation", subtitle: "AI Studio must be open on this Mac. Missed runs start when it reopens.")
             Divider()
             Form {
                 Section {
@@ -398,11 +396,17 @@ struct AutomationSheet: View {
                 }
                 Section("When") {
                     Picker("Trigger", selection: kind) {
+                        Text("Run once").tag(Kind.once)
                         Text("At a time of day").tag(Kind.daily)
                         Text("Repeatedly").tag(Kind.every)
                         Text("Only from Shortcuts").tag(Kind.shortcut)
                     }
                     switch automation.trigger {
+                    case .once(let date):
+                        DatePicker("Start time", selection: Binding(get: { date }, set: {
+                            automation.trigger = .once($0)
+                            automation.isEnabled = true
+                        }), in: Date.now...)
                     case .daily(let hour, let minute, let weekdays):
                         DatePicker("Time", selection: Binding(
                             get: { Calendar.current.date(from: DateComponents(hour: hour, minute: minute)) ?? .now },
@@ -496,18 +500,49 @@ struct AutomationSheet: View {
             #endif
             Divider()
             HStack {
+                if let issue = configurationIssue ?? issue {
+                    Label { Text(verbatim: issue).lineLimit(3) } icon: { Image(systemName: "exclamationmark.triangle") }
+                        .foregroundStyle(StudioColor.failure).font(.caption)
+                } else if checked == automation {
+                    Label("Agent and instructions checked", systemImage: "checkmark.circle").font(.caption)
+                }
                 Spacer()
                 Button("Cancel", role: .cancel) { finish(nil) }
                     .buttonStyle(.glass)
                     .keyboardShortcut(.cancelAction)
-                Button("Save") { finish(automation) }
+                Button("Save") {
+                    if case .once(let date) = automation.trigger, date <= .now {
+                        issue = String(localized: "Choose a future start time.")
+                        checked = nil
+                        return
+                    }
+                    finish(automation)
+                }
                     .buttonStyle(.glassProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!agentIDs.contains(automation.agentID) || automation.name.trimmingCharacters(in: .whitespaces).isEmpty || !automation.hasInstructions)
+                    .disabled(checked != automation || configurationIssue != nil)
             }
             .padding(16)
         }
         .frame(width: 560, height: 640)
+        .task(id: automation) {
+            let draft = automation
+            checked = nil
+            issue = nil
+            guard !draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  draft.hasInstructions, agentIDs.contains(draft.agentID) else { return }
+            if case .once(let date) = draft.trigger, date <= .now {
+                issue = String(localized: "Choose a future start time.")
+                return
+            }
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                try await Task.detached { _ = try draft.promptWithFiles() }.value
+                if !Task.isCancelled { checked = draft }
+            } catch {
+                if !Task.isCancelled { issue = error.localizedDescription }
+            }
+        }
         .sheet(item: $opened) { file in
             AttachedFileSheet(path: file.path) { opened = nil }
         }
@@ -541,16 +576,31 @@ struct AutomationSheet: View {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
     }
 
-    private var agentIDs: [String] {
-        guard let id = automation.projectID else { return ChatList.agents.map(\.id) }
+    private var availableAgents: [AgentProfile] {
+        guard let id = automation.projectID else { return ChatList.agents }
         guard let project = projects.project(id) else { return [] }
-        return TaskWorkspace.agents(of: project).map(\.id)
+        return TaskWorkspace.agents(of: project)
+    }
+
+    private var agentIDs: [String] { availableAgents.map(\.id) }
+
+    private var configurationIssue: String? {
+        guard let agent = availableAgents.first(where: { $0.id == automation.agentID }) else {
+            return String(localized: "Agent @\(automation.agentID) is unavailable")
+        }
+        guard ExternalAgents.shared.agent(for: agent) == nil,
+              ExternalAgents.shared.cliAgent(for: agent) == nil else { return nil }
+        let project = automation.projectID.flatMap(projects.project)
+        let provider = (project.map { TaskWorkspace.policy(for: agent, in: $0) } ?? .standard(agent)).provider
+        guard !provider.isReady else { return nil }
+        return String(localized: "Add an API key for \(provider.title) in Agents → Providers, or pick another provider there.")
     }
 
     private var kind: Binding<Kind> {
         Binding(
             get: {
                 switch automation.trigger {
+                case .once: .once
                 case .daily: .daily
                 case .every: .every
                 case .shortcut: .shortcut
@@ -558,6 +608,9 @@ struct AutomationSheet: View {
             },
             set: { kind in
                 switch kind {
+                case .once:
+                    automation.trigger = .once(Date.now.addingTimeInterval(3600))
+                    automation.isEnabled = true
                 case .daily: automation.trigger = .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6])
                 case .every: automation.trigger = .every(minutes: 60)
                 case .shortcut: automation.trigger = .shortcut
