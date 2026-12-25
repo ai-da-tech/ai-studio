@@ -207,7 +207,7 @@ public enum DockerSandboxes {
     package static func agentSandboxes(kit: String, inList data: Data) -> [String] {
         guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
         return list.compactMap { entry in ["name", "Name", "sandbox", "id"].lazy.compactMap { entry[$0] as? String }.first }
-            .filter { $0.hasPrefix("ai-studio-") && $0.hasSuffix("-\(kit)") && $0 != claudeLoginSandbox }
+            .filter { ($0.hasPrefix("ai-studio-") && $0.hasSuffix("-\(kit)") || $0 == loginSandbox(kit: kit)) && $0 != claudeLoginSandbox }
             .sorted()
     }
 

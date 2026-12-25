@@ -202,6 +202,8 @@ func everythingOfAIStudiosStops() async throws {
 @Test func agentSandboxesOfAKit() {
     let list = Data(#"[{"name": "ai-studio-a-1-kiro"}, {"name": "ai-studio-a-1"}, {"name": "ai-studio-b-2-kiro"}, {"name": "ai-studio-claude-login"}, {"name": "other-kiro"}]"#.utf8)
     #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: list) == ["ai-studio-a-1-kiro", "ai-studio-b-2-kiro"])
+    let withLogin = Data(#"[{"name": "ai-studio-kiro-login"}, {"name": "ai-studio-a-1-kiro"}]"#.utf8)
+    #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: withLogin) == ["ai-studio-a-1-kiro", "ai-studio-kiro-login"])
     #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: Data("[]".utf8)).isEmpty)
     #expect(DockerSandboxes.loginSandbox(kit: "kiro") == "ai-studio-kiro-login")
 }

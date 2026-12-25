@@ -75,7 +75,7 @@ public struct ClaudeLimitsClient: AgentLimitsProviding {
             result.state = .notAvailable(reason: String(localized: "Claude's usage could not be read."))
             return result
         }
-        for (key, label) in [("five_hour", "5 hours"), ("seven_day", "Weekly"), ("seven_day_sonnet", "Weekly (Sonnet)"), ("seven_day_opus", "Weekly (Opus)")] {
+        for (key, label) in [("five_hour", String(localized: "5 hours")), ("seven_day", String(localized: "Weekly")), ("seven_day_sonnet", String(localized: "Weekly (Sonnet)")), ("seven_day_opus", String(localized: "Weekly (Opus)"))] {
             guard let window = json[key], window != .null else { continue }
             result.windows.append(LimitWindow(id: key, label: label, usedPercent: window["utilization"]?.numberValue,
                                               resetsAt: window["resets_at"]?.stringValue.flatMap(parseDate)))

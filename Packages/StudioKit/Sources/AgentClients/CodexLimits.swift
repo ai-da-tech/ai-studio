@@ -17,7 +17,7 @@ enum CodexLimitsDecoder {
             guard let window = snapshot[key], window != .null else { continue }
             let minutes = window["windowDurationMins"]?.intValue
             result.windows.append(LimitWindow(
-                id: key, label: label(minutes: minutes, fallback: name ?? (key == "primary" ? "Short window" : "Weekly")),
+                id: key, label: label(minutes: minutes, fallback: name ?? (key == "primary" ? String(localized: "Short window") : String(localized: "Weekly"))),
                 usedPercent: window["usedPercent"]?.numberValue,
                 resetsAt: window["resetsAt"]?.numberValue.map { Date(timeIntervalSince1970: $0) }))
         }
@@ -37,11 +37,11 @@ enum CodexLimitsDecoder {
     static func label(minutes: Int?, fallback: String) -> String {
         guard let minutes else { return fallback }
         switch minutes {
-        case 300: return "5 hours"
-        case 10_080: return "Weekly"
-        case let value where value % 1_440 == 0: return "\(value / 1_440) days"
-        case let value where value % 60 == 0: return "\(value / 60) hours"
-        default: return "\(minutes) minutes"
+        case 300: return String(localized: "5 hours")
+        case 10_080: return String(localized: "Weekly")
+        case let value where value % 1_440 == 0: return String(localized: "\(value / 1_440) days")
+        case let value where value % 60 == 0: return String(localized: "\(value / 60) hours")
+        default: return String(localized: "\(minutes) minutes")
         }
     }
 }

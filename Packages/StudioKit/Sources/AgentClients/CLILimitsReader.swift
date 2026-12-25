@@ -69,7 +69,7 @@ public struct CLILimitsReader: AgentLimitsProviding {
         if let match = text.firstMatch(of: expression), let used = Double(match.used), let total = Double(match.total), total > 0 {
             var resets: Date?
             if let day = text.firstMatch(of: /\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{4}/) { resets = parseDay(String(day.output)) }
-            result.windows = [LimitWindow(id: "credits", label: "Credits", usedPercent: min(100, used / total * 100), resetsAt: resets)]
+            result.windows = [LimitWindow(id: "credits", label: String(localized: "Credits"), usedPercent: min(100, used / total * 100), resetsAt: resets)]
             result.credits = "\(match.used) of \(match.total)"
         } else {
             result.rawText = text
