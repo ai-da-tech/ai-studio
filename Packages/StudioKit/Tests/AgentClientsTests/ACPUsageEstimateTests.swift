@@ -17,6 +17,19 @@ import Testing
         #expect(estimate.flush() == nil)
     }
 
+    @Test func exactUsageDoesNotGetAnEstimatedTail() {
+        var estimate = ACPUsageEstimate()
+        estimate.asked(100)
+        _ = estimate.said(583)
+        let context = estimate.context
+        estimate.reportedUsage()
+        #expect(estimate.flush() == nil)
+        #expect(estimate.context == context)
+        estimate.asked(4)
+        _ = estimate.said(5)
+        #expect(estimate.flush() == TokenUsage(input: 0, output: 1))
+    }
+
     @Test func theAgentsOwnGaugeReplacesTheGuess() {
         var estimate = ACPUsageEstimate()
         estimate.asked(400)

@@ -185,7 +185,7 @@ extension TaskWorkspace {
     private func applyStatus(_ status: TaskStatus, of task: ProjectTask, origin: TaskStore.StatusOrigin, inTracker: Bool) throws {
         guard let store else { throw HostFailure(String(localized: "AI Studio’s database isn’t open, so tasks can’t be kept.")) }
         let active = status.putsAside ? Set(sessions.compactMap { id, session in
-            session.isRunning || session.approval != nil || session.worksInBackground ? id : nil
+            session.canStop ? id : nil
         }) : []
         guard let result = try store.transition(status, of: task.id, origin: origin, activeSessions: active) else { return }
         if status == .done {
@@ -218,7 +218,7 @@ extension TaskWorkspace {
             session.pendingInterjections.removeAll()
             session.queued.removeAll()
             // Its subagents and workflows too: a turn over with them still at work is a task at work.
-            if session.isRunning || session.approval != nil || session.worksInBackground { session.stop() }
+            if session.canStop { session.stop() }
         }
         pendingReports[taskID] = nil
     }
@@ -227,8 +227,7 @@ extension TaskWorkspace {
     /// their own copies go, and their trackers' items move as their own Done would move them.
     func closedWithGoal(_ subtasks: [ProjectTask], inTracker: Bool = true) {
         for subtask in subtasks {
-            sessions[subtask.id]?.stop()
-            pendingReports[subtask.id] = nil
+            putAside(subtask.id)
             Task { await releaseOwnCopy(subtask.id) }
             statusChanges[subtask.id, default: 0] += 1
             if inTracker { pushStatus(.done, of: subtask) }
@@ -388,7 +387,7 @@ extension TaskWorkspace {
 
     var branchActivity: [UUID: KanbanSettings.Activity] {
         let working = Set(sessions.compactMap { id, session in
-            session.isRunning || session.worksInBackground ? id : nil
+            session.canStop ? id : nil
         })
         let unread = finishedUnseen
         let news = trackerNews
@@ -433,7 +432,7 @@ extension TaskWorkspace {
         session.releaseCompletedTask = { [weak self, weak session] in
             guard let session, session.external != nil,
                   self?.tasksByID[taskID]?.status.canReleaseAgent(
-                    busy: session.isRunning || session.isPreparing || session.approval != nil || session.worksInBackground,
+                    busy: session.canStop,
                     hasQueuedMessages: !session.queued.isEmpty
                   ) == true else { return }
             // The saved session ID survives closing the program, as it does across app launches.
@@ -525,6 +524,7 @@ extension TaskWorkspace {
             return try await self.cliPlace(agent, task: task.id, note: note)
         }
         session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
+        session.taskTitle = { [weak self] in self?.task(taskID)?.title ?? "" }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
             let leading = self.isLead(task.assignee)
@@ -547,6 +547,11 @@ extension TaskWorkspace {
             if let vscode = self.vscodeBriefing() { briefing += "\n\n" + vscode }
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
+        }
+        session.onStartBlocked = { [weak self, weak session] in
+            guard let self, let session, !session.isRunning, !session.worksInBackground,
+                  let current = try? self.store?.task(taskID), current.status == .running else { return }
+            self.setStatus(.waiting, of: current)
         }
         session.onTurnFinished = { [weak self] turn in
             guard let self else { return }
@@ -634,8 +639,9 @@ extension TaskWorkspace {
     /// Asks the task's current agent; a task with nobody on it, or asked of another agent, passes to that agent first.
     func ask(_ question: String, files: [URL] = [], about task: ProjectTask) {
         let session = session(for: task)
-        if task.assignee != session.agent.id {
-            perform { try $0.handOff(task.id, to: session.agent.id, note: "") }
+        guard let current = perform({ try $0.task(task.id) }) ?? nil else { return }
+        if current.assignee != session.agent.id {
+            guard perform({ try $0.handOff(task.id, to: session.agent.id, note: "") }) != nil else { return }
             session.startFresh()
         }
         setStatus(.running, of: task)
@@ -647,7 +653,7 @@ extension TaskWorkspace {
         if isLead(agent.id) { resetReports(of: task) }
         let session = session(for: task)
         // The automation question already contains the complete instructions. Avoid a clipped copy in the briefing.
-        perform { try $0.handOff(task.id, to: agent.id, note: automation ? "" : note) }
+        guard perform({ try $0.handOff(task.id, to: agent.id, note: automation ? "" : note) }) != nil else { return }
         session.agent = agent
         // A task that comes back to an agent whose program worked on it before — @dev after @review — goes on in
         // that program's own session: started anew, it read the instructions and the repository again at full price
@@ -735,7 +741,7 @@ extension TaskWorkspace {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             guard let self, let session = self.sessions[taskID], !session.isRunning, !session.worksInBackground,
-                  session.queued.isEmpty, let task = self.task(taskID), task.status == .running else { return }
+                  !session.willSendQueued, let task = self.task(taskID), task.status == .running else { return }
             // A goal stays at work while the tasks its lead gave out are.
             if self.isLead(task.assignee), (self.perform({ try $0.subtasks(of: taskID) }) ?? []).contains(where: { $0.status == .running }) { return }
             self.setStatus(.waiting, of: task)
@@ -748,12 +754,7 @@ extension TaskWorkspace {
         let launches = debugger.compounds.map(\.name) + debugger.launchConfigurations.map(\.name)
         let tasks = runs.configurations.filter { $0.source == .vscode }.map(\.title)
         guard !launches.isEmpty || !tasks.isEmpty else { return nil }
-        let quoted = { (names: [String]) in names.map { "“\($0)”" }.joined(separator: ", ") }
-        var lines = ["The project is set up for VS Code (.vscode in its repositories): that is how it is built, run and debugged here. "
-            + "Read .vscode/launch.json, tasks.json and settings.json before working out commands of your own, and use what they give:"]
-        if !launches.isEmpty { lines.append("- Debug configurations (launch.json): \(quoted(launches)) — start one with start_debugging by its name.") }
-        if !tasks.isEmpty { lines.append("- Tasks (tasks.json): \(quoted(tasks)) — run one with run_configuration by its name.") }
-        return lines.joined(separator: "\n")
+        return ProjectMap.configurations(launches: launches, tasks: tasks)
     }
 
     /// Writes each repository's working copy as a git tree before an agent's turn, kept on the task to bring back.
@@ -827,7 +828,8 @@ extension TaskWorkspace {
         // Its subagents or workflow still at work: not the user's yet, and nothing to tell them.
         let inBackground = turn.errorMessage == nil && sessions[taskID]?.worksInBackground == true
         let review = deploymentReviews.removeValue(forKey: taskID)
-        let clean = !Task.isCancelled && turn.transcript.isFinished && turn.errorMessage == nil && flagged == nil && !turn.transcript.isRefused
+        let clean = !Task.isCancelled && !turn.stoppedAtBudget
+            && turn.transcript.isFinished && turn.errorMessage == nil && flagged == nil && !turn.transcript.isRefused
             && turn.transcript.pausedAfter == nil && !turn.transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && sessions[taskID]?.approval == nil && !turn.added.hasPending
             && !turn.transcript.steps.contains { [.running, .denied, .stopped].contains($0.state) }
@@ -862,7 +864,7 @@ extension TaskWorkspace {
         // The user's next message, queued while the agent worked, starts the next turn at once: still at work. So is
         // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
         // Workflow worked) — it is the user's once they end, in `backgroundEnded(of:)`.
-        let goesOn = !(sessions[taskID]?.queued.isEmpty ?? true) || inBackground
+        let goesOn = sessions[taskID]?.queued.isEmpty == false || inBackground
         if var cycle = deliveryCycles[taskID], cycle.agent != nil {
             cycle.complete(agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text,
                            clean: clean && saved && !goesOn && task.status == .running && !turn.added.hasPending)
@@ -896,9 +898,10 @@ extension TaskWorkspace {
         }
         if inBackground, task.status == .waiting {
             setStatus(.running, of: task)
-        } else if !submitted, task.status == .running || task.status == .waiting, !goesOn {
+        } else if !submitted, task.status == .running || task.status == .waiting, !inBackground, sessions[taskID]?.willSendQueued != true {
             setStatus(.waiting, of: task)
         }
+        guard !Task.isCancelled, sessions[taskID]?.queuePaused != true else { return }
         if isLead(turn.agentID) {
             // Only direct assignments report back to this lead. Deeper work has its own coordinator.
             guard !task.status.putsAside else { return }
@@ -1159,7 +1162,7 @@ extension TaskWorkspace {
             return
         }
         let session = session(for: goal)
-        guard !session.isRunning, session.approval == nil else { return }
+        guard session.runState.acceptsReport(queuePaused: session.queuePaused) else { return }
         guard let next = ContextBudget.takeReports(from: &queue) else { return }
         pendingReports[goalID] = queue
         if let lead = agents.first(where: { isLead($0.id) }) { session.agent = lead }

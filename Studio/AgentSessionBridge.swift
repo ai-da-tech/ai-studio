@@ -57,7 +57,7 @@ extension AgentSession {
         listedServers = servers
         bridgeEngine = engine
         let specs = withObservationTracking {
-            bridgeDefers ? ToolLoading.bridged(bridgedTools(), loading: bridgeLoading) : bridgedTools().map(\.spec)
+            bridgeDefers ? ToolLoading.bridged(bridgedTools(), loading: bridgeLoading) : ToolLoading.staticBridge(bridgedTools())
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.bridgeToken == token else { return }
@@ -119,6 +119,7 @@ extension AgentSession {
 
     /// A new user turn for the program: tools it let go idle leave its list.
     func beginBridgeTurn() {
+        deliveredSkills.beginTurn()
         if bridgeLoading.beginTurn() { bridgeListChanged() }
     }
 
@@ -128,6 +129,12 @@ extension AgentSession {
     }
 
     func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        if name == ToolLoading.documentationName, !bridgeDefers {
+            let tools = bridgedTools()
+            if !tools.contains(where: { $0.spec.name == name }) {
+                return ToolLoading.documentation(arguments, among: tools)
+            }
+        }
         if name == ToolLoading.name {
             let tools = bridgedTools()
             let result = ToolLoading.result(arguments, among: tools)
@@ -181,7 +188,9 @@ extension AgentSession {
                 }
                 return try await ToolProgress.$report.withValue(report) { try await tool.call(arguments) }
             }
-            return try await tool.call(arguments)
+            let result = try await tool.call(arguments)
+            guard name == "use_skill", !Task.isCancelled else { return result }
+            return deliveredSkills.deliver(result, arguments: arguments)
         } catch {
             return ToolResult("The tool failed: \(error.localizedDescription)", isError: true)
         }

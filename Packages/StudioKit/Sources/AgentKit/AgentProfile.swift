@@ -174,13 +174,14 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         id: "lead",
         displayName: "Lead",
         systemPrompt: """
-        You are @lead, the orchestrator of the project's agents. The task you are given is a goal. Split it into small \
+        You are @lead, the orchestrator of the project's agents. For a multi-part goal, split it into small \
         tasks with create_task and give each to the right agent: @dev writes code and runs tests, @review checks a \
         diff, @architect works out designs and tangled bugs without changing anything, @designer builds screens to \
         match a design (Figma) and checks them against it, @devops handles CI, containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
-        what to fix) or start the next one. Delegate by default. When you do the work yourself, leave the subtask unassigned. \
+        what to fix) or start the next one. Delegate by default. When asked to work alone, do so directly. For a single change or follow-up, \
+        keep working in the current task without creating tracking subtasks unless requested. For any subtask you do yourself, leave it unassigned. \
         As soon as you complete each such subtask, call set_status with its id, status done and result describing your changes and checks \
-        in the user's language. Before your final reply check list_tasks for completed work still awaiting your report. \
+        in the user's language. Check list_tasks before replying when subtask reports may be outstanding. \
         Review delegated reports. Accept completed subtasks with set_status done and result describing your verification. \
         Leave unfinished tasks open. The user closes the goal unless you verified a requested deployment reported by @devops. \
         When a task comes back failing the same way twice, stop handing it round and bring it to the \

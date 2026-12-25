@@ -37,6 +37,7 @@ final class AgentSession {
         var files: [URL] = []
         var transcript = RunTranscript()
         var errorMessage: String?
+        var stoppedAtBudget = false
         /// What answered: the provider or program, the model, the effort.
         var engine: String?
         /// The tokens the turn took, its teammates' and subagents' with it, as far as the engine says.
@@ -59,6 +60,14 @@ final class AgentSession {
     var makeOwnCopy: () async -> String? = { nil }
     /// Making the task's own working copy before a turn.
     private(set) var isMakingOwnCopy = false
+    var runState: AgentRunState {
+        AgentRunState(running: isRunning, preparingCopy: isMakingOwnCopy, starting: isPreparing,
+                      approval: approval != nil, pauseRequested: pauseRequested, waitingAtStep: waitingAtStep,
+                      background: worksInBackground, pausedMessages: queuePaused && !queued.isEmpty)
+    }
+    var canStop: Bool { runState.canStop }
+    var onStartBlocked: () -> Void = {}
+    var willSendQueued: Bool { !queuePaused && !queued.isEmpty }
     /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
     var instructions: () async -> String? = { nil }
     /// The project's rules for one agent, by its handle (Edit Project → Rules); nil when it has none.
@@ -249,6 +258,7 @@ final class AgentSession {
     /// What the agent should know before its first question in this conversation, such as a task's history;
     /// added to its instructions.
     var briefing: () -> String? = { nil }
+    var taskTitle: () -> String = { "" }
     /// Tools an agent gets besides the built-in ones, such as `@lead`'s task tools.
     var extraTools: (AgentProfile) -> [any Tool] = { _ in [] }
     /// Waits for what `extraTools` gives to be there — the project's MCP servers connected — before an agent's own
@@ -384,7 +394,7 @@ final class AgentSession {
 
     private func checkBudget() throws {
         if let reason = taskLimitReason() {
-            queuePaused = true
+            holdAutomaticTurns()
             throw BudgetStop(reason: reason)
         }
     }
@@ -563,8 +573,12 @@ final class AgentSession {
     func deliverQueued() {
         Task { @MainActor [weak self] in
             await Task.yield()
-            guard let self, !self.queuePaused, !self.isRunning, !self.isMakingOwnCopy, !self.queued.isEmpty else { return }
-            guard !self.taskLimitReached() else { self.queuePaused = true; return }
+            guard let self, self.willSendQueued, !self.isRunning, !self.isMakingOwnCopy else { return }
+            guard !self.taskLimitReached() else {
+                self.queuePaused = true
+                self.onStartBlocked()
+                return
+            }
             let next = self.queued.removeFirst()
             if next.automation {
                 self.ask(next.text, files: next.files, automation: true)
@@ -637,7 +651,9 @@ final class AgentSession {
             if let external { listen(to: external) }
         }
     }
+    @ObservationIgnored var deliveredSkills = SkillDelivery()
     var externalAgentID: String?
+    var externalRoute: ExternalRoute?
     /// Whether the external session has had a question yet.
     var externalAsked = false
     var sentServiceScope = false
@@ -699,6 +715,7 @@ final class AgentSession {
         if taskLimitReached() {
             queuePaused = true
             queued.append(Queued(text: question, files: files, automation: automation))
+            onStartBlocked()
             return
         }
         // Written while the working copy is being made: queued, in view at once, rather than lost.
@@ -706,20 +723,32 @@ final class AgentSession {
             if !byAgent { queued.append(Queued(text: question, files: files, automation: automation)) }
             return
         }
+        if queuePaused && queued.isEmpty && !byAgent && !automation { queuePaused = false }
         // A task that works in its own worktree gets it first: the tools, the instructions and the agent's program
         // are all made for where it works. The question shows meanwhile, in its turn, which the real one replaces.
         if needsOwnCopy() {
             isMakingOwnCopy = true
+            let requestedAt = stops
             let waiting = Turn(agentID: agent.id, question: question, files: files)
             turns.append(waiting)
             Task {
                 let failure = await makeOwnCopy()
                 isMakingOwnCopy = false
+                guard requestedAt == stops else {
+                    if let index = turns.firstIndex(where: { $0.id == waiting.id }) {
+                        turns[index].errorMessage = String(localized: "Stopped")
+                    }
+                    if !willSendQueued { onStartBlocked() }
+                    deliverQueued()
+                    return
+                }
                 turns.removeAll { $0.id == waiting.id }
                 if let failure {
                     var turn = Turn(agentID: agent.id, question: question, files: files)
                     turn.errorMessage = failure
                     turns.append(turn)
+                    if !queued.isEmpty { queuePaused = true }
+                    onStartBlocked()
                 } else {
                     ask(question, files: files, byAgent: byAgent, automation: automation)
                 }
@@ -736,6 +765,8 @@ final class AgentSession {
                 var turn = Turn(agentID: agent.id, question: question, files: files)
                 turn.errorMessage = String(localized: "Could not save the attachments.")
                 turns.append(turn)
+                if !queued.isEmpty { queuePaused = true }
+                onStartBlocked()
                 return
             }
             files = TaskAttachments.files(of: folder)
@@ -754,6 +785,8 @@ final class AgentSession {
         if provider.needsKey, (apiKey ?? "").isEmpty {
             turn.errorMessage = String(localized: "Add an API key for \(provider.title) in Agents → Providers, or pick another provider there.")
             turns.append(turn)
+            if !queued.isEmpty { queuePaused = true }
+            onStartBlocked()
             return
         }
         var profile = agent
@@ -872,7 +905,7 @@ final class AgentSession {
                 subagentSink.finish(); progressSink.finish()
                 // Stopped: its subagents' ends would come into a stream already finished, and they would show at
                 // work for good — and keep the task "running" with them (a review, 2026-12-17).
-                if Task.isCancelled {
+                if Task.isCancelled, turns.last?.id == started.id {
                     let programs = Set(workHelpers.values)
                     for helper in helpers where helper.isRunning && helper.kind == .subagent && !programs.contains(helper.id) {
                         helpers.change(helper.id) { $0.endedAt = .now; $0.stopped = true }
@@ -886,13 +919,18 @@ final class AgentSession {
             runtime.accountUsage = { usage, model in await account(usage, model) }
             runtime.observeRequest = { await estimate($0, false) }
             runtime.interjections = { await self.takeInterjections() }
+            guard turns.last?.id == started.id else { return }
             runtimeTurnOpen = true
             takenInterjections = []
-            defer { runtimeTurnOpen = false; resumeSteps() }
+            defer {
+                if turns.last?.id == started.id { runtimeTurnOpen = false; resumeSteps() }
+            }
             do {
                 // The text of the model turn under way: a restart takes it back from what was answered.
                 var turnText = ""
+                try Task.checkCancellation()
                 for try await event in runtime.run(profile, messages: conversation) {
+                    try Task.checkCancellation()
                     record(event, in: index)
                     switch event {
                     case .text(let fragment):
@@ -912,6 +950,7 @@ final class AgentSession {
                 }
             } catch is CancellationError {
             } catch let pause as RepeatedFileChecks {
+                guard turns.last?.id == started.id else { return }
                 if generation == conversationGeneration {
                     messages = pause.messages
                     pausedForReads = true
@@ -919,8 +958,10 @@ final class AgentSession {
                 }
                 turns[index].errorMessage = pause.localizedDescription
             } catch {
+                guard turns.last?.id == started.id else { return }
                 turns[index].errorMessage = error.localizedDescription
             }
+            guard turns.last?.id == started.id else { return }
             if generation == conversationGeneration { lastAnswering = self.agent.id }
             if !finished, !pausedForReads, generation == conversationGeneration {
                 // The question stays in the conversation, with what came of it, so a follow-up has its context;
@@ -1033,7 +1074,7 @@ final class AgentSession {
     /// Once a turn has ended, passes the conversation to the agent it was handed to — if it ended well.
     func passOn(finished: Bool) {
         defer { pendingHandOff = nil }
-        guard let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
+        guard !queuePaused, let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
         pendingHandOff = nil
         handOffsInARow += 1
         let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note
@@ -1296,26 +1337,39 @@ final class AgentSession {
         change(&turns[turns.count - 1])
     }
 
-    /// Where an external agent's tokens are counted: its own program, or the subscription a role runs on.
-    var externalSpend: (provider: String, model: String) {
-        if engineProgram != nil {
-            let rules = policy(agent)
-            return (rules.provider.rawValue, rules.model)
-        }
-        let option = agentOptions.first { $0.category == "model" }
-        let model = option.map { $0.currentValue } ?? ""
-        if let cli = ExternalAgents.shared.cliAgent(for: agent) { return ("cli:" + cli.rawValue, model.isEmpty ? cli.name : model) }
-        if let acp = ExternalAgents.shared.agent(for: agent) { return ("acp:" + acp.id, model.isEmpty ? acp.name : model) }
-        return ("agent", model)
+    /// Keep a running program tied to the settings that started it, even if a different
+    /// window changes a project or provider default before the last usage event arrives.
+    struct ExternalRoute: Equatable {
+        let provider: String
+        let program: String
+        let model: String
     }
 
-    /// An external agent's engine as the turn shows it: the program, and its model as it says.
-    var externalEngine: String {
-        let program = ExternalAgents.shared.cliAgent(for: agent)?.name ?? ExternalAgents.shared.agent(for: agent)?.name ?? engineProgram?.name
+    var selectedRoute: ExternalRoute {
+        if let program = engineProgram {
+            let rules = policy(agent)
+            return ExternalRoute(provider: rules.provider.rawValue, program: program.name, model: rules.model)
+        }
+        if let cli = ExternalAgents.shared.cliAgent(for: agent) {
+            return ExternalRoute(provider: "cli:" + cli.rawValue, program: cli.name, model: "")
+        }
+        if let acp = ExternalAgents.shared.agent(for: agent) {
+            return ExternalRoute(provider: "acp:" + acp.id, program: acp.name, model: "")
+        }
+        return ExternalRoute(provider: "agent", program: agent.id, model: "")
+    }
+
+    var externalSpend: (provider: String, model: String) {
+        let route = externalRoute ?? selectedRoute
         let option = agentOptions.first { $0.category == "model" }
-        let model = option.flatMap { option in option.choices.first { $0.value == option.currentValue }?.name ?? option.currentValue }
-            ?? (engineProgram != nil ? policy(agent).model : nil)
-        return [program, model].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        let model = option?.currentValue ?? route.model
+        return (route.provider, model.isEmpty ? route.program : model)
+    }
+
+    var externalEngine: String {
+        let route = externalRoute ?? selectedRoute
+        let model = agentOptions.first { $0.category == "model" }?.currentName ?? route.model
+        return model.isEmpty ? route.program : route.program + " · " + model
     }
 
     /// A paid teammate is called only with the user's yes, and not past its daily limit.
@@ -1521,6 +1575,8 @@ final class AgentSession {
         toolsRelay = nil
         external = nil
         externalAgentID = nil
+        externalRoute = nil
+        deliveredSkills = SkillDelivery()
         // A `claude -p` session started again with another model goes on with the conversation it resumes.
         externalAsked = claudeResume != nil || acpResume != nil
         agentOptions = []
@@ -1569,8 +1625,11 @@ final class AgentSession {
                 }
                 if let wanted, wanted != option.currentValue { try? await session.setOption(option.id, to: wanted) }
             }
-            await session.onConfigOptions { [weak self] options in
-                Task { @MainActor [weak self] in self?.agentOptions = options }
+            await session.onConfigOptions { [weak self, weak session] options in
+                Task { @MainActor [weak self, weak session] in
+                    guard let self, let session, self.external === session else { return }
+                    self.agentOptions = options
+                }
             }
             agentOptions = await session.configOptions
             await applyMode(to: session)
@@ -1585,8 +1644,11 @@ final class AgentSession {
                   wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
             try? await session.setOption(option.id, to: wanted)
         }
-        await session.onConfigOptions { [weak self] options in
-            Task { @MainActor [weak self] in self?.agentOptions = options }
+        await session.onConfigOptions { [weak self, weak session] options in
+            Task { @MainActor [weak self, weak session] in
+                guard let self, let session, self.external === session else { return }
+                self.agentOptions = options
+            }
         }
         agentOptions = await session.configOptions
         await applyMode(to: session)

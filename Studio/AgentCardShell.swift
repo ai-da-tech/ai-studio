@@ -213,10 +213,11 @@ struct AgentTokensSection: View {
             settingRow("Start a new session after") {
                 Picker("Start a new session after", selection: $freshSession) {
                     Text("Off").tag(0)
+                    Text(verbatim: "48K").tag(48_000)
                     Text(verbatim: "80K").tag(80_000)
                     Text(verbatim: "120K").tag(120_000)
                     Text(verbatim: "200K").tag(200_000)
-                    if ![0, 80_000, 120_000, 200_000].contains(freshSession) {
+                    if ![0, 48_000, 80_000, 120_000, 200_000].contains(freshSession) {
                         Text("Custom (\(freshSession.formatted()))").tag(freshSession)
                     }
                 }
@@ -224,11 +225,13 @@ struct AgentTokensSection: View {
             settingRow("Stop a turn at") {
                 Picker("Stop a turn at", selection: $turnBudget) {
                     Text("Off").tag(0)
+                    Text(verbatim: "500K").tag(500_000)
+                    Text(verbatim: "1M").tag(1_000_000)
                     Text(verbatim: "3M").tag(3_000_000)
                     Text(verbatim: "5M").tag(5_000_000)
                     Text(verbatim: "10M").tag(10_000_000)
                     Text(verbatim: "20M").tag(20_000_000)
-                    if ![0, 3_000_000, 5_000_000, 10_000_000, 20_000_000].contains(turnBudget) {
+                    if ![0, 500_000, 1_000_000, 3_000_000, 5_000_000, 10_000_000, 20_000_000].contains(turnBudget) {
                         Text("Custom (\(turnBudget.formatted()))").tag(turnBudget)
                     }
                 }

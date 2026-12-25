@@ -346,7 +346,10 @@ public actor ExternalAgentSession {
                 await handled(notifications)
                 // A turn the user has since left (a new one began) is over already.
                 guard answered(turn) else { return }
-                if let usage = Self.usage(result["usage"]), usage.input + usage.output > 0 { updates?.yield(.usage(usage)) }
+                if let usage = Self.usage(result["usage"]), usage.input + usage.output > 0 {
+                    estimate.reportedUsage()
+                    updates?.yield(.usage(usage))
+                }
                 // A message sent while it worked carries the turn on.
                 guard openPrompts[turn] == nil else { return }
                 if let written = estimate.flush() { updates?.yield(.estimated(written)) }

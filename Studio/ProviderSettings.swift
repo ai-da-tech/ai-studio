@@ -183,7 +183,7 @@ enum ProviderSettings {
     /// (`claude.freshSessionAbove`, `claude.turnBudget`) belong to Claude Code and are copied to its keys once.
     static let legacyFreshSessionKey = "claude.freshSessionAbove"
     static let legacyTurnBudgetKey = "claude.turnBudget"
-    static let defaultFreshSession = 120_000
+    static let defaultFreshSession = 80_000
     static let defaultTurnBudget = 10_000_000
     static func freshSessionKey(for agentID: String) -> String { "freshSession.\(agentID)" }
     static func turnBudgetKey(for agentID: String) -> String { "turnBudget.\(agentID)" }

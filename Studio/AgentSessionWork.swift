@@ -108,7 +108,9 @@ extension AgentSession {
             turns.append(Turn(agentID: agent.id, question: "", engine: externalEngine, unprompted: true))
             let index = turns.count - 1
             isRunning = true
+            let turnID = turns[index].id
             await consumeExternal(stream, in: index, session: session)
+            guard turns.indices.contains(index), turns[index].id == turnID else { return }
             // A question asked meanwhile owns the running state now.
             guard turns.count - 1 == index else {
                 onTurnFinished(turns[index])
@@ -171,6 +173,7 @@ extension AgentSession {
                 } else {
                     // The program wouldn't take it: it waits for the turn's end like any other, in the queue.
                     if let at { self.turns[at].added.discard(message.id) }
+                    if self.stops != stopsBefore { self.queuePaused = true }
                     self.queued.append(message)
                     // Not after a stop or a pause meanwhile: it waits for the user to go on.
                     if !self.isRunning, self.stops == stopsBefore { self.deliverQueued() }

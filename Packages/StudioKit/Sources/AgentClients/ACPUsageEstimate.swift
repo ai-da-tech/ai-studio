@@ -63,6 +63,11 @@ public struct ACPUsageEstimate: Sendable, Equatable {
         return TokenUsage(input: 0, output: tokens)
     }
 
+    /// The prompt's measured output includes the final text still waiting for a tool result.
+    public mutating func reportedUsage() {
+        unsaid = 0
+    }
+
     /// The agent's own count of the conversation (ACP's `usage_update`): it replaces the guess.
     public mutating func told(used: Int) {
         guard used > 0 else { return }

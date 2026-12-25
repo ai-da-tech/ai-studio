@@ -157,14 +157,15 @@ public struct SkillBook: Sendable {
         var lines: [String] = []
         var size = 0
         for skill in skills {
-            let line = "- \(skill.name): \(skill.description.prefix(400)) (\(skill.origin))"
+            let summary = skill.description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let line = "- \(skill.name): " + (summary.count > 150 ? String(summary.prefix(149)) + "…" : summary)
             size += line.utf8.count
             if size > Self.promptLimit { break }
             lines.append(line)
         }
         return """
-        Skills — instructions for particular kinds of work. When what you are asked to do matches one, call \
-        use_skill with its name before starting, and follow what it says:
+        Follow matching skills. Load each with use_skill(name) before starting unless its instructions are already \
+        in this conversation. Reuse them across follow-ups. Reload if missing or changed.
         \(lines.joined(separator: "\n"))
         """
     }
@@ -179,7 +180,10 @@ public struct SkillBook: Sendable {
                 description: "Loads a skill's instructions by its name, from the list of skills in your instructions.",
                 inputSchema: .object([
                     "type": .string("object"),
-                    "properties": .object(["name": .object(["type": .string("string")])]),
+                    "properties": .object([
+                        "name": .object(["type": .string("string")]),
+                        "reload": .object(["type": .string("boolean"), "description": .string("Request the full text again if it left your context.")])
+                    ]),
                     "required": .array([.string("name")])
                 ]),
                 risk: .read

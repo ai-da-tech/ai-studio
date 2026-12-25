@@ -6,13 +6,20 @@ public enum ContextBudget {
     /// Only refer to a complete result still present in the request, after executing
     /// the new call normally. The transcript UI receives the original tool events.
     static func referencingReads(_ calls: [ToolCall], results: [MessagePart], in messages: [ModelMessage]) -> [MessagePart] {
-        guard calls.contains(where: { $0.name == "read_file" }) else { return results }
+        func reusable(_ call: ToolCall) -> Bool {
+            switch call.name {
+            case "read_file", "list_files", "find_symbol", "find_references", "code_outline": true
+            case "use_skill": call.arguments["reload"] != .bool(true)
+            default: false
+            }
+        }
+        guard calls.contains(where: reusable) else { return results }
         var originals: [(ToolCall, String)] = []
         var pending: [String: ToolCall] = [:]
         for message in messages.reversed().prefix(24).reversed() {
             for part in message.parts {
                 switch part {
-                case .toolCall(let call) where call.name == "read_file":
+                case .toolCall(let call) where reusable(call):
                     pending[call.id] = call
                 case .toolResult(let id, let result):
                     if let call = pending.removeValue(forKey: id), !result.isError, result.images.isEmpty,
@@ -24,13 +31,13 @@ public enum ContextBudget {
             }
         }
         var compact = results
-        for (index, call) in calls.enumerated() where call.name == "read_file" {
+        for (index, call) in calls.enumerated() where reusable(call) {
             guard case .toolResult(_, let result) = results[index], !result.isError, result.images.isEmpty,
                   result.content.utf8.count >= 1024 else { continue }
-            if let match = originals.last(where: { $0.0.arguments == call.arguments }),
+            if let match = originals.last(where: { $0.0.name == call.name && $0.0.arguments == call.arguments }),
                match.1.utf8.elementsEqual(result.content.utf8) {
                 compact[index] = .toolResult(callID: call.id, result: ToolResult(
-                    "[Read again, unchanged. See read_file result \(match.0.id) above. If cleared, request a narrower range.]"))
+                    "[Read again, unchanged. See \(call.name) result \(match.0.id) above. If cleared, request a narrower range or reload the skill.]"))
             } else {
                 originals.append((call, result.content))
             }
@@ -39,7 +46,7 @@ public enum ContextBudget {
     }
 
     // A large model window is headroom for a single job. Fold older turns in batches.
-    static func historyWindow(_ budget: Int) -> Int { min(budget, 128_000) }
+    static func historyWindow(_ budget: Int) -> Int { min(budget, 64_000) }
 
     public static func takeReports(from queue: inout [String]) -> String? {
         guard let first = queue.first else { return nil }

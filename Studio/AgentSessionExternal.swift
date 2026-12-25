@@ -61,12 +61,13 @@ extension AgentSession {
     /// Starts the external agent without a question, so its model, mode and effort can be chosen before the first one.
     func prepareExternal() {
         // Not before the task's own working copy is there: the program would start in the main one.
-        guard !isRunning, !isPreparing, !needsOwnCopy(), externalAgentID != agent.id || external == nil,
+        guard !isRunning, !isPreparing, !needsOwnCopy(), externalAgentID != agent.id || external == nil || externalRoute != selectedRoute,
               let start = externalStart(turn: -1) else { return }
         closeExternal()
         isPreparing = true
         optionError = nil
         let handle = agent.id
+        let route = selectedRoute
         preparing = Task {
             do {
                 // The bridged tools are listed as the program starts: the role's skills found first.
@@ -77,14 +78,17 @@ extension AgentSession {
                     if external !== session { await session.close() }
                     throw CancellationError()
                 }
-                if agent.id == handle {
+                if agent.id == handle, selectedRoute == route {
+                    externalRoute = route
                     external = session
                     externalAgentID = handle
+                } else if external === session {
+                    closeExternal()
                 } else {
                     await session.close()
                 }
             } catch {
-                optionError = error.localizedDescription
+                if !Task.isCancelled { optionError = error.localizedDescription }
             }
             isPreparing = false
             preparing = nil
@@ -100,21 +104,32 @@ extension AgentSession {
         turns.append(turn)
         let index = turns.count - 1
         isRunning = true
+        let route = selectedRoute
         let started = preparing
         if started == nil, externalAgentID != self.agent.id { closeExternal() }
         task = Task {
             do {
                 // An agent being started for its options is waited for, then used.
                 await started?.value
-                if externalAgentID != self.agent.id { closeExternal() }
+                try Task.checkCancellation()
+                if externalAgentID != self.agent.id || externalRoute != route {
+                    if let previous = externalRoute, previous.provider != route.provider {
+                        claudeResume = nil
+                        acpResume = nil
+                    }
+                    closeExternal()
+                }
                 // Some clients read tools/list only at launch. Keep the saved conversation, but
                 // reconnect its program between turns when the project's MCP permissions change.
                 if external != nil, bridgedRevision != projectToolRevision() || bridgedServers != serverToolNames() {
                     closeExternal()
                 }
+                if question == "/compact" { deliveredSkills = SkillDelivery() }
                 beginBridgeTurn()
                 await checkpoint()
+                try Task.checkCancellation()
                 if let size = await largeFinishedSession() {
+                    try Task.checkCancellation()
                     // A new session for this turn, the task's history going with its first message.
                     closeExternal()
                     keptSession = nil
@@ -139,6 +154,7 @@ extension AgentSession {
                     toolsProblem = nil
                     record(.text(String(localized: "Without AI Studio’s tools here: \(problem)") + "\n\n"), in: index)
                 }
+                externalRoute = route
                 external = session
                 externalAgentID = self.agent.id
                 // Its first question carries the briefing, a session started for its options included.
@@ -162,7 +178,7 @@ extension AgentSession {
                 turns[index].engine = externalEngine
                 let prompt = opening.isEmpty ? question : (opening + [question]).joined(separator: "\n\n")
                 externalTurnOpen = true
-                defer { externalTurnOpen = false }
+                defer { if turns.last?.id == turn.id { externalTurnOpen = false } }
                 pendingHandOff = nil
                 await consumeExternal(try await session.prompt(prompt), in: index, session: session)
                 // Kept, so the next launch goes on with this session rather than starting over from a summary.
@@ -170,14 +186,17 @@ extension AgentSession {
                     if let id = await claude.sessionID { keptSession = id } else if await claude.resumeFailed { keptSession = nil }
                 }
             } catch is CancellationError {
+                guard turns.last?.id == turn.id else { return }
                 pendingHandOff = nil
             } catch {
+                guard turns.last?.id == turn.id else { return }
                 turns[index].errorMessage = error.localizedDescription
                 pendingHandOff = nil
                 // A kept Claude Code session that is gone: the next turn starts a new one with the briefing.
                 if error.localizedDescription.localizedCaseInsensitiveContains("no conversation found") { keptSession = nil }
                 closeExternal()
             }
+            guard turns.last?.id == turn.id else { return }
             isRunning = false
             onTurnFinished(turns[index])
             // A program handed the task on through the bridge: the next agent takes it, as after AI Studio's own turn.
@@ -188,6 +207,10 @@ extension AgentSession {
     /// A turn's updates from an agent's program, into turn `index`: its words and thinking, its tool calls, the
     /// tokens it spent, its end. A turn the program took by itself comes the same way.
     func consumeExternal(_ updates: AsyncStream<AgentUpdate>, in index: Int, session: any CodingAgentSession) async {
+        guard turns.indices.contains(index), !Task.isCancelled else { return }
+        let turnID = turns[index].id
+        let spend = externalSpend
+        let handle = turns[index].agentID
         var calls: [String: ToolCall] = [:]
         // Claude Code tells a turn's tokens only at its end: its transcript is read as it goes, and the end's
         // total brings only what that didn't count.
@@ -202,8 +225,7 @@ extension AgentSession {
             if let reason = taskLimitReason() {
                 meterCounted.stopped = true
                 meterCounted.limitReason = reason
-                queuePaused = true
-                pendingHandOff = nil
+                holdAutomaticTurns()
                 turns[index].errorMessage = reason
                 Task {
                     guard !meterCounted.ended else { return }
@@ -213,7 +235,9 @@ extension AgentSession {
             }
             guard budget > 0, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
             meterCounted.stopped = true
-            let limit = "\(budget / 1_000_000)M"
+            turns[index].stoppedAtBudget = true
+            holdAutomaticTurns()
+            let limit = budget.formatted()
             record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Setup → Coding Agents → Tokens). Write “go on” to continue in the same session.") + "\n"), in: index)
             Task {
                 guard !meterCounted.ended else { return }
@@ -221,15 +245,15 @@ extension AgentSession {
             }
         }
         let meter = claudeMeter(session) { [self] spent in
-            guard !meterCounted.ended else { return }
+            guard !meterCounted.ended, turns.indices.contains(index), turns[index].id == turnID else { return }
             meterCounted.usage = meterCounted.usage + spent
             turns[index].usage = turns[index].usage + spent
-            let spend = externalSpend
-            onUsage(agent.id, spend.provider, spend.model, spent, false)
+            onUsage(handle, spend.provider, spend.model, spent, false)
             overBudget(spent)
         }
         defer { meterCounted.ended = true; meter?.cancel() }
         for await update in updates {
+            guard !Task.isCancelled, turns.indices.contains(index), turns[index].id == turnID else { return }
             switch update {
             case .message(let text):
                 record(.text(text), in: index)
@@ -283,8 +307,7 @@ extension AgentSession {
                 // Every agent's program counts toward the project's spend: a role on a subscription as its
                 // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
                 // tokens — most of a project's — were in no spend at all.
-                let spend = externalSpend
-                onUsage(agent.id, spend.provider, spend.model, usage, false)
+                onUsage(handle, spend.provider, spend.model, usage, false)
                 // Other adapters publish this count with their final result. The next
                 // turn sees it, but a completed answer must not become a failed one.
                 if session is CodexAppServerSession { overBudget(usage) }
@@ -296,12 +319,10 @@ extension AgentSession {
                 }
                 // No count of its own came: the guess goes into the project's spend, as it was shown.
                 if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
-                    let spend = externalSpend
-                    onUsage(agent.id, spend.provider, spend.model, meterCounted.estimate, true)
+                    onUsage(handle, spend.provider, spend.model, meterCounted.estimate, true)
                     meterCounted.estimate = TokenUsage(input: 0, output: 0)
                 }
                 lastExternalFinish = meterCounted.stopped ? "budget" : reason
-                turns[index].engine = externalEngine
                 if reason == "refusal" { record(.refused, in: index) }
                 record(.finished([]), in: index)
             }
@@ -344,7 +365,7 @@ extension AgentSession {
     /// The project's map for the first message: its folders and build files, so the agent needn't look around.
     private func projectMap() async -> String? {
         guard let place = place() else { return nil }
-        return await ProjectMap.make(folder: place.folder, host: place.host)
+        return await ProjectMap.make(folder: place.folder, host: place.host, taskTitle: taskTitle())
     }
 
     /// Reads Claude Code's transcript every 15 seconds while a turn runs, handing on what was spent since: on this
@@ -716,6 +737,18 @@ extension AgentSession {
         }
     }
 
+    /// Keep unsent messages for explicit resumption. Ending a turn normally drains the queue.
+    func stopByUser() {
+        holdAutomaticTurns()
+        stop()
+    }
+
+    func holdAutomaticTurns() {
+        // A report or rejected interjection can arrive after an initially empty queue was stopped.
+        queuePaused = true
+        pendingHandOff = nil
+    }
+
     /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
     /// after being asked to is closed, so the next question starts it again instead of waiting behind it.
     func stop() {
@@ -762,6 +795,9 @@ extension AgentSession {
             }
         }
         stops += 1
+        preparing?.cancel()
+        if pauseRequested { toggleStepPause() }
+        runtimeTurnOpen = false
         task?.cancel()
         task = nil
         // The turn ends here, not when the agent says so: its running steps show as stopped, not spinning on.

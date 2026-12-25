@@ -228,6 +228,7 @@ struct MainWindow: View {
                 projects: projects,
                 workspaces: workspaces,
                 chats: chats,
+                openOverview: { showsOverview = true },
                 editProject: { editedProject = $0 },
                 newTask: { newTaskProject = $0 }
             )
@@ -497,6 +498,7 @@ struct MainWindow: View {
                     newTask: { newTaskProject = project },
                     openInWindow: { mode in openWindow(id: "project", value: ProjectWindowTarget(project: project.id, code: mode == .editor)) }
                 )
+                .id(project.id)
             } else {
                 InboxView(projects: projects, workspaces: workspaces) { project, task in selection = .task(project.id, task.id) }
             }
@@ -564,6 +566,7 @@ private struct Sidebar: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
     let chats: ChatList
+    let openOverview: () -> Void
     let editProject: (Project) -> Void
     let newTask: (Project) -> Void
     @State private var expandedTasks = Set<UUID>()
@@ -696,7 +699,7 @@ private struct Sidebar: View {
                 if height > 0 { setupHeight = height }
             }
             .frame(height: setupHeight)
-            ActivityCard(projects: projects, workspaces: workspaces, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
+            ActivityCard(projects: projects, workspaces: workspaces, openOverview: openOverview, openInbox: { selection = .section(.inbox) }, openTask: { project, task in selection = .task(project.id, task.id) })
                 .padding(10)
         }
     }
@@ -993,6 +996,7 @@ enum AgentActivity {
 private struct ActivityCard: View {
     let projects: ProjectList
     let workspaces: TaskWorkspaces
+    let openOverview: () -> Void
     let openInbox: () -> Void
     let openTask: (Project, ProjectTask) -> Void
 
@@ -1023,6 +1027,10 @@ private struct ActivityCard: View {
             }
             .buttonStyle(.plain)
             .help("Open Inbox")
+            Button("Mission Control", systemImage: "gauge.with.dots.needle.67percent", action: openOverview)
+                .buttonStyle(.borderless)
+                .labelStyle(.iconOnly)
+                .help("Mission Control")
             if !requests.isEmpty {
                 let count = requests.reduce(0) { $0 + $1.count }
                 Menu {

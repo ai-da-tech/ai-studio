@@ -26,6 +26,24 @@ import Testing
         #expect(ProjectMap.render("") == nil)
     }
 
+    @Test func largeRepositoryKeepsTheRequestedModule() throws {
+        let other = (0..<80).map { "services/other\($0)/go.mod" }.joined(separator: "\n")
+        let listing = "@@REPO . abc\nAGENTS.md\n\(other)\nsrc/Retail/Services/Csi/Csi.BT/go.mod"
+        let map = try #require(ProjectMap.render(listing, terms: ProjectMap.keywords("CSI. Передача paymentMethod")))
+        #expect(map.contains("AGENTS.md"))
+        #expect(map.contains("src/Retail/Services/Csi/Csi.BT/go.mod"))
+        #expect(!map.contains("services/other79/go.mod"))
+        #expect(map.utf8.count < 1000)
+    }
+
+    @Test func largeLaunchMenusKeepTheLookupAndShortLists() {
+        let launches = (1...100).map { "Unrelated service \($0)" }
+        let note = ProjectMap.configurations(launches: launches, tasks: ["Run tests"])
+        #expect(note.contains("launch.json") && note.contains("start_debugging"))
+        #expect(note.contains("Run tests") && note.contains("run_configuration"))
+        #expect(!note.contains("Unrelated service"))
+    }
+
     @Test func readsARealRepository() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "map-\(UUID().uuidString.prefix(8))").path(percentEncoded: false)
         defer { try? FileManager.default.removeItem(atPath: folder) }

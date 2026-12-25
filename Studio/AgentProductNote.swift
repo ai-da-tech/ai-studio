@@ -36,9 +36,7 @@ enum AgentProductNote {
         if external { text += "\n" + ToolLoading.serviceScope }
         // Measured on a task of 155 steps: files read through the shell and rewritten by Python scripts were 60% of what
         // its steps read again (the user, 2026-12-14).
-        text += external
-            ? "\nKeep the conversation small: every line in it is read again at every later step. Read files with your Read tool — the lines you need of a long one — and change them with Edit, not with cat, sed or scripts that rewrite them; hand wide searches and reading through many files to an Explore subagent, which brings back only what it found."
-            : "\nKeep the conversation small: every line in it is read again at every later step. Read the lines you need of a long file, and change files with the edit tool, not with scripts that rewrite them."
+        text += "\nGroup independent reads in one step. Request only relevant lines and concise test results. Reuse prior findings, rechecking changed state. Use targeted edits. Keep required checks and approvals."
         // Self-check before the final reply: an answer that skips one of several asks costs a whole extra turn.
         text += "\nBefore your final reply, check the result against each thing the user asked for in this request; finish what is missing or say plainly what was left out and why."
         if !groups.isEmpty {

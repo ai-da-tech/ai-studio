@@ -293,7 +293,7 @@ struct ProjectView: View {
             #endif
         }
         .onChange(of: project.id) { mode = startMode ?? Self.home }
-        .onChange(of: [hasGit, hasDatabases, hasKubernetes]) { leaveMissingPage() }
+        .onChange(of: [hasGit, hasDatabases, hasKubernetes, hasTeam]) { leaveMissingPage() }
         .onChange(of: mode) { _, mode in
             // Git is no mode: it is a tab of the code's.
             if mode == .git {
@@ -389,7 +389,7 @@ struct ProjectView: View {
                 showsFindInFiles = true
             }
             if let path = UserDefaults.standard.string(forKey: "StudioOpenFile"), let root = fileRoots.first {
-                treeSelection = root.appending(path: path)
+                show(root.appending(path: path))
                 // `-StudioSplit right|down` splits the code with it; `-StudioSplitFile <path>` shows that file in the
                 // other half.
                 if let way = UserDefaults.standard.string(forKey: "StudioSplit") {
@@ -480,8 +480,9 @@ struct ProjectView: View {
         .focusedSceneValue(\.openTasksWindow, openInWindow.map { open in ProjectMenuAction { open(.agents) } })
         .focusedSceneValue(\.openCodeWindow, openInWindow.map { open in ProjectMenuAction { open(.editor) } })
         // In IDE the task's chat is beside the code; the tab stays.
-        .onChange(of: taskID) { if layout != .ide { activeTab = .tasks } }
-        // In Tasks | Code a file or a diff opened from anywhere shows on the Code side.
+        .onChange(of: taskID) { _, id in
+            if layout != .ide, id != nil { activeTab = .tasks }
+        }
         .focusedSceneValue(\.goToFile, fileRoots.isEmpty ? nil : ProjectMenuAction { showsGoToFile = true })
         .focusedSceneValue(\.saveAllFiles, files.urls.contains(where: files.isDirty) ? ProjectMenuAction {
             Task { await files.saveAll() }
@@ -495,13 +496,6 @@ struct ProjectView: View {
             files.session.flush()
             workspace.languages.disappeared(in: languageWindowID)
         }
-        .onChange(of: activeTab) { _, tab in
-            // A file opened from the Git page or the Tasks side shows in the code.
-            if mode.isResource, tab != .tasks { mode = layout == .modes ? .editor : modeBeforeGit }
-            if layout == .modes, tab != .tasks, mode == .agents { mode = .editor }
-        }
-        // Git in the side panel brings Git's tab beside the code: the log and branches shouldn't have to be found
-        // behind a button.
         // Run and Debug offer one repository's configurations: the one the files show alone, else the one whose
         // row or file is selected in the tree; nothing chosen, every repository's.
         .onChange(of: runScope, initial: true) { _, path in
@@ -538,7 +532,6 @@ struct ProjectView: View {
             workspace.languages.reveal = { location in
                 let url = URL(filePath: location.path)
                 show(url)
-                if layout == .modes, mode != .editor { mode = .editor }
                 debugger.marks(for: location.path).reveal(line: location.line + 1, character: location.character)
             }
             workspace.languages.here = {
@@ -553,7 +546,6 @@ struct ProjectView: View {
             addSuggestedJira()
             #endif
             await loadRoots()
-            restoreEditorSession()
         }
         .onChange(of: activeTab) { _, tab in
             // A tab picked in the main half: files open there again.
@@ -561,23 +553,18 @@ struct ProjectView: View {
             // The tree follows the file in front — a tab picked, Go to File, a definition — as VS Code's does.
             if case .file(let url) = tab, treeSelection != url { treeSelection = url }
         }
-        .onChange(of: treeSelection) { _, url in
-            // A folder or file picked in the tree takes Git to its repository too.
-            if let url { followRepository(of: url.path(percentEncoded: false)) }
-            // Folders open in the tree, not as tabs.
-            guard let url, !url.hasDirectoryPath, (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true else { return }
-            if files.treeRequest == url {
-                files.treeRequest = nil
-                if UserDefaults.standard.bool(forKey: "editor.previewTabs"), !files.urls.contains(url) {
-                    if let old = files.preview, !files.isDirty(old), !files.pinned.contains(old),
-                       !split.urls.contains(old), files.buffer(old)?.externalChange == nil { forceClose(old) }
-                    files.preview = url
-                }
-            }
-            show(url)
-            // A file opened while Git, a database or a cluster is shown goes back to the code.
-            if mode.isResource { mode = .editor }
+    }
+
+    // Only a selection made in the tree can replace a preview. Following a tab never opens a file.
+    func openFromTree(_ url: URL) {
+        treeSelection = url
+        followRepository(of: url.path(percentEncoded: false))
+        if UserDefaults.standard.bool(forKey: "editor.previewTabs"), !files.urls.contains(url) {
+            if let old = files.preview, !files.isDirty(old), !files.pinned.contains(old),
+               !split.urls.contains(old), files.buffer(old)?.externalChange == nil { forceClose(old) }
+            files.preview = url
         }
+        show(url)
     }
 
     struct NavigationSheet: Identifiable {

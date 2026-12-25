@@ -290,6 +290,7 @@ struct ChatView<History: View>: View {
             .padding(.bottom, session.approval != nil || AgentDock.shows(session, subtasks: subtasks) ? 8 : 0)
             .zIndex(1)
             ChatComposer(session: session, agents: agents, send: send, commands: commands, startSubtask: startSubtask)
+                .id(ObjectIdentifier(session))
                 .frame(maxWidth: PageWidth.reading.rawValue)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 16)
@@ -639,7 +640,7 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
                         .help(chosenWhileWorking.help + " (⌘↩)")
                         .accessibilityLabel(chosenWhileWorking.title)
                     }
-                    if session.isRunning {
+                    if session.canStop {
                         if session.runtimeTurnOpen {
                             Button(action: session.toggleStepPause) {
                                 Image(systemName: session.pauseRequested ? "play.fill" : "pause.fill")
@@ -649,14 +650,15 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
                             .help(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool")
                             .accessibilityLabel(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool")
                         }
-                        Button(action: session.stop) {
+                        Button(action: session.stopByUser) {
                             Image(systemName: "stop.fill")
                                 .frame(width: 30, height: 30)
                         }
                         .buttonStyle(.borderless)
                         .help("Stop the agent")
                         .accessibilityLabel("Stop the agent")
-                    } else {
+                    }
+                    if !session.isRunning {
                         Button { submit() } label: {
                             Image(systemName: "arrow.up")
                                 .font(.body.weight(.semibold))
@@ -684,6 +686,7 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
                     .id(session.agent.id)
                 ModeMenu(session: session)
                 EngineCheckNote(session: session)
+                AgentActivityLabel(session: session).lineLimit(1).foregroundStyle(.secondary)
                 Spacer()
                 if let error = voice.errorMessage {
                     Text(verbatim: error)
@@ -765,6 +768,7 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
         if voice.isListening { voice.stop() }
         // A command runs here and isn't sent; `//` or a space before a / sends the text.
         let available = slashCommands
+        let original = draft
         switch SlashCommands.parse(draft, commands: available) {
         case .command(let name, let argument):
             let note = ChatCommands.run(name, argument: argument, session: session, context: commands, commands: available) { question, files in
@@ -782,6 +786,14 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
         case .text(let text):
             draft = text
             commandNote = nil
+        }
+        // Keep explicit send-as-text escapes, attachments and in-flight instructions on their normal path.
+        if attachments.isEmpty, !session.canStop, original == draft, original.first?.isWhitespace != true,
+           let request = TaskRecap(draft), let local = commands.recap?(request) {
+            commandNote = local
+            draft = ""
+            draftBeforeVoice = ""
+            return
         }
         // A command ran above whatever Send does; text may make a subtask.
         if session.isRunning, action == .subtask, startSubtask != nil {

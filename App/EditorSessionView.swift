@@ -28,10 +28,14 @@ extension ProjectView {
     }
 
     func restoreEditorSession() {
-        guard !fileRoots.isEmpty else { return }
+        guard !Task.isCancelled, !fileRoots.isEmpty else { return }
         let session = files.session
         let key = "editor.session.\(project.id.uuidString).\(fileRoots.map(\.path).joined(separator: "|"))"
-        guard session.key != key else { return }
+        // Another window or an earlier visit may have already loaded this workspace.
+        if session.key == key {
+            if lastFile == nil, !split.isOn { restoreLayout(session.state) }
+            return
+        }
         session.load(key)
         let state = session.state
         guard files.urls.isEmpty, UserDefaults.standard.object(forKey: "editor.restoreTabs") as? Bool ?? true else { return }
@@ -44,14 +48,17 @@ extension ProjectView {
             }
         }
         files.pinned = state.pinned.intersection(files.urls)
+        restoreLayout(state)
+    }
+
+    private func restoreLayout(_ state: EditorSession.State) {
+        guard activeTab == .tasks else { return }
         for url in state.secondary where files.urls.contains(url) {
             split.axis = state.vertical ? .vertical : .horizontal
             if state.hidden.contains(url) { split.moveHere(url) } else { split.add(url) }
         }
         if let other = state.other, split.urls.contains(other) { split.active = other }
-        if let active = state.active, mainFiles.contains(active) {
-            lastFile = active
-            if !showsTasksTab || activeTab != .tasks || mode == .editor { activeTab = .file(active) }
-        }
+        lastFile = state.active.flatMap { mainFiles.contains($0) ? $0 : nil } ?? mainFiles.first
+        if mode == .editor, let lastFile { activeTab = .file(lastFile) }
     }
 }

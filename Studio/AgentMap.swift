@@ -104,7 +104,7 @@ struct AgentDock: View {
     @State private var unfolded: UUID?
 
     /// A turn past this many tokens is flagged as it runs (the user, 2026-12-14: one turn spent 15 million).
-    static let costlyTurn = 2_000_000
+    static let costlyTurn = 250_000
 
     /// Whether there's anything to show: an agent at work, a helper or a subtask.
     static func shows(_ session: AgentSession, subtasks: [AgentMapTask]) -> Bool {
@@ -149,11 +149,11 @@ struct AgentDock: View {
                     chip(symbol: "checklist", tint: done == subtasks.count ? StudioColor.success : nil,
                          text: String(localized: "\(done)/\(subtasks.count) tasks"))
                 }
-                if let turn = session.lastUsage, session.isRunning, turn.input + turn.output >= Self.costlyTurn {
+                if let turn = session.lastUsage, session.isRunning, turn.input + turn.output >= Self.costlyTurn || turn.input - turn.cached + turn.output >= 50_000 {
                     // Each step sends the whole conversation again: a long turn grows dearer with every step.
                     chip(symbol: "exclamationmark.triangle.fill", tint: StudioColor.waiting,
                          text: String(localized: "This turn: \(AgentMapFormat.tokens(turn))"))
-                        .help("A long turn: every step sends the whole conversation again, so each costs more than the last. Stop it, or compact the conversation, if it has gone astray.")
+                        .help(Text("This turn used \(shortTokens(turn.input - turn.cached + turn.output)) tokens excluding cache reads and \(shortTokens(turn.cached)) cached tokens."))
                 }
                 // The task's tokens are the header's and the panel's: not a third time here (an audit, 2026-12-16).
                 Image(systemName: "chevron.up")

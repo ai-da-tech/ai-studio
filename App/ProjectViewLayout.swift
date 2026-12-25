@@ -57,6 +57,7 @@ extension ProjectView {
                 fileIndex = []
             }
             if rootsError != nil { rootsError = nil }
+            restoreEditorSession()
             return
         }
         loadingRoots = true
@@ -66,7 +67,9 @@ extension ProjectView {
                 let home = try await host.run("printf %s \"$HOME\"", in: "/", timeout: .seconds(30)).output
                 folders = folders.map { $0.hasPrefix("~") ? home + $0.dropFirst() : $0 }
             }
+            try Task.checkCancellation()
             _ = try await host.list(folders[0])
+            try Task.checkCancellation()
             // A clone made before its repository's ignored `.vscode/` was brought along.
             // A sandbox stops by itself half a minute after its last session, and what a run left in it with it.
             if let sandbox = host as? SandboxHost { SandboxKeepAlive.shared.hold(sandbox.name) }
@@ -83,6 +86,7 @@ extension ProjectView {
             guard !Task.isCancelled else { return }
             fileRoots = folders.map { URL(filePath: $0, directoryHint: .isDirectory) }
             fileIndex = []
+            restoreEditorSession()
             languages.folders = folders
             rootsError = nil
             workspace.changes.configure(host: host, roots: folders)
@@ -763,7 +767,7 @@ extension ProjectView {
 
     @ViewBuilder var filesPanel: some View {
         if !fileRoots.isEmpty {
-            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: $treeSelection,
+            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: treeSelection, openFromTree: openFromTree,
                      focused: $focusedRoot,
                      summaries: workspace.git.summaries,
                      changes: changeCounts,

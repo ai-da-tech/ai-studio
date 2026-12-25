@@ -136,6 +136,9 @@ extension ProjectView {
 
     /// Opens `url` in the half clicked last: the other one when the code is split and it was, else the main one.
     func show(_ url: URL) {
+        // Only an open request navigates. Session restore and tab maintenance stay in the background.
+        if layout == .modes { mode = .editor }
+        else if mode.isResource { mode = modeBeforeGit.isResource ? Self.home : modeBeforeGit }
         let isNew = !files.urls.contains(url)
         files.open(url)
         if showsSplit, split.isFocused {
@@ -202,7 +205,6 @@ extension ProjectView {
     func openFound(_ file: IndexedFile) {
         let url = URL(filePath: file.root).appending(path: file.path)
         show(url)
-        if layout == .modes, mode != .editor { mode = .editor }
     }
 
     /// Opens the file of a line Find in Files found, at that line.

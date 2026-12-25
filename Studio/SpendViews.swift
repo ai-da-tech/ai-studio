@@ -53,6 +53,9 @@ struct TaskSpendChip: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "gauge.with.dots.needle.33percent")
+                    if spend.contains(where: { $0.estimatedTokens > 0 }) {
+                        GuessedMark(guessed: spend.reduce(0) { $0 + $1.estimatedTokens })
+                    }
                     if showsCount { Text(verbatim: shortTokens(tokens)) }
                 }
                 .font(.caption.monospacedDigit())
@@ -156,6 +159,13 @@ struct TokenReport: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Total tokens").font(.callout).foregroundStyle(.secondary)
                 amount(counts).font(.title2.weight(.semibold))
+            }
+            if counts.estimated > 0 {
+                let guessed = counts.guessed(includingCache: includeCache)
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
+                    metric("Reported by agents", total(counts) - guessed)
+                    metric("Estimated usage", guessed)
+                }.font(.callout)
             }
             Toggle("Include tokens read from cache", isOn: $includeCache)
                 .toggleStyle(.checkbox).disabled(counts.cached == 0)

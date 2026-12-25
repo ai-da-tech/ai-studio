@@ -1,5 +1,6 @@
 import Containers
 import LocalInference
+import Orchestration
 import Store
 import SwiftUI
 
@@ -32,11 +33,11 @@ struct StudioOverview: View {
                         let tasks = workspace.tasks.filter { task in
                             if !query.isEmpty {
                                 return matches || task.title.localizedCaseInsensitiveContains(query)
-                                    || ("@" + (task.assignee ?? "")).localizedCaseInsensitiveContains(query)
+                                    || ("@" + (workspace.sessions[task.id]?.agent.id ?? task.assignee ?? "")).localizedCaseInsensitiveContains(query)
                             }
                             if task.status == .waiting || task.status == .running { return true }
                             guard let session = workspace.sessions[task.id] else { return false }
-                            return session.isRunning || session.approval != nil || !session.queued.isEmpty
+                            return session.canStop || !session.queued.isEmpty
                         }
                         if matches || !tasks.isEmpty {
                             GroupBox {
@@ -54,22 +55,12 @@ struct StudioOverview: View {
                                                 Text(verbatim: task.title).fixedSize(horizontal: false, vertical: true)
                                             }.buttonStyle(.link)
                                             Spacer()
-                                            if let agent = task.assignee { Text(verbatim: "@" + agent).font(.caption).foregroundStyle(.secondary) }
-                                            if let session = workspace.sessions[task.id] {
-                                                if session.approval != nil { Image(systemName: "hand.raised") }
-                                                if session.runtimeTurnOpen {
-                                                    Button(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool",
-                                                           action: session.toggleStepPause)
-                                                }
-                                                if session.waitingAtStep { Image(systemName: "pause.circle") }
-                                                else if session.isRunning { ProgressView().controlSize(.small) }
-                                                if !session.queued.isEmpty {
-                                                    Text(verbatim: session.queued.count.formatted())
-                                                    Button(session.queuePaused ? "Resume queue" : "Pause queue") { session.queuePaused.toggle() }
-                                                }
+                                            if let agent = workspace.sessions[task.id]?.agent.id ?? task.assignee {
+                                                Text(verbatim: "@" + agent).font(.caption).foregroundStyle(.secondary)
                                             }
                                         }
                                         if let session = workspace.sessions[task.id] {
+                                            AgentControls(session: session)
                                             SessionSteps(session: session)
                                         }
                                     }
@@ -90,6 +81,63 @@ struct StudioOverview: View {
             }
         }
         #endif
+    }
+}
+
+private struct AgentControls: View {
+    let session: AgentSession
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 10) {
+                AgentActivityLabel(session: session)
+                Spacer()
+                if session.runtimeTurnOpen {
+                    Button(session.pauseRequested ? "Resume from this step" : "Pause before the next request or tool",
+                           action: session.toggleStepPause)
+                }
+                if session.canStop {
+                    Button("Stop the agent", systemImage: "stop.fill", action: session.stopByUser)
+                }
+            }
+            if session.isRunning, let turn = session.turns.last {
+                HStack {
+                    if let engine = turn.engine { Text(verbatim: engine).lineLimit(1) }
+                    Text(turn.asked, style: .timer).monospacedDigit().fixedSize()
+                }.foregroundStyle(.secondary)
+                if let step = turn.transcript.steps.last(where: { $0.state == .running }) {
+                    Text(verbatim: step.tool + " " + step.subject).lineLimit(2).textSelection(.enabled)
+                }
+            }
+            if !session.queued.isEmpty {
+                HStack {
+                    Label(session.queued.count.formatted(), systemImage: "clock")
+                    Button(session.queuePaused ? "Resume queue" : "Pause queue") { session.queuePaused.toggle() }
+                        .disabled(session.taskLimitReached())
+                    if let reason = session.taskLimitReason() { Text(verbatim: reason).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .font(.callout)
+        .controlSize(.small)
+    }
+}
+
+struct AgentActivityLabel: View {
+    let session: AgentSession
+
+    var body: some View {
+        switch session.runState {
+        case .awaitingApproval: Label("Waiting for approval", systemImage: "hand.raised").foregroundStyle(.orange)
+        case .paused: Label("Paused", systemImage: "pause.circle")
+        case .pausing: Label("Pausing after this step", systemImage: "pause.circle")
+        case .preparingCopy: Label("Preparing working copy", systemImage: "folder")
+        case .starting: Label("Starting agent", systemImage: "hourglass")
+        case .running: Label("Working", systemImage: "play.circle")
+        case .background: Label("Working in background", systemImage: "gearshape.2")
+        case .queuePaused: Label("Queue paused", systemImage: "pause.circle")
+        case .idle: EmptyView()
+        }
     }
 }
 

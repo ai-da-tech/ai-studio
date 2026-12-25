@@ -11,6 +11,7 @@ struct ChatCommandContext {
     var newConversation: (() -> Void)?
     /// `/usage`: this conversation's tokens by agent and model, kept between launches.
     var spend: (() -> [AgentSpend])?
+    var recap: ((TaskRecap) -> ChatCommandNote?)?
 }
 
 /// What a command shows over the message field once run: what went wrong, what it did, the list of commands, or
@@ -20,6 +21,7 @@ enum ChatCommandNote: Equatable {
     case info(String)
     case help([SlashCommand])
     case usage([AgentSpend])
+    case recap(String, TaskStatus, String)
 }
 
 /// The slash commands of a conversation — `/new`, `/model`, `/compact`… — run by AI Studio itself, never sent to the
@@ -49,6 +51,10 @@ enum ChatCommands {
         commands.append(SlashCommand("compact", summary: String(localized: "Sum the conversation up so the next turns read less")))
         commands.append(SlashCommand("retry", summary: String(localized: "Ask the last question again")))
         commands.append(SlashCommand("stop", summary: String(localized: "Stop the agent")))
+        if context.recap != nil {
+            commands.append(SlashCommand("summary", summary: String(localized: "Show recent task results locally")))
+            commands.append(SlashCommand("status", summary: String(localized: "Show the current task status locally")))
+        }
         if context.spend != nil {
             commands.append(SlashCommand("usage", summary: String(localized: "This conversation’s tokens by agent and model")))
         }
@@ -91,9 +97,13 @@ enum ChatCommands {
             send(last.question, last.files)
             return nil
         case "stop":
-            guard session.isRunning else { return .error(String(localized: "The agent isn’t working.")) }
-            session.stop()
+            guard session.canStop else { return .error(String(localized: "The agent isn’t working.")) }
+            session.stopByUser()
             return nil
+        case "summary", "status":
+            guard argument.isEmpty else { return .error(String(localized: "This command takes no arguments.")) }
+            return context.recap?(name == "summary" ? .summary : .status)
+                ?? .info(String(localized: "No saved answers for this task yet."))
         case "usage":
             return .usage(context.spend?() ?? [])
         default:
@@ -318,6 +328,20 @@ struct ChatCommandNoteView: View {
         case .error(let text):
             Label { Text(verbatim: text) } icon: { Image(systemName: "exclamationmark.triangle") }
                 .foregroundStyle(StudioColor.waiting)
+        case .recap(let title, let status, let results):
+            VStack(alignment: .leading, spacing: 5) {
+                Label("From task history · no model request", systemImage: "clock.arrow.circlepath")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(verbatim: title).lineLimit(2)
+                    StatusDot(status: status)
+                    Text(status.title).fixedSize()
+                }
+                if !results.isEmpty {
+                    ScrollView { Text(verbatim: results).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                        .frame(maxHeight: 180)
+                }
+            }
         case .info(let text):
             Label { Text(verbatim: text) } icon: { Image(systemName: "checkmark.circle") }
         case .help(let commands):

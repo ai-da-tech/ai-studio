@@ -16,7 +16,8 @@ struct FileTree: View {
     /// Where the files are: this Mac, an SSH host or a sandbox.
     let host: any ProjectHost
     let isLocal: Bool
-    @Binding var selection: URL?
+    let selection: URL?
+    let openFromTree: (URL) -> Void
     /// The one repository shown alone; nil for all. The page keeps it: Run and Debug offer that repository's.
     @Binding var focused: URL?
     /// Each repository's branch and ahead/behind, by its path.
@@ -353,8 +354,7 @@ struct FileTree: View {
         .navigatorFocusTarget()
         .onChange(of: highlight) { _, url in
             if let url, !isFolder(url), url != selection {
-                files.treeRequest = url
-                selection = url
+                openFromTree(url)
             }
         }
         .onChange(of: selection, initial: true) { _, url in
@@ -526,13 +526,11 @@ final class OpenFiles {
 
     private(set) var urls: [URL] = []
     let session = EditorSession()
-    var treeRequest: URL?
     var preview: URL?
     var pinned: Set<URL> = []
     var closed: [URL] = []
     func keep(_ url: URL) {
         if preview == url { preview = nil }
-        if treeRequest == url { treeRequest = nil }
     }
 
     func togglePin(_ url: URL) {

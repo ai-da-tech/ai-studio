@@ -306,7 +306,7 @@ final class TaskWorkspaces {
         _ = workspace.stopProjectProcesses()
         #if !EDITOR_ONLY
         workspace.syncLoop?.cancel()
-        for session in workspace.sessions.values where session.isRunning { session.stop() }
+        for session in workspace.sessions.values { session.discardConversation() }
         #endif
     }
 }

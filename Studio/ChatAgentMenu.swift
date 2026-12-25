@@ -201,6 +201,17 @@ struct AgentAndModelMenu: View {
     }
 
     @State private var showsPanel = false
+    @State private var agentSearch = ""
+
+    private var matchingAgents: [AgentProfile] {
+        let term = agentSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return agents }
+        return agents.filter { agent in
+            ("@" + agent.id).localizedCaseInsensitiveContains(term)
+                || agent.displayName.localizedCaseInsensitiveContains(term)
+                || session.policy(agent).model.localizedCaseInsensitiveContains(term)
+        }
+    }
 
     private var canChooseAgent: Bool {
         agents.contains { $0.id != session.agent.id }
@@ -214,9 +225,11 @@ struct AgentAndModelMenu: View {
                                source: choosesModel ? policy.source : .common)
         }
         .buttonStyle(.plain)
-        .disabled(session.isRunning || !(canChooseAgent || choosesModel || isExternal))
+        .disabled(session.canStop || !(canChooseAgent || choosesModel || isExternal))
         .popover(isPresented: $showsPanel, arrowEdge: .top) {
             panel
+                .disabled(session.canStop)
+                .onDisappear { agentSearch = "" }
                 .frame(width: 400)
                 .task { if choosesModel { models.load(ProviderKind.allCases.filter(\.isReady)) } }
         }
@@ -237,10 +250,17 @@ struct AgentAndModelMenu: View {
             if canChooseAgent {
                 VStack(alignment: .leading, spacing: 2) {
                     panelTitle("Who answers")
+                    if agents.count > 5 {
+                        TextField("Search agents or models", text: $agentSearch)
+                            .textFieldStyle(.roundedBorder)
+                            .padding(.bottom, 4)
+                    }
+                    let results = matchingAgents
                     ScrollViewReader { proxy in
                         ScrollView {
                             VStack(spacing: 2) {
-                                ForEach(agents) { agent in agentRow(agent).id(agent.id) }
+                                if results.isEmpty { Text("No matching agents").foregroundStyle(.secondary) }
+                                ForEach(results) { agent in agentRow(agent).id(agent.id) }
                             }
                         }
                         .onAppear { proxy.scrollTo(session.agent.id, anchor: .center) }
@@ -252,16 +272,6 @@ struct AgentAndModelMenu: View {
             if choosesModel {
                 if canChooseAgent { Divider() }
                 Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
-                    GridRow {
-                        Text("Model").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                        modelPicker
-                    }
-                    if !effectiveProvider.efforts.isEmpty {
-                        GridRow {
-                            Text("Effort").foregroundStyle(.secondary)
-                            effortPicker
-                        }
-                    }
                     if levels.count > 1 {
                         GridRow {
                             Text("Applies to").foregroundStyle(.secondary)
@@ -271,6 +281,16 @@ struct AgentAndModelMenu: View {
                             .pickerStyle(.segmented)
                             .labelsHidden()
                             .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    GridRow {
+                        Text("Model").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                        modelPicker
+                    }
+                    if !effectiveProvider.efforts.isEmpty {
+                        GridRow {
+                            Text("Effort").foregroundStyle(.secondary)
+                            effortPicker
                         }
                     }
                 }

@@ -264,6 +264,19 @@ struct TaskDetail: View {
         }
     }
 
+    private func localRecap(_ request: TaskRecap) -> ChatCommandNote? {
+        let current = workspace.task(task.id) ?? task
+        if request == .status { return .recap(current.title, current.status, "") }
+        let entries = workspace.entries[task.id] ?? (try? workspace.store?.entries(of: task.id)) ?? []
+        let answers = entries.reversed().lazy.compactMap { entry -> String? in
+            guard case .turn(let agent, _, let answer, _, let error, _) = entry.kind else { return nil }
+            let text = (error ?? answer).trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : "@" + agent + " · " + text
+        }.prefix(3)
+        guard !answers.isEmpty else { return nil }
+        return .recap(current.title, current.status, TaskRecap.excerpts(Array(answers.reversed())))
+    }
+
     /// The task's conversation, under its history.
     private var conversation: some View {
         let comments = laterComments
@@ -273,7 +286,7 @@ struct TaskDetail: View {
                  subtasks: children.map { subtask in
                      AgentMapTask(id: subtask.id, title: subtask.title, agent: subtask.assignee, status: subtask.status.title,
                                   color: subtask.status == .done ? StudioColor.success : subtask.status.color, isDone: subtask.status == .done)
-                 }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }), preview: preview,
+                 }, openTask: open, commands: ChatCommandContext(spend: { [workspace, task] in workspace.spend(of: task.id) }, recap: localRecap), preview: preview,
                  afterTurn: { start, end in self.comments(comments, from: start, until: end) }) {
             // A turn answered in this session stays where it was drawn, not swapped for its kept entry.
             let live = session.completedKeys
