@@ -138,6 +138,7 @@ final class TaskWorkspace {
     /// The browser the project's agents check their work in, made when one first opens a page.
     @ObservationIgnored var browserPage: BrowserPage?
     var sessions: [ProjectTask.ID: AgentSession] = [:]
+    var cascades: [UUID: TaskCascade] = [:]
     var deliveryCycles: [ProjectTask.ID: DeliveryCycle] = [:]
     #if !EDITOR_ONLY
     /// Automations' runs whose agent said the answer needs the user (`flag_for_user`), with why: the task waits in
@@ -205,6 +206,7 @@ final class TaskWorkspace {
         self.vault = vault
         runs.terminalTarget(project, vault: vault)
         #if !EDITOR_ONLY
+        restoreCascades()
         // The servers for every project, changed on the Tools page.
         SharedMCP.shared.listen { [weak self] in
             guard let self else { return }

@@ -99,6 +99,7 @@ struct TaskDetail: View {
     @State private var ratesAnswers = false
     @State private var selectingConversation = false
     @State private var workflowOpen = false
+    @State private var cascadeOpen = false
     @State private var knowledgeOpen = false
     @State private var addingSubtask = false
     /// Why creating the task in a tracker failed.
@@ -141,6 +142,7 @@ struct TaskDetail: View {
                 ratesAnswers = false
                 selectingConversation = false
                 workflowOpen = false
+                cascadeOpen = false
                 knowledgeOpen = false
                 addingSubtask = false
                 handingOffTo = nil
@@ -161,6 +163,9 @@ struct TaskDetail: View {
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioTestTaskModes") {
                 Task { await workspace.exerciseTaskModes(task) }
+            }
+            if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioTestCascade") {
+                Task { await workspace.exerciseCascade() }
             }
             // `-StudioPublish YES` opens the Commit & Pull Request window, for screenshots.
             if UserDefaults.standard.bool(forKey: "StudioPublish") { publishing = false }
@@ -213,6 +218,7 @@ struct TaskDetail: View {
         }
         .sheet(isPresented: $selectingConversation) { TaskConversationSelection(text: conversationText()) }
         .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
+        .sheet(isPresented: $cascadeOpen) { CascadeSheet(workspace: workspace, task: task) }
         .sheet(isPresented: $workflowOpen) { TaskWorkflowSheet(task: task, workspace: workspace) }
         .sheet(isPresented: $knowledgeOpen) { TaskKnowledgeSheet(task: task, workspace: workspace) }
         .sheet(item: $handingOffTo) { agent in
@@ -383,6 +389,7 @@ struct TaskDetail: View {
                     taskTitle
                     PreviewToggle(preview: preview)
                     agentMapButton
+                    cascadeButton
                     closeButton
                 }
                 .buttonStyle(.borderless)
@@ -415,6 +422,7 @@ struct TaskDetail: View {
             ControlGroupBox {
                 PreviewToggle(preview: preview)
                 agentMapButton
+                cascadeButton
                 if session.canCompact {
                     Button { session.compact() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
                         .help("Compact the conversation: sum up the earlier turns so the next ones read less")
@@ -512,6 +520,14 @@ struct TaskDetail: View {
         .buttonStyle(.plain)
         .disabled(session.isRunning)
         .help("Hand the task with its history to another agent")
+    }
+
+    @ViewBuilder private var cascadeButton: some View {
+        if let run = workspace.cascade(for: task.id), run.active {
+            Button { cascadeOpen = true } label: {
+                Image(systemName: run.paths.contains { $0.blocked != nil } ? "exclamationmark.triangle.fill" : "arrow.triangle.branch")
+            }.help("Task cascade")
+        }
     }
 
     private var agentMapButton: some View {

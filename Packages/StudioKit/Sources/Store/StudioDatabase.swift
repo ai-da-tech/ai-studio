@@ -419,6 +419,23 @@ public final class StudioDatabase: Sendable {
                 CREATE INDEX taskJournalTask ON taskJournal(taskID, started DESC);
                 """)
         }
+        migrator.registerMigration("v46: task cascades") { db in
+            try db.execute(sql: """
+                CREATE TABLE taskCascade (
+                    id BLOB PRIMARY KEY NOT NULL,
+                    root BLOB NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    revision INTEGER NOT NULL,
+                    active INTEGER NOT NULL,
+                    payload BLOB NOT NULL
+                );
+                CREATE UNIQUE INDEX activeCascade ON taskCascade(root) WHERE active = 1;
+                CREATE TABLE cascadeTemplate (
+                    project BLOB NOT NULL REFERENCES project(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL, payload BLOB NOT NULL,
+                    PRIMARY KEY(project, name)
+                );
+                """)
+        }
         return migrator
     }
 }

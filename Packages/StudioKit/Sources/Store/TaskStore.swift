@@ -181,7 +181,7 @@ public struct TaskStore: Sendable {
             .fetchAll(db).reversed().map(\.kind)
     }
 
-    private static func ready(_ id: UUID, db: Database) throws -> Bool {
+    static func ready(_ id: UUID, db: Database) throws -> Bool {
         guard try allSubtasks(of: id, db: db).allSatisfy({ $0.status == .done }) else { return false }
         return try Int.fetchOne(db, sql: """
             SELECT COUNT(*) FROM taskDependency d JOIN task t ON t.id = d.prerequisite

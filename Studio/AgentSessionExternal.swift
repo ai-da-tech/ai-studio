@@ -729,6 +729,7 @@ extension AgentSession {
     func stopByUser() {
         holdAutomaticTurns()
         stop()
+        onUserStop()
     }
 
     func holdAutomaticTurns() {

@@ -190,6 +190,7 @@ extension TaskWorkspace {
         }) : []
         guard let result = try store.transition(status, of: task.id, origin: origin, activeSessions: active) else { return }
         if status == .done {
+            stopCascade(task.id)
             deliveryCycles[task.id] = nil
             Task { await releaseOwnCopy(task.id) }
         }
@@ -210,6 +211,7 @@ extension TaskWorkspace {
     /// queued; tasks under it at work are put aside with it. A pause that only changed the status let @dev go on to
     /// the end and @lead hear of it (the user, 2026-12-17: "it must stop at once").
     private func putAside(_ taskID: ProjectTask.ID) {
+        stopCascade(taskID)
         deliveryCycles[taskID] = nil
         if let session = sessions[taskID] {
             // What the agent hadn't read yet goes with what was queued: a stop sends it on as the next turn.
@@ -468,7 +470,8 @@ extension TaskWorkspace {
             return (solo ? TaskExecution.soloNote + " " : "") + TaskExecution.scopeNote
         }
         session.delegationRefusal = { [weak self] in
-            guard self != nil else { return "Task closed." }
+            guard let self else { return "Task closed." }
+            if self.cascade(for: taskID)?.active == true { return "The cascade controls handoffs." }
             if UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID)) { return TaskExecution.soloNote }
             return nil
         }
@@ -574,9 +577,11 @@ extension TaskWorkspace {
             self?.ask(message.text, files: message.files, about: task)
         }
         session.resumeReports = { [weak self] in self?.deliverReports(to: taskID) }
+        session.onUserStop = { [weak self] in self?.interruptCascade(taskID) }
         session.onStartBlocked = { [weak self, weak session] in
             guard let self, let session, !session.isRunning, !session.worksInBackground,
                   let current = try? self.store?.task(taskID), current.status == .running else { return }
+            self.interruptCascade(taskID)
             self.setStatus(.waiting, of: current)
         }
         session.onTurnFinished = { [weak self] turn in
@@ -912,6 +917,9 @@ extension TaskWorkspace {
         // a turn whose subagents or workflow work on after it (the user, 2026-12-17: a task waited for them while its
         // Workflow worked) — it is the user's once they end, in `backgroundEnded(of:)`.
         let goesOn = sessions[taskID]?.queued.isEmpty == false || inBackground
+        if completeCascade(taskID, turn: turn, clean: clean && saved && !goesOn && sessions[taskID]?.queuePaused != true) {
+            return
+        }
         if var cycle = deliveryCycles[taskID], cycle.agent != nil {
             cycle.complete(agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text,
                            clean: clean && saved && !goesOn && task.status == .running && !turn.added.hasPending)
@@ -1143,6 +1151,7 @@ extension TaskWorkspace {
             let session = sessions[id]
             session?.bridgeListChanged()
             guard enabled else { continue }
+            stopCascade(id)
             session?.reports = []
             deploymentReviews[id] = nil
             deliveryCycles[id] = nil
@@ -1158,7 +1167,7 @@ extension TaskWorkspace {
 
     /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
     func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
-        guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
+        guard cascade(for: goalID)?.active != true, let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
         let reviewed: @Sendable (UUID, String) async -> Void = { [weak self] child, verification in
             await MainActor.run {
                 guard let self, let session = self.sessions[goalID], session.isRunning,
@@ -1215,6 +1224,13 @@ extension TaskWorkspace {
         let key = TaskRepetition.transfer(to: agentID, note: note)
         guard !worker.transfers.repeats(key) else { return "Repeated assignment. Provide new instructions or report the blocker." }
         worker.transfers.record(key)
+        if task.assignee == nil, let lead = task.createdByLead, isLead(lead),
+           let name = UserDefaults.standard.string(forKey: assignmentTemplateKey), !name.isEmpty,
+           let template = perform({ try $0.cascadeTemplates(project: project.id) })?.first(where: { $0.name == name }),
+           template.acceptsAssignment(to: agentID, lead: lead) {
+            if startCascade(template, on: task.id, assignment: note) { return nil }
+            return errorMessage ?? String(localized: "Automatic handoff stopped. Check the task and available agents.")
+        }
         handOff(task, to: agent, note: note, byAgent: true)
         return nil
     }

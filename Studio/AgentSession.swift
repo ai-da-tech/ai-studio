@@ -66,6 +66,7 @@ final class AgentSession {
     }
     var canStop: Bool { runState.canStop }
     var onStartBlocked: () -> Void = {}
+    var onUserStop: () -> Void = {}
     var willSendQueued: Bool { !queuePaused && !queued.isEmpty }
     /// The project's instructions for agents (its repositories' `AGENTS.md`), read once per conversation.
     var instructions: () async -> String? = { nil }
@@ -758,6 +759,20 @@ final class AgentSession {
     func ask(_ question: String, files: [URL] = [], byAgent: Bool = false, automation: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "StudioDemo"), UserDefaults.standard.bool(forKey: "StudioTestCascade") {
+            turns.append(Turn(agentID: agent.id, question: question, files: files))
+            isRunning = true
+            Task { @MainActor in
+                guard let i = self.turns.indices.last else { return }
+                self.turns[i].transcript.apply(.text("Verified\nPASSED"))
+                self.turns[i].transcript.apply(.finished([]))
+                self.isRunning = false
+                self.onTurnFinished(self.turns[i])
+            }
+            return
+        }
+        #endif
         // Written while the working copy is being made: queued, in view at once, rather than lost.
         if isMakingOwnCopy {
             if !byAgent { queued.append(Queued(text: question, files: files, automation: automation)) }

@@ -8,6 +8,7 @@ struct TaskWorkflowSheet: View {
     let workspace: TaskWorkspace
     @Environment(\.dismiss) private var dismiss
     @State private var flow: TaskWorkflow
+    @State private var showsCascade = false
     @State private var startsDelivery = false
     @AppStorage private var saved: Data
     @AppStorage private var template: Data
@@ -26,12 +27,20 @@ struct TaskWorkflowSheet: View {
     }
 
     private var entries: [TaskEntry] { workspace.entries[task.id] ?? [] }
-    private var busy: Bool { workspace.branchActivity[task.id]?.working == true }
+    private var busy: Bool { workspace.cascade(for: task.id)?.active == true || workspace.branchActivity[task.id]?.working == true }
     private var agents: [String] { workspace.agents.map(\.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Task workflow").font(.title2.bold())
+            HStack {
+                Text("Task workflow").font(.title2.bold())
+                Spacer()
+                if task.parentID == nil || workspace.cascade(for: task.id)?.active == true {
+                    Button("Task cascade", systemImage: "point.3.connected.trianglepath.dotted") { showsCascade = true }
+                        .disabled(workspace.deliveryCycles[task.id] != nil || flow.stages.contains { $0.started != nil && !$0.accepted })
+                }
+            }
+            .sheet(isPresented: $showsCascade) { CascadeSheet(workspace: workspace, task: task) }
             Text(verbatim: task.title).foregroundStyle(.secondary).lineLimit(2)
             if workspace.project.team.isEmpty, workspace.project.engines.values.contains(where: { !$0.model.isEmpty }) {
                 Picker("Project model for complex tasks or 2,000+ characters", selection: $extendedModel) {
