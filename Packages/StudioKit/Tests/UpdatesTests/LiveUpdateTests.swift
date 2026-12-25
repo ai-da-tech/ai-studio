@@ -29,6 +29,10 @@ import Testing
             (NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")))?["CFBundleShortVersionString"] as? String
         }
         let current = try #require(AppVersion(shortVersion(of: installed) ?? ""))
+        let restore = ProcessInfo.processInfo.environment["STUDIO_UPDATE_RESTORE"] == "1"
+        let backup = root.appending(path: UUID().uuidString + ".app")
+        if restore { try FileManager.default.copyItem(at: installed, to: backup) }
+        defer { if restore { try? FileManager.default.removeItem(at: backup) } }
         let offered = try #require(try await updater.newer(than: current))
         let app = try await updater.download(offered, matching: installed)
 
@@ -45,6 +49,13 @@ import Testing
         #expect(!siblings.contains { $0.hasPrefix(".studio-update-") })
         #expect(shortVersion(of: installed) == version.description)
         try AppUpdater.verify(installed, signedLike: installed)
+        if restore {
+            let rollback = try AppUpdater.install(backup, replacing: installed, after: gone.processIdentifier, reopen: false)
+            rollback.waitUntilExit()
+            #expect(rollback.terminationStatus == 0)
+            #expect(shortVersion(of: installed) == current.description)
+            try AppUpdater.verify(installed, signedLike: installed)
+        }
     }
 }
 

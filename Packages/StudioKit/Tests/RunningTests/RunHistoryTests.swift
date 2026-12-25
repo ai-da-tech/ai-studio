@@ -15,3 +15,19 @@ import Testing
     #expect(restored.items.map(\.result) == [.exited(0), .interrupted, .exited(1)])
     #expect(restored.recoveredAfterFailure(restored.items[0]))
 }
+
+@Test func historyFiltersRecognizeRecoveryAcrossStoppedRuns() {
+    var history = RunHistory()
+    let failure = history.begin(configuration: "a", title: "Test Suite")
+    history.finish(failure, result: .failed)
+    let stop = history.begin(configuration: "a", title: "Test Suite")
+    history.finish(stop, result: .stopped)
+    let success = history.begin(configuration: "a", title: "Test Suite")
+    history.finish(success, result: .exited(0))
+    _ = history.begin(configuration: "b", title: "Build")
+    history.recover()
+    #expect(history.matching(.failures, query: " suite ").map(\.id) == [failure])
+    #expect(history.matching(.failures, query: "").count == 2)
+    #expect(history.matching(.recovered, query: "TEST").map(\.id) == [success])
+    #expect(history.matching(.all, query: "").count == 4)
+}

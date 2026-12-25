@@ -46,6 +46,12 @@ public struct TaskJournal: Codable, Sendable, Identifiable, Equatable {
 
     public var changedFiles: Set<String> { Set(steps.flatMap(\.files)) }
 
+    /// Enabling worktrees does not move jobs already running in the project checkout.
+    public static func sharesCheckout(roots: [String], first: [String: String], second: [String: String]) -> Bool {
+        let paths = Set(roots.map { first[$0] ?? $0 })
+        return roots.contains { paths.contains(second[$0] ?? $0) }
+    }
+
     public func conflicts(with other: Self) -> Set<String> {
         guard taskID != other.taskID else { return [] }
         return changedFiles.intersection(other.changedFiles)

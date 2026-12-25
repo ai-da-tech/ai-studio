@@ -456,3 +456,12 @@ private actor StatusChanges {
     #expect(!changed)
     #expect(!restarted)
 }
+
+@Test func parallelTasksCompareActualCheckoutsAcrossProjectRoots() {
+    let roots = ["/one", "/two"]
+    let copy = ["/one": "/work/a", "/two": "/work/b"]
+    #expect(TaskJournal.sharesCheckout(roots: roots, first: [:], second: [:]))
+    #expect(TaskJournal.sharesCheckout(roots: roots, first: ["/one": "/work/a"], second: [:]))
+    #expect(!TaskJournal.sharesCheckout(roots: roots, first: copy, second: [:]))
+    #expect(TaskJournal.sharesCheckout(roots: roots, first: copy, second: copy))
+}

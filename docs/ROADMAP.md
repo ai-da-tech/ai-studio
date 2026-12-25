@@ -507,6 +507,9 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Preserve high-priority messages across restarts. Allow manual ordering inside each priority group.
 - [x] Track the latest recognized build and test after an edit. Remind the native runtime to verify successful edits and flag long read-only investigations without stopping them.
 - [x] Cache the editor’s dirty flag on edits and saves and compare exact UTF-8 bytes. Add a two-hour terminal stress mode to scripts/check-session.sh.
+- [x] Filter the task journal by agent and the run history by configuration title, failure or recovery. Compare actual checkout paths across multiple roots while parallel jobs are active.
+- [x] Filter loaded file trees in a single traversal. A local Debug run of 240 editor jumps on two 7,500-line files completed without mismatches, with a median of 14.5 ms and p95 of 19.5 ms for Accessibility round trips.
+- [x] Verify signed updates and restoration of both apps using disposable local copies with scripts/check-local-update.sh. Exercised 0.6.23 to 0.6.24 and back.
 - [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.
 
 ### Local and SSH model workflows

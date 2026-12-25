@@ -8,6 +8,8 @@ struct TaskJournalView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var journals: [TaskJournal] = []
     @State private var selected: UUID?
+    @State private var agent: String?
+    private var filtered: [TaskJournal] { journals.filter { agent == nil || $0.agent == agent } }
     @State private var problem: String?
     @State private var files: [Change] = []
     @State private var inspect: Change?
@@ -28,6 +30,13 @@ struct TaskJournalView: View {
             HStack {
                 Text("Task journal").font(.title2.bold())
                 Spacer()
+                Picker("Agent", selection: $agent) {
+                    Text("All agents").tag(String?.none)
+                    ForEach(Set(journals.map(\.agent)).sorted(), id: \.self) { name in
+                        Text(verbatim: "@" + name).tag(Optional(name))
+                    }
+                }.frame(maxWidth: 250)
+                .onChange(of: agent) { selected = filtered.first?.id }
                 Button("Refresh") { reload() }
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
@@ -36,7 +45,7 @@ struct TaskJournalView: View {
                 ContentUnavailableView("No saved turns yet", systemImage: "clock")
             } else {
                 HStack(spacing: 12) {
-                    List(journals, selection: $selected) { item in
+                    List(filtered, selection: $selected) { item in
                         VStack(alignment: .leading) {
                             Text(verbatim: "@" + item.agent)
                             Text(item.started, format: .dateTime.day().month().hour().minute().second()).font(.caption)
@@ -53,7 +62,7 @@ struct TaskJournalView: View {
         }
         .padding(20).frame(minWidth: 760, minHeight: 490)
         .onAppear { reload() }
-        .task(id: selected) { await loadFiles() }
+        .task(id: current) { await loadFiles() }
         .sheet(item: $inspect) { file in
             TurnFileView(workspace: workspace, taskID: task.id, file: file)
         }
@@ -62,14 +71,15 @@ struct TaskJournalView: View {
     private func reload() {
         do {
             journals = try workspace.store?.journals(for: task.id, count: 100) ?? []
-            selected = journals.first?.id
+            if let agent, !journals.contains(where: { $0.agent == agent }) { self.agent = nil }
+            if !filtered.contains(where: { $0.id == selected }) { selected = filtered.first?.id }
             problem = nil
         } catch { problem = error.localizedDescription }
     }
 
     private func loadFiles() async {
         files = []
-        guard let item = current else { return }
+        guard let item = current else { loading = false; return }
         loading = true
         defer { if !Task.isCancelled { loading = false } }
         let host = ProjectHosts.host(for: workspace.project)
@@ -216,8 +226,15 @@ struct ParallelTaskNotice: View {
     @State private var confirm = false
 
     var body: some View {
-        let peers = workspace.sessions.filter { $0.key != task.id && $0.value.canStop }
-        if !peers.isEmpty && !workspace.project.worktrees {
+        // Enabling worktrees applies only to future launches. Compare the actual checkout paths.
+        let roots = ProjectHosts.folders(of: workspace.project)
+        let own = workspace.entries[task.id]?.worktree?.folders ?? [:]
+        let peers = workspace.sessions.filter { id, session in
+            guard id != task.id, session.canStop else { return false }
+            let other = workspace.entries[id]?.worktree?.folders ?? [:]
+            return TaskJournal.sharesCheckout(roots: roots, first: own, second: other)
+        }
+        if !peers.isEmpty {
             VStack(alignment: .leading, spacing: 5) {
                 Label("Parallel tasks share this working copy", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -232,10 +249,15 @@ struct ParallelTaskNotice: View {
                         }
                     }
                 }
-                Button("Use separate Git worktrees…") { confirm = true }.buttonStyle(.link)
-                    .confirmationDialog("Use a separate Git worktree for each task?", isPresented: $confirm) {
-                        Button("Enable") { workspace.changeProject { $0.worktrees = true } }
-                    } message: { Text("Existing runs stay in their current folders. New task runs use separate working copies.") }
+                if workspace.project.worktrees {
+                    Text("Existing runs stay in their current folders. New task runs use separate working copies.")
+                        .font(.caption)
+                } else {
+                    Button("Use separate Git worktrees…") { confirm = true }.buttonStyle(.link)
+                        .confirmationDialog("Use a separate Git worktree for each task?", isPresented: $confirm) {
+                            Button("Enable") { workspace.changeProject { $0.worktrees = true } }
+                        } message: { Text("Existing runs stay in their current folders. New task runs use separate working copies.") }
+                }
             }
         }
     }

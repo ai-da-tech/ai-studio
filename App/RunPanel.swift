@@ -366,6 +366,8 @@ extension View {
 }
 
 private struct RunHistoryList: View {
+    @State private var filter = RunHistory.Filter.all
+    @State private var query = ""
     let runs: ProjectRuns
     @Environment(\.dismiss) private var dismiss
 
@@ -373,7 +375,15 @@ private struct RunHistoryList: View {
         VStack(alignment: .leading) {
             Text("Run history").font(.headline)
             if runs.history.items.isEmpty { Text("No runs yet").foregroundStyle(.secondary) }
-            List(runs.history.items) { item in
+            HStack {
+                TextField("Filter runs", text: $query)
+                Picker("Run history", selection: $filter) {
+                    Text("All runs").tag(RunHistory.Filter.all)
+                    Text("Failed or interrupted").tag(RunHistory.Filter.failures)
+                    Text("Passed after failure").tag(RunHistory.Filter.recovered)
+                }.labelsHidden().frame(width: 200)
+            }
+            List(runs.history.matching(filter, query: query)) { item in
                 HStack {
                     VStack(alignment: .leading) {
                         Text(verbatim: item.title).lineLimit(1)

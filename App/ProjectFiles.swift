@@ -410,17 +410,16 @@ struct FileTree: View {
     private var rows: [Row] {
         var result: [Row] = []
         let wanted = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        // Filtering: whatever was read matches, opened or not, with the folders down to it.
-        func matches(_ entry: FileEntry) -> Bool {
-            if entry.url.lastPathComponent.lowercased().contains(wanted) { return true }
-            return entry.isFolder && (children[entry.url] ?? []).contains(where: matches)
-        }
+        // Keep a folder when its name or any loaded descendant matches. Visit each entry once.
         func add(_ folder: URL, depth: Int) {
             for entry in children[folder] ?? [] {
                 if !wanted.isEmpty {
-                    guard matches(entry) else { continue }
+                    let position = result.count
                     result.append(Row(entry: entry, depth: depth))
                     if entry.isFolder { add(entry.url, depth: depth + 1) }
+                    if result.count == position + 1, !entry.url.lastPathComponent.lowercased().contains(wanted) {
+                        result.removeLast()
+                    }
                     continue
                 }
                 result.append(Row(entry: entry, depth: depth))
@@ -432,7 +431,7 @@ struct FileTree: View {
         } else {
             for root in roots where focused == nil || focused == root {
                 result.append(Row(entry: FileEntry(url: root, isFolder: true), depth: 0))
-                if expanded.contains(root) { add(root, depth: 1) }
+                if !wanted.isEmpty || expanded.contains(root) { add(root, depth: 1) }
             }
         }
         return result

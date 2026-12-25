@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Filter runs": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Фильтр запусков"}}}},
+    "All runs": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Все запуски"}}}},
+    "Failed or interrupted": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Ошибки и прерывания"}}}},
+    "All agents": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Все агенты"}}}},
     "Extended investigation. Review the findings so far.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Долгое исследование. Проверьте промежуточные выводы."}}}},
     "Last build after edit": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Последняя сборка после правки"}}}},
     "Last test run after edit": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Последний запуск тестов после правки"}}}},
