@@ -11,6 +11,19 @@ public struct ProgramOptionsCache: Sendable {
         public var models: [AgentConfigOption.Choice] { options.first { $0.category == "model" }?.choices ?? [] }
         /// What the program calls how hard it thinks.
         public var efforts: [AgentConfigOption.Choice] { options.first { $0.category == "thought_level" }?.choices ?? [] }
+        /// How to show a thought level: the program's name for it, else its value made readable ("xhigh" is "Xhigh").
+        public func effortName(_ value: String) -> String {
+            if let name = efforts.first(where: { $0.value == value })?.name, !name.isEmpty, name != value { return name }
+            return Self.readable(value)
+        }
+
+        /// A raw value as words: separators become spaces and the first letter is a capital.
+        public static func readable(_ value: String) -> String {
+            let words = value.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ")
+                .trimmingCharacters(in: .whitespaces)
+            return words.prefix(1).uppercased() + words.dropFirst()
+        }
+
         public var modes: [AgentConfigOption.Choice] { options.first { $0.isMode }?.choices ?? [] }
     }
 

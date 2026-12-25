@@ -467,6 +467,15 @@ func claudeCodeInASandbox() async throws {
         #expect(failed == [.message("401 Unauthorized"), .finished("error")])
     }
 
+    @Test func contextSizeComesFromTheTurnsUsage() async throws {
+        let session = CodexSession(host: LocalHost(), folder: "/tmp", skipApprovals: true)
+        #expect(await session.contextTokens == nil)
+        await session.handle(try JSONValue(json: Data(#"{"type":"turn.completed","usage":{"input_tokens":42000,"cached_input_tokens":1000,"output_tokens":300}}"#.utf8)))
+        #expect(await session.contextTokens == 42000)
+        await session.handle(try JSONValue(json: Data(#"{"type":"turn.completed","usage":{}}"#.utf8)))
+        #expect(await session.contextTokens == 42000)
+    }
+
     @Test func commands() {
         #expect(CodexSession.command(prompt: "fix it's bug", thread: nil, skipApprovals: true)
             == "codex exec --json --skip-git-repo-check --ignore-user-config --ignore-rules --dangerously-bypass-approvals-and-sandbox 'fix it'\\''s bug' < /dev/null")

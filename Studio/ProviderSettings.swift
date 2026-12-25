@@ -106,6 +106,12 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         }
     }
 
+    /// How an effort is shown: the program's own name for it, else a readable form of the value.
+    func effortName(_ value: String) -> String {
+        guard let program = acpProgram, let snapshot = ProgramOptionsCache.standard.latest(program: program) else { return value }
+        return snapshot.effortName(value)
+    }
+
     /// Whether the context can be chosen here: the engines on this Mac have their own setting.
     var offersContext: Bool { !isOnThisMac }
 

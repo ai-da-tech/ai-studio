@@ -16,6 +16,9 @@ public actor CodexSession: CodingAgentSession {
     private var updates: AsyncStream<AgentUpdate>.Continuation?
     private var answered = false
     private var failure: String?
+    private var context: Int?
+    /// The prompt size of the last turn, from its usage; `codex exec` reports nothing else about the window.
+    public var contextTokens: Int? { context }
     /// Counts turns, so a finished turn's process can't touch the next one's updates.
     private var turn = 0
     /// Its subagents (`spawn_agent`), told to `onWork`; `codex exec` has no way to take a message mid-turn.
@@ -112,6 +115,7 @@ public actor CodexSession: CodingAgentSession {
             item(event["item"] ?? .null, done: event["type"]?.stringValue == "item.completed")
         case "turn.completed":
             if let usage = event["usage"], let output = usage["output_tokens"]?.intValue {
+                if let input = usage["input_tokens"]?.intValue, input > 0 { context = input }
                 updates?.yield(.usage(TokenUsage(input: usage["input_tokens"]?.intValue ?? 0, output: output, cached: usage["cached_input_tokens"]?.intValue ?? 0)))
             }
             finish("end_turn")

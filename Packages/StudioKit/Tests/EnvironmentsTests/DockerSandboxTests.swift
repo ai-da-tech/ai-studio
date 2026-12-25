@@ -205,3 +205,10 @@ func everythingOfAIStudiosStops() async throws {
     #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: Data("[]".utf8)).isEmpty)
     #expect(DockerSandboxes.loginSandbox(kit: "kiro") == "ai-studio-kiro-login")
 }
+
+@Test func kiroWhoamiTellsSignedInOrNot() {
+    #expect(DockerSandboxes.kiroSignedIn(status: 0, output: "Logged in with Builder ID") == true)
+    #expect(DockerSandboxes.kiroSignedIn(status: 1, output: "Not logged in") == false)
+    #expect(DockerSandboxes.kiroSignedIn(status: 0, output: "Not logged in") == false)
+    #expect(DockerSandboxes.kiroSignedIn(status: 127, output: "kiro-cli: command not found") == nil)
+}

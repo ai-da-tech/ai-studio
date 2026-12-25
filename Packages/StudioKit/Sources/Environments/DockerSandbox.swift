@@ -222,6 +222,28 @@ public enum DockerSandboxes {
         return [name]
     }
 
+    /// Whether `kiro-cli whoami` says Kiro is signed in: true on a clean exit, false when it says it isn't,
+    /// nil when it failed some other way (no kiro-cli there, a stopped daemon).
+    package static func kiroSignedIn(status: Int32, output: String) -> Bool? {
+        let text = output.lowercased()
+        if text.contains("not logged in") || text.contains("not signed in") { return false }
+        return status == 0 ? true : nil
+    }
+
+    /// Whether Kiro is signed in in any existing sandbox of its kit: nil when there is none, or none could say.
+    /// It makes no sandbox, and asks each sandbox only now, not when a page opens.
+    public static func kiroSignedIn(kit: String) async throws -> Bool? {
+        try await ensureDaemon()
+        let names = agentSandboxes(kit: kit, inList: try await json(["ls", "--json"], timeout: .seconds(20)))
+        var answers: [Bool] = []
+        for name in names {
+            guard let result = try? await run(["exec", name, "kiro-cli", "whoami"], timeout: .seconds(60)), !result.timedOut,
+                  let signedIn = kiroSignedIn(status: result.status, output: result.output) else { continue }
+            answers.append(signedIn)
+        }
+        return answers.isEmpty ? nil : answers.contains(true)
+    }
+
     /// `sbx` with `arguments`, for a terminal inside AI Studio.
     public static func launch(_ arguments: [String]) throws -> ProcessLaunch {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }

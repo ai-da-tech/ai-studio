@@ -79,6 +79,8 @@ private struct CLIAgentCard: View {
     /// Kiro logs in inside its sandbox: the sandboxes it could be signed in to, when there are several to choose from.
     @State private var kiroChoices: [String] = []
     @State private var choosesKiroSandbox = false
+    /// Whether Kiro is signed in in its sandboxes: asked only when Check is pressed.
+    @State private var kiroStatus: AgentPlaceStatus = .notChecked
     /// Cards fold away; the one that needs a sign-in opens by itself.
     @State private var expanded = false
     @State private var showsBalance = false
@@ -92,6 +94,7 @@ private struct CLIAgentCard: View {
     }
 
     private var sandboxStatus: AgentPlaceStatus {
+        if agent == .kiro { return kiroStatus }
         guard agent.service != nil else {
             return .note(agent == .opencode ? String(localized: "Uses the provider keys of other agents") : String(localized: "Signs in inside its sandbox"))
         }
@@ -189,6 +192,7 @@ private struct CLIAgentCard: View {
             AgentStatusView(status: sandboxStatus)
         } actions: {
             if agent == .kiro {
+                Button("Check") { Task { await checkKiro() } }.disabled(working || kiroStatus == .checking)
                 Button("Sign In") { Task { await startKiroLoginFlow() } }.buttonStyle(.glassProminent).disabled(working)
             }
             if agent.service != nil, !usesKey {
@@ -309,6 +313,20 @@ private struct CLIAgentCard: View {
         }
     }
 
+    /// Asks Kiro's sandboxes whether it is signed in, when the user presses Check.
+    private func checkKiro() async {
+        kiroStatus = .checking
+        do {
+            switch try await DockerSandboxes.kiroSignedIn(kit: agent.kit) {
+            case true?: kiroStatus = .signedIn
+            case false?: kiroStatus = .signedOut
+            case nil: kiroStatus = .note(String(localized: "No sandbox to check"))
+            }
+        } catch {
+            kiroStatus = .failed(error.localizedDescription)
+        }
+    }
+
     private func startKiroLogin(in sandbox: String) {
         do {
             let launch = try DockerSandboxes.launch(["exec", "-it", sandbox, "kiro-cli", "login"])
@@ -356,6 +374,7 @@ private struct CLIAgentCard: View {
     private func signInClosed() async {
         signInTerminal?.close()
         signInTerminal = nil
+        if agent == .kiro { await checkKiro() }
         loggedIn = await isLoggedIn()
         if loggedIn == true {
             usesKey = false

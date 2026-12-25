@@ -947,8 +947,8 @@ struct EffortPicker: View {
                     Text("Default").tag("")
                 }
                 Divider()
-                ForEach(provider.efforts, id: \.self) { Text(verbatim: $0).tag($0) }
-                if !effort.isEmpty, !provider.efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
+                ForEach(provider.efforts, id: \.self) { Text(verbatim: provider.effortName($0)).tag($0) }
+                if !effort.isEmpty, !provider.efforts.contains(effort) { Text(verbatim: provider.effortName(effort)).tag(effort) }
             }
             .labelsHidden(!labeled)
             // In a form the row lays the picker out at its end, as the other rows' are.

@@ -72,4 +72,14 @@ import Testing
         #expect(claude.modeChoice(for: .acceptEdits, readOnly: false) == "acceptEdits")
         #expect(claude.modeChoice(for: .manual, readOnly: true) == "default")
     }
+
+    @Test func effortNameUsesTheProgramsNameOrReadsTheValue() {
+        let level = AgentConfigOption(id: "t", name: "Thought", category: "thought_level", currentValue: "high",
+                                      choices: [.init(value: "high", name: "High"), .init(value: "xhigh", name: "xhigh"), .init(value: "extra_high", name: "Deep thinking")])
+        let snapshot = ProgramOptionsCache.Snapshot(options: [level], recorded: Date())
+        #expect(snapshot.effortName("extra_high") == "Deep thinking")
+        #expect(snapshot.effortName("high") == "High")
+        #expect(snapshot.effortName("xhigh") == "Xhigh")
+        #expect(snapshot.effortName("some-level") == "Some level")
+    }
 }

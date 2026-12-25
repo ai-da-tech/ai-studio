@@ -308,8 +308,8 @@ struct ModelOptionRows: View {
             if !efforts.isEmpty {
                 Picker("Effort", selection: $effort) {
                     Text(model?.defaultEffort.map { String(localized: "Model’s default (\($0))") } ?? String(localized: "Model’s default")).tag("")
-                    ForEach(efforts, id: \.self) { Text(verbatim: $0).tag($0) }
-                    if !effort.isEmpty, !efforts.contains(effort) { Text(verbatim: effort).tag(effort) }
+                    ForEach(efforts, id: \.self) { Text(verbatim: provider.effortName($0)).tag($0) }
+                    if !effort.isEmpty, !efforts.contains(effort) { Text(verbatim: provider.effortName(effort)).tag(effort) }
                 }
             }
             if provider.offersContext {
