@@ -181,6 +181,10 @@ struct AgentsPage: View {
                 // No tabs: All, Built-in and Project Teams showed the same list while no project had a team (the user,
                 // 2026-12-13). Both kinds are sections of one page; the search finds in both.
                 HStack(spacing: 12) {
+                    Button("Coding Agents", systemImage: "slider.horizontal.3") {
+                        UserDefaults.standard.set(ProvidersPage.Part.coding.rawValue, forKey: "providers.part")
+                        NotificationCenter.default.post(name: SidebarItem.openNotification, object: SidebarItem.providers.rawValue)
+                    }
                     Spacer()
                     TextField("Find an agent", text: $search, prompt: Text("Find an agent"))
                         .onChange(of: search) { picked = nil }

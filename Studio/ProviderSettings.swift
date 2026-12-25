@@ -7,61 +7,10 @@ import LocalInference
 import Providers
 import Store
 
-/// The model servers AI Studio can talk to, and how each is set up.
-enum ProviderKind: String, CaseIterable, Identifiable {
-    case openAI, anthropic, deepSeek, openRouter, llamaCpp, ollama, lmStudio
-    /// Subscriptions, through the vendor's own command line on this Mac.
-    case claudeSubscription, chatGPTSubscription
-    /// Coding agents that run as a role's engine over ACP: not models to ask, so only an agent's own engine can be one.
-    case cursorAgent = "cursor", kiroAgent = "kiro", openCodeAgent = "opencode"
+typealias ProviderKind = AgentClients.ProviderKind
+typealias AgentPolicy = AgentClients.AgentPolicy
 
-    var id: Self { self }
-
-    /// The providers Settings, the chat's helpers and any non-agent feature can use: those that answer as a model.
-    static var models: [ProviderKind] { allCases.filter { $0.acpProgram == nil } }
-
-    /// The ACP coding agent this provider is, which acts as a role with its own tools; nil for a model's provider.
-    var acpProgram: CLIAgent? {
-        switch self {
-        case .cursorAgent: .cursor
-        case .kiroAgent: .kiro
-        case .openCodeAgent: .opencode
-        default: nil
-        }
-    }
-
-    /// The command-line agent a role on this provider acts through: Claude Code, Codex, Cursor, Kiro or OpenCode.
-    var program: CLIAgent? { subscription?.agent ?? acpProgram }
-
-    /// The program's name for messages; the provider's title otherwise.
-    var programName: String { program?.name ?? title }
-
-    /// Whether its models take pictures in a message; the others get the text read off them.
-    var seesImages: Bool {
-        switch self {
-        case .openAI, .anthropic, .openRouter: true
-        default: false
-        }
-    }
-
-    /// Product names; not translated.
-    var title: String {
-        switch self {
-        case .openAI: "OpenAI"
-        case .anthropic: "Anthropic"
-        case .deepSeek: "DeepSeek"
-        case .openRouter: "OpenRouter"
-        case .llamaCpp: "On this Mac · llama.cpp"
-        case .ollama: "Ollama"
-        case .lmStudio: "LM Studio"
-        case .claudeSubscription: "Claude Pro/Max · Claude Code"
-        case .chatGPTSubscription: "ChatGPT Plus/Pro · Codex"
-        case .cursorAgent: "Cursor"
-        case .kiroAgent: "Kiro"
-        case .openCodeAgent: "OpenCode"
-        }
-    }
-
+extension ProviderKind {
     /// A starting point; the user can type any model the server has.
     var defaultModel: String {
         switch self {
@@ -70,53 +19,9 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .deepSeek: "deepseek-chat"
         case .openRouter: "anthropic/claude-opus-5-5"
         case .llamaCpp: EngineSettings.suggestedGGUF[0]
-        case .ollama: "llama3.1"
-        case .lmStudio: "local-model"
         case .claudeSubscription, .chatGPTSubscription, .cursorAgent, .kiroAgent, .openCodeAgent: SubscriptionBackend.defaultModel
         }
     }
-
-    /// The cheaper model its subagents' reading jobs run on, as Claude Code's Explore runs on Haiku; nil where AI Studio
-    /// knows none for sure, and they run on the agent's own. Agents → Providers → Subagents sets another.
-    var subagentModel: String? {
-        switch self {
-        case .anthropic: "claude-haiku-5-5"
-        case .openAI: "gpt-5-mini"
-        // Its chat model, without thinking: what the reasoner would think over, a subagent's search doesn't need.
-        case .deepSeek: "deepseek-chat"
-        // Claude Code's subagents run on the agent's model unless told: Sonnet reads and searches as well for less.
-        case .claudeSubscription: "sonnet"
-        default: nil
-        }
-    }
-
-    /// The efforts its models may take, in its API's words, as far as AI Studio knows without the model's own
-    /// list; empty where it has no such setting.
-    var efforts: [String] {
-        switch self {
-        case .openAI, .openRouter: ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
-        case .anthropic, .claudeSubscription, .chatGPTSubscription: ["low", "medium", "high", "xhigh", "max"]
-        // Their own thinking levels, if any, are what the program reported when a session last started.
-        case .cursorAgent, .kiroAgent, .openCodeAgent:
-            acpProgram.flatMap { ProgramOptionsCache.standard.latest(program: $0) }?.efforts.map(\.value) ?? []
-        case .deepSeek: ["none", "low", "high", "max"]
-        case .ollama, .lmStudio: ["none", "low", "medium", "high"]
-        // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
-        case .llamaCpp: ["low", "medium", "high"]
-        }
-    }
-
-    /// How an effort is shown: the program's own name for it, else a readable form of the value.
-    func effortName(_ value: String) -> String {
-        guard let program = acpProgram, let snapshot = ProgramOptionsCache.standard.latest(program: program) else { return value }
-        return snapshot.effortName(value)
-    }
-
-    /// Whether the context can be chosen here: the engines on this Mac have their own setting.
-    var offersContext: Bool { !isOnThisMac }
-
-    /// The engines on this Mac: no key, no source to cite, the context set where they are.
-    var isOnThisMac: Bool { self == .llamaCpp }
 
     /// The windows to offer, in tokens, for a model whose own window (and largest, for Codex) is known or not.
     func contexts(for model: ModelChoice?) -> [Int] {
@@ -142,33 +47,11 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .openAI: try await ModelCatalog.models(on: .openAI, apiKey: apiKey)
         case .deepSeek: try await ModelCatalog.models(on: .deepSeek, apiKey: apiKey)
         case .openRouter: try await ModelCatalog.models(on: .openRouter, apiKey: apiKey)
-        case .ollama: try await ModelCatalog.models(on: .ollama, apiKey: nil)
-        case .lmStudio: try await ModelCatalog.models(on: .lmStudio, apiKey: nil)
         case .claudeSubscription: await SubscriptionBackend.models(.claude)
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
         // The program lists its models itself when it starts: those its last session reported.
         case .cursorAgent, .kiroAgent, .openCodeAgent: reportedModels()
         case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
-        }
-    }
-
-    /// The models a coding program reported when a session last started, as a picker lists them; nil before any did.
-    func reportedModels() -> [ModelChoice]? {
-        guard let program = acpProgram, let snapshot = ProgramOptionsCache.standard.latest(program: program), !snapshot.models.isEmpty else { return nil }
-        return snapshot.models.map { ModelChoice(id: $0.value, name: $0.name) }
-    }
-
-    /// Local servers and subscriptions run without a key.
-    var needsKey: Bool {
-        ![.llamaCpp, .ollama, .lmStudio, .claudeSubscription, .chatGPTSubscription, .cursorAgent, .kiroAgent, .openCodeAgent].contains(self)
-    }
-
-    /// The command line a subscription goes through.
-    var subscription: SubscriptionBackend.Program? {
-        switch self {
-        case .claudeSubscription: .claude
-        case .chatGPTSubscription: .codex
-        default: nil
         }
     }
 
@@ -189,8 +72,6 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .deepSeek: OpenAICompatibleBackend(server: .deepSeek, apiKey: apiKey)
         case .openRouter: OpenAICompatibleBackend(server: .openRouter, apiKey: apiKey)
         case .llamaCpp: LocalEngineBackend(contextLength: LocalEngineOptions.llamaContext)
-        case .ollama: OpenAICompatibleBackend(server: .ollama)
-        case .lmStudio: OpenAICompatibleBackend(server: .lmStudio)
         case .claudeSubscription: SubscriptionBackend(.claude)
         case .chatGPTSubscription: SubscriptionBackend(.codex)
         case .cursorAgent, .kiroAgent, .openCodeAgent: ProgramOnlyBackend(name: title)
@@ -203,10 +84,36 @@ enum ProviderSettings {
     static let providerKey = "provider"
 
     static func migrateLocalPreferences(_ defaults: UserDefaults = .standard) {
+        if !defaults.bool(forKey: "splitClaudeOptions") {
+            for id in ["model", "effort"] {
+                let key = "AgentOption.claude.sandbox." + id
+                if defaults.object(forKey: key) == nil, let old = defaults.string(forKey: "AgentOption.claude." + id) {
+                    defaults.set(old, forKey: key)
+                }
+            }
+            defaults.set(true, forKey: "splitClaudeOptions")
+        }
+        dropRemovedProviders(in: defaults)
         EngineSettings.migratePreferences(in: defaults, providerKey: providerKey,
                                           inlineProviderKey: InlineSuggestions.providerKey,
                                           inlineModelKey: InlineSuggestions.modelKey,
                                           provider: ProviderKind.llamaCpp.rawValue)
+    }
+
+    /// Settings that name a provider AI Studio no longer has are dropped, so Settings, the code editor and the agents
+    /// fall back to the default provider, or the one below them, instead of keeping an id nothing shows.
+    static func dropRemovedProviders(in defaults: UserDefaults) {
+        let removed = AgentEngine.removedProviders
+        for key in [providerKey, InlineSuggestions.providerKey] where removed.contains(defaults.string(forKey: key) ?? "") {
+            defaults.removeObject(forKey: key)
+            if key == InlineSuggestions.providerKey { defaults.removeObject(forKey: InlineSuggestions.modelKey) }
+        }
+        for (key, value) in defaults.dictionaryRepresentation()
+        where key.hasPrefix("agent.") && key.hasSuffix(".provider") && removed.contains(value as? String ?? "") {
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: String(key.dropLast("provider".count)) + "model")
+            defaults.removeObject(forKey: String(key.dropLast("provider".count)) + "effort")
+        }
     }
 
     static var provider: ProviderKind {
@@ -399,43 +306,7 @@ enum ProviderSettings {
     }
 }
 
-/// Tools the user allowed for a whole agent. Kept in user defaults until the Store module holds settings.
-enum AgentGrants {
-    private static func key(_ agentID: String) -> String { "grants.\(agentID)" }
-
-    static func tools(for agentID: String) -> Set<String> {
-        Set(UserDefaults.standard.stringArray(forKey: key(agentID)) ?? [])
-    }
-
-    static func allow(_ tool: String, for agentID: String) {
-        UserDefaults.standard.set(Array(tools(for: agentID).union([tool])).sorted(), forKey: key(agentID))
-    }
-
-    static func revoke(_ tool: String, for agentID: String) {
-        UserDefaults.standard.set(Array(tools(for: agentID).subtracting([tool])).sorted(), forKey: key(agentID))
-    }
-}
-
-/// How an agent runs where it is used: its provider and model, which tools it may have, how other agents see
-/// it, whether it may call them, and whether each call costs money. A project's team sets these per agent;
-/// elsewhere they come from Settings.
-struct AgentPolicy {
-    var provider: ProviderKind
-    var model: String
-    var tools: ProjectAgent.Tools = .all
-    /// What it does, in a line, for the agents that may call it.
-    var summary: String
-    /// May call teammates with ask_agent and pass the conversation with hand_off.
-    var canConsult = true
-    /// Paid per use: each call is approved, and there is a daily limit.
-    var isPaid = false
-    var dailyLimit = 0
-    /// Its own effort; nil for its provider's.
-    var effort: String?
-    /// Which level chose the provider and model, and which the effort: the chat, the project, the agent, Settings.
-    var source = EngineSource.common
-    var effortSource = EngineSource.common
-
+extension AgentPolicy {
     static func standardTools(for handle: String) -> ProjectAgent.Tools {
         ["architect", "review"].contains(handle) || CustomAgents.readsOnly(handle) ? .readOnly : .all
     }
@@ -448,38 +319,12 @@ struct AgentPolicy {
         return policy
     }
 
-    /// Runs on what `resolved` names: its provider (Settings' where it names none), its model or the provider's
-    /// from Settings, its effort or the provider's.
     mutating func take(_ resolved: AgentEngine.Resolved) {
-        provider = ProviderKind(rawValue: resolved.provider) ?? ProviderSettings.provider
-        model = resolved.model.isEmpty ? ProviderSettings.model(for: provider) : resolved.model
-        // Settings' effort is per provider: left to `configure`, which takes the one of the provider run on.
-        effort = resolved.effort.isEmpty || resolved.effortSource == .common || provider.efforts.isEmpty ? nil : resolved.effort
-        source = resolved.source
-        effortSource = resolved.effortSource
+        take(resolved, fallback: ProviderSettings.provider, defaultModel: ProviderSettings.model(for:))
     }
 
-    /// The same rules with this conversation's choice for the agent over them.
     func applying(_ chat: AgentEngine?) -> AgentPolicy {
-        guard let chat, !chat.isEmpty else { return self }
-        var policy = self
-        let below = AgentEngine(provider: provider.rawValue, model: model, effort: effort ?? "")
-        policy.take(AgentEngine.resolve([(.chat, chat), (source, below)], common: below))
-        if chat.effort.isEmpty {
-            policy.effort = effort
-            policy.effortSource = effortSource
-        }
-        if chat.provider.isEmpty, chat.model.isEmpty { policy.source = source }
-        return policy
-    }
-
-    /// The tools it may have of those offered.
-    func allowed(_ tools: [any Tool]) -> [any Tool] {
-        switch self.tools {
-        case .all: tools
-        case .readOnly: ReadingShell.readOnly(tools)
-        case .none: []
-        }
+        applying(chat, fallback: ProviderSettings.provider, defaultModel: ProviderSettings.model(for:))
     }
 }
 

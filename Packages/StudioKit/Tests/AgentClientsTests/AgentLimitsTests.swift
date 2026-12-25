@@ -5,6 +5,17 @@ import Foundation
 import Testing
 
 @Suite struct AgentLimitsTests {
+    @Test func manualBalanceNeverSchedulesAndNewChecksDeferRefresh() {
+        let now = Date(timeIntervalSince1970: 5000)
+        #expect(BalanceRefresh.manual.delay(after: nil, now: now) == nil)
+        #expect(BalanceRefresh.manual.delay(after: .distantPast, now: now) == nil)
+        #expect(BalanceRefresh.quarterHour.delay(after: nil, now: now) == 0)
+        #expect(BalanceRefresh.quarterHour.delay(after: now.addingTimeInterval(-899), now: now) == 1)
+        #expect(BalanceRefresh.quarterHour.delay(after: now.addingTimeInterval(-900), now: now) == 0)
+        #expect(BalanceRefresh.halfHour.delay(after: now, now: now) == 1800)
+        #expect(BalanceRefresh.hourly.delay(after: now.addingTimeInterval(-5), now: now) == 3595)
+    }
+
     @Test func codexRateLimitsAreDecoded() throws {
         let limits = try JSONDecoder().decode(JSONValue.self, from: Data("""
         {"rateLimits":{"primary":{"usedPercent":25,"windowDurationMins":300,"resetsAt":1800000000},
@@ -41,6 +52,12 @@ import Testing
         #expect(result.windows[2].resetsAt == nil)
         #expect(result.credits != nil)
         #expect(ClaudeLimitsClient.decode(Data("[]".utf8)).state != .available)
+    }
+
+    @Test func claudePlanComesFromTheSameLogin() {
+        let data = Data(#"{"claudeAiOauth":{"accessToken":"abc","subscriptionType":"max"}}"#.utf8)
+        #expect(ClaudeLimitsClient.credentials(in: data)?.plan == "Max")
+        #expect(ClaudeLimitsClient.credentials(in: Data(#"{"claudeAiOauth":{"subscriptionType":"max"}}"#.utf8)) == nil)
     }
 
     @Test func claudeTokenIsTakenFromCredentials() {

@@ -14,10 +14,7 @@ struct CommitSheet: View {
     let push: () -> Void
 
     /// A file of a repository, as the window keeps its checks.
-    private struct Key: Hashable {
-        let root: String
-        let path: String
-    }
+    private typealias Key = GitCommitPlan.Key
 
     /// The repositories listed, in the project's order: the one the window was opened on, and every other with changes.
     @State private var roots: [String] = []
@@ -591,27 +588,20 @@ struct CommitSheet: View {
     }
 
     /// The parts of a repository's commit: whole files and the chosen hunks of others.
-    private func parts(_ root: String) -> [CommitPart] {
-        (files[root] ?? []).compactMap { file in
-            let key = Key(root: root, path: file.path)
-            switch check(key) {
-            case .none: return nil
-            case .whole: return CommitPart(file: file)
-            case .part: return patches[key]?.keeping(partial[key] ?? []).map { CommitPart(file: file, patch: $0) }
-            }
-        }
-    }
-
     private func commit(thenPush: Bool) async {
         guard !working else { return }
         // The plan, fixed before the first commit begins: each repository's parts, the message and Amend. The window
         // changing meanwhile changes none of the commits (@architect, 2026-12-15).
-        let amending = amend
-        let targets = amending ? [amendTarget].compactMap { $0 } : chosenRoots
-        let plan = targets.map { (root: $0, parts: parts($0)) }
-        let message = message
+        guard let snapshot = GitCommitPlan(roots: roots, files: files, included: included, partial: partial,
+                                           patches: patches, message: message, amend: amend, amendTarget: amendTarget) else {
+            actionError = String(localized: "The commit selection is incomplete. Reload the changes and select the files again.")
+            return
+        }
+        let plan = snapshot.steps
+        let targets = plan.map(\.root)
+        let message = snapshot.message
+        let amending = snapshot.amend
         let multi = targets.count > 1
-        guard !plan.isEmpty else { return }
         working = true
         // Until all is done, the reads after the commits too: a second Commit pressed meanwhile made the commits again.
         defer { working = false }

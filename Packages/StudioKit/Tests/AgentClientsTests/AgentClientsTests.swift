@@ -175,22 +175,22 @@ import Testing
     {"version": "1.0.0", "agents": [
       {"id": "claude-acp", "name": "Claude Agent", "version": "0.110.0", "description": "Claude",
        "distribution": {"npx": {"package": "@agentclientprotocol/claude-agent-acp@0.110.0"}}},
-      {"id": "gemini", "name": "Gemini CLI", "version": "0.71.1", "description": "Gemini",
-       "distribution": {"npx": {"package": "@google/gemini-cli@0.71.1", "args": ["--acp"]}}},
-      {"id": "goose", "name": "goose", "version": "1.60.2", "description": "goose",
-       "distribution": {"binary": {"linux-x86_64": {"archive": "https://example.com/goose.tar.bz2", "cmd": "./goose", "args": ["acp"], "sha256": "abc"}}}},
+      {"id": "tool-npx", "name": "Npx Tool", "version": "0.71.1", "description": "Npx",
+       "distribution": {"npx": {"package": "@example/tool@0.71.1", "args": ["--acp"]}}},
+      {"id": "tool-bin", "name": "Binary Tool", "version": "1.60.2", "description": "Binary",
+       "distribution": {"binary": {"linux-x86_64": {"archive": "https://example.com/tool.tar.bz2", "cmd": "./tool", "args": ["acp"], "sha256": "abc"}}}},
       {"id": "broken", "name": "No way to run it", "distribution": {}}
     ], "extensions": []}
     """
 
     @Test func parsesTheRegistry() throws {
         let agents = try AgentCatalog.parse(Data(registry.utf8))
-        #expect(agents.map(\.id) == ["claude-acp", "gemini", "goose"])
-        #expect(agents[1].command(platform: "darwin-aarch64") == "env PATH=\"$HOME/.ai-studio/node/bin:$PATH\" npx -y @google/gemini-cli@0.71.1 --acp")
-        #expect(agents[2].command(platform: "linux-x86_64") == "\"$HOME/.ai-studio/agents/goose/1.60.2/goose\" acp")
+        #expect(agents.map(\.id) == ["claude-acp", "tool-npx", "tool-bin"])
+        #expect(agents[1].command(platform: "darwin-aarch64") == "env PATH=\"$HOME/.ai-studio/node/bin:$PATH\" npx -y @example/tool@0.71.1 --acp")
+        #expect(agents[2].command(platform: "linux-x86_64") == "\"$HOME/.ai-studio/agents/tool-bin/1.60.2/tool\" acp")
         #expect(agents[2].command(platform: "darwin-aarch64") == nil)
         let install = try #require(agents[2].installScript(platform: "linux-x86_64"))
-        #expect(install.contains("curl -fsSL -o download 'https://example.com/goose.tar.bz2'"))
+        #expect(install.contains("curl -fsSL -o download 'https://example.com/tool.tar.bz2'"))
         #expect(install.contains("abc  download"))
         #expect(install.contains("tar -xjf download"))
         #expect(agents[0].apiKeyVariable == "ANTHROPIC_API_KEY")
@@ -761,4 +761,39 @@ struct LiveSandboxAgentTests {
     let found = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n").map(String.init)
     #expect(found == ["0.115.0"])
     #expect(process.terminationStatus == 0)
+}
+
+extension ExternalAgentSessionTests {
+    @Test(arguments: [CLIAgent.cursor, .kiro, .opencode])
+    func programOptionsRoundTripAgainstFixture(_ program: CLIAgent) async throws {
+        let host = LocalHost()
+        let path = try folder()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let command = "env FAKE_PROGRAM=\(program.rawValue) python3 -u '\(Self.script)'"
+        let session = try ExternalAgentSession(name: program.name, launch: host.launch(command, in: path), host: host, folder: path) { _ in nil }
+        do {
+            try await session.connect()
+            try await session.startSession()
+            let options = await session.configOptions
+            #expect(options.first?.currentValue == "one")
+            try await session.setOption("model", to: "two")
+            let updated = await session.configOptions
+            #expect(updated.first?.currentValue == "two")
+        } catch {
+            await session.close()
+            throw error
+        }
+        await session.close()
+    }
+}
+
+@Test func codingProviderOverridesUseTheirOwnDefaultModel() {
+    let base = AgentPolicy(provider: .openAI, model: "original", tools: .readOnly, summary: "")
+    for provider in [ProviderKind.openCodeAgent, .cursorAgent, .kiroAgent] {
+        let policy = base.applying(.init(provider: provider.rawValue), fallback: .openAI) { $0.rawValue }
+        #expect(policy.provider == provider)
+        #expect(policy.model == provider.rawValue)
+        #expect(policy.source == .chat)
+        #expect(!ProviderKind.models.contains(provider))
+    }
 }

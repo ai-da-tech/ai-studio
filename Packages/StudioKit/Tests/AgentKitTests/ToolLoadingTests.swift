@@ -116,4 +116,55 @@ import Testing
         #expect(ToolLoading.result(.object(["names": .array([.string("read_file")])]), among: tools).isError)
         #expect(ToolLoading.result(.object([:]), among: tools).isError)
     }
+
+    @Test func theBridgeListIsShortUntilToolsAreLoadedAndStaysTheSameBytes() {
+        let tools: [any Tool] = [Own()] + (0..<270).map { Server("github_tool_\($0)", size: 1_500) }
+        var loading = BridgeLoading()
+        let full = tools.map(\.spec)
+        let before = ToolLoading.size(full)
+        let idle = ToolLoading.bridged(tools, loading: loading)
+        #expect(idle.map(\.name) == ["read_file", "load_tools"])
+        // Same bytes while nothing is loaded, for the program's prompt cache.
+        #expect(idle == ToolLoading.bridged(tools, loading: loading))
+        let after = ToolLoading.size(idle)
+        // The list the program reads every step shrinks to a fraction: far fewer tokens than the full 270 tools.
+        #expect(after * 4 < before)
+        print("bridge tool list tokens: \(before) -> \(after)")
+        let added = loading.use(["github_tool_7"])
+        #expect(added)
+        #expect(ToolLoading.bridged(tools, loading: loading).map(\.name) == ["read_file", "load_tools", "github_tool_7"])
+        #expect(ToolLoading.defers(tools))
+    }
+
+    @Test func fewBridgeToolsAreAllSent() {
+        let tools: [any Tool] = [Own(), Server("a", size: 100), Server("b", size: 100)]
+        #expect(ToolLoading.bridged(tools, loading: BridgeLoading()).map(\.name) == ["read_file", "a", "b"])
+        #expect(!ToolLoading.defers(tools))
+    }
+
+    @Test func aBridgeToolStaysLoadedForSevenTurnsAfterItsLastUse() {
+        var loading = BridgeLoading()
+        let first = loading.use(["x"])
+        let again = loading.use(["x"])
+        #expect(first && !again)
+        for _ in 0..<7 { let changed = loading.beginTurn(); #expect(!changed) }
+        #expect(loading.names == ["x"])
+        let expired = loading.beginTurn()
+        #expect(expired)
+        #expect(loading.names.isEmpty)
+        // A use refreshes it.
+        _ = loading.use(["y"])
+        for _ in 0..<5 { _ = loading.beginTurn() }
+        _ = loading.use(["y"])
+        for _ in 0..<7 { let changed = loading.beginTurn(); #expect(!changed) }
+        #expect(loading.names == ["y"])
+    }
+
+    @Test func onlyProgramsThatRefetchTheListGetDeferredTools() {
+        #expect(ToolLoading.refetchesOnListChange(program: "claude"))
+        #expect(ToolLoading.refetchesOnListChange(program: "claude-acp"))
+        #expect(!ToolLoading.refetchesOnListChange(program: "codex"))
+        #expect(!ToolLoading.refetchesOnListChange(program: "codex-acp"))
+        #expect(!ToolLoading.refetchesOnListChange(program: nil))
+    }
 }

@@ -37,7 +37,7 @@ public enum AgentConfiguration {
     mkdir -p "$HOME/$kiro" 2>/dev/null; link "$kiro"
     """#
 
-    public static func launch(_ executable: String, agent: String, arguments: [String] = []) -> String {
+    public static func launch(_ executable: String, agent: String, arguments: [String] = [], useOpenCodeJSON: Bool = false) -> String {
         let command = ([executable] + arguments.map(CodexSession.quote)).joined(separator: " ")
         switch agent {
         case "codex", "codex-acp":
@@ -48,11 +48,12 @@ public enum AgentConfiguration {
         default:
             // Expand the executable and PATH with the original HOME before switching profiles.
             let id = agent.utf8.map { String(format: "%02x", $0) }.joined()
+            let clearContent = agent == "opencode" && useOpenCodeJSON ? "" : "OPENCODE_CONFIG_CONTENT"
             let setup = #"""
             profile="$HOME/.ai-studio/profiles/\#(id)"
             mkdir -p -m 700 "$profile" || exit 1
             \#(linkLogins)
-            unset OPENCODE_CONFIG OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_DIR GEMINI_CLI_HOME CURSOR_CONFIG_DIR
+            unset OPENCODE_CONFIG \#(clearContent) OPENCODE_CONFIG_DIR CURSOR_CONFIG_DIR
             exec env HOME="$profile" XDG_CONFIG_HOME="$profile/.config" XDG_DATA_HOME="$profile/.local/share" XDG_STATE_HOME="$profile/.local/state" XDG_CACHE_HOME="$profile/.cache" OPENCODE_DISABLE_PROJECT_CONFIG=1
             """#
             return "/bin/sh -c " + CodexSession.quote(setup + " " + command)

@@ -8,7 +8,7 @@ struct TestDraftSheet: View {
     @State private var output = ""
     @State private var error: String?
     @State private var running: Task<Void, Never>?
-    private enum Method { case example, local, provider }
+    private enum Method { case example, provider }
     @State private var method: Method
     @State private var expression: String
     @State private var expected = ""
@@ -21,11 +21,7 @@ struct TestDraftSheet: View {
         self.draft = draft
         _framework = State(initialValue: draft.framework)
         _expression = State(initialValue: draft.functionName.map { $0 + "()" } ?? "")
-        #if EDITOR_ONLY
-        _method = State(initialValue: draft.exampleAvailable ? .example : .local)
-        #else
-        _method = State(initialValue: draft.exampleAvailable ? .example : (TestDraft.localAvailable ? .local : .provider))
-        #endif
+        _method = State(initialValue: draft.exampleAvailable ? .example : .provider)
     }
 
     var body: some View {
@@ -44,7 +40,6 @@ struct TestDraftSheet: View {
                     .background(.background, in: RoundedRectangle(cornerRadius: 6))
                 Picker("Generate with", selection: $method) {
                     if draft.exampleAvailable { Text("Input and expected result").tag(Method.example) }
-                    if TestDraft.localAvailable || !draft.exampleAvailable { Text("On this Mac").tag(Method.local) }
                     #if !EDITOR_ONLY
                     Text(verbatim: provider.title + " · " + model).tag(Method.provider)
                     #endif
@@ -57,9 +52,6 @@ struct TestDraftSheet: View {
                     Text(verbatim: draft.framework).font(.caption).foregroundStyle(.secondary)
                 } else {
                     TextField("Test framework", text: $framework).disabled(running != nil)
-                    if method == .local && !TestDraft.localAvailable {
-                        Text("On-device generation is unavailable. Check Apple Intelligence in System Settings.")
-                    }
                     if method == .provider {
                         Text("Generate sends the selection, file name and framework to this provider. Usage charges may apply.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -100,7 +92,6 @@ struct TestDraftSheet: View {
 
     private var canGenerate: Bool {
         if method == .example { return draft.example(expression: expression, expected: expected) != nil }
-        if method == .local { return TestDraft.localAvailable }
         #if EDITOR_ONLY
         return false
         #else
@@ -119,12 +110,10 @@ struct TestDraftSheet: View {
             do {
                 let answer: String
                 #if !EDITOR_ONLY
-                if method == .provider {
-                    answer = try await InlineSuggestions.generate(provider: provider, model: model,
-                        instructions: TestDraft.instructions, prompt: draft.prompt(framework: framework), limit: 3000)
-                } else { answer = try await draft.generateLocally(framework: framework) }
+                answer = try await InlineSuggestions.generate(provider: provider, model: model,
+                    instructions: TestDraft.instructions, prompt: draft.prompt(framework: framework), limit: 3000)
                 #else
-                answer = try await draft.generateLocally(framework: framework)
+                answer = ""
                 #endif
                 try Task.checkCancellation()
                 let code = TestDraft.code(answer)

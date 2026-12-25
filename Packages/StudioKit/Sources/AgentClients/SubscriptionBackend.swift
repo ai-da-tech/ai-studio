@@ -5,7 +5,7 @@ import Foundation
 
 /// A model reached through a subscription the user already has — Claude (Pro, Max) through Claude Code, ChatGPT
 /// (Plus, Pro) through Codex — by running the vendor's own command line, signed in as the user signed it in.
-/// AI Studio never sees or keeps the login. Like the on-device model it answers in text only: the program would
+/// AI Studio never sees or keeps the login. It answers in text only: the program would
 /// run its own tools past AI Studio's permission gate, so they are turned off (Claude) or kept to reading an empty
 /// folder (Codex). An agent that should act on a project with a subscription is Claude Code or Codex as an agent.
 public struct SubscriptionBackend: ModelBackend {

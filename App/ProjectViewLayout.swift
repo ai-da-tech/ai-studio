@@ -451,7 +451,6 @@ extension ProjectView {
                     taskID = nil
                     codeTask = nil
                 })
-                    .id(task.id)
             }
         }
         .frame(maxHeight: .infinity)

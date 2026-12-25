@@ -6,57 +6,30 @@ import StudioArt
 import SwiftUI
 import Terminals
 
-/// Coding agents from the ACP Registry: add one, and projects can give it tasks as `@claude`, `@codex`…
+/// The coding agents — Claude Code, Codex, Cursor, Kiro, OpenCode — their handles and logins, which projects give tasks as `@claude`, `@codex`…
 struct ExternalAgentsSection: View {
-    @State private var agents = ExternalAgents.shared
-    @State private var showsCatalog = false
+    @AppStorage("codingAgent.selection") private var selected = CLIAgent.claude
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Claude Code, Codex and other coding agents").font(.title3.weight(.semibold))
-                // What there is to set up and why, before the cards: each agent works in two kinds of places and
-                // logs in to each separately (the user, 2026-12-11: the cards didn't say what was set up for what).
-                Text("The project chooses where the agent runs. Sandbox access is separate from Mac and SSH logins. On a Mac or SSH host, agents ask before making changes.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                picker.pickerStyle(.segmented).fixedSize()
+                picker.pickerStyle(.menu)
             }
+            CLIAgentCard(agent: selected).id(selected)
+            Text("The project chooses where the agent runs. Sandbox access is separate from Mac and SSH logins. On a Mac or SSH host, agents ask before making changes.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        // The adapters of Cursor, Kiro and OpenCode are in the registry's list.
+        .task { await ExternalAgents.shared.refresh() }
+    }
+
+    private var picker: some View {
+        Picker("Coding Agents", selection: $selected) {
             ForEach(CLIAgent.allCases) { agent in
-                CLIAgentCard(agent: agent)
+                Text(verbatim: agent.name).tag(agent)
             }
-            Divider().padding(.vertical, 8)
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Other agents").font(.title3.weight(.semibold))
-                    Text("Coding agents that speak the Agent Client Protocol. Each is installed on the project’s host — this Mac, an SSH host or a sandbox — when a task first goes to it.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Add Agent…") { showsCatalog = true }
-            }
-            let added = agents.added
-            if agents.addedIDs.isEmpty {
-                note("None added yet. Gemini CLI, Qwen Code, goose and others are in the catalog.")
-            }
-            ForEach(agents.addedIDs.filter { id in !added.contains { $0.id == id } }, id: \.self) { id in
-                VStack(alignment: .leading) {
-                    Text(verbatim: id).font(.headline)
-                    Text("Adapter unavailable. Open Add Agent to refresh the ACP catalog.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            ForEach(added) { agent in
-                ExternalAgentCard(agent: agent)
-            }
-        }
-        #if DEBUG
-        // `-StudioShowAgentCatalog YES` opens the catalog, for screenshots.
-        .onAppear { if UserDefaults.standard.bool(forKey: "StudioShowAgentCatalog") { showsCatalog = true } }
-        #endif
-        .sheet(isPresented: $showsCatalog) {
-            ExternalAgentCatalog { showsCatalog = false }
-        }
+        }.labelsHidden()
     }
 }
 
@@ -82,14 +55,14 @@ private struct CLIAgentCard: View {
     /// Whether Kiro is signed in in its sandboxes: asked only when Check is pressed.
     @State private var kiroStatus: AgentPlaceStatus = .notChecked
     /// Cards fold away; the one that needs a sign-in opens by itself.
-    @State private var expanded = false
+    @State private var expanded = true
     @State private var showsBalance = false
     @State private var limits: AgentLimitsModel
     @AppStorage private var macCheck: String
 
     init(agent: CLIAgent) {
         self.agent = agent
-        _limits = State(initialValue: AgentLimitsModel(agent: agent))
+        _limits = State(initialValue: agent == .claude ? AgentLimitsModel.claude : AgentLimitsModel(agent: agent))
         _macCheck = AppStorage(wrappedValue: "", AgentMacRow.checkKey(agent.rawValue))
     }
 
@@ -120,25 +93,31 @@ private struct CLIAgentCard: View {
 
     var body: some View {
         AgentCardShell(agentID: agent.rawValue, title: "@\(agent.rawValue)", subtitle: agent.name, summary: summary, expanded: $expanded) {
-            AgentBalanceButton(model: limits, shown: $showsBalance)
+            if agent != .claude { AgentBalanceButton(model: limits, shown: $showsBalance) }
         } content: {
+            if agent == .claude {
+                AgentSection { AgentLimitsPopover(model: limits, inline: true) }
+            }
+            AgentSection { CodingAgentOptions(agent: agent).id(agent) }
             sandboxSection
             macSection
             AgentSection {
                 AgentTokensSection(agentID: agent.rawValue, exact: agent == .claude || agent == .codex)
             }
-            AgentSection {
-                AgentPlaceRow(symbol: "gauge.with.needle", title: "Account",
-                              caption: "Plan, usage windows and when they reset. Read from this Mac’s login, only when asked.") {
-                    AgentStatusView(status: .note(accountNote))
-                } actions: {
-                    Button("Balance…") { showsBalance = true }
+            if agent != .claude {
+                AgentSection {
+                    AgentPlaceRow(symbol: "gauge.with.needle", title: "Account",
+                                  caption: "Plan, usage windows and when they reset. Read from this Mac’s login, only when asked.") {
+                        AgentStatusView(status: .note(accountNote))
+                    } actions: {
+                        Button("Balance…") { showsBalance = true }
+                    }
                 }
             }
         }
         .task {
             loggedIn = await isLoggedIn()
-            if loggedIn == false || macCheck == "needs" { expanded = true }
+
         }
         .sheet(item: $signInTerminal) { session in
             SignInTerminalSheet(session: session, service: agent.service ?? "",
@@ -247,7 +226,7 @@ private struct CLIAgentCard: View {
                             caption: "Other projects. It runs through \(adapter.name) \(adapter.version), installed where the project is when a task first goes to it, and uses its own login there.")
             } else {
                 AgentPlaceRow(symbol: "laptopcomputer", title: "This Mac and SSH",
-                              caption: "Open Add Agent to refresh the ACP catalog.") {
+                              caption: "The adapter comes from the ACP Registry, which can’t be reached now.") {
                     AgentStatusView(status: .note(String(localized: "Adapter unavailable")))
                 } actions: {
                     EmptyView()
@@ -400,38 +379,6 @@ private struct CLIAgentCard: View {
     }
 }
 
-/// An added agent: its handle, and how it logs in.
-private struct ExternalAgentCard: View {
-    let agent: ExternalAgent
-    @State private var expanded = false
-    @AppStorage private var macCheck: String
-
-    init(agent: ExternalAgent) {
-        self.agent = agent
-        _macCheck = AppStorage(wrappedValue: "", AgentMacRow.checkKey(agent.id))
-    }
-
-    var body: some View {
-        AgentCardShell(agentID: ExternalAgents.handle(agent), title: "@\(ExternalAgents.handle(agent))", subtitle: "\(agent.name) \(agent.version)",
-                       summary: macCheck == "ok" ? .text(String(localized: "Works: Mac"), works: true)
-                           : macCheck == "needs" ? .text(String(localized: "Needs sign-in: Mac"), works: false) : .none,
-                       expanded: $expanded) {
-            Menu {
-                Button("Remove", role: .destructive) { ExternalAgents.shared.remove(agent) }
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-        } content: {
-            Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            AgentSection {
-                AgentMacRow(agent: agent, checkID: agent.id, title: "This Mac", caption: nil)
-            }
-        }
-    }
-}
-
 /// The login on this Mac and SSH hosts, in the rows and words of the sandbox's: an API key, a check that starts the
 /// agent here, and the ways it offers to log in. The result of the last check is kept, so a card doesn't start unchecked.
 private struct AgentMacRow: View {
@@ -524,20 +471,16 @@ private struct AgentMacRow: View {
                 if !signInMethods.isEmpty {
                     Menu("Sign In Again") { ForEach(signInMethods) { method in Button(method.name) { Task { await logIn(method) } } } }
                 }
-                Button("Use API Key…") { showsKey = true }.disabled(!keyAvailable)
+                if keyAvailable { Button("Use API Key…") { showsKey = true } }
             }
             .fixedSize()
         } else if stored == "needs" {
             signInControl
-            Button("Use API Key…") { showsKey = true }
-                .disabled(!keyAvailable)
-                .help(keyAvailable ? "" : "This agent takes no API key.")
+            if keyAvailable { Button("Use API Key…") { showsKey = true } }
         } else {
             Button("Check") { Task { await check() } }
                 .help("Install and start it on this Mac, and see whether it is signed in")
-            Button("Use API Key…") { showsKey = true }
-                .disabled(!keyAvailable)
-                .help(keyAvailable ? "" : "This agent takes no API key.")
+            if keyAvailable { Button("Use API Key…") { showsKey = true } }
         }
     }
 
@@ -657,78 +600,6 @@ private struct AgentMacRow: View {
         #else
         "x86_64"
         #endif
-    }
-}
-
-/// The ACP Registry's agents, to add.
-private struct ExternalAgentCatalog: View {
-    let done: () -> Void
-    @State private var agents = ExternalAgents.shared
-    @State private var search = ""
-
-    /// In the order of `ExternalAgents.popular`; one added before and no longer there after them.
-    private static let featured = ExternalAgents.popular
-
-    private var shown: [ExternalAgent] {
-        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        return agents.addable
-            .filter { query.isEmpty || $0.name.lowercased().contains(query) || $0.description.lowercased().contains(query) || $0.id.contains(query) }
-            .sorted { a, b in
-                let ra = Self.featured.firstIndex(of: a.id) ?? Int.max
-                let rb = Self.featured.firstIndex(of: b.id) ?? Int.max
-                return ra != rb ? ra < rb : a.name.lowercased() < b.name.lowercased()
-            }
-    }
-
-    var body: some View {
-        VStack(spacing: 0) {
-            SheetHeader(title: "Add an Agent", subtitle: "From the ACP Registry")
-            TextField("Search", text: $search)
-                .textFieldStyle(.roundedBorder)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
-            Divider()
-            List(shown) { agent in
-                HStack(alignment: .top, spacing: 10) {
-                    AgentAvatar(agentID: ExternalAgents.handle(agent), size: 26)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Text(verbatim: agent.name).font(.body.weight(.medium))
-                            Text(verbatim: agent.version).font(.caption).foregroundStyle(.tertiary)
-                        }
-                        Text(verbatim: agent.description).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                        Text(verbatim: installNote(agent)).font(.caption).foregroundStyle(.tertiary)
-                    }
-                    Spacer()
-                    if agents.isAdded(agent) {
-                        Button("Added") { agents.remove(agent) }.disabled(false)
-                    } else {
-                        Button("Add") { agents.add(agent) }
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            Divider()
-            HStack {
-                if agents.isLoading { ProgressView().controlSize(.small) }
-                if let error = agents.loadError {
-                    Text("The registry can’t be reached; showing the built-in list. \(error)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-                Spacer()
-                Button("Done", action: done).buttonStyle(.glass).keyboardShortcut(.defaultAction)
-            }
-            .padding(16)
-        }
-        .frame(width: 620, height: 560)
-        .task { await agents.refresh() }
-    }
-
-    private func installNote(_ agent: ExternalAgent) -> String {
-        switch agent.distribution {
-        case .npx(let package, _, _): "npx \(package)"
-        case .uvx(let package, _, _): "uvx \(package)"
-        case .binary(let platforms): String(localized: "Download for \(platforms.keys.sorted().joined(separator: ", "))")
-        }
     }
 }
 

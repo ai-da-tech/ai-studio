@@ -140,7 +140,11 @@ func aLiveClusterIsRead() async throws {
     let oldest = try await client.read(topic, from: .oldest, limit: 1000)
     let codecs = Set(oldest.records.map(\.compression.name))
     #expect(codecs.isSuperset(of: ["gzip", "snappy", "lz4"]), "\(codecs)")
-    #expect(oldest.unread > 0 && oldest.unreadReasons == ["zstd"])
+    if KafkaZstandard.executable != nil {
+        #expect(codecs.contains("zstd") && oldest.unread == 0)
+    } else {
+        #expect(oldest.unread > 0 && oldest.unreadReasons == ["zstd"])
+    }
     let held = try await client.offsets(of: [topic])[topic.name] ?? [:]
     #expect(held.values.reduce(0) { $0 + $1.count } == Int64(oldest.records.count + oldest.unread))
 
@@ -248,4 +252,15 @@ func aLiveClusterTakesAnOAuthToken() async throws {
     #expect(dev.oauth.principal == "admin" && dev.oauth.scope == "read")
     let token = KafkaBroker.unsecuredToken(principal: "admin", scope: nil, now: Date(timeIntervalSince1970: 1000))
     #expect(token == "eyJhbGciOiJub25lIn0.eyJleHAiOjQ2MDAsImlhdCI6MTAwMCwic3ViIjoiYWRtaW4ifQ.")
+}
+
+@Test(.enabled(if: KafkaZstandard.executable != nil))
+func localZstandardDecoderChecksDataAndOutputSize() throws {
+    let frame = try #require(Data(base64Encoded: "KLUv/QRYaQAAc3R1ZGlvIGthZmthChstqH4="))
+    let text = Data("studio kafka\n".utf8)
+    #expect(try KafkaCodecs.decompress(frame, .zstd) == text)
+    #expect(try KafkaZstandard.decode(frame + frame) == text + text)
+    #expect(throws: KafkaCodecError.self) { try KafkaZstandard.decode(frame.dropLast()) }
+    let repeated = try #require(Data(base64Encoded: "KLUv/QRYTQAAEAAAAQD7K4AFzayF8A=="))
+    #expect(throws: KafkaCodecError.self) { try KafkaZstandard.decode(repeated, limit: 128) }
 }

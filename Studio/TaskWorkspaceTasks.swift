@@ -152,10 +152,10 @@ extension TaskWorkspace {
     }
 
 
-    /// What the agents last answered on a task, for the feed.
-    func latestAnswer(of id: ProjectTask.ID) -> String? {
+    /// The first reply before any follow-up questions, for the feed.
+    func automationAnswer(of id: ProjectTask.ID) -> String? {
         let entries = (perform { try $0.entries(of: id) }) ?? []
-        for entry in entries.reversed() {
+        for entry in entries {
             if case .turn(_, _, let answer, _, let error, _) = entry.kind { return error.map { "⚠︎ " + $0 } ?? answer }
         }
         return nil
@@ -1170,28 +1170,6 @@ extension TaskWorkspace {
 
     /// How often the loop looks which sources are due: no source is read more often than this.
     static let syncInterval: Duration = .seconds(TaskSourceConfig.minimumRefresh)
-    /// Reading a tracker is tried this many times, a pause growing between, before its error shows: a network hiccup
-    /// or a busy server passes (the user, 2026-12-14: "can't be read" came up now and then).
-    static let readAttempts = 5
-
-    static func withRetries<T>(_ read: () async throws -> T) async throws -> T {
-        var attempt = 1
-        while true {
-            do {
-                return try await read()
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                guard attempt < readAttempts, !Task.isCancelled else { throw error }
-                try await Task.sleep(for: .seconds(min(8, 1 << (attempt - 1))))
-                attempt += 1
-            }
-        }
-    }
-
-    /// New items given to an agent in one sync at most; the rest wait in the queue.
-    static let handOffLimit = 5
-
     /// Reads the project's enabled task sources that are due — each no more often than its refresh interval, at
     /// least 30 seconds, unless `now` (Check Now) — and brings its tasks in step. The first time a source is read
     /// its items only queue up; after that, new ones go to the source's agent, if it has one.
@@ -1207,11 +1185,7 @@ extension TaskWorkspace {
         // A source taken out of the project takes the tasks it brought in that nobody worked on.
         _ = perform { try $0.removeLeftovers(in: project.id, keeping: Set(project.taskSources.map(\.id))) }
         let moment = Date.now
-        let sources = project.taskSources.filter { source in
-            guard source.isEnabled else { return false }
-            guard !now, let last = sourceReads[source.id] else { return true }
-            return moment.timeIntervalSince(last) >= Double(source.refreshInterval) - 1
-        }
+        let sources = TaskSourceSync.due(project.taskSources, lastRead: sourceReads, now: moment, force: now)
         guard !sources.isEmpty else { return }
         for source in sources { sourceReads[source.id] = moment }
         isSyncing = true
@@ -1221,7 +1195,7 @@ extension TaskWorkspace {
             for source in sources {
                 do {
                     let isFirst = try store.tasks(from: source.id, in: projectID).isEmpty
-                    let result = try await Self.withRetries {
+                    let result = try await TaskSourceSync.withRetries {
                         try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: self.project.mcpServers,
                                                      restoreDismissed: now, attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     }
@@ -1260,7 +1234,7 @@ extension TaskWorkspace {
                         notifyTrackerNews(result, from: source)
                     }
                     guard !isFirst, let handle = source.handTo, let agent = agents.first(where: { $0.id == handle }) else { continue }
-                    for task in result.created where handedOut < Self.handOffLimit {
+                    for task in result.created where handedOut < TaskSourceSync.handOffLimit {
                         handOff(task, to: agent, note: String(localized: "A new issue came in as this task. Work on it."))
                         handedOut += 1
                     }

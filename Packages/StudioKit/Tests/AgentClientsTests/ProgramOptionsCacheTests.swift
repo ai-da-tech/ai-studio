@@ -36,6 +36,18 @@ import Testing
         #expect(cache.latest(program: .kiro) == nil)
     }
 
+    @Test func additionalChoicesSurviveAndCodexFlagsAreQuoted() {
+        let cache = cache()
+        let speed = AgentConfigOption(id: "speed", name: "Speed", category: "speed", currentValue: "fast",
+                                      choices: [.init(value: "fast", name: "Fast")])
+        cache.record([speed], program: .cursor, host: "local")
+        #expect(cache.latest(program: .cursor)?.options == [speed])
+        for thread: String? in [nil, "existing"] {
+            let line = CodexSession.command(prompt: "Hello", thread: thread, skipApprovals: false, model: "custom model", effort: "high")
+            #expect(line.contains("--model 'custom model' -c 'model_reasoning_effort=high'"))
+        }
+    }
+
     @Test func anEmptyReportKeepsTheEarlierOne() {
         let cache = cache()
         cache.record(options(), program: .kiro, host: "local")
@@ -81,5 +93,18 @@ import Testing
         #expect(snapshot.effortName("high") == "High")
         #expect(snapshot.effortName("xhigh") == "Xhigh")
         #expect(snapshot.effortName("some-level") == "Some level")
+    }
+}
+
+extension ProgramOptionsCacheTests {
+    @Test func localConfigurationChangeKeepsOtherHostsAndAgents() {
+        let cache = cache()
+        cache.record(options(), program: .opencode, host: "ssh:a")
+        cache.record(options(), program: .cursor, host: "local")
+        cache.record(options(), program: .opencode, host: "local")
+        cache.invalidate(program: .opencode, host: "local")
+        #expect(cache.snapshot(program: .opencode, host: "local") == nil)
+        #expect(cache.snapshot(program: .opencode, host: "ssh:a") != nil)
+        #expect(cache.snapshot(program: .cursor, host: "local") != nil)
     }
 }

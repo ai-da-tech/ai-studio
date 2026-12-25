@@ -112,6 +112,7 @@ extension AgentSession {
                 if external != nil, bridgedRevision != projectToolRevision() || bridgedServers != serverToolNames() {
                     closeExternal()
                 }
+                beginBridgeTurn()
                 await checkpoint()
                 if let size = await largeFinishedSession() {
                     // A new session for this turn, the task's history going with its first message.
@@ -402,6 +403,19 @@ extension AgentSession {
     }
 
     /// A command-line agent where the project runs: started once, kept between turns.
+    private var codexOptions: (model: String?, effort: String?) {
+        if engineProgram == .codex {
+            let rules = policy(agent)
+            return (rules.model == SubscriptionBackend.defaultModel || rules.model.isEmpty ? nil : rules.model, engineEffort(rules))
+        }
+        func setting(_ id: String) -> String? {
+            let value = UserDefaults.standard.string(forKey: Self.optionKey(agent: "codex", option: id))?
+                .trimmingCharacters(in: .whitespaces) ?? ""
+            return value.isEmpty ? nil : value
+        }
+        return (setting("model"), setting("effort"))
+    }
+
     func cliSession(_ agent: CLIAgent, turn index: Int) async throws -> any CodingAgentSession {
         if let external { return external }
         let place = try await cliPlace(agent) { [weak self] note in
@@ -433,9 +447,11 @@ extension AgentSession {
             effort = engineEffort(rules)
         } else if agent == .claude {
             // `claude -p` lists nothing itself: its model and effort are offered as an ACP agent's would be.
-            model = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
-            effort = UserDefaults.standard.string(forKey: Self.optionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))
+            model = UserDefaults.standard.string(forKey: Self.sandboxOptionKey(agent: self.agent.id, option: ClaudeCodeSession.modelOption))
+            effort = UserDefaults.standard.string(forKey: Self.sandboxOptionKey(agent: self.agent.id, option: ClaudeCodeSession.effortOption))
             agentOptions = Self.claudeOptions(model: model, effort: effort)
+        } else if agent == .codex {
+            (model, effort) = codexOptions
         }
         let resume = claudeResume ?? keptSession
         claudeResume = nil
@@ -588,6 +604,8 @@ extension AgentSession {
             await self?.decideExternal(request, handle: handle)
         }
         do {
+            let options = codexOptions
+            await session.configureCoding(model: options.model, effort: options.effort)
             if try await !session.isLoggedIn() {
                 guard place.host is LocalHost, let key = ExternalAgents.shared.codexKey else {
                     throw HostFailure(String(localized: "Codex needs you to log in: run codex login where the project is, or on this Mac give it an OpenAI key in Agents."))
@@ -629,7 +647,7 @@ extension AgentSession {
     /// The approval bar for an external agent's request; "for this agent" picks its always-allow option.
     func decideExternal(_ request: AgentPermissionRequest, handle: String) async -> String? {
         let name = "\(handle).\(request.kind ?? "act")"
-        let spec = ToolSpec(name: name, description: request.title, risk: Self.risk(ofACPKind: request.kind))
+        let spec = ToolSpec(name: name, description: request.title, risk: AgentPermissionPolicy.risk(ofACPKind: request.kind))
         // The agent's input is JSON: its command, file or what it says it does, shown and judged as such.
         let input = try? JSONValue(json: Data(request.detail.utf8))
         let command = input?["command"]?.stringValue ?? input?["file_path"]?.stringValue ?? request.detail
@@ -763,19 +781,10 @@ extension AgentSession {
     func resolve(_ choice: Choice) {
         guard let approval else { return }
         self.approval = waitingApprovals.isEmpty ? nil : waitingApprovals.removeFirst()
-        switch choice {
-        case .once:
-            approval.reply.resume(returning: .allow)
-        case .forAgent:
-            if approval.spec.canBeGranted { AgentGrants.allow(approval.spec.name, for: approval.requester) }
-            approval.reply.resume(returning: .allow)
-        case .everything:
-            approval.reply.resume(returning: .allow)
-            // Auto: what else waits goes on too, and nothing asks again.
+        approval.reply.resume(returning: AgentPermissionPolicy.resolve(choice, spec: approval.spec, requester: approval.requester))
+        if choice == .everything {
             mode = .auto
             return
-        case .deny:
-            approval.reply.resume(returning: .deny)
         }
         // What waits and is now allowed — the same tool for this agent, or everything — goes on without asking.
         guard choice != .deny, let next = self.approval, !next.requiresExplicitChoice, next.spec.canBeGranted, !next.spec.name.hasPrefix("ask_agent.@") else { return }
@@ -796,11 +805,11 @@ extension AgentSession {
     private func restrictedDecision(_ call: ToolCall, spec: ToolSpec, handle: String) async -> PermissionDecision? {
         let projectID: UUID? = if case .project(let id) = scope { id } else { nil }
         let rule = AgentAction.restriction(for: spec, handle: handle, project: projectID, environment: permissionEnvironment())
-        guard rule != .inherit else { return nil }
-        if case .refuse(let reason) = mode.verdict(for: call, spec: spec) { return .refuse(reason) }
-        guard rule != .deny else { return .refuse("This action is blocked by the agent’s settings.") }
-        if isAutomationTurn {
-            return .refuse("This action requires explicit approval in the agent’s settings. Report it as blocked for this unattended run.")
+        switch AgentPermissionPolicy.restriction(rule, mode: mode, call: call, spec: spec, unattended: isAutomationTurn) {
+        case nil: return nil
+        case .refuse(let reason): return .refuse(reason)
+        case .ask: break
+        case .allow: return .allow
         }
         let once = ToolSpec(name: spec.name, description: spec.description, inputSchema: spec.inputSchema,
                             risk: spec.risk, alwaysAsks: true)
@@ -812,14 +821,12 @@ extension AgentSession {
     func decide(_ call: ToolCall, spec: ToolSpec, evenIfAllowed: Bool = false, actingAs: String? = nil) async -> PermissionDecision {
         let handle = actingAs ?? agent.id
         if let decision = await restrictedDecision(call, spec: spec, handle: handle) { return decision }
-        if !evenIfAllowed || mode == .auto {
-            switch mode.verdict(for: call, spec: spec) {
-            case .allow: return .allow
-            case .refuse(let reason): return .refuse(reason)
-            case .ask: break
-            }
+        switch AgentPermissionPolicy.verdict(mode: mode, call: call, spec: spec,
+                                             granted: AgentGrants.tools(for: handle).contains(spec.name), evenIfAllowed: evenIfAllowed) {
+        case .allow: return .allow
+        case .refuse(let reason): return .refuse(reason)
+        case .ask: break
         }
-        if spec.canBeGranted, AgentGrants.tools(for: handle).contains(spec.name) { return .allow }
         return await withCheckedContinuation { continuation in
             queue(Approval(call: call, spec: spec, reply: continuation, requester: handle))
         }

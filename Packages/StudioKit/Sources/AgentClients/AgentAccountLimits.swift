@@ -75,6 +75,18 @@ extension AgentLimitsProviding {
     }
 }
 
+/// Manual by default. A manual check also postpones the next scheduled read.
+public enum BalanceRefresh: Int, Sendable {
+    case manual = 0, quarterHour = 15, halfHour = 30, hourly = 60
+
+    public func delay(after lastCheck: Date?, now: Date = .now) -> TimeInterval? {
+        guard self != .manual else { return nil }
+        guard let lastCheck else { return 0 }
+        let interval = TimeInterval(rawValue * 60)
+        return max(0, interval - max(0, now.timeIntervalSince(lastCheck)))
+    }
+}
+
 /// Keeps a read for a while, so the button pressed twice asks once.
 public actor AgentAccountLimitsCache {
     private var kept: [CLIAgent: AgentAccountLimits] = [:]

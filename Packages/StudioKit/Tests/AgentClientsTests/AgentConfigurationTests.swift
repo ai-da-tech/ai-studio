@@ -96,3 +96,39 @@ struct AgentConfigurationTests {
         #expect(options?["extraArgs"]?["settings"] != nil)
     }
 }
+
+extension AgentConfigurationTests {
+    @Test func openCodeJSONReachesOnlyTheConfiguredAgent() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let text = #"{"provider":{"anthropic":{"npm":"@ai-sdk/anthropic","options":{"baseURL":"https://example.invalid/v1","apiKey":"test '$HOME"}},"openai":{"npm":"@ai-sdk/openai","options":{"apiKey":"test"}}}}"#
+        let json = try OpenCodeConfiguration.validated(text)
+        for id in ["opencode", "kiro", "cursor"] {
+            let command = AgentConfiguration.launch(#"sh -c 'printf %s "$OPENCODE_CONFIG_CONTENT"'"#, agent: id, useOpenCodeJSON: true)
+            #expect(!command.contains("apiKey"))
+            let result = try await ProcessRunner.run("/bin/sh", ["-c", command], environment: ["HOME": home.path, "OPENCODE_CONFIG_CONTENT": json], timeout: .seconds(10))
+            #expect(result.status == 0)
+            #expect(result.output == (id == "opencode" ? text : ""))
+        }
+        for invalid in ["[]", "{", #"{"provider":[]}"#, text.replacingOccurrences(of: "test", with: "ab…cd")] {
+            #expect(throws: OpenCodeConfiguration.Failure.self) { try OpenCodeConfiguration.validated(invalid) }
+        }
+    }
+}
+
+@Test func openCodeFilesArePrivateAndInvalidExportsPreserveTheOriginal() throws {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let template = #"{"provider":{"demo":{"options":{"apiKey":"…"}}}}"#
+    try Data(template.utf8).write(to: url)
+    #expect(try OpenCodeConfiguration.readDraft(from: url) == template)
+    let json = template.replacingOccurrences(of: "…", with: "test")
+    try OpenCodeConfiguration.export(json, to: url)
+    #expect(throws: OpenCodeConfiguration.Failure.self) { try OpenCodeConfiguration.export(template, to: url) }
+    #expect(try OpenCodeConfiguration.readDraft(from: url) == json)
+    let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+    #expect(attrs[.posixPermissions] as? Int == 0o600)
+    try Data(count: 65537).write(to: url)
+    #expect(throws: OpenCodeConfiguration.Failure.self) { try OpenCodeConfiguration.readDraft(from: url) }
+}

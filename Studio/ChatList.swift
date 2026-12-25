@@ -63,9 +63,9 @@ final class ChatList {
         return chat
     }
 
-    /// The chat's latest answer, for the feed.
-    func latestAnswer(of id: Chat.ID) -> String? {
-        guard let turn = (perform { try $0.turns(of: id) })?.last else { return sessions[id]?.turns.last?.transcript.text }
+    /// The chat's first answer, for the feed.
+    func automationAnswer(of id: Chat.ID) -> String? {
+        guard let turn = (perform { try $0.turns(of: id) })?.first else { return sessions[id]?.turns.first?.transcript.text }
         return turn.error.map { "⚠︎ " + $0 } ?? turn.answer
     }
 

@@ -485,7 +485,6 @@ extension ProjectView {
         #else
         if layout != .ide, let id = taskID, let task = workspace.task(id) {
             TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, showsPanel: showsTaskPanelToggle && showsTaskPanel)
-                .id(task.id)
         } else if workspace.tasks.isEmpty {
             NoTaskChosen(hasTasks: false, workspace: workspace, addSource: addSource, create: newTask)
         } else {

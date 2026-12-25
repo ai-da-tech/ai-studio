@@ -5,8 +5,9 @@ import Foundation
 import Observation
 import Secrets
 
-/// The external agents AI Studio knows — the ACP Registry's, or a built-in list when it can't be reached — and
-/// those the user added, which projects can then put on tasks like `@dev`.
+/// The external agents AI Studio knows over ACP — the ACP Registry's, or a built-in list when it can't be reached,
+/// which holds the adapters of Cursor, Kiro and OpenCode — and those added, which projects can then put
+/// on tasks like `@dev`.
 @MainActor
 @Observable
 final class ExternalAgents {
@@ -15,16 +16,7 @@ final class ExternalAgents {
     private(set) var catalog: [ExternalAgent] = AgentCatalog.builtIn
     private(set) var isLoading = false
     private(set) var loadError: String?
-    /// Registry ids of the agents the user added.
-    private(set) var addedIDs: [String] {
-        didSet { UserDefaults.standard.set(addedIDs, forKey: "ExternalAgents") }
-    }
-
     private init() {
-        // Claude's and Codex's adapters are part of @claude and @codex now, not agents of their own; Copilot is
-        // gone (the user's call, 2026-12-15).
-        addedIDs = (UserDefaults.standard.stringArray(forKey: "ExternalAgents") ?? [])
-            .filter { !Self.adapterIDs.values.contains($0) && !Self.removed.contains($0) }
         if let data = try? Data(contentsOf: Self.cacheURL), let agents = try? AgentCatalog.parse(data), !agents.isEmpty {
             catalog = agents
         }
@@ -58,20 +50,6 @@ final class ExternalAgents {
         return agents
     }
 
-    var added: [ExternalAgent] {
-        addedIDs.compactMap { id in catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id } }
-    }
-
-    func isAdded(_ agent: ExternalAgent) -> Bool { addedIDs.contains(agent.id) }
-
-    func add(_ agent: ExternalAgent) {
-        if !addedIDs.contains(agent.id) { addedIDs.append(agent.id) }
-    }
-
-    func remove(_ agent: ExternalAgent) {
-        addedIDs.removeAll { $0 == agent.id }
-    }
-
     /// The registry's adapters of the command-line agents: @claude and @codex run through them outside a Docker
     /// Sandbox, so the catalog doesn't offer them again.
     static let adapterIDs: [CLIAgent: String] = [.claude: "claude-acp", .codex: "codex-acp",
@@ -85,36 +63,18 @@ final class ExternalAgents {
         return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
     }
 
-    /// The registry's agents offered, in this order: the well-known coding agents, not the dozens of others. One
-    /// added before stays.
-    static let removed = ["github-copilot-cli"]
-    static let popular = ["kilo", "gemini", "qwen-code", "goose", "cline", "amp-acp", "auggie", "factory-droid",
-                          "junie", "mistral-vibe", "kimi-code"]
-
-    /// The registry's agents to add: the popular ones, but not the adapters the command-line agents already are.
-    var addable: [ExternalAgent] {
-        catalog.filter { !Self.adapterIDs.values.contains($0.id) && (Self.popular.contains($0.id) || addedIDs.contains($0.id)) }
-    }
+    /// Agents that were in the catalog and are not any more; one added before is dropped.
+    static let removed = ["github-copilot-cli", "gemini", "qwen-code", "cline", "auggie", "factory-droid", "kimi-code",
+                          "kilo", "goose", "amp-acp", "junie", "mistral-vibe"]
 
     /// A project's agent id as it is now: `claude-acp` and `codex-acp` became `@claude` and `@codex`.
     static func current(_ id: String) -> String {
         Self.adapterIDs.first { $0.value == id }?.key.rawValue ?? id
     }
 
-    /// The handle a project uses: `@gemini`, `@qwen`… (`@claude` and `@codex` are the command-line agents).
-    static func handle(_ agent: ExternalAgent) -> String {
-        switch agent.id {
-        case "qwen-code": "qwen"
-        default: agent.id
-        }
-    }
-
-    /// Profiles for the command-line agents and the added ACP ones; `model` marks which they are.
+    /// Only programs with a settings card and a supported launcher can be assigned.
     var profiles: [AgentProfile] {
         CLIAgent.allCases.map { AgentProfile(id: $0.rawValue, displayName: $0.name, systemPrompt: "", model: "cli:\($0.rawValue)") }
-            + added.filter { !Self.adapterIDs.values.contains($0.id) }.map { agent in
-                AgentProfile(id: Self.handle(agent), displayName: agent.name, systemPrompt: "", model: "acp:\(agent.id)")
-            }
     }
 
     /// The command-line agent a profile stands for, if it is one.
@@ -126,6 +86,7 @@ final class ExternalAgents {
     func agent(for profile: AgentProfile) -> ExternalAgent? {
         guard profile.model.hasPrefix("acp:") else { return nil }
         let id = String(profile.model.dropFirst(4))
+        guard Self.adapterIDs.values.contains(id) else { return nil }
         return catalog.first { $0.id == id } ?? AgentCatalog.builtIn.first { $0.id == id }
     }
 
@@ -188,7 +149,15 @@ final class ExternalAgents {
             try await DockerSandboxes.setPlaceholderSecret(key, host: apiHost, variable: variable, placeholder: agent.keyPlaceholder)
             command = "env \(variable)=\(agent.keyPlaceholder) " + command
         }
-        var launch = host.launch(AgentConfiguration.launch(command, agent: agent.id), in: folder)
+        let json = agent.id == "opencode" && host is LocalHost
+            ? try KeychainVault().read(OpenCodeConfiguration.account) : nil
+        var launch = host.launch(AgentConfiguration.launch(command, agent: agent.id, useOpenCodeJSON: json != nil), in: folder)
+        if let json {
+            let content = try OpenCodeConfiguration.validated(json)
+            launch = ProcessLaunch(executable: launch.executable, arguments: launch.arguments,
+                                   environment: launch.environment.merging(["OPENCODE_CONFIG_CONTENT": content]) { _, new in new },
+                                   directory: launch.directory)
+        }
         // An API key reaches the agent through its environment, on this Mac only: over SSH it would travel in a
         // command line. In a sandbox it is a placeholder above; elsewhere the agent logs in its own way.
         if host is LocalHost, let variable = agent.apiKeyVariable, let key = apiKey(for: agent) {

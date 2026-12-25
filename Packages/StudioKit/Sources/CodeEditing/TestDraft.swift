@@ -1,5 +1,4 @@
 import Foundation
-import FoundationModels
 
 public struct TestDraft: Identifiable, Sendable {
     public let id = UUID()
@@ -55,13 +54,6 @@ public struct TestDraft: Identifiable, Sendable {
         guard trimmed.hasPrefix("\u{60}\u{60}\u{60}") else { return trimmed }
         let lines = trimmed.components(separatedBy: "\n").dropFirst()
         return lines.prefix { !$0.hasPrefix("\u{60}\u{60}\u{60}") }.joined(separator: "\n")
-    }
-
-    public static var localAvailable: Bool { SystemLanguageModel.default.isAvailable }
-
-    public func generateLocally(framework: String) async throws -> String {
-        let session = LanguageModelSession(instructions: Self.instructions)
-        return try await session.respond(to: prompt(framework: framework)).content
     }
 }
 

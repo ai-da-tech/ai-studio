@@ -24,14 +24,7 @@ final class AgentSession {
         var requiresExplicitChoice = false
     }
 
-    enum Choice {
-        case once
-        /// Every later call of this tool by this agent runs without asking, until revoked in Settings.
-        case forAgent
-        /// This one runs, and the conversation switches to Auto, which asks only before what could do harm.
-        case everything
-        case deny
-    }
+    typealias Choice = AgentPermissionPolicy.Choice
 
     /// One question and how the agent answered it.
     struct Turn: Identifiable {
@@ -1537,6 +1530,11 @@ final class AgentSession {
     static func optionKey(agent: String, option: String) -> String { "AgentOption.\(agent).\(option)" }
 
     /// Takes a new ACP session's options: the user's earlier choices set again, then followed as they change.
+    /// Claude's sandbox CLI and ACP adapter use the same IDs for different lists.
+    static func sandboxOptionKey(agent: String, option: String) -> String {
+        optionKey(agent: agent, option: "sandbox." + option)
+    }
+
     /// The effort a role on an engine works at: its own, else its provider's, else medium for @dev and @review —
     /// their long runs' thinking and answers were a good part of what a task spent (the user, 2026-12-14); through
     /// Claude Code's ACP adapter as through `claude -p`.
@@ -1554,7 +1552,7 @@ final class AgentSession {
     func adopt(_ session: ExternalAgentSession) async {
         let agentID = agent.id
         // What the program reports is kept for Setup's pickers: its models, thought levels and modes.
-        if let program = ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram, program.acpCommand(freely: false) != nil {
+        if let program = ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram {
             ProviderModels.shared.record(await session.configOptions, program: program, host: place()?.host.identity ?? "local")
         }
         if engineProgram != nil {
@@ -1579,7 +1577,11 @@ final class AgentSession {
             return
         }
         for option in await session.configOptions {
-            guard let wanted = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id)) ?? ultracode(option),
+            guard !option.isMode else { continue }
+            let saved = UserDefaults.standard.string(forKey: Self.optionKey(agent: agentID, option: option.id))
+            let selection = agentID == "claude" && option.id == "ultracode"
+                ? (ProviderSettings.ultracode(for: agentID) ? "on" : "off") : saved ?? ultracode(option)
+            guard let wanted = selection,
                   wanted != option.currentValue, option.choices.contains(where: { $0.value == wanted }) else { continue }
             try? await session.setOption(option.id, to: wanted)
         }
@@ -1603,8 +1605,8 @@ final class AgentSession {
 
     /// Sets one of the external agent's options for this session and the next ones.
     func setAgentOption(_ id: String, to value: String) {
-        UserDefaults.standard.set(value, forKey: Self.optionKey(agent: agent.id, option: id))
         if let claude = external as? ClaudeCodeSession {
+            UserDefaults.standard.set(value, forKey: Self.sandboxOptionKey(agent: agent.id, option: id))
             // `claude -p` takes its model and effort when it starts: the next turn starts it again, resuming this one.
             if let index = agentOptions.firstIndex(where: { $0.id == id }) { agentOptions[index].currentValue = value }
             let options = agentOptions
@@ -1619,9 +1621,15 @@ final class AgentSession {
             return
         }
         guard let session = external as? ExternalAgentSession else { return }
+        let handle = agent.id
         Task {
             do {
                 try await session.setOption(id, to: value)
+                if handle == "claude", id == "ultracode" {
+                    UserDefaults.standard.set(value == "on", forKey: ProviderSettings.ultracodeKey(handle))
+                } else {
+                    UserDefaults.standard.set(value, forKey: Self.optionKey(agent: handle, option: id))
+                }
             } catch {
                 self.optionError = error.localizedDescription
             }
@@ -1645,6 +1653,8 @@ final class AgentSession {
     /// This conversation's place on the tool bridge, once an agent's program was given AI Studio's tools.
     var bridgeToken: String?
     @ObservationIgnored var bridgeSpecs: [ToolSpec]?
+    /// The deferred tools the program loaded, kept by turn.
+    @ObservationIgnored var bridgeLoading = BridgeLoading()
     @ObservationIgnored var bridgeEngine: String?
     /// The relay carrying AI Studio's tools to a project's host elsewhere, kept while the agent's program runs there.
     var toolsRelay: HostSocketRelay?

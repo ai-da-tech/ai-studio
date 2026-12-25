@@ -159,8 +159,8 @@ import Testing
     // An unknown line keeps its model; the effort goes to the nearest the provider takes.
     #expect(AgentPreset.quality.engine(for: "dev", provider: "deepSeek", model: "deepseek-chat", efforts: ["none", "low", "high", "max"])
             == AgentEngine(provider: "deepSeek", model: "deepseek-chat", effort: "high"))
-    #expect(AgentPreset.economy.engine(for: "review", provider: "onDevice", model: "m", efforts: []).effort.isEmpty)
-    #expect(AgentPreset.economy.engine(for: "dev", provider: "grok", model: "g", efforts: ["low", "high"]).effort == "low")
+    #expect(AgentPreset.economy.engine(for: "review", provider: "llamaCpp", model: "m", efforts: []).effort.isEmpty)
+    #expect(AgentPreset.economy.engine(for: "dev", provider: "deepSeek", model: "g", efforts: ["low", "high"]).effort == "low")
 }
 
 @Test func aServerServesEveryAgentUnlessSomeAreChosen() throws {
@@ -180,5 +180,13 @@ import Testing
         let choice = AgentEngine.resolve([(level, old)], common: common)
         #expect(choice.provider == "llamaCpp")
         #expect(choice.model.isEmpty)
+    }
+}
+
+@Test func removedProvidersFallBackToTheLevelBelow() {
+    let common = AgentEngine(provider: "openAI", model: "gpt-5")
+    for id in ["ollama", "lmStudio", "gemini", "grok", "onDevice"] {
+        let choice = AgentEngine.resolve([(.chat, AgentEngine(provider: id, model: "x", effort: "low"))], common: common)
+        #expect(choice.provider == "openAI" && choice.model == "gpt-5" && choice.effort == "low")
     }
 }

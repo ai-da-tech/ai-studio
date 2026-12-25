@@ -208,8 +208,16 @@ public actor CodexAppServerSession: CodingAgentSession {
         onEnd = nil
     }
 
+    private var codingModel: String?
+    private var codingEffort: String?
+
+    public func configureCoding(model: String?, effort: String?) {
+        codingModel = model
+        codingEffort = effort
+    }
+
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
-        try prompt(text, effort: nil)
+        try prompt(text, effort: codingEffort)
     }
 
     /// A turn, at `effort` where given (it stays for the turns after).
@@ -228,6 +236,7 @@ public actor CodexAppServerSession: CodingAgentSession {
                     "threadId": .string(threadID),
                     "input": .array([.object(["type": .string("text"), "text": .string(text)])]),
                 ]
+                if let codingModel { params["model"] = .string(codingModel) }
                 if let effort { params["effort"] = .string(effort) }
                 let result = try await connection.request("turn/start", .object(params))
                 started(result["turn"]?["id"]?.stringValue)

@@ -40,7 +40,7 @@ public struct KafkaTools: Sendable {
                 Reads messages of a topic without joining any consumer group, so no offsets are committed. From the newest \
                 (default), the oldest, an offset or a time; all partitions or one. Values that are UTF-8 come as text, others \
                 as base64; with a schema registry set (SCHEMA_REGISTRY_ENDPOINT), Avro, Protobuf and JSON Schema messages come \
-                as JSON, with the schema's id and type. Batches compressed with zstd can't be read yet and are counted instead.
+                as JSON, with the schema's id and type. Zstandard batches use the local zstd utility. Unreadable batches are counted separately.
                 """,
                 inputSchema: Self.schema([
                     "topic": .object(["type": "string"]),

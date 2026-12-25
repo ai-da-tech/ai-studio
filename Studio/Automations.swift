@@ -154,7 +154,11 @@ final class Automations {
 
     // MARK: The feed
 
-    /// A run's result as the feed shows it: where its work is, its status, and the agent's latest words.
+    var requests: [TaskRequest] {
+        projects.projects.flatMap { workspaces.workspaces[$0.id]?.pendingRequests() ?? [] }
+    }
+
+    /// A run's result as the feed shows it: where its work is, its status, and the agent's first reply.
     struct Result {
         let project: Project?
         let task: ProjectTask?
@@ -164,15 +168,17 @@ final class Automations {
 
     func result(of run: AutomationRun) -> Result {
         if let taskID = run.taskID {
-            for project in projects.projects {
+            let preferred = automation(run.automationID)?.projectID
+            let ordered = projects.projects.filter { $0.id == preferred } + projects.projects.filter { $0.id != preferred }
+            for project in ordered {
                 let workspace = workspaces.workspace(for: project)
-                if let task = workspace.task(taskID) {
-                    return Result(project: project, task: task, chat: nil, answer: workspace.latestAnswer(of: taskID))
+                if let task = workspace.task(taskID), case .automation(run.automationID, run.id) = task.source {
+                    return Result(project: project, task: task, chat: nil, answer: workspace.automationAnswer(of: taskID))
                 }
             }
         }
         if let chatID = run.chatID, let chat = chats.chat(chatID) {
-            return Result(project: nil, task: nil, chat: chat, answer: chats.latestAnswer(of: chatID))
+            return Result(project: nil, task: nil, chat: chat, answer: chats.automationAnswer(of: chatID))
         }
         return Result(project: nil, task: nil, chat: nil, answer: nil)
     }

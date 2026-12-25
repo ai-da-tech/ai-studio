@@ -18,14 +18,14 @@ import Testing
     @Test func openAIStyleListsGiveIDsAndWhatOpenRouterAdds() throws {
         let list = try JSONValue(json: Data(#"""
         {"object":"list","data":[
-          {"id":"models/gemini-flash-latest","object":"model"},
+          {"id":"gpt-5-mini","object":"model"},
           {"id":"anthropic/claude-opus-5-5","name":"Anthropic: Claude Opus 5.5","context_length":1000000},
           {"id":""}
         ]}
         """#.utf8))
         #expect(ModelCatalog.openAIModels(list) == [
             ModelChoice(id: "anthropic/claude-opus-5-5", name: "Anthropic: Claude Opus 5.5", context: 1_000_000),
-            ModelChoice(id: "gemini-flash-latest"),
+            ModelChoice(id: "gpt-5-mini"),
         ])
     }
 

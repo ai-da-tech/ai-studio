@@ -163,3 +163,16 @@ func liveGitHubIssues() async throws {
         #expect(result.updated == 0 && result.created.isEmpty)
     }
 }
+
+@Test func sourceScheduleRespectsDisabledSourcesAndClockChanges() {
+    let source = TaskSourceConfig(kind: .githubIssues(repository: "org/test"), refreshSeconds: 120)
+    let off = TaskSourceConfig(kind: .linear(team: "dev"), isEnabled: false)
+    let now = Date()
+    func due(_ seconds: Double, force: Bool = false) -> [UUID] {
+        TaskSourceSync.due([source, off], lastRead: [source.id: now.addingTimeInterval(-seconds)], now: now, force: force).map(\.id)
+    }
+    #expect(due(30).isEmpty)
+    #expect(due(120) == [source.id])
+    #expect(due(1, force: true) == [source.id])
+    #expect(due(-100) == [source.id])
+}

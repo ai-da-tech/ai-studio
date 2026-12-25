@@ -9,7 +9,17 @@
 # AI Studio Code's in ai-da-tech/editor, where its updater looks. The disk images are kept on this Mac in releases/<version>/.
 set -euo pipefail
 
-version="${1:?Usage: scripts/publish-release.sh <version, such as 0.2.0>}"
+# Without a version (or with an unexpanded editor input), the next patch after the latest v* tag.
+version="${1:-}"
+if [[ -z "$version" || "$version" = *'${'* || "$version" = --resume ]]; then
+    [[ "$version" = --resume ]] && set -- "" --resume
+    git -C "$(dirname "$0")/.." fetch -q --tags origin || true
+    latest=$(git -C "$(dirname "$0")/.." tag --list 'v*' --sort=-v:refname | head -1)
+    [[ -n "$latest" ]] || { echo "No earlier tag; give a version, such as 0.2.0." >&2; exit 1; }
+    latest="${latest#v}"
+    if [[ "${2:-}" = --resume ]]; then version="$latest"; else version="${latest%.*}.$(( ${latest##*.} + 1 ))"; fi
+    echo "Version $version"
+fi
 version="${version#v}"
 tag="v$version"
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -148,3 +158,13 @@ for repo in ai-da-tech/ai-studio ai-da-tech/editor; do
     draft=$(gh release view "$tag" -R "$repo" --json isDraft --jq '.isDraft')
     if [[ "$draft" = true ]]; then gh release edit "$tag" -R "$repo" --draft=false; fi
 done
+
+# Retain earlier releases unless cleanup was requested. Never delete unrelated directories.
+if [[ "${STUDIO_RELEASE_PRUNE:-0}" = 1 ]]; then
+    for old in "$project_dir/releases"/*; do
+        if [[ -f "$old/commit" && "$(basename "$old")" =~ ^[0-9]+(\.[0-9]+)+$ && "$(basename "$old")" != "$version" ]]; then
+            rm -rf "$old"
+        fi
+    done
+fi
+echo "Kept: $kept"

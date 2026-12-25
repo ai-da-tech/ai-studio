@@ -6,6 +6,36 @@ import Store
 /// Keeps a project's tasks in step with one of its sources: its open items that match, and the items of
 /// tasks it made earlier that left that list — closed, or no longer matching — read one by one.
 public enum TaskSourceSync {
+    public static func due(_ sources: [TaskSourceConfig], lastRead: [UUID: Date], now: Date, force: Bool) -> [TaskSourceConfig] {
+        sources.filter { source in
+            guard source.isEnabled else { return false }
+            guard !force, let last = lastRead[source.id], last <= now else { return true }
+            return now.timeIntervalSince(last) >= Double(source.refreshInterval) - 1
+        }
+    }
+
+    /// Reading a tracker is tried this many times, a pause growing between, before its error shows: a network hiccup
+    /// or a busy server passes (the user, 2026-12-14: "can't be read" came up now and then).
+    static let readAttempts = 5
+
+    public static func withRetries<T: Sendable>(isolation: isolated (any Actor)? = #isolation, _ read: () async throws -> T) async throws -> T {
+        var attempt = 1
+        while true {
+            do {
+                return try await read()
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                guard attempt < readAttempts, !Task.isCancelled else { throw error }
+                try await Task.sleep(for: .seconds(min(8, 1 << (attempt - 1))))
+                attempt += 1
+            }
+        }
+    }
+
+    /// New items given to an agent in one sync at most; the rest wait in the queue.
+    public static let handOffLimit = 5
+
     /// Keychain accounts of the trackers' credentials.
     public static let gitHubTokenAccount = "github-token"
     public static let linearKeyAccount = "linear-api-key"

@@ -23,7 +23,7 @@ public struct ProjectAgent: Identifiable, Hashable, Sendable, Codable {
     public var handle: String
     /// Its instructions.
     public var role: String
-    /// A provider's id (`openAI`, `gemini`, `ollama`…), empty for the one chosen in Settings.
+    /// A provider's id (`openAI`, `deepSeek`, `llamaCpp`…), empty for the one chosen in Settings.
     public var provider: String
     /// The model on that provider, empty for its default.
     public var model: String

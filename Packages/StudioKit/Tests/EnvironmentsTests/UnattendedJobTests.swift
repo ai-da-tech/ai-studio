@@ -266,3 +266,40 @@ private func job(deploy: String, check: String = "", rollback: String = "") -> U
         try await UnattendedJobs.remove(job, on: host)
     }
 }
+
+extension UnattendedJobTests {
+    @Test(.timeLimit(.minutes(1))) func scheduledLocalReleaseRestoresPreviousVersion() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "local-release-\(UUID())")
+        let start = Date.now.addingTimeInterval(4)
+        let release = UnattendedJob(name: "Probe", folder: home.path, runAt: start,
+                                    deploy: "cp current previous && echo broken > current && echo deployed > marker",
+                                    check: "grep -qx stable current", rollback: "mv previous current", checkTries: 1, checkWait: 0)
+        let dir = home.appending(path: UnattendedJobs.directory(release.id))
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let current = home.appending(path: "current")
+        try Data("stable\n".utf8).write(to: current)
+        for file in UnattendedJobs.files(release) {
+            try Data(file.content.utf8).write(to: dir.appending(path: file.name))
+        }
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", UnattendedJobs.scheduling(release, allowed: [.background])]
+        process.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
+        process.standardOutput = FileHandle.nullDevice
+        try process.run()
+        let deadline = ContinuousClock.now + .seconds(25)
+        while process.isRunning && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(!process.isRunning && process.terminationStatus == 0)
+        let marker = home.appending(path: "marker")
+        #expect(!FileManager.default.fileExists(atPath: marker.path))
+        let state = dir.appending(path: "state")
+        while ContinuousClock.now < deadline {
+            if (try? String(contentsOf: state, encoding: .utf8).contains("state=rolledBack")) == true { break }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        #expect(try String(contentsOf: state, encoding: .utf8).contains("state=rolledBack"))
+        #expect(try String(contentsOf: marker, encoding: .utf8) == "deployed\n")
+        #expect(try String(contentsOf: current, encoding: .utf8) == "stable\n")
+    }
+}

@@ -60,8 +60,6 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         switch id {
         case "claude-acp": "ANTHROPIC_API_KEY"
         case "codex-acp", "codex": "OPENAI_API_KEY"
-        case "gemini": "GEMINI_API_KEY"
-        case "qwen-code": "OPENAI_API_KEY"
         default: nil
         }
     }
@@ -72,7 +70,6 @@ public struct ExternalAgent: Identifiable, Hashable, Sendable {
         switch id {
         case "claude-acp": "api.anthropic.com"
         case "codex-acp": "api.openai.com"
-        case "gemini": "generativelanguage.googleapis.com"
         default: nil
         }
     }
@@ -258,7 +255,7 @@ public enum AgentCatalog {
                              website: "https://github.com/openai/codex", distribution: .binary(platforms))
     }()
 
-    /// The agents AI Studio knows without the registry, for when it can't be reached: those run with npx.
+    /// The ACP agents AI Studio knows: the adapters of Claude and Codex, which run with npx.
     public static let builtIn: [ExternalAgent] = [
         ExternalAgent(id: "claude-acp", name: "Claude Agent", version: "0.110.0", description: "Anthropic's Claude Code agent, through its ACP adapter.",
                       website: "https://github.com/agentclientprotocol/claude-agent-acp",
@@ -266,12 +263,6 @@ public enum AgentCatalog {
         ExternalAgent(id: "codex-acp", name: "Codex", version: "2.12.0", description: "OpenAI's Codex agent, through its ACP adapter.",
                       website: "https://github.com/agentclientprotocol/codex-acp",
                       distribution: .npx(package: "@agentclientprotocol/codex-acp@2.12.0", args: [], env: [:])),
-        ExternalAgent(id: "gemini", name: "Gemini CLI", version: "0.71.1", description: "Google's Gemini CLI in ACP mode.",
-                      website: "https://github.com/google-gemini/gemini-cli",
-                      distribution: .npx(package: "@google/gemini-cli@0.71.1", args: ["--acp"], env: [:])),
-        ExternalAgent(id: "qwen-code", name: "Qwen Code", version: "0.28.4", description: "Qwen Code in ACP mode.",
-                      website: "https://github.com/QwenLM/qwen-code",
-                      distribution: .npx(package: "@qwen-code/qwen-code@0.28.4", args: ["--acp", "--experimental-skills"], env: [:])),
     ]
 
     /// The registry's platform name for a host's `uname -sm`: `Darwin arm64` is `darwin-aarch64`.

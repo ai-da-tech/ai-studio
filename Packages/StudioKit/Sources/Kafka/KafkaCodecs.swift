@@ -1,7 +1,7 @@
 import Compression
 import Foundation
 
-/// The compressions a record batch may use. zstd isn't read: macOS has no decoder for it and it isn't ported yet.
+/// The compressions a record batch may use.
 public enum KafkaCompression: Int, Sendable {
     case none = 0, gzip = 1, snappy = 2, lz4 = 3, zstd = 4
 
@@ -28,7 +28,7 @@ enum KafkaCodecs {
         case .gzip: try gunzip(data)
         case .snappy: try snappy(data)
         case .lz4: try lz4Frame(data)
-        case .zstd: throw KafkaCodecError(message: "zstd isn't read yet")
+        case .zstd: try KafkaZstandard.decode(data)
         }
     }
 

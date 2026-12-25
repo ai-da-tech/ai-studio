@@ -21,7 +21,7 @@ import Testing
     let database = try StudioDatabase()
     let project = UUID(), task = UUID(), other = UUID()
     for (agent, model, input, output, taskID) in [("coordinator", "gpt-5", 1000, 200, task), ("coordinator", "gpt-5", 500, 100, task),
-                                                   ("scout", "gemini-flash-latest", 3000, 50, task), ("coordinator", "gpt-5", 9, 9, other)] {
+                                                   ("scout", "gpt-5-mini", 3000, 50, task), ("coordinator", "gpt-5", 9, 9, other)] {
         try database.usage.record(UsageRecord(projectID: project, taskID: taskID, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
     }
     let spend = try database.usage.spend(ofTask: task)

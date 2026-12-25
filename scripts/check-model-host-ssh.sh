@@ -4,6 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="$PWD/${STUDIO_BUILD_DIR:-build}/Build/Products/Debug/AIStudio.app/Contents/MacOS/AIStudio"
 [[ -x "$app" && $(uname -m) == arm64 ]] || { echo "Build AIStudio Debug on Apple silicon first" >&2; exit 1; }
+# Offline mode exercises the remote status and restore commands using local build copies.
+offline=${STUDIO_HOST_OFFLINE:-0}
 first=${1:-b13546}
 second=${2:-b13547}
 [[ $first =~ ^b[0-9]+$ && $second =~ ^b[0-9]+$ && $first != "$second" ]] || exit 2
@@ -66,16 +68,26 @@ status() {
     [[ "$state" == *"llama.cpp $1 · ↩ $2"* ]]
 }
 status — —
-for tag in "$first" "$second"; do
-    result=$(request '{"install":{"build":"'"$tag"'"}}')
-    [[ "$result" == "$tag" ]]
-    [[ -d "home/Library/Application Support/AI Studio/engines/llama.cpp" ]]
-    if [[ "$tag" == "$first" ]]; then status "$first" —; else status "$second" "$first"; fi
-done
+engine="home/Library/Application Support/AI Studio/engines/llama.cpp"
+if [[ $offline == 1 ]]; then
+    mkdir -p "$engine"
+    for tag in "$first" "$second"; do
+        cp -R "$HOME/Library/Application Support/AI Studio/engines/llama.cpp/$tag" "$engine/$tag"
+    done
+    printf %s "$first" >"$engine/.previous"
+    printf %s "$second" >"$engine/current"
+    status "$second" "$first"
+else
+    for tag in "$first" "$second"; do
+        result=$(request '{"install":{"build":"'"$tag"'"}}')
+        [[ "$result" == "$tag" ]]
+        [[ -d "home/Library/Application Support/AI Studio/engines/llama.cpp" ]]
+        if [[ "$tag" == "$first" ]]; then status "$first" —; else status "$second" "$first"; fi
+    done
+fi
 result=$(request '{"restore":{}}')
 [[ "$result" == "$first" ]]
 status "$first" —
-engine="home/Library/Application Support/AI Studio/engines/llama.cpp"
 [[ $(cat "$engine/current") == "$first" ]]
 version=$("$engine/$first/llama-server" --version 2>&1)
 echo "$version"
@@ -85,4 +97,8 @@ if request '{"restore":{}}' >/dev/null 2>&1; then
     exit 1
 fi
 status "$first" —
-echo "SSH install, upgrade and rollback passed"
+if [[ $offline == 1 ]]; then
+    echo "SSH offline status and rollback passed"
+else
+    echo "SSH install, upgrade and rollback passed"
+fi

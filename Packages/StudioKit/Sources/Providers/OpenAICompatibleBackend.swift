@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 
 /// Any server that speaks OpenAI's streamed Chat Completions: OpenAI itself, DeepSeek, OpenRouter,
-/// and local servers such as Ollama and LM Studio.
+/// and the llama.cpp server.
 public struct OpenAICompatibleBackend: ModelBackend {
     /// OpenAI's own and OpenRouter's models take pictures, as the user's do; DeepSeek's and those on this Mac don't.
     public var seesImages: Bool { server == .openAI || server == .openRouter }
@@ -30,8 +30,6 @@ public struct OpenAICompatibleBackend: ModelBackend {
         public static let openAI = Server(baseURL: URL(string: "https://api.openai.com/v1")!, outputLimitField: .maxCompletionTokens)
         public static let deepSeek = Server(baseURL: URL(string: "https://api.deepseek.com/v1")!)
         public static let openRouter = Server(baseURL: URL(string: "https://openrouter.ai/api/v1")!)
-        public static let ollama = Server(baseURL: URL(string: "http://localhost:11434/v1")!)
-        public static let lmStudio = Server(baseURL: URL(string: "http://localhost:1234/v1")!, reportsUsage: false)
     }
 
     public let server: Server
@@ -110,7 +108,7 @@ public struct OpenAICompatibleBackend: ModelBackend {
         if host == "api.openai.com", !request.system.isEmpty {
             body["prompt_cache_key"] = .string("ai-studio-" + Self.digest(request.system))
         }
-        // OpenAI, DeepSeek, OpenRouter, Ollama and LM Studio all read it here; the levels are the model's.
+        // OpenAI, DeepSeek and OpenRouter read it here; the levels are the model's.
         if let effort = request.effort, !effort.isEmpty { body["reasoning_effort"] = .string(effort) }
         if !request.tools.isEmpty {
             body["tools"] = .array(request.tools.map { tool in
@@ -221,7 +219,7 @@ struct OpenAIStreamDecoder {
         }
         guard let choice = json["choices"]?.arrayValue?.first else { return [] }
         var events: [ModelEvent] = []
-        // Reasoning as DeepSeek and llama.cpp send it (`reasoning_content`), or OpenRouter, Ollama and LM Studio
+        // Reasoning as DeepSeek and llama.cpp send it (`reasoning_content`), or OpenRouter
         // (`reasoning`): shown as thinking, not part of the answer.
         for field in ["reasoning_content", "reasoning"] {
             guard let fragment = choice["delta"]?[field]?.stringValue, !fragment.isEmpty else { continue }
@@ -317,8 +315,8 @@ struct OpenAIStreamDecoder {
     }
 }
 
-/// Splits thinking a model writes into its answer — `<think>…</think>` (Qwen, DeepSeek-R1 and others on LM Studio,
-/// Ollama or a local engine) or `<thought>…</thought>` — at the start of the answer, from the answer, as it
+/// Splits thinking a model writes into its answer — `<think>…</think>` (Qwen, DeepSeek-R1 and others on a local
+/// engine) or `<thought>…</thought>` — at the start of the answer, from the answer, as it
 /// streams: a tag cut across chunks is held back until it is whole.
 struct ThinkTags {
     private static let tags = [("<think>", "</think>"), ("<thought>", "</thought>")]

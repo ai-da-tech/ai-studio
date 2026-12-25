@@ -1345,11 +1345,17 @@ extension FlutterAppDebugTests {
     /// project and shown by the project's path. With `STUDIO_FLUTTER_APP=1`.
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_FLUTTER_APP"] != nil), .timeLimit(.minutes(8)))
     func aFlutterAppOfAProjectElsewhereStopsOnTheMacFromItsCopy() async throws {
+        let simulator = ProcessInfo.processInfo.environment["STUDIO_FLUTTER_SIMULATOR"]
+        if let simulator { try #require(UUID(uuidString: simulator) != nil) }
+        let emulator = ProcessInfo.processInfo.environment["STUDIO_FLUTTER_EMULATOR"]
+        if let emulator { try #require(emulator.wholeMatch(of: /emulator-[0-9]+/) != nil && simulator == nil) }
+        let platform = emulator != nil ? "android" : simulator == nil ? "macos" : "ios"
+        let device = emulator ?? simulator ?? "macos"
         // Under the home folder, as projects are: no /var and /private/var for the tools to tell apart.
         let parent = NSHomeDirectory() + "/Library/Caches/ai-studio-tests/flutter-copy-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: parent) }
-        let made = try await LocalHost().run("flutter create --platforms=macos --empty --project-name probe mac && cd mac && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && cd .. && git clone -q mac project",
+        let made = try await LocalHost().run("flutter create --offline --platforms=\(platform) --empty --project-name probe mac && cd mac && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm init && cd .. && git clone -q mac project",
                                              in: parent, timeout: .seconds(300))
         #expect(made.status == 0, "\(made.output.suffix(800))")
         let mac = parent + "/mac", project = parent + "/project"
@@ -1357,11 +1363,18 @@ extension FlutterAppDebugTests {
         let text = "import 'dart:async';\nimport 'package:flutter/material.dart';\n\nvoid main() {\n  Timer.periodic(const Duration(seconds: 1), (_) {\n    final where = 'sandbox';\n    debugPrint(where);\n  });\n  runApp(const MaterialApp(home: Text('x')));\n}\n"
         try text.write(toFile: project + "/lib/main.dart", atomically: true, encoding: .utf8)
 
+        if emulator != nil {
+            let wrapper = mac + "/android/gradlew"
+            let script = try String(contentsOfFile: wrapper, encoding: .utf8)
+            let offline = script.replacingOccurrences(of: "org.gradle.wrapper.GradleWrapperMain", with: "org.gradle.wrapper.GradleWrapperMain --offline")
+            try #require(offline != script)
+            try offline.write(toFile: wrapper, atomically: false, encoding: .utf8)
+        }
         let copy = try await MacBuildCopy.sync(project, on: LocalHost(), into: mac, task: "flutter")
         let entry = EntryPoint(line: 4, kind: .main, name: "main", language: .dart)
         let configuration = try #require(DebugConfiguration.entry(entry, folder: project + "/lib", file: "main.dart"))
-            .on(flutterDevice: FlutterMacDevice.named("macos")).onMacCopy(copy, of: project)
-        #expect(configuration.arguments["deviceId"]?.stringValue == "macos")
+            .on(flutterDevice: FlutterMacDevice.named(device)).onMacCopy(copy, of: project)
+        #expect(configuration.arguments["deviceId"]?.stringValue == device)
         let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [project + "/lib/main.dart": [7]])
         var thread: Int?
         var console = ""

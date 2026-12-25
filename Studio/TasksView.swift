@@ -126,17 +126,32 @@ struct TaskDetail: View {
             header
                 .studioGlassBar()
                 .padding(.bottom, 4)
-            SubtaskRequests(root: task.id, workspace: workspace, open: open)
+            SubtaskRequests(root: task.id, workspace: workspace, open: open).id(task.id)
             RememberedSplit(storageKey: "TaskPanelShare", minLeading: 420, minTrailing: 260, defaultFraction: 0.75, panel: .trailing, hidesTrailing: !showsPanel) {
-                conversation
+                conversation.id(task.id)
                     .environment(\.selectTaskConversation, $selectingConversation)
                     .environment(\.answerRoots, workspace.project.environment.kind == .local
                         ? workspace.folders(for: task.id).map { URL(filePath: $0, directoryHint: .isDirectory) } : [])
             } trailing: {
-                if showsPanel { TaskPanel(task: task, workspace: workspace) }
+                if showsPanel { TaskPanel(task: task, workspace: workspace).id(task.id) }
             }
         }
-        .onChange(of: task.id, initial: true) { _, id in
+        .onChange(of: task.id, initial: true) { previous, id in
+            if previous != id {
+                ratesAnswers = false
+                selectingConversation = false
+                workflowOpen = false
+                knowledgeOpen = false
+                addingSubtask = false
+                handingOffTo = nil
+                editing = false
+                renaming = nil
+                publishing = nil
+                reporting = nil
+                reportSelection = nil
+                creatingInTracker = false
+                passingOn = false
+            }
             workspace.shownTask = id
             workspace.looked(at: id)
         }

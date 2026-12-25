@@ -27,14 +27,17 @@ public struct ClaudeLimitsClient: AgentLimitsProviding {
     static let dashboard = URL(string: "https://claude.ai/settings/usage")
 
     public func readLimits() async throws -> AgentAccountLimits {
-        guard let token = try await accessToken() else { return AgentAccountLimits(agent: .claude, state: .signInAgain, dashboard: Self.dashboard) }
+        guard let login = try await credentials() else { return AgentAccountLimits(agent: .claude, state: .signInAgain, dashboard: Self.dashboard) }
         var request = URLRequest(url: Self.usage)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(login.token)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.timeoutInterval = 20
         let (data, status, retryAfter) = try await fetch(request)
         switch status {
-        case 200: return Self.decode(data)
+        case 200:
+            var limits = Self.decode(data)
+            limits.plan = login.plan
+            return limits
         case 401, 403:
             return AgentAccountLimits(agent: .claude, state: .signInAgain, dashboard: Self.dashboard)
         case 429:
@@ -47,7 +50,7 @@ public struct ClaudeLimitsClient: AgentLimitsProviding {
     }
 
     /// The OAuth access token from Claude Code's credentials, or nil when there is none.
-    func accessToken() async throws -> String? {
+    func credentials() async throws -> (token: String, plan: String?)? {
         var stored: Data?
         if host is LocalHost {
             let found = try? await host.run(#"security find-generic-password -s "Claude Code-credentials" -w"#, in: "/tmp", timeout: .seconds(10))
@@ -59,13 +62,15 @@ public struct ClaudeLimitsClient: AgentLimitsProviding {
             if home.status == 0, !folder.isEmpty { stored = try? await host.read(folder + "/.claude/.credentials.json") }
         }
         guard let stored else { return nil }
-        return Self.token(in: stored)
+        return Self.credentials(in: stored)
     }
 
-    static func token(in data: Data) -> String? {
+    static func token(in data: Data) -> String? { credentials(in: data)?.token }
+
+    static func credentials(in data: Data) -> (token: String, plan: String?)? {
         guard let json = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
-        let token = json["claudeAiOauth"]?["accessToken"]?.stringValue
-        return token?.isEmpty == false ? token : nil
+        guard let oauth = json["claudeAiOauth"], let token = oauth["accessToken"]?.stringValue, !token.isEmpty else { return nil }
+        return (token, oauth["subscriptionType"]?.stringValue?.capitalized)
     }
 
     /// `{five_hour: {utilization, resets_at}, seven_day, seven_day_opus, seven_day_sonnet, extra_usage}`; utilization is a percent.

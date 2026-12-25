@@ -30,8 +30,10 @@ public actor CodexSession: CodingAgentSession {
 
     /// `skipApprovals` runs commands without asking and without Codex's own sandbox, which only a Docker
     /// Sandbox around it allows; otherwise Codex only reads.
-    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil) {
+    public init(host: any ProjectHost, folder: String, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil, model: String? = nil, effort: String? = nil) {
         self.compactWindow = compactWindow
+        self.model = model
+        self.effort = effort
         self.tools = tools
         self.host = host
         self.folder = folder
@@ -39,6 +41,8 @@ public actor CodexSession: CodingAgentSession {
         self.program = program
     }
 
+    private let model: String?
+    private let effort: String?
     private let compactWindow: Int?
 
     public static func compactOption(_ window: Int?) -> String {
@@ -51,14 +55,17 @@ public actor CodexSession: CodingAgentSession {
     }
 
     /// The command line of a turn: a new thread, or the one before resumed.
-    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil) -> String {
+    static func command(prompt: String, thread: String?, skipApprovals: Bool, program: String = "codex", tools: StudioToolsServer? = nil, compactWindow: Int? = nil, model: String? = nil, effort: String? = nil) -> String {
         let options = "--json --skip-git-repo-check --ignore-user-config --ignore-rules" + (skipApprovals ? " --dangerously-bypass-approvals-and-sandbox" : " --sandbox read-only")
             + compactOption(compactWindow) + (tools?.codexOptions ?? "")
+        let modelFlag = model.map { " --model " + quote($0) } ?? ""
+        let effortFlag = effort.map { " -c " + quote("model_reasoning_effort=" + $0) } ?? ""
+        let flags = options + modelFlag + effortFlag
         if let thread {
-            return "\(program) exec resume \(options) \(quote(thread)) \(quote(prompt)) < /dev/null"
+            return "\(program) exec resume \(flags) \(quote(thread)) \(quote(prompt)) < /dev/null"
         }
         // Its input closed: given a prompt and an open input, codex waits to read more from it.
-        return "\(program) exec \(options) \(quote(prompt)) < /dev/null"
+        return "\(program) exec \(flags) \(quote(prompt)) < /dev/null"
     }
 
     public func prompt(_ text: String) throws -> AsyncStream<AgentUpdate> {
@@ -67,7 +74,7 @@ public actor CodexSession: CodingAgentSession {
         updates = continuation
         answered = false
         failure = nil
-        let command = Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools, compactWindow: compactWindow)
+        let command = Self.command(prompt: text, thread: threadID, skipApprovals: skipApprovals, program: program, tools: tools, compactWindow: compactWindow, model: model, effort: effort)
         // Codex where it is — on the PATH, in ~/.local/bin, in an editor's extension — not only on the PATH.
         let channel = try ProcessChannel(host.launch(program == "codex" ? CLIAgent.codex.found(running: command) : command, in: folder))
         self.channel = channel

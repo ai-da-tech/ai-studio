@@ -1,7 +1,58 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Both profiles run the same prompt on the installed engine. Saved settings stay unchanged.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Оба профиля выполнят один запрос на установленном движке. Сохранённые настройки не изменятся."}}}},
+    "Compare with current profile": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сравнить с текущим профилем"}}}},
+    "Saved profile": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сохранённый профиль"}}}},
+    "Current profile": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Текущий профиль"}}}},
+    "Approval requests": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Запросы подтверждения"}}}},
+    "Launch and server errors": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Ошибки запуска и серверов"}}}},
+    "No pending requests": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Нет запросов на подтверждение"}}}},
+    "Import JSON…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Импортировать JSON…"}}}},
+    "Export JSON…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Экспортировать JSON…"}}}},
+    "The exported file includes all keys in plain text.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Все ключи будут записаны в файл открытым текстом."}}}},
+    "Export with keys…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Экспортировать с ключами…"}}}},
+    "Check launch and load options": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Проверить запуск и загрузить параметры"}}}},
+    "OpenCode started. Provider credentials were not tested.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "OpenCode запущен. Ключи провайдеров не проверялись."}}}},
+    "Edit OpenCode JSON…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Изменить JSON OpenCode…"}}}},
+    "OpenCode JSON on this Mac": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "JSON OpenCode на этом Mac"}}}},
+    "Use trusted JSON only. Keys are visible here. The configuration is stored in Keychain and applies to new local sessions only.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Вставляйте JSON только из доверенных источников. В редакторе видны ключи. Настройки хранятся в Связке ключей и действуют только для новых локальных сеансов."}}}},
+    "Remove configuration": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Удалить конфигурацию"}}}},
+    "Remove OpenCode JSON from Keychain?": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Удалить JSON OpenCode из Связки ключей?"}}}},
+    "Enter a valid JSON object.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Введите корректный объект JSON."}}}},
+    "Use JSON objects for provider, each provider entry and options.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Задайте provider, каждого провайдера и options в виде объектов JSON."}}}},
+    "Replace shortened API keys with complete keys.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Замените сокращённые ключи API полными."}}}},
+    "OpenCode JSON must fit in 64 KB.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Размер JSON OpenCode не должен превышать 64 КБ."}}}},
+    "The commit selection is incomplete. Reload the changes and select the files again.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Выбраны не все данные для коммита. Обновите изменения и заново выберите файлы."}}}},
+    "· %lld messages in unreadable batches": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"· Сообщений в непрочитанных пакетах: %lld"}}}},
+    "Check balance": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Проверить баланс"}}}},
+    "Balance refresh": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Обновление баланса"}}}},
+    "Manual only": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Только вручную"}}}},
+    "Every 30 minutes": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Каждые 30 минут"}}}},
+    "Automatic checks run only while this card is open and the window is active.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Автопроверка работает, только пока карточка открыта и окно активно."}}}},
+    "Subscription limits on this Mac": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Лимиты подписки на этом Mac"}}}},
+    "Review the release notes before the 10 AM meeting. You have an hour free after lunch to prepare the demo.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"До встречи в 10:00 проверьте описание релиза. После обеда есть свободный час на подготовку демонстрации."}}}},
+    "A long conversation goes on in a new session, and a turn stops at its limit; “go on” continues it in the same session.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Длинная беседа переходит в новый сеанс. Если агент остановился по лимиту хода, напишите «продолжай»."}}}},
+    "Counted by estimate. A long conversation goes on in a new session, and a turn stops at its limit.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Расход токенов приблизительный. Длинная беседа переходит в новый сеанс. При достижении лимита хода агент останавливается."}}}},
+    "sbx keeps the login and hands it to the sandbox’s requests; it never enters the sandbox.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"sbx подставляет данные входа в запросы за пределами песочницы."}}}},
+    "It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code’s or Codex’s card.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Использует ключи провайдеров из sbx. Задайте их на вкладке Claude Code или Codex."}}}},
+    "Review request": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Рассмотреть запрос"}}}},
+    "New sessions": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Новые сеансы"}}}},
+    "Subagent model": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Модель субагента"}}}},
+    "Mac & SSH": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Mac и SSH"}}}},
+    "Last session": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Последний сеанс"}}}},
+    "Set in the conversation": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Выбирается в беседе"}}}},
+    "Load options on this Mac": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Загрузить параметры на этом Mac"}}}},
+    "Loading starts the agent without sending a question.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"При загрузке агент запускается без отправки запроса."}}}},
+    "The agent reported no selectable options.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Агент не сообщил доступных параметров."}}}},
+    "Automation runs and server jobs": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Запуски автоматизаций и задания серверов"}}}},
+    "Name, agent or server": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Название, агент или сервер"}}}},
+    "Server jobs": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Задания серверов"}}}},
+    "No runs found": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Запуски не найдены"}}}},
+    "Clear filters": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сбросить фильтры"}}}},
+    "Original task or chat unavailable": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Исходная задача или чат недоступны"}}}},
     "Program default": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"По умолчанию у программы"}}}},
+    "The adapter comes from the ACP Registry, which can’t be reached now.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Адаптер берётся из реестра ACP, который сейчас недоступен."}}}},
     "Rate limited, try again in %lld s.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Превышен лимит запросов, попробуйте через %lld с."}}}},
     "Rate limited, try again later.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Превышен лимит запросов, попробуйте позже."}}}},
     "Claude's usage answered %lld.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Ответ Claude на запрос расхода: %lld."}}}},
@@ -28,7 +79,6 @@
     "Not checked": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Не проверено"}}}},
     "Not read yet": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Ещё не прочитано"}}}},
     "Not signed in": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Вход не выполнен"}}}},
-    "Open Add Agent to refresh the ACP catalog.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Откройте «Добавить агента», чтобы обновить каталог ACP."}}}},
     "Plan, usage windows and when they reset": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"План, окна расхода и когда они сбрасываются"}}}},
     "Plan, usage windows and when they reset. Read from this Mac’s login, only when asked.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"План, окна расхода и когда они сбрасываются. Читается из входа на этом Mac и только по запросу."}}}},
     "Reading…": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Чтение…"}}}},
@@ -101,7 +151,6 @@
     "Retries": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Повторные попытки"}}}},
     "Summaries": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сводки"}}}},
     "%lld earlier edits": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Предыдущие правки (%lld)"}}}},
-    "Adapter unavailable. Open Add Agent to refresh the ACP catalog.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Адаптер недоступен. Откройте «Добавить агента», чтобы обновить каталог ACP."}}}},
     "The project chooses where the agent runs. Sandbox access is separate from Mac and SSH logins. On a Mac or SSH host, agents ask before making changes.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Место запуска задаётся в проекте. Вход в песочницу настраивается отдельно от Mac и SSH. На Mac и SSH-сервере агент запрашивает разрешение перед изменениями."}}}},
     "Change provider and reset model and effort?": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сменить провайдера и сбросить модель и уровень рассуждения?"}}}},
     "Change Provider": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сменить провайдера"}}}},
@@ -119,7 +168,6 @@
     "Language hints at line ends": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Подсказки языкового сервера в конце строк"}}}},
     "Show changes against Git HEAD": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Показывать изменения относительно Git HEAD"}}}},
     "Describe the change": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Опишите изменение"}}}},
-    "The on-device model is unavailable.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Модель на устройстве недоступна."}}}},
     "Generate sends the instruction, file name, diagnostic and code below to the selected provider.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"При генерации инструкция, имя файла, сообщение об ошибке и показанный код будут отправлены выбранному провайдеру."}}}},
     "Apply Selected Changes": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Применить выбранные изменения"}}}},
     "The file changed. Select the code again.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Файл изменился. Выберите код заново."}}}},
@@ -502,16 +550,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Тестовый фреймворк"
-          }
-        }
-      }
-    },
-    "On-device generation is unavailable. Check Apple Intelligence in System Settings.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Генерация на устройстве недоступна. Проверьте Apple Intelligence в системных настройках."
           }
         }
       }
@@ -1590,16 +1628,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Запустить %@?"
-          }
-        }
-      }
-    },
-    "Runs on this Mac; no key needed. Start the server first.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Работает на этом Mac, ключ не нужен. Сначала запустите сервер."
           }
         }
       }
@@ -4584,26 +4612,6 @@
         }
       }
     },
-    "Add Agent…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить агента…"
-          }
-        }
-      }
-    },
-    "None added yet. Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока никого. В каталоге — Claude, Codex, Gemini CLI, GitHub Copilot, OpenCode и другие."
-          }
-        }
-      }
-    },
     "Check": {
       "localizations": {
         "ru": {
@@ -4674,26 +4682,6 @@
         }
       }
     },
-    "Add an Agent": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Добавить агента"
-          }
-        }
-      }
-    },
-    "From the ACP Registry": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Из ACP Registry"
-          }
-        }
-      }
-    },
     "Added": {
       "localizations": {
         "ru": {
@@ -4720,16 +4708,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Скачивается для %@"
-          }
-        }
-      }
-    },
-    "The registry can’t be reached; showing the built-in list. %@": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Реестр недоступен; показан встроенный список. %@"
           }
         }
       }
@@ -5840,16 +5818,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "AI Studio останется в строке меню; окно открывается оттуда."
-          }
-        }
-      }
-    },
-    "Apple’s on-device model: free, private and offline. It talks but doesn’t use tools, so agents on it can’t act.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель Apple на устройстве: бесплатно, приватно и без сети. Она отвечает, но не пользуется инструментами, поэтому агенты на ней не могут действовать."
           }
         }
       }
@@ -9281,16 +9249,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Все инструменты, включая MCP-серверы проекта (например, Kubernetes)"
-          }
-        }
-      }
-    },
-    "An agent without a model of its own uses the one chosen in Settings → Providers. A cheap model is enough for @review.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Агент без своей модели работает на модели из Настройки → Провайдеры. Для @review хватит дешёвой."
           }
         }
       }
@@ -13481,32 +13439,12 @@
         }
       }
     },
-    "Other agents": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Другие агенты"
-          }
-        }
-      }
-    },
     "In Docker Sandboxes": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
             "value": "В Docker Sandboxes"
-          }
-        }
-      }
-    },
-    "None added yet. Gemini CLI, GitHub Copilot, OpenCode and others are in the catalog.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока не добавлено ни одного. Gemini CLI, GitHub Copilot, OpenCode и другие — в каталоге."
           }
         }
       }
@@ -18712,16 +18650,6 @@
         }
       }
     },
-    "“Use” on a model below runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Использовать» у модели ниже запускает её здесь. Провайдер по умолчанию выбирается и в Настройки → Провайдеры; у агента может быть свой на странице «Агенты»."
-          }
-        }
-      }
-    },
     "No models yet.": {
       "localizations": {
         "ru": {
@@ -19658,16 +19586,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ждёт входа: откройте «Агенты» и войдите в него для песочниц."
-          }
-        }
-      }
-    },
-    "None added yet. Gemini CLI, Qwen Code, goose and others are in the catalog.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Пока не добавлено ни одного. Gemini CLI, Qwen Code, goose и другие — в каталоге."
           }
         }
       }
@@ -27522,56 +27440,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Кэш сборки"
-          }
-        }
-      }
-    },
-    "This Mac can’t run Apple’s on-device model.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Этот Mac не может запускать модель Apple на устройстве."
-          }
-        }
-      }
-    },
-    "Turn on Apple Intelligence in System Settings to use the on-device model.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Включите Apple Intelligence в Системных настройках, чтобы пользоваться моделью на устройстве."
-          }
-        }
-      }
-    },
-    "Apple’s on-device model is still downloading.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель Apple на устройстве ещё загружается."
-          }
-        }
-      }
-    },
-    "Apple’s on-device model isn’t available.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель Apple на устройстве недоступна."
-          }
-        }
-      }
-    },
-    "The on-device model isn’t available.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Модель на устройстве недоступна."
           }
         }
       }
@@ -42926,16 +42794,6 @@
         }
       }
     },
-    "AI Studio’s own agents, in every project and chat. One without a model of its own uses the one chosen in Settings → Providers; a cheap model is enough for @review.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Собственные агенты AI Studio — в каждом проекте и чате. Агент без своей модели берёт выбранную в Настройках → Провайдеры; для @review хватит дешёвой."
-          }
-        }
-      }
-    },
     "No built-in agent matches.": {
       "localizations": {
         "ru": {
@@ -47084,16 +46942,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отправляется с каждым запросом к этой модели; пустое значение оставляет значение движка."
-          }
-        }
-      }
-    },
-    "“Use” on a model runs it here. The default provider is also chosen in Settings → Providers; an agent can have its own on the Agents page.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«Использовать» у модели запускает её здесь. Провайдер по умолчанию выбирается и в Настройках → Провайдеры; у агента может быть свой на странице «Агенты»."
           }
         }
       }
@@ -51393,16 +51241,6 @@
         }
       }
     },
-    "Local servers": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Локальные серверы"
-          }
-        }
-      }
-    },
     "Made once, given to projects": {
       "localizations": {
         "ru": {
@@ -51549,16 +51387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Предлагается агентам"
-          }
-        }
-      }
-    },
-    "Ollama and LM Studio, when they run on this Mac; their models are listed in the model menus.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ollama и LM Studio, когда они запущены на этом Маке; их модели есть в меню моделей."
           }
         }
       }

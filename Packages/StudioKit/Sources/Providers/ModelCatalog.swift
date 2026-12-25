@@ -32,12 +32,10 @@ public enum ModelCatalog {
         return models
     }
 
-    /// `{"data": [{"id": …}]}`, with OpenRouter's `name` and `context_length` when there. Gemini names its
-    /// models `models/…`, which its chat endpoint takes without the prefix too.
+    /// `{"data": [{"id": …}]}`, with OpenRouter's `name` and `context_length` when there.
     static func openAIModels(_ list: JSONValue) -> [ModelChoice] {
         (list["data"]?.arrayValue ?? []).compactMap { model in
-            guard var id = model["id"]?.stringValue, !id.isEmpty else { return nil }
-            if id.hasPrefix("models/") { id.removeFirst("models/".count) }
+            guard let id = model["id"]?.stringValue, !id.isEmpty else { return nil }
             return ModelChoice(id: id, name: model["name"]?.stringValue, context: model["context_length"]?.numberValue.map { Int($0) })
         }
         .sorted { $0.id < $1.id }

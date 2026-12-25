@@ -6,63 +6,106 @@ import UniformTypeIdentifiers
 
 // MARK: Feed
 
-/// What automations did, newest first: each run with where its work is, its status and the agent's last words.
+/// Review approvals and open the original results of scheduled and manual runs.
 struct FeedView: View {
     let automations: Automations
     let jobs: ServerJobs
+    let projects: ProjectList
+    let manage: () -> Void
+    @State private var editingJob: ServerJob?
+    @State private var query = ""
+    @State private var source = FeedItem.Filter.all
     let openTask: (Project, ProjectTask) -> Void
     let openChat: (Chat) -> Void
 
     var body: some View {
-        SectionPage(title: "Feed", subtitle: "What automations did, newest first") {
-            // What servers did on their own, once it is over, among the scenarios' answers by its time.
-            let done = jobs.jobs.filter { ($0.isOver || ($0.repeats && $0.finishedAt != nil)) && $0.jobState != .cancelled }
-            if automations.runs.isEmpty, done.isEmpty {
-                EmptyPage(symbol: "list.bullet.rectangle", title: "Nothing yet", message: "Your scenarios’ answers show up here, newest first. Set one up in Automations, such as a morning summary of what changed overnight.")
-            } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
-                        ForEach(FeedItem.merged(runs: automations.runs, jobs: done)) { item in
-                            switch item {
-                            case .run(let run):
-                                FeedRow(run: run, automation: automations.automation(run.automationID), result: automations.result(of: run)) {
-                                    let result = automations.result(of: run)
-                                    if let project = result.project, let task = result.task { openTask(project, task) } else if let chat = result.chat { openChat(chat) }
-                                }
-                            case .job(let job):
-                                ServerJobCard(job: job, jobs: jobs) { _ in }
-                            }
+        SectionPage(title: "Feed", subtitle: "Automation runs and server jobs") {
+            let done = jobs.jobs.filter { $0.problem != nil || $0.isOver || $0.finishedAt != nil || $0.jobState == .running || $0.jobState == .rollingBack }
+            let search = query.trimmingCharacters(in: .whitespacesAndNewlines)
+            let items = FeedItem.merged(runs: automations.runs, jobs: done,
+                                        scenarios: automations.automations, query: search, filter: source)
+            let requests = source.showsRequests ? automations.requests.filter {
+                search.isEmpty || [$0.project.name, $0.task.title, $0.approval.requester, $0.approval.spec.name]
+                    .joined(separator: " ").localizedStandardContains(search)
+            } : []
+            VStack(spacing: 0) {
+                HStack {
+                    Picker("Source", selection: $source) {
+                        Text("All").tag(FeedItem.Filter.all)
+                        Text("Approval requests").tag(FeedItem.Filter.requests)
+                        Text("Automations").tag(FeedItem.Filter.automations)
+                        Text("Server jobs").tag(FeedItem.Filter.jobs)
+                        Text("Launch and server errors").tag(FeedItem.Filter.errors)
+                    }.labelsHidden().pickerStyle(.menu).fixedSize()
+                    TextField("Name, agent or server", text: $query).textFieldStyle(.roundedBorder)
+                    if source != .all || !query.isEmpty {
+                        Button { source = .all; query = "" } label: {
+                            Label("Clear filters", systemImage: "xmark.circle")
+                        }.labelStyle(.iconOnly).help("Clear filters")
+                    }
+                    Button("Automations", action: manage)
+                }.padding(12)
+                if let error = automations.errorMessage ?? jobs.errorMessage {
+                    Text(verbatim: error).foregroundStyle(StudioColor.failure).textSelection(.enabled)
+                }
+                if items.isEmpty && requests.isEmpty {
+                    ContentUnavailableView {
+                        if source == .requests {
+                            Label("No pending requests", systemImage: "hand.raised")
+                        } else {
+                            Label("No runs found", systemImage: "list.bullet.rectangle")
+                        }
+                    } actions: {
+                        if source != .all || !search.isEmpty {
+                            Button("Clear filters") { source = .all; query = "" }
+                        } else {
+                            Button("Automations", action: manage)
                         }
                     }
-                    .pageWidth(.reading)
-                    .padding(20)
+                } else {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            ForEach(requests) { request in
+                                Button { openTask(request.project, request.task) } label: {
+                                    HStack {
+                                        Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+                                        VStack(alignment: .leading) {
+                                            Text(verbatim: "\(request.project.name) · \(request.task.title)").lineLimit(1)
+                                            Text(verbatim: "@\(request.approval.requester) · \(request.approval.spec.name)")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                        Text("Review request")
+                                    }
+                                    .padding(12)
+                                    .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+                                }.buttonStyle(.plain)
+                            }
+                            ForEach(items) { item in
+                                switch item {
+                                case .run(let run):
+                                    let result = automations.result(of: run)
+                                    let scenario = automations.automation(run.automationID)
+                                    FeedRow(run: run, automation: scenario, result: result, rerun: {
+                                        if let scenario { automations.runNow(scenario) }
+                                    }) {
+                                        if let project = result.project, let task = result.task { openTask(project, task) }
+                                        else if let chat = result.chat { openChat(chat) }
+                                    }
+                                case .job(let job):
+                                    ServerJobCard(job: job, jobs: jobs) { editingJob = $0 }
+                                }
+                            }
+                        }
+                        .pageWidth(.reading)
+                        .padding(20)
+                    }
                 }
             }
         }
-    }
-}
-
-/// A line of the Feed: a scenario's run, or a server's job that is over.
-enum FeedItem: Identifiable {
-    case run(AutomationRun)
-    case job(ServerJob)
-
-    var id: UUID {
-        switch self {
-        case .run(let run): run.id
-        case .job(let job): job.id
+        .sheet(item: $editingJob) { job in
+            ServerJobSheet(job: job, jobs: jobs, projects: projects) { editingJob = nil }
         }
-    }
-
-    var date: Date {
-        switch self {
-        case .run(let run): run.startedAt
-        case .job(let job): job.finishedAt ?? job.runAt
-        }
-    }
-
-    static func merged(runs: [AutomationRun], jobs: [ServerJob]) -> [FeedItem] {
-        (runs.map(FeedItem.run) + jobs.map(FeedItem.job)).sorted { $0.date > $1.date }
     }
 }
 
@@ -70,6 +113,7 @@ private struct FeedRow: View {
     let run: AutomationRun
     let automation: Automation?
     let result: Automations.Result
+    let rerun: () -> Void
     let open: () -> Void
     @State private var expanded = false
 
@@ -77,18 +121,39 @@ private struct FeedRow: View {
         VStack(alignment: .leading, spacing: 6) {
             summary
             if run.error == nil, let answer = result.answer, !answer.isEmpty {
-                Button {
-                    expanded.toggle()
-                } label: {
-                    Label(expanded ? String(localized: "Collapse") : String(localized: "Expand"),
-                          systemImage: expanded ? "chevron.up" : "chevron.down")
-                }
-                .buttonStyle(.borderless)
-                if expanded {
-                    MarkdownText(text: answer, font: .callout)
+                if expanded || answer.count <= 350 {
+                    MarkdownText(text: answer, font: .callout).textSelection(.enabled)
+                } else {
+                    Text(verbatim: String(answer.prefix(350)) + "…").font(.callout).lineLimit(4)
                 }
             }
+            HStack {
+                if let answer = result.answer, run.error == nil {
+                    if answer.count > 350 {
+                        Button(expanded ? String(localized: "Collapse") : String(localized: "Expand")) { expanded.toggle() }
+                    }
+                    if !answer.isEmpty {
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(answer, forType: .string)
+                        }
+                    }
+                }
+                Spacer()
+                if result.task != nil || result.chat != nil {
+                    Button("Open", action: open)
+                } else if run.outcome == .started {
+                    Text("Original task or chat unavailable").foregroundStyle(.secondary)
+                }
+                if automation != nil {
+                    Button("Run Now", action: rerun)
+                        .disabled(result.task?.status == .running || result.task?.status == .queued)
+                }
+            }
+            .controlSize(.small)
         }
+        .padding(12)
+        .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var summary: some View {
@@ -106,18 +171,12 @@ private struct FeedRow: View {
                     HStack(spacing: 6) {
                         if let project = result.project { Text(verbatim: project.name) } else if result.chat != nil { Text("Chat") }
                         Text(verbatim: "·")
-                        Text(run.startedAt, format: .relative(presentation: .named))
+                        Text(run.startedAt, format: .dateTime.day().month().hour().minute())
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     if let error = run.error {
                         Text(verbatim: error).font(.callout).foregroundStyle(StudioColor.failure)
-                    } else if !expanded, let answer = result.answer, !answer.isEmpty {
-                        // Agents answer in Markdown: `code`, **bold** and links show as such, not as their marks.
-                        Text((try? AttributedString(markdown: answer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(answer))
-                            .font(.callout)
-                            .lineLimit(4)
-                            .foregroundStyle(.primary.opacity(0.85))
                     }
                 }
                 Spacer()
@@ -136,8 +195,6 @@ private struct FeedRow: View {
                         .foregroundStyle(StudioColor.failure)
                 }
             }
-            .padding(12)
-            .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

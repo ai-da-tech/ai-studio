@@ -109,7 +109,12 @@ public final class LocalEngine {
     /// `~/Library/Application Support/AI Studio/models`: the Hugging Face cache the engine downloads models into.
     public nonisolated static var modelsFolder: URL { URL.applicationSupportDirectory.appending(path: "AI Studio/models") }
 
-    public init() {}
+    private let installation: URL?
+
+    public init() { installation = nil }
+
+    /// An isolated installation, so checking a restored build cannot replace the running app's files.
+    init(installation: URL) { self.installation = installation }
 
     private var occupied = false
     public struct PendingSwitch: Identifiable, Sendable {
@@ -200,7 +205,7 @@ public final class LocalEngine {
             try Task.checkCancellation()
         }
         stop()
-        guard let engine = LlamaInstaller.installed() else {
+        guard let engine = LlamaInstaller.installed(in: installation) else {
             throw EngineError("llama.cpp isn’t installed: install it in Local Models → Engine.")
         }
         let task = Task { try await start(engine.executable, settings) }
@@ -280,7 +285,7 @@ public final class LocalEngine {
     public nonisolated static var llamaModelsFolder: URL { modelsFolder.appending(path: "gguf") }
 
     func trainingEndpoint(_ settings: EngineSettings, probes: [URL] = []) async throws -> Endpoint {
-        guard let engine = LlamaInstaller.installed() else {
+        guard let engine = LlamaInstaller.installed(in: installation) else {
             throw EngineError(String(localized: "Install llama.cpp in Local Models first."))
         }
         return try await start(engine.executable, settings, embeddings: true, probes: probes)

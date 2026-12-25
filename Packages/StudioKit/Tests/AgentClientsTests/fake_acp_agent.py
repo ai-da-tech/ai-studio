@@ -40,7 +40,15 @@ for line in sys.stdin:
         send({"jsonrpc": "2.0", "id": ident, "result": {}})
     elif method == "session/new":
         cwd = params["cwd"]
-        send({"jsonrpc": "2.0", "id": ident, "result": {"sessionId": "sess_1"}})
+        result = {"sessionId": "sess_1"}
+        if os.getenv("FAKE_PROGRAM"):
+            config = [{"type": "select", "id": "model", "category": "model", "name": "Model",
+                       "currentValue": "one", "options": [{"value": x, "name": x} for x in ("one", "two")]}]
+            result["configOptions"] = config
+        send({"jsonrpc": "2.0", "id": ident, "result": result})
+    elif method == "session/set_config_option":
+        config[0]["currentValue"] = params["value"]
+        send({"jsonrpc": "2.0", "id": ident, "result": {"configOptions": config}})
     elif method in ("session/resume", "session/load"):
         cwd = params["cwd"]
         if method == "session/load":

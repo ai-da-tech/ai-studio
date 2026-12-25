@@ -57,7 +57,7 @@ extension AgentSession {
         listedServers = servers
         bridgeEngine = engine
         let specs = withObservationTracking {
-            bridgedTools().map(\.spec)
+            bridgeDefers ? ToolLoading.bridged(bridgedTools(), loading: bridgeLoading) : bridgedTools().map(\.spec)
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self, self.bridgeToken == token else { return }
@@ -109,7 +109,32 @@ extension AgentSession {
         bridgeSpecs = nil
     }
 
+    /// The program that reads AI Studio's tools: `claude`, `claude-acp`, `codex`…
+    private var bridgeProgram: String? {
+        ExternalAgents.shared.cliAgent(for: agent)?.rawValue ?? ExternalAgents.shared.agent(for: agent)?.id ?? engineProgram?.rawValue
+    }
+
+    /// Only a program that reads the list again on `list_changed` gets the deferred tools behind `load_tools`.
+    private var bridgeDefers: Bool { ToolLoading.refetchesOnListChange(program: bridgeProgram) }
+
+    /// A new user turn for the program: tools it let go idle leave its list.
+    func beginBridgeTurn() {
+        if bridgeLoading.beginTurn() { bridgeListChanged() }
+    }
+
+    private func bridgeListChanged() {
+        bridgeSpecs = nil
+        if let bridgeToken { ToolBridge.shared.toolsChanged(bridgeToken) }
+    }
+
     func bridgedCall(_ name: String, _ arguments: JSONValue) async -> ToolResult {
+        if name == ToolLoading.name {
+            let tools = bridgedTools()
+            let result = ToolLoading.result(arguments, among: tools)
+            // The program reads its list again on the change notice; the tools come with the next step.
+            if !result.isError, bridgeLoading.use(ToolLoading.requested(arguments)) { bridgeListChanged() }
+            return result
+        }
         if name == "use_skill" {
             let generation = conversationGeneration
             let handle = agent.id
@@ -127,6 +152,10 @@ extension AgentSession {
         guard let tool = bridgedTools().first(where: { $0.spec.name == name }) else {
             return ToolResult("There is no tool named \(name) here.", isError: true)
         }
+        // A tool called without loading, by a name the program remembers, counts as loaded.
+        if bridgeDefers, tool.deferrable, !bridgeLoading.names.contains(name), ToolLoading.defers(bridgedTools()),
+           bridgeLoading.use([name]) { bridgeListChanged() }
+        else if bridgeDefers, tool.deferrable { _ = bridgeLoading.use([name]) }
         let call = ToolCall(id: UUID().uuidString, name: name, arguments: arguments)
         let revision = projectToolRevision()
         switch await decide(call, spec: tool.spec(for: arguments)) {
@@ -180,15 +209,6 @@ extension AgentSession {
         if mode == .plan { return presentsPlan ? AgentMode.planToolInstructions : AgentMode.planInstructions }
         if lastMode == .plan { return "Plan mode is over: the user approved going ahead. Carry out the plan." }
         return nil
-    }
-
-    /// How much harm an ACP agent's kind of request can do: looking reads, editing writes, the rest reaches out.
-    static func risk(ofACPKind kind: String?) -> ToolRisk {
-        switch kind {
-        case "read", "search", "think": .read
-        case "edit", "move", "delete": .write
-        default: .external
-        }
     }
 
     /// The program's mode for this conversation: its plan, ask or read-only mode where the role may only read,

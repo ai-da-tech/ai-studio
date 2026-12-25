@@ -17,7 +17,7 @@ enum LocalEngineOptions {
     }
 }
 
-/// Settings → Providers: the engine that runs models on this Mac — installed and updated from its releases — the
+/// Providers → On this Mac: the engine that runs models on this Mac — installed and updated from its releases — the
 /// way it loads them, whether it runs, and how a model does there.
 struct LocalEngineSection: View {
     private var updates: ToolUpdates { ToolUpdates.llama }
@@ -28,6 +28,7 @@ struct LocalEngineSection: View {
     @AppStorage(ProviderSettings.modelKey(for: .llamaCpp)) private var llamaModel = ""
     @State private var checking = false
     @State private var hashing = false
+    @State private var profileResults: (profile: CheckedProfile, saved: ModelCheck, current: ModelCheck)?
     @State private var comparison: (base: ModelCheck, adapted: ModelCheck)?
     @AppStorage("llamaCpp.checkedProfiles") private var profiles = Data()
     @State private var restored: CheckedProfile?
@@ -183,7 +184,8 @@ struct LocalEngineSection: View {
         }
         .onChange(of: settings) { check = nil; comparison = nil }
         .onChange(of: adapterPath) { check = nil; comparison = nil }
-        .onChange(of: testPrompt) { comparison = nil }
+        .onChange(of: testPrompt) { comparison = nil; profileResults = nil }
+        .onChange(of: settings) { profileResults = nil }
     }
 
     private struct Measurement: Codable, Identifiable {
@@ -330,6 +332,11 @@ struct LocalEngineSection: View {
     private var recovery: some View {
         let saved = CheckedProfile.history(profiles)
         return DisclosureGroup("Checked profiles") {
+            if saved.contains(where: { $0.files != nil && $0.build == updates.installed?.tag }) {
+                TextField("Test prompt", text: $testPrompt, axis: .vertical).lineLimit(2...5)
+                Text("Both profiles run the same prompt on the installed engine. Saved settings stay unchanged.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Button("Restore from folder…") { localCopy(nil) }
             if saved.contains(where: { $0.files != nil }) {
                 Toggle("Include llama.cpp in backups", isOn: $includeEngine)
@@ -364,6 +371,14 @@ struct LocalEngineSection: View {
                     }.font(.caption)
                     if restored == item, item.matches(profile()) {
                         Label("Profile restored", systemImage: "checkmark.circle").foregroundStyle(StudioColor.success)
+                    }
+                    if item.files != nil, item.build == updates.installed?.tag {
+                        Button("Compare with current profile") { Task { await runCheck(against: item) } }
+                            .disabled(testPrompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.matches(profile()))
+                        if let results = profileResults, results.profile == item {
+                            sample("Saved profile", result: results.saved)
+                            sample("Current profile", result: results.current)
+                        }
                     }
                     HStack {
                         Button("Check and restore…") { archiveFolder = nil; candidate = item }
@@ -497,9 +512,10 @@ struct LocalEngineSection: View {
         }
     }
 
-    private func runCheck(compare: Bool = false) async {
+    private func runCheck(compare: Bool = false, against savedProfile: CheckedProfile? = nil) async {
         guard !checking, !updates.busy else { return }
         let initial = profile()
+        profileResults = nil
         checking = true
         checkError = nil
         defer { checking = false }
@@ -515,8 +531,19 @@ struct LocalEngineSection: View {
             guard initial.matches(profile()), !updates.busy else {
                 throw EngineError(String(localized: "Settings changed during the check. Try again."))
             }
-            let prompt = compare ? testPrompt : "Describe the sea in three sentences."
+            let prompt = compare || savedProfile != nil ? testPrompt : "Describe the sea in three sentences."
             var recent = (try? JSONDecoder().decode([Measurement].self, from: measurements)) ?? []
+            var other: ModelCheck?
+            if let savedProfile, let manifest = savedProfile.files {
+                let pinned = try await manifest.verifiedSettings(savedProfile.settings)
+                guard initial.matches(profile()), savedProfile.build == initial.build, !updates.busy else {
+                    throw EngineError(String(localized: "Settings changed during the check. Try again."))
+                }
+                other = try await measure(pinned, sampling: savedProfile.sampling, prompt: prompt, recent: &recent)
+                guard initial.matches(profile()), !updates.busy else {
+                    throw EngineError(String(localized: "Settings changed during the check. Try again."))
+                }
+            }
             var base: ModelCheck?
             if compare {
                 comparison = nil
@@ -531,12 +558,13 @@ struct LocalEngineSection: View {
             guard initial.matches(profile()), !updates.busy else {
                 throw EngineError(String(localized: "Settings changed during the check. Try again."))
             }
-            if initial.accepts(result) {
+            if savedProfile == nil && initial.accepts(result) {
                 var saved = CheckedProfile(settings: target, idleMinutes: initial.idleMinutes, sampling: initial.sampling,
                                            build: initial.build, callsTools: result.callsTools)
                 saved.files = files
                 profiles = try saved.recording(in: profiles)
             }
+            if let other, let savedProfile { profileResults = (savedProfile, other, result) }
             if let base { comparison = (base, result) }
             check = result
             measurements = try JSONEncoder().encode(Array(recent.prefix(10)))

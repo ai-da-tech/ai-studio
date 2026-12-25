@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Agents → Providers: every engine agents run on, in one place — the API providers with their keys and the default
 /// model, the subscriptions and the coding agents that bring their own engine (Claude Code, Codex, ACP agents), and
-/// what runs on this Mac. They were in Settings → Providers and in the Agents list; the user found them scattered
+/// what runs on this Mac. They were in Settings and in the Agents list; the user found them scattered
 /// (2026-12-13). An agent's card picks from what is set up here.
 struct ProvidersPage: View {
     enum Part: String, CaseIterable {
@@ -94,15 +94,6 @@ private struct OnThisMacForm: View {
                 Text("On this Mac")
             } footer: {
                 Text("Open models run privately on this Mac's GPU: find one on Hugging Face, download it, and use it here or for one agent.")
-            }
-            Section {
-                ForEach([ProviderKind.ollama, .lmStudio], id: \.self) { kind in
-                    ProviderKeyRow(kind: kind) {}
-                }
-            } header: {
-                Text("Local servers")
-            } footer: {
-                Text("Ollama and LM Studio, when they run on this Mac; their models are listed in the model menus.")
             }
         }
         .formStyle(.grouped)

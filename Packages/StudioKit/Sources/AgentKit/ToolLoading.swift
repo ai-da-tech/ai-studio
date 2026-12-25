@@ -90,13 +90,34 @@ public enum ToolLoading {
         }
 
         func specs(_ conversation: [ModelMessage]) -> [ToolSpec] {
+            specs(loaded: loadedNames(in: conversation))
+        }
+
+        func specs(loaded: Set<String>) -> [ToolSpec] {
             let fixed = tools.map(\.spec)
             guard let listing else { return fixed }
-            let loaded = loadedNames(in: conversation)
             let idleCost = schemas.reduce(0) { $0 + (loaded.contains($1.spec.name) ? 0 : $1.cost) }
             if idleCost <= listingCost { return fixed + schemas.map(\.spec) }
             return fixed + [listing] + schemas.compactMap { loaded.contains($0.spec.name) ? $0.spec : nil }
         }
+    }
+
+    /// The list an agent's own program gets over the tool bridge: the core tools, `load_tools` with a line for each
+    /// of the rest, and the rest loaded so far. Byte-stable until `loading` changes.
+    public static func bridged(_ tools: [any Tool], loading: BridgeLoading) -> [ToolSpec] {
+        Catalog(tools).specs(loaded: loading.names)
+    }
+
+    /// Programs known to read `tools/list` again on `notifications/tools/list_changed`: only for these may the deferred
+    /// tools wait behind `load_tools`. Others (Codex) read the list once, as they start, and get all of it.
+    public static func refetchesOnListChange(program: String?) -> Bool {
+        guard let program else { return false }
+        return ["claude", "claude-acp"].contains(program)
+    }
+
+    /// Whether the deferred tools were put behind `load_tools` for these tools.
+    public static func defers(_ tools: [any Tool]) -> Bool {
+        Catalog(tools).specs(loaded: []).contains { $0.name == name }
     }
 
     /// How a summary names the tools loaded in the turns it replaced, so they stay loaded after it.
@@ -132,7 +153,7 @@ public enum ToolLoading {
         return names
     }
 
-    static func requested(_ arguments: JSONValue) -> [String] {
+    public static func requested(_ arguments: JSONValue) -> [String] {
         arguments["names"]?.arrayValue?.compactMap(\.stringValue) ?? []
     }
 
@@ -160,7 +181,7 @@ public enum ToolLoading {
     }
 
     /// What a `load_tools` call answers.
-    static func result(_ arguments: JSONValue, among tools: [any Tool]) -> ToolResult {
+    public static func result(_ arguments: JSONValue, among tools: [any Tool]) -> ToolResult {
         let names = requested(arguments)
         let known = Set(tools.filter(\.deferrable).map(\.spec.name))
         let unknown = names.filter { !known.contains($0) }
@@ -172,5 +193,35 @@ public enum ToolLoading {
 
     static func size(_ specs: [ToolSpec]) -> Int {
         specs.reduce(0) { $0 + ($1.name.utf8.count + $1.description.utf8.count + $1.inputSchema.json().count) / 3 }
+    }
+}
+
+/// What an agent's program has loaded through `load_tools` on the bridge. There is no conversation to read it from,
+/// so it is kept by turn: a tool loaded or called stays among the program's tools for the next seven turns after
+/// its last use, as in AI Studio's own loop, and the list changes only when this does.
+public struct BridgeLoading: Sendable, Equatable {
+    public static let retainedTurns = 7
+    private var used: [String: Int] = [:]
+    private var turn = 0
+
+    public init() {}
+
+    public var names: Set<String> { Set(used.keys) }
+
+    /// A new user turn; true when tools went idle and so the list changed.
+    public mutating func beginTurn() -> Bool {
+        turn += 1
+        let before = used.count
+        used = used.filter { turn - $0.value <= Self.retainedTurns }
+        return used.count != before
+    }
+
+    /// Tools loaded or called; true when one was not loaded and so the list changed.
+    public mutating func use(_ names: [String]) -> Bool {
+        var changed = false
+        for name in names {
+            if used.updateValue(turn, forKey: name) == nil { changed = true }
+        }
+        return changed
     }
 }

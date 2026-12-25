@@ -101,7 +101,7 @@ let package = Package(
         .target(name: "SourceControl", dependencies: ["Environments", "CodeEditing"]),
         .target(name: "Debugging", dependencies: ["AgentKit", "Environments", "Running", "LanguageServers"]),
         .target(name: "Browsing", dependencies: ["AgentKit", "Environments"]),
-        .target(name: "AgentClients", dependencies: ["AgentKit", "Environments", "BuiltinTools"]),
+        .target(name: "AgentClients", dependencies: ["AgentKit", "Environments", "BuiltinTools", "Store"]),
         .target(name: "TaskSources", dependencies: ["Store", "Secrets", "AgentKit", "MCPKit"]),
         .target(name: "Updates"),
         .target(name: "Dictation"),

@@ -606,7 +606,7 @@ private struct KafkaTopicPage: View {
                     HStack {
                         Text("\(state.shown.count) of \(state.records.count) messages")
                         if state.unread > 0 {
-                            Text("· \(state.unread) in zstd batches not read: zstd isn't supported yet")
+                            Text("· \(state.unread) messages in unreadable batches")
                                 .foregroundStyle(StudioColor.failure)
                         }
                         Spacer()

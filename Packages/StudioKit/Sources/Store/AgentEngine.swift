@@ -65,9 +65,17 @@ extension AgentEngine {
         public var effortSource: EngineSource
     }
 
+    /// The ids of providers taken out of AI Studio, which older settings, projects and chats may still name.
+    public static let removedProviders: Set<String> = ["ollama", "lmStudio", "gemini", "grok", "onDevice"]
+
     /// The provider and model come together from the nearest level that names a provider — a model alone is taken
     /// on the provider below it; the effort from the nearest that names one. Nothing named: Settings'.
     public static func resolve(_ levels: [(EngineSource, AgentEngine?)], common: AgentEngine) -> Resolved {
+        // A provider AI Studio no longer has is as good as none chosen: that level lets the one below decide.
+        let levels = levels.map { source, engine -> (EngineSource, AgentEngine?) in
+            guard let engine, removedProviders.contains(engine.provider) else { return (source, engine) }
+            return (source, AgentEngine(provider: "", model: "", effort: engine.effort))
+        }
         var resolved = Resolved(provider: common.provider, model: common.model, effort: common.effort, source: .common, effortSource: .common)
         var looseModel: (String, EngineSource)?
         for (source, engine) in levels {

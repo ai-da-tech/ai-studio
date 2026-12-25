@@ -669,7 +669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try database.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "review", prompt: "Check the diff, especially the output clipping.", answer: "Clipping by bytes in Support.swift:74 can cut a UTF-8 character in half; cut at a character boundary instead.", steps: [], error: nil)))
         try database.tasks.setStatus(.waiting, of: task.id)
         let lead = UserDefaults.standard.bool(forKey: "StudioDemoTeam") ? "lead" : "dev"
-        for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gemini-flash-latest", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
+        for (agent, model, input, output) in [(lead, "gpt-5", 182_000, 9_400), ("scout", "gpt-5-mini", 64_000, 1_200), ("review", "gpt-5-mini", 21_000, 2_100)] {
             try database.usage.record(UsageRecord(projectID: project.id, taskID: task.id, agentID: agent, provider: "openAI", model: model, inputTokens: input, outputTokens: output))
         }
         let goal = try database.tasks.add(ProjectTask(projectID: project.id, title: "Task sources: GitHub issues", details: "Issues with the label ai-studio become tasks of the project.",
@@ -754,7 +754,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: "Plan the day", trigger: .daily(hour: 9, minute: 0, weekdays: [2, 3, 4, 5, 6]), projectID: nil, agentID: "default",
             prompt: "Look at my calendar and reminders for today and say what to do first."
         ))
-        try database.automations.record(AutomationRun(automationID: morning.id, startedAt: .now.addingTimeInterval(-7200), outcome: .started, reason: String(localized: "Scheduled"), chatID: chat.id))
+        let start = Date.now.addingTimeInterval(-7200)
+        let agenda = try database.chats.add(Chat(title: morning.name, agentID: morning.agentID, createdAt: start))
+        try database.chats.append(ChatTurn(chatID: agenda.id, agentID: morning.agentID, prompt: morning.prompt,
+            answer: String(localized: "Review the release notes before the 10 AM meeting. You have an hour free after lunch to prepare the demo."), at: start))
+        try database.automations.record(AutomationRun(automationID: morning.id, startedAt: start, outcome: .started, reason: String(localized: "Scheduled"), chatID: agenda.id))
         try database.automations.add(Automation(
             name: "Morning: my tasks", trigger: .daily(hour: 9, minute: 5, weekdays: [2, 3, 4, 5, 6]), projectID: project.id, agentID: "dev",
             prompt: "Which of my tracker's tasks moved since then, and what waits for my review?"
@@ -763,11 +767,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             name: "Focus: deep work", trigger: .shortcut, projectID: nil, agentID: "default",
             prompt: "Mute what can wait and list the two most important things for the next two hours."
         ))
-        let night = try database.tasks.add(ProjectTask(projectID: project.id, title: "Morning: the cluster", details: "What fell over in the cluster overnight?", source: .automation(id: cluster.id, run: UUID())))
+        let nightID = UUID()
+        let night = try database.tasks.add(ProjectTask(projectID: project.id, title: "Morning: the cluster", details: "What fell over in the cluster overnight?", source: .automation(id: cluster.id, run: nightID)))
         try database.tasks.handOff(night.id, to: "dev", note: "")
         try database.tasks.append(TaskEntry(taskID: night.id, kind: .turn(agentID: "dev", prompt: "What fell over in the cluster overnight?", answer: "One thing: `billing-worker` restarted 14 times since 02:10 — OOMKilled at its 512 Mi limit while the nightly export ran. The rest is quiet: no failed jobs, two warnings about a slow volume mount on `node-3`.", steps: ["kube_pods billing", "kube_events billing", "kube_logs billing-worker"], error: nil)))
         try database.tasks.setStatus(.done, of: night.id)
-        try database.automations.record(AutomationRun(automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: String(localized: "Scheduled"), taskID: night.id))
+        try database.automations.record(AutomationRun(id: nightID, automationID: cluster.id, startedAt: .now.addingTimeInterval(-600), outcome: .started, reason: String(localized: "Scheduled"), taskID: night.id))
         // A call summed up, with the hints it was given, and the tasks it may make.
         var standUp = try database.meetings.add(Meeting(title: "Release planning", startedAt: .now.addingTimeInterval(-5400), locale: "en_US",
                                                         projectID: project.id, topic: "Shipping 2.4 and the billing worker"))

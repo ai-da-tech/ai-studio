@@ -4,7 +4,7 @@ import Foundation
 import StudioArt
 import SwiftUI
 
-/// What the Balance button shows for one coding agent: read only when asked, kept for a minute, read off the main actor.
+/// Account usage is held in memory. Reopening the Claude card reuses the last check.
 @MainActor @Observable
 final class AgentLimitsModel {
     enum Phase { case idle, loading, loaded(AgentAccountLimits), failed(String) }
@@ -16,6 +16,8 @@ final class AgentLimitsModel {
     private var provider: (any AgentLimitsProviding)?
     private var codex: CodexAppServerSession?
     private static let cache = AgentAccountLimitsCache()
+    static let claude = AgentLimitsModel(agent: .claude)
+    private(set) var lastCheck: Date?
 
     init(agent: CLIAgent) { self.agent = agent }
 
@@ -27,6 +29,7 @@ final class AgentLimitsModel {
     func read(refresh: Bool = false) async {
         guard !isLoading else { return }
         phase = .loading
+        defer { lastCheck = .now }
         do {
             let agent = agent
             let found = try await Self.cache.limits(for: agent, refresh: refresh) { [self] in
@@ -94,22 +97,61 @@ struct AgentBalanceButton: View {
 
 struct AgentLimitsPopover: View {
     @Bindable var model: AgentLimitsModel
+    var inline = false
+    @AppStorage("claude.balanceRefreshMinutes") private var refresh = BalanceRefresh.manual
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct Schedule: Equatable {
+        let interval: BalanceRefresh
+        let lastCheck: Date?
+    }
+
+    private var schedule: Schedule {
+        let enabled = inline && scenePhase == .active && !UserDefaults.standard.bool(forKey: "StudioDemo")
+        return Schedule(interval: enabled ? refresh : .manual, lastCheck: model.lastCheck)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("\(model.agent.name) balance").font(.headline)
+                if inline {
+                    Text("Subscription limits on this Mac").font(.headline)
+                } else {
+                    Text("\(model.agent.name) balance").font(.headline)
+                }
                 Spacer()
                 if model.isLoading || model.resetting { ProgressView().controlSize(.small) }
+            }
+            if inline {
+                Picker("Balance refresh", selection: $refresh) {
+                    Text("Manual only").tag(BalanceRefresh.manual)
+                    Text("Every 15 minutes").tag(BalanceRefresh.quarterHour)
+                    Text("Every 30 minutes").tag(BalanceRefresh.halfHour)
+                    Text("Every hour").tag(BalanceRefresh.hourly)
+                }.fixedSize()
+                if refresh != .manual {
+                    Text("Automatic checks run only while this card is open and the window is active.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             content
             Divider()
             footer
         }
         .font(.callout)
-        .padding(14)
-        .frame(width: 340)
-        .task { if case .idle = model.phase { await model.read() } }
+        .padding(inline ? 0 : 14)
+        .frame(width: inline ? nil : 340)
+        .task {
+            if !inline, case .idle = model.phase { await model.read() }
+        }
+        .task(id: schedule) { [schedule] in
+            guard let delay = schedule.interval.delay(after: schedule.lastCheck) else { return }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled, schedule == self.schedule, !model.isLoading,
+                  model.limits?.state != .signInAgain else { return }
+            // Let an already requested read finish even if the user switches tabs.
+            Task { await model.read(refresh: true) }
+        }
         .onDisappear { model.close() }
         .confirmationDialog("Use 1 of \(model.limits?.resetsAvailable ?? 0) resets?", isPresented: $model.confirmsReset) {
             Button("Use Reset", role: .destructive) { Task { await model.reset() } }
@@ -120,8 +162,10 @@ struct AgentLimitsPopover: View {
 
     @ViewBuilder private var content: some View {
         switch model.phase {
-        case .idle, .loading:
-            if model.limits == nil { Text("Reading…").foregroundStyle(.secondary) }
+        case .idle:
+            Text("Not read yet").foregroundStyle(.secondary)
+        case .loading:
+            Text("Reading…").foregroundStyle(.secondary)
         case .failed(let message):
             Label { Text(verbatim: message).textSelection(.enabled).lineLimit(6) } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
@@ -164,12 +208,16 @@ struct AgentLimitsPopover: View {
         } else if let raw = limits.rawText, limits.windows.isEmpty, limits.plan == nil {
             Text(verbatim: raw).font(.caption.monospaced()).textSelection(.enabled).lineLimit(12)
         }
-        Text("Updated \(limits.fetchedAt, style: .relative) ago · from this Mac’s login").font(.caption).foregroundStyle(.tertiary)
+        if limits.state == .available {
+            Text("Updated \(limits.fetchedAt, style: .relative) ago · from this Mac’s login").font(.caption).foregroundStyle(.tertiary)
+        }
     }
 
     private var footer: some View {
         HStack {
-            Button("Retry") { Task { await model.read(refresh: true) } }.disabled(model.isLoading || model.resetting)
+            Button(inline ? String(localized: "Check balance") : String(localized: "Retry")) {
+                Task { await model.read(refresh: true) }
+            }.disabled(model.isLoading || model.resetting)
             if let url = model.limits?.dashboard ?? Self.fallbackDashboard(model.agent) {
                 Link("Open dashboard", destination: url)
             }

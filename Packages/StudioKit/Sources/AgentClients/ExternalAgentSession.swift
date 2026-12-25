@@ -94,7 +94,7 @@ public struct AgentPermissionRequest: Sendable, Equatable {
     }
 }
 
-/// An external coding agent — Claude, Codex, Gemini CLI, OpenCode… — over the Agent Client Protocol (v1), on
+/// An external coding agent — Claude, Codex, Cursor, OpenCode… — over the Agent Client Protocol (v1), on
 /// the project's host. Its file reads and writes and its terminals go through the host, so it works the same on
 /// this Mac, over SSH and in a sandbox; what it may do is asked through `permission`.
 public actor ExternalAgentSession {

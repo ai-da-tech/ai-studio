@@ -342,7 +342,10 @@ struct MainWindow: View {
                 if UserDefaults.standard.bool(forKey: "StudioDemo") { DebugSheet.snapshot(prefix: "health") }
             }
             // `-StudioSection inbox|agents|tools` opens that section.
-            if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) { selection = .section(section) }
+            if let section = UserDefaults.standard.string(forKey: "StudioSection").flatMap(SidebarItem.init(rawValue:)) {
+                selection = .section(section)
+                if UserDefaults.standard.bool(forKey: "StudioDemo") { DebugSheet.snapshot(prefix: section.rawValue) }
+            }
             // `-StudioNewTask YES` opens New Task on the first project.
             if UserDefaults.standard.bool(forKey: "StudioNewTask") {
                 Task { try? await Task.sleep(for: .seconds(0.5)); newTaskProject = projects.projects.first }
@@ -476,7 +479,7 @@ struct MainWindow: View {
         case .section(.sandboxes):
             SandboxesSection(projects: projects)
         case .section(.feed):
-            FeedView(automations: automations, jobs: serverJobs) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
+            FeedView(automations: automations, jobs: serverJobs, projects: projects, manage: { selection = .section(.automations) }) { project, task in selection = .task(project.id, task.id) } openChat: { chat in selection = .chat(chat.id) }
         case .section(.automations):
             AutomationsPage(automations: automations, jobs: serverJobs, projects: projects)
         case .section(.calls):

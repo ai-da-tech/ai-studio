@@ -1,5 +1,4 @@
 import Foundation
-import FoundationModels
 
 public struct EditorProposal: Sendable {
     public struct Block: Identifiable, Sendable {
@@ -64,11 +63,6 @@ public struct EditorProposal: Sendable {
         let length = block.original.utf16.count + (atEnd || block.range.isEmpty ? 0 : gap)
         return (NSRange(location: offset, length: length), block.proposed + (atEnd || block.lines.isEmpty ? "" : separator))
     }
-    public static func local(instructions: String, prompt: String) async throws -> String {
-        let session = LanguageModelSession(instructions: instructions)
-        return try await session.respond(to: prompt).content
-    }
-
     /// Use the enclosing declaration for test drafting, otherwise just the clicked line.
     public static func scope(_ source: NSString, line: Int) -> NSRange {
         var index = 0

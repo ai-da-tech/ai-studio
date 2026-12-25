@@ -30,7 +30,6 @@ struct EditorAssistant: View {
     let buffer: FileBuffer
     let input: EditorInput
     @State private var prompt = ""
-    @State private var local = true
     @State private var proposal: EditorProposal?
     @State private var accepted: Set<Int> = []
     @State private var message = ""
@@ -48,19 +47,17 @@ struct EditorAssistant: View {
                 Image(systemName: "sparkles")
                 TextField("Describe the change", text: $prompt).focused($focused)
                 #if !EDITOR_ONLY
-                Picker("", selection: $local) {
-                    Text("On this Mac").tag(true)
-                    Text(verbatim: provider.title + " · " + model).tag(false)
-                }.fixedSize()
+                Text(verbatim: provider.title + " · " + model).foregroundStyle(.secondary)
                 #endif
                 if running != nil { ProgressView().controlSize(.small) }
                 Button("Generate") { generate() }
-                    .disabled(running != nil || prompt.isEmpty || (local && !TestDraft.localAvailable))
+                    .disabled(running != nil || prompt.isEmpty || !canGenerate)
                 Button { project.assistantInput = nil } label: { Image(systemName: "xmark") }
                     .help("Close").buttonStyle(.borderless)
             }
-            if local && !TestDraft.localAvailable { Text("The on-device model is unavailable.").font(.caption) }
-            if !local { Text("Generate sends the instruction, file name, diagnostic and code below to the selected provider.").font(.caption) }
+            #if !EDITOR_ONLY
+            Text("Generate sends the instruction, file name, diagnostic and code below to the selected provider.").font(.caption)
+            #endif
             if let problem = input.problem { Text(verbatim: problem).foregroundStyle(.secondary).lineLimit(3) }
             if let proposal {
                 ScrollView {
@@ -111,6 +108,14 @@ struct EditorAssistant: View {
         .onDisappear { running?.cancel() }
     }
 
+    private var canGenerate: Bool {
+        #if EDITOR_ONLY
+        false
+        #else
+        !model.isEmpty
+        #endif
+    }
+
     private func generate() {
         let instructions = input.problem == nil
             ? "Return only the replacement code for this selection. Preserve indentation and the surrounding file structure."
@@ -123,12 +128,10 @@ struct EditorAssistant: View {
             do {
                 let answer: String
                 #if !EDITOR_ONLY
-                if !local {
-                    answer = try await InlineSuggestions.generate(provider: provider, model: model, instructions: instructions,
-                                                                  prompt: request, limit: 4000)
-                } else { answer = try await EditorProposal.local(instructions: instructions, prompt: request) }
+                answer = try await InlineSuggestions.generate(provider: provider, model: model, instructions: instructions,
+                                                              prompt: request, limit: 4000)
                 #else
-                answer = try await EditorProposal.local(instructions: instructions, prompt: request)
+                answer = ""
                 #endif
                 try Task.checkCancellation()
                 if input.problem != nil { message = answer; return }

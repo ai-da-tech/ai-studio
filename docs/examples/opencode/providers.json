@@ -1,0 +1,18 @@
+{
+  "provider": {
+    "anthropic": {
+      "npm": "@ai-sdk/anthropic",
+      "options": {
+        "baseURL": "https://example.invalid/v1",
+        "apiKey": "…"
+      }
+    },
+    "openai": {
+      "npm": "@ai-sdk/openai",
+      "options": {
+        "baseURL": "https://example.invalid/v1",
+        "apiKey": "…"
+      }
+    }
+  }
+}

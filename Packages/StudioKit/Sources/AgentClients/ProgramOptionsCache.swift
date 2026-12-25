@@ -47,6 +47,10 @@ public struct ProgramOptionsCache: Sendable {
     private var all: [String: Snapshot] {
         memo.lock.lock()
         defer { memo.lock.unlock() }
+        return readLocked()
+    }
+
+    private func readLocked() -> [String: Snapshot] {
         if let value = memo.value { return value }
         let value = (defaults.data(forKey: key)).flatMap { try? JSONDecoder().decode([String: Snapshot].self, from: $0) } ?? [:]
         memo.value = value
@@ -55,17 +59,25 @@ public struct ProgramOptionsCache: Sendable {
 
     private static func name(_ program: CLIAgent, _ host: String) -> String { program.rawValue + "|" + host }
 
-    /// Keeps what a session reported; options that are not a model, a thought level or a mode are left out.
+    /// Keeps what a session reported; keep all selectable settings, including program-specific ones.
     /// Nothing is kept when the program reported none of them, so an earlier report stays.
     public func record(_ options: [AgentConfigOption], program: CLIAgent, host: String, at date: Date = Date()) {
-        let kept = options.filter { $0.category == "model" || $0.category == "thought_level" || $0.isMode }
+        let kept = options.filter { !$0.choices.isEmpty }
         guard !kept.isEmpty else { return }
-        var list = all
-        list[Self.name(program, host)] = Snapshot(options: kept, recorded: date)
-        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: key) }
+        update(program, host: host, snapshot: Snapshot(options: kept, recorded: date))
+    }
+
+    public func invalidate(program: CLIAgent, host: String) {
+        update(program, host: host, snapshot: nil)
+    }
+
+    private func update(_ program: CLIAgent, host: String, snapshot: Snapshot?) {
         memo.lock.lock()
+        defer { memo.lock.unlock() }
+        var list = readLocked()
+        list[Self.name(program, host)] = snapshot
         memo.value = list
-        memo.lock.unlock()
+        if let data = try? JSONEncoder().encode(list) { defaults.set(data, forKey: key) }
     }
 
     /// What the program reported on the host.

@@ -285,7 +285,7 @@ enum MovedSetting: CaseIterable {
         switch self {
         case .models: ["local models", "gguf", "llama.cpp", "hugging face", "локальные модели", "локальная модель"]
         case .providers: ["provider", "model", "api key", "keys", "effort", "context", "subagent", "openai", "anthropic", "claude", "deepseek",
-                          "openrouter", "ollama", "lm studio", "codex", "chatgpt", "subscription", "retries", "retry", "compact", "summed up", "steps", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка",
+                          "openrouter", "codex", "chatgpt", "subscription", "retries", "retry", "compact", "summed up", "steps", "провайдер", "модель", "ключ", "усилие", "контекст", "подписка",
                           "повторы", "сжатие", "субагенты", "шаги"]
         case .skills: ["skills", "skill.md", "навыки"]
         case .memory: ["memory", "notes", "remember", "память", "заметки"]

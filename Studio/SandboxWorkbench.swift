@@ -132,22 +132,29 @@ struct SandboxWorkbench: View {
     @State private var monitor = SandboxActivityMonitor()
     @State private var watch = SandboxNetworkWatch()
     @State private var monitoredSandbox: String?
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var activeMonitor: String? {
+        tab == .processes && scenePhase == .active ? monitoredSandbox : nil
+    }
 
     var body: some View {
         if sandbox.isRunning {
             VStack(spacing: 0) {
-                HStack {
-                    Toggle("Live process monitoring", isOn: Binding(
-                        get: { monitoredSandbox == sandbox.name },
-                        set: { monitoredSandbox = $0 ? sandbox.name : nil }
-                    )).toggleStyle(.switch)
-                    Text("Polling keeps the sandbox running.").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                }.padding(.horizontal, 16).padding(.vertical, 8)
-                if monitoredSandbox == sandbox.name {
-                    charts.padding(.horizontal, 16).padding(.bottom, 10)
+                if tab == .processes {
+                    HStack {
+                        Toggle("Live process monitoring", isOn: Binding(
+                            get: { monitoredSandbox == sandbox.name },
+                            set: { monitoredSandbox = $0 ? sandbox.name : nil }
+                        )).toggleStyle(.switch)
+                        Text("Polling keeps the sandbox running.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                    }.padding(.horizontal, 16).padding(.vertical, 8)
+                    if monitoredSandbox == sandbox.name {
+                        charts.padding(.horizontal, 16).padding(.bottom, 10)
+                    }
+                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 }
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 switch tab {
                 case .processes:
                     if monitoredSandbox == sandbox.name {
@@ -169,8 +176,8 @@ struct SandboxWorkbench: View {
             // Read only while it runs and shows: `sbx exec` would start a stopped one, and keeps it going while read.
             .onDisappear { monitoredSandbox = nil }
             .onChange(of: sandbox.name) { monitoredSandbox = nil; monitor = SandboxActivityMonitor() }
-            .task(id: monitoredSandbox) {
-                guard monitoredSandbox == sandbox.name else { return }
+            .task(id: activeMonitor) {
+                guard activeMonitor == sandbox.name else { return }
                 await monitor.watch(sandbox.name)
             }
             .task(id: sandbox.name) {

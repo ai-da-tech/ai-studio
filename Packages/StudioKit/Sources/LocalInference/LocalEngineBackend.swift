@@ -6,6 +6,7 @@ import Providers
 public struct LocalEngineBackend: ModelBackend {
     public let contextLength: Int?
 
+    private var instance: LocalEngine?
     private let suggestion: Bool
     private let fixed: EngineSettings?
 
@@ -16,6 +17,11 @@ public struct LocalEngineBackend: ModelBackend {
         fixed = settings
         contextLength = settings.contextLength
         suggestion = false
+    }
+
+    init(settings: EngineSettings, sampling: Sampling, instance: LocalEngine) {
+        self.init(settings: settings, sampling: sampling)
+        self.instance = instance
     }
 
     public init(contextLength: Int?, suggestion: Bool = false) {
@@ -31,7 +37,7 @@ public struct LocalEngineBackend: ModelBackend {
         return AsyncThrowingStream { continuation in
             let task = Task { @MainActor in
                 do {
-                    let engine = LocalEngine.llama
+                    let engine = instance ?? LocalEngine.llama
                     try await engine.acquire(suggestion: suggestion ? settings : nil)
                     defer { engine.release() }
                     let endpoint = try await engine.load(settings)

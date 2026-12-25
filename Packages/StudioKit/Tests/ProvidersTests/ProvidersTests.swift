@@ -328,12 +328,6 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(messages[2]["tool_calls"]?.arrayValue?.first?["function"]?["arguments"] == .string(#"{"path":"a"}"#))
         #expect(messages[3] == .object(["role": .string("tool"), "tool_call_id": .string("call_1"), "content": .string("text")]))
     }
-
-    @Test func localServersNeedNoKey() {
-        let request = OpenAICompatibleBackend(server: .ollama).makeURLRequest(ModelRequest(model: "llama", system: "", messages: [], tools: [], maxTokens: 1))
-        #expect(request.url?.absoluteString == "http://localhost:11434/v1/chat/completions")
-        #expect(request.value(forHTTPHeaderField: "authorization") == nil)
-    }
 }
 
 @Suite struct UsageTests {
@@ -344,7 +338,6 @@ private let tools = [ToolSpec(name: "read_file", description: "Reads a file.", r
         #expect(try decoder.finish() == [.finished(ModelTurn(parts: [.text("Hi")], stopReason: .endTurn, usage: TokenUsage(input: 120, output: 7)))])
         let body = OpenAICompatibleBackend.body(for: ModelRequest(model: "m", system: "", messages: [.user("x")], tools: [], maxTokens: 10), outputLimitField: .maxTokens, reportsUsage: true)
         #expect(body["stream_options"]?["include_usage"] == .bool(true))
-        #expect(OpenAICompatibleBackend.Server.lmStudio.reportsUsage == false)
     }
 
     @Test func anthropicCountsInputAtTheStartAndOutputAtTheEnd() throws {
