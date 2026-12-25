@@ -300,15 +300,9 @@ private actor StatusChanges {
     defer { defaults.removePersistentDomain(forName: suite) }
     TaskExecution.initialize(id, defaults: defaults)
     #expect(defaults.bool(forKey: TaskExecution.soloKey(id)))
-    #expect(defaults.integer(forKey: TaskTokenMetric.goalKey(id)) == 300_000)
-    #expect(!TaskExecution.blocksDelegation(used: 269_999, limit: 300_000))
-    #expect(TaskExecution.blocksDelegation(used: 270_000, limit: 300_000))
-    #expect(!TaskExecution.blocksDelegation(used: 12_402_368, limit: 0))
     defaults.set(false, forKey: TaskExecution.soloKey(id))
-    defaults.set(0, forKey: TaskTokenMetric.goalKey(id))
     TaskExecution.initialize(id, defaults: defaults)
     #expect(!defaults.bool(forKey: TaskExecution.soloKey(id)))
-    #expect(defaults.integer(forKey: TaskTokenMetric.goalKey(id)) == 0)
 }
 
 @Test func soloRequestAndSupersededIAMReports() {

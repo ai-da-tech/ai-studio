@@ -3,7 +3,7 @@ import Foundation
 @MainActor
 public final class EditorAutoSave {
     public static let range = 1...60
-    private var pending: Task<Void, Never>?
+    private(set) var pending: Task<Void, Never>?
 
     public init() {}
 

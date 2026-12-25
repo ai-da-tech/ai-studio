@@ -137,11 +137,6 @@ extension AgentSession {
                     let shown = "\(size / 1000)K"
                     record(.text(String(localized: "A new session: the last one’s conversation had grown to \(shown) tokens, which every step would read again; the task’s history goes with the first message.") + "\n\n"), in: index)
                 }
-                // The last turn came near the budget without being stopped at it: this one may well be.
-                if let note = Self.nearBudgetNote(last: index > 0 && turns[index - 1].agentID == self.agent.id ? turns[index - 1].usage : nil, stopped: lastExternalFinish == "budget",
-                                                  budget: ProviderSettings.turnBudget(for: tokenSettingsID)) {
-                    record(.text(note + "\n\n"), in: index)
-                }
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
                 let skillsNote = externalAsked ? nil : await engineSkills()
                 try Task.checkCancellation()
@@ -217,40 +212,11 @@ extension AgentSession {
         // total brings only what that didn't count.
         let meterCounted = MeterTally()
         // Held only for the turn: the meter stops at its end.
-        let budget = ProviderSettings.turnBudget(for: tokenSettingsID)
-        // Over the turn's budget it stops, to go on in the same session when asked: Claude Code's spending
-        // as its transcript is read, Codex's as it tells it during the turn, other ACP agents' as guessed.
-        let overBudget = { @MainActor [self] (spent: TokenUsage) in
-            meterCounted.turn = meterCounted.turn + spent
-            guard !meterCounted.stopped, !meterCounted.ended else { return }
-            if let reason = taskLimitReason() {
-                meterCounted.stopped = true
-                meterCounted.limitReason = reason
-                holdAutomaticTurns()
-                turns[index].errorMessage = reason
-                Task {
-                    guard !meterCounted.ended else { return }
-                    try? await session.cancel()
-                }
-                return
-            }
-            guard budget > 0, meterCounted.turn.input + meterCounted.turn.output >= budget else { return }
-            meterCounted.stopped = true
-            turns[index].stoppedAtBudget = true
-            holdAutomaticTurns()
-            let limit = budget.formatted()
-            record(.text("\n\n" + String(localized: "Stopped at the turn’s budget of \(limit) tokens (Setup → Coding Agents → Tokens). Write “go on” to continue in the same session.") + "\n"), in: index)
-            Task {
-                guard !meterCounted.ended else { return }
-                try? await session.cancel()
-            }
-        }
         let meter = claudeMeter(session) { [self] spent in
             guard !meterCounted.ended, turns.indices.contains(index), turns[index].id == turnID else { return }
             meterCounted.usage = meterCounted.usage + spent
             turns[index].usage = turns[index].usage + spent
             onUsage(handle, spend.provider, spend.model, spent, false)
-            overBudget(spent)
         }
         defer { meterCounted.ended = true; meter?.cancel() }
         for await update in updates {
@@ -292,13 +258,11 @@ extension AgentSession {
                 meterCounted.estimate = meterCounted.estimate + step
                 turns[index].usage = turns[index].usage + step
                 turns[index].estimated = true
-                overBudget(step)
             case .usage(let total):
                 meter?.cancel()
                 // The agent's own count replaces the guess.
                 if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
                     turns[index].usage = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: turns[index].usage)
-                    meterCounted.turn = ClaudeTranscriptMeter.growth(from: meterCounted.estimate, to: meterCounted.turn)
                     meterCounted.estimate = TokenUsage(input: 0, output: 0)
                     turns[index].estimated = false
                 }
@@ -309,36 +273,22 @@ extension AgentSession {
                 // API turns do, Claude Code, Codex and ACP agents under their own names. Left out, their
                 // tokens — most of a project's — were in no spend at all.
                 onUsage(handle, spend.provider, spend.model, usage, false)
-                // Other adapters publish this count with their final result. The next
-                // turn sees it, but a completed answer must not become a failed one.
-                if session is CodexAppServerSession { overBudget(usage) }
             case .finished(let reason):
                 meterCounted.ended = true
-                if reason == "end_turn", let limit = meterCounted.limitReason, turns[index].errorMessage == limit {
-                    // A normal finish beat the interrupt. Keep the successful answer.
-                    turns[index].errorMessage = nil
-                }
                 // No count of its own came: the guess goes into the project's spend, as it was shown.
                 if meterCounted.estimate.input + meterCounted.estimate.output > 0 {
                     onUsage(handle, spend.provider, spend.model, meterCounted.estimate, true)
                     meterCounted.estimate = TokenUsage(input: 0, output: 0)
                 }
-                lastExternalFinish = meterCounted.stopped ? "budget" : reason
+                lastExternalFinish = reason
                 if reason == "refusal" { record(.refused, in: index) }
                 record(.finished([]), in: index)
             }
         }
     }
 
-    /// A warning when the last turn took 80% of the turn's budget or more and wasn't stopped at it; nil otherwise.
-    static func nearBudgetNote(last: TokenUsage?, stopped: Bool, budget: Int) -> String? {
-        guard budget > 0, !stopped, let last, last.input + last.output >= budget / 5 * 4 else { return nil }
-        let took = shortTokens(last.input + last.output), limit = shortTokens(budget)
-        return String(localized: "The last turn took \(took) of the turn’s budget of \(limit) tokens: this one may stop at it (Setup → Coding Agents → Tokens).")
-    }
-
     /// The size of the session's conversation when its last turn finished, if it is over the setting's
-    /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was. Read where the
+    /// limit and the turn ended by itself: one stopped goes on where it was. Read where the
     /// program runs: this Mac, an SSH host, a sandbox.
     private func largeFinishedSession() async -> Int? {
         let limit = ProviderSettings.freshSession(for: tokenSettingsID)
@@ -896,13 +846,8 @@ extension AgentSession {
 /// What a turn's transcript reading has counted so far, kept between its readings and the turn's end.
 @MainActor
 private final class MeterTally {
-    var limitReason: String?
     var ended = false
     var usage = TokenUsage(input: 0, output: 0)
     /// What an ACP agent's turn was guessed to take, until the agent tells its own count.
     var estimate = TokenUsage(input: 0, output: 0)
-    /// All the turn has spent so far, whoever told it: held against the turn's budget.
-    var turn = TokenUsage(input: 0, output: 0)
-    /// Stopped over the turn's budget.
-    var stopped = false
 }

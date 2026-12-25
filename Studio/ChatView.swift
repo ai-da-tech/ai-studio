@@ -82,14 +82,11 @@ struct ChatView<History: View>: View {
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
-                        if !session.queued.isEmpty {
+                        if session.queueCount > 0 {
                             HStack {
-                                if let reason = session.taskLimitReason() {
-                                    Label(reason, systemImage: "gauge.with.dots.needle.100percent")
-                                }
                                 Button(session.queuePaused ? "Resume queue" : "Pause queue") {
-                                    session.queuePaused.toggle()
-                                }.buttonStyle(.glass).disabled(session.taskLimitReached())
+                                    session.toggleQueuePause()
+                                }.buttonStyle(.glass)
                             }
                         }
                         ForEach(session.queued) { message in

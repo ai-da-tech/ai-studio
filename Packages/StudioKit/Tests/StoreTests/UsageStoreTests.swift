@@ -2,7 +2,7 @@ import Foundation
 import Store
 import Testing
 
-@Test func tokenLimitsSeparateCacheAndPreserveTotal() throws {
+@Test func tokenUsageSeparatesCacheAndPreservesTotal() throws {
     let database = try StudioDatabase()
     let id = UUID()
     for agent in ["lead", "dev"] {
@@ -10,11 +10,9 @@ import Testing
                                               inputTokens: 100, outputTokens: 10, cachedTokens: 80, cacheWriteTokens: 15))
     }
     let spend = try database.usage.spend(ofTask: id)
-    #expect(TaskTokenMetric.total.key(id) == "tokenLimit." + id.uuidString)
-    #expect(TaskTokenMetric.allCases.map { $0.used(spend) } == [220, 40, 160, 20])
-    #expect(TaskTokenMetric.output.reached(20, spend: spend))
-    #expect(!TaskTokenMetric.cached.reached(161, spend: spend))
-    #expect(!TaskTokenMetric.total.reached(0, spend: spend))
+    #expect(spend.reduce(0) { $0 + $1.tokens } == 220)
+    #expect(spend.reduce(0) { $0 + $1.cachedTokens } == 160)
+    #expect(spend.reduce(0) { $0 + $1.outputTokens } == 20)
 }
 
 @Test func spendSumsByAgentAndModel() throws {
@@ -96,10 +94,6 @@ import Testing
     #expect(try database.usage.spend(ofTasks: ids).reduce(0) { $0 + $1.tokens } == 1113)
     let root = try database.tasks.goalID(for: grandchild)
     #expect(root == goal.id)
-    #expect(try database.usage.goalLimitReached(1113, root: root))
-    #expect(try !database.usage.goalLimitReached(1114, root: root))
-    #expect(try !database.usage.goalLimitReached(0, root: root))
-    #expect(TaskTokenMetric.goalKey(root) != TaskTokenMetric.total.key(root))
     let byTask = Dictionary(uniqueKeysWithValues: try database.usage.spendByTask(ids).compactMap { item in item.taskID.map { ($0, item) } })
     #expect(byTask[goal.id]?.tokens == 101)
     #expect(byTask[child.id]?.cachedTokens == 900)

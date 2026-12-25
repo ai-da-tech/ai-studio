@@ -102,7 +102,7 @@ private struct CLIAgentCard: View {
             sandboxSection
             macSection
             AgentSection {
-                AgentTokensSection(agentID: agent.rawValue, exact: agent == .claude || agent == .codex)
+                AgentTokensSection(agentID: agent.rawValue)
             }
             if agent != .claude {
                 AgentSection {

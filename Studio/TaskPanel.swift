@@ -72,8 +72,7 @@ struct TaskPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if task.parentID == nil {
-                    TaskExecutionControls(id: task.id, workspace: workspace,
-                                          used: data?.records.reduce(0) { $0 + $1.inputTokens + $1.outputTokens } ?? 0)
+                    TaskExecutionControls(id: task.id, workspace: workspace)
                         .id(task.id)
                 }
                 TaskReviews(workspace: workspace, task: task)
@@ -97,31 +96,17 @@ struct TaskPanel: View {
                 } else if case .failure(let error) = snapshot {
                     Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
                 }
-                DisclosureGroup("Usage and limits") {
-                    if task.parentID == nil {
-                        DisclosureGroup("Goal budget including subtasks") {
-                            TaskBudget(task: task, metric: .total, used: (data?.records ?? []).reduce(0) {
-                                $0 + $1.inputTokens + $1.outputTokens
-                            }, goal: true)
-                            Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-                        }.id(task.id)
+                DisclosureGroup("Token usage") {
+                    let records = (data?.records ?? []).filter { $0.taskID == task.id }
+                    if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
+                        LabeledContent("Usage records", value: records.count.formatted())
+                        Text("Largest input record").font(.headline)
+                        Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
+                        LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
+                        LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
+                        LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
+                        Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
                     }
-                    DisclosureGroup("Task token budget") {
-                        ForEach(TaskTokenMetric.allCases, id: \.self) { metric in
-                            TaskBudget(task: task, metric: metric, used: metric.used(spend))
-                        }
-                        Text("This task only. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-                        let records = (data?.records ?? []).filter { $0.taskID == task.id }
-                        if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
-                            LabeledContent("Usage records", value: records.count.formatted())
-                            Text("Largest input record").font(.headline)
-                            Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
-                            LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
-                            LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
-                            LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
-                            Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }.id(task.id)
                     if let data, !data.records.isEmpty {
                         TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, sheet: false)
                             .padding(.horizontal, -12)
@@ -209,16 +194,12 @@ struct TaskPanel: View {
 private struct TaskExecutionControls: View {
     let id: UUID
     let workspace: TaskWorkspace
-    let used: Int
     @AppStorage private var solo: Bool
-    @AppStorage private var limit: Int
 
-    init(id: UUID, workspace: TaskWorkspace, used: Int) {
+    init(id: UUID, workspace: TaskWorkspace) {
         self.id = id
         self.workspace = workspace
-        self.used = used
         _solo = AppStorage(wrappedValue: false, TaskExecution.soloKey(id))
-        _limit = AppStorage(wrappedValue: 0, TaskTokenMetric.goalKey(id))
     }
 
     var body: some View {
@@ -227,49 +208,6 @@ private struct TaskExecutionControls: View {
         }))
         Text("Turning this on stops other task agents and disables automatic delegation.")
             .font(.caption).foregroundStyle(.secondary)
-        if limit > 0 {
-            ProgressView(value: Double(min(used, limit)), total: Double(limit)) {
-                Text("Goal budget including subtasks")
-            }
-            Text(verbatim: used.formatted() + " / " + limit.formatted()).monospacedDigit()
-            Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
-            if TaskExecution.blocksDelegation(used: used, limit: limit) {
-                Text(used >= limit ? "Goal token limit reached" : "Delegation paused at 90% of the goal budget")
-                    .foregroundStyle(.orange)
-            } else if Double(used) >= Double(limit) * 0.7 {
-                Text("Over 70% of the goal budget used").foregroundStyle(.orange)
-            }
-        }
-    }
-}
-
-private struct TaskBudget: View {
-    let used: Int
-    let metric: TaskTokenMetric
-    @AppStorage private var limit: Int
-    init(task: ProjectTask, metric: TaskTokenMetric, used: Int, goal: Bool = false) {
-        self.used = used
-        self.metric = metric
-        _limit = AppStorage(wrappedValue: 0, goal ? TaskTokenMetric.goalKey(task.id) : metric.key(task.id))
-    }
-    private var title: LocalizedStringKey {
-        switch metric {
-        case .total: "Total tokens"
-        case .uncached: "Uncached input"
-        case .cached: "Cache reads"
-        case .output: "Generated tokens"
-        }
-    }
-    var body: some View {
-        VStack(alignment: .leading) {
-            LabeledContent { Text(used.formatted()).monospacedDigit() } label: { Text(title) }
-            TextField("Token limit", value: Binding(get: { limit }, set: { limit = max(0, $0) }), format: .number)
-                .accessibilityLabel(Text(title))
-            if limit > 0 {
-                ProgressView(value: Double(min(limit, used)), total: Double(limit))
-                    .tint(used >= limit ? .red : .accentColor)
-            }
-        }
     }
 }
 

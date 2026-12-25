@@ -1,26 +1,6 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Delegation paused at 90% of the goal budget": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Делегирование приостановлено при расходе 90% бюджета цели"
-          }
-        }
-      }
-    },
-    "Over 70% of the goal budget used": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Израсходовано не менее 70% бюджета цели"
-          }
-        }
-      }
-    },
     "Show recent task results locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать последние результаты задачи без вызова модели"}}}},
     "Show the current task status locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать статус задачи без вызова модели"}}}},
     "Single agent": {
@@ -88,8 +68,6 @@
     "Automatic checks run only while this card is open and the window is active.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Автопроверка работает, только пока карточка открыта и окно активно."}}}},
     "Subscription limits on this Mac": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Лимиты подписки на этом Mac"}}}},
     "Review the release notes before the 10 AM meeting. You have an hour free after lunch to prepare the demo.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"До встречи в 10:00 проверьте описание релиза. После обеда есть свободный час на подготовку демонстрации."}}}},
-    "A long conversation goes on in a new session, and a turn stops at its limit; “go on” continues it in the same session.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Длинная беседа переходит в новый сеанс. Если агент остановился по лимиту хода, напишите «продолжай»."}}}},
-    "Counted by estimate. A long conversation goes on in a new session, and a turn stops at its limit.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Расход токенов приблизительный. Длинная беседа переходит в новый сеанс. При достижении лимита хода агент останавливается."}}}},
     "sbx keeps the login and hands it to the sandbox’s requests; it never enters the sandbox.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"sbx подставляет данные входа в запросы за пределами песочницы."}}}},
     "It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code’s or Codex’s card.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Использует ключи провайдеров из sbx. Задайте их на вкладке Claude Code или Codex."}}}},
     "Review request": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Рассмотреть запрос"}}}},
@@ -148,8 +126,6 @@
     "Sign in with kiro-cli login in Terminal": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Войти командой kiro-cli login в терминале"}}}},
     "Signs in inside its sandbox": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Входит внутри своей песочницы"}}}},
     "Start a new session after": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Начинать новую сессию после"}}}},
-    "Stopped at the turn’s budget of %@ tokens (Setup → Coding Agents → Tokens). Write “go on” to continue in the same session.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Остановлено на лимите хода в %@ токенов (Настройка → Агенты для кода → Токены). Напишите «продолжай», чтобы продолжить в той же сессии."}}}},
-    "The last turn took %@ of the turn’s budget of %@ tokens: this one may stop at it (Setup → Coding Agents → Tokens).": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Прошлый ход занял %@ из лимита хода в %@ токенов: этот может остановиться на нём (Настройка → Агенты для кода → Токены)."}}}},
     "The agent’s own login runs here and opens the browser: sign in there. The sheet closes when it is done.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Собственный вход агента запускается здесь и открывает браузер: войдите там. Окно закроется, когда вход будет выполнен."}}}},
     "kiro-cli login runs inside the sandbox and opens the browser: sign in there. Kiro keeps the login in that sandbox.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"kiro-cli login запускается внутри песочницы и открывает браузер: войдите там. Kiro хранит вход в этой песочнице."}}}},
     "It logs in inside its sandbox: Sign In runs kiro-cli login there, in the project’s Kiro sandbox, or in one of its own when there is none.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Он входит внутри своей песочницы: «Войти» запускает там kiro-cli login, в песочнице Kiro проекта или в своей собственной, если её нет."}}}},
@@ -195,7 +171,6 @@
     "Process monitoring paused": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Мониторинг процессов приостановлен"}}}},
     "Check MCP tools first": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Сначала проверять инструменты MCP"}}}},
     "All agents check permitted project tools before using a browser or another method. Checking the catalog does not start services.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Все агенты сначала ищут подходящий инструмент проекта среди разрешённых. Если он есть, используют его перед браузером или другим способом. Просмотр каталога не запускает сервисы."}}}},
-    "Usage and limits": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Расход и лимиты"}}}},
     "Issued to": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Кому выдан"}}}},
     "Issued by": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Кем выдан"}}}},
     "Valid from": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Действует с"}}}},
@@ -384,16 +359,7 @@
     "Automatic handoff stopped. Check the task and available agents.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Автопередача остановлена. Проверьте задачу и доступность агентов." } } } },
     "Agent stopped with an error": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Агент остановился из-за ошибки" } } } },
     "Paused after three identical file checks. Change the path or line range to continue.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Проверка файлов трижды дала одинаковый результат. Для продолжения измените путь или диапазон строк." } } } },
-    "Cannot check token usage": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Не удалось проверить расход токенов" } } } },
-    "Goal token limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит токенов всей цели" } } } },
-    "Uncached input limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит входных токенов вне кэша" } } } },
-    "Cache read limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит чтения из кэша" } } } },
-    "Output token limit reached": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Достигнут лимит выходных токенов" } } } },
     "Usage history": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "История расхода" } } } },
-    "Includes cache reads. Checked as usage arrives. Zero means unlimited.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Включает чтение из кэша. Проверка по мере поступления данных. Ноль — без ограничений." } } } },
-    "This task only. Checked as usage arrives. Zero means unlimited.": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Только эта задача. Проверка по мере поступления данных. Ноль — без ограничений." } } } },
-    "Goal budget including subtasks": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Бюджет цели с подзадачами" } } } },
-    "Token limit": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Лимит токенов" } } } },
     "Generated tokens": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Сгенерированные токены" } } } },
     "Usage records": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Записи расхода" } } } },
     "Uncached input": { "localizations": { "ru": { "stringUnit": { "state": "translated", "value": "Вход вне кэша" } } } },
@@ -56181,16 +56147,6 @@
         }
       }
     },
-    "Its conversation is summed up when it grows, a long one goes on in a new session, and a turn stops at its limit.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Разговор сжимается, когда разрастается, длинный продолжается в новой сессии, а ход останавливается на своём пределе."
-          }
-        }
-      }
-    },
     "Team “%@”": {
       "localizations": {
         "ru": {
@@ -58591,16 +58547,6 @@
         }
       }
     },
-    "Task token limit reached" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Достигнут лимит токенов задачи"
-          }
-        }
-      }
-    },
     "Resume queue" : {
       "localizations" : {
         "ru" : {
@@ -58627,16 +58573,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "В начало очереди"
-          }
-        }
-      }
-    },
-    "Task token budget" : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Лимит токенов задачи"
           }
         }
       }
@@ -62591,16 +62527,6 @@
         }
       }
     },
-    "A long conversation goes on in a new session, and a turn stops at its limit; where it is summed up is set for every agent on Default Model." : {
-      "localizations" : {
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Длинный разговор продолжается в новой сессии, а ход останавливается на своём лимите; где разговор сжимается, задаётся для всех агентов на вкладке «Модель по умолчанию»."
-          }
-        }
-      }
-    },
     "Heard on this Mac; hints, summaries and tasks come from an agent" : {
       "localizations" : {
         "ru" : {
@@ -63381,16 +63307,6 @@
         }
       }
     },
-    "Stopped at the turn’s budget of %@ tokens (Agents → Providers → Keys & Subscriptions). Write “go on” to continue in the same session.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Остановлено на бюджете хода в %@ токенов (Agents → Providers → Keys & Subscriptions). Напишите «продолжай», чтобы продолжить в той же сессии."
-          }
-        }
-      }
-    },
     "New session for a turn after": {
       "localizations": {
         "ru": {
@@ -63417,16 +63333,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Если ход закончился с разговором больше этого, следующий ход агента начинает новую сессию с историей задачи, а не перечитывает весь разговор на каждом шаге. Остановленный ход продолжается в своей сессии."
-          }
-        }
-      }
-    },
-    "Stop a turn at": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Останавливать ход на"
           }
         }
       }
@@ -63467,16 +63373,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ из них — оценка по тому, что сказал агент и что вернули его инструменты: своих цифр он не сообщил."
-          }
-        }
-      }
-    },
-    "The last turn took %@ of the turn’s budget of %@ tokens: this one may stop at it (Agents → Providers → Keys & Subscriptions).": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Прошлый ход занял %1$@ из бюджета хода в %2$@ токенов: этот может на нём остановиться (Agents → Providers → Keys & Subscriptions)."
           }
         }
       }

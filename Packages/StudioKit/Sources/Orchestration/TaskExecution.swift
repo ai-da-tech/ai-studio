@@ -4,7 +4,6 @@ import Store
 /// Shared by the root task and its children. Missing preferences preserve existing workflows.
 public enum TaskExecution {
     public static let maxTransfers = 3
-    public static let initialLimit = 300_000
     public static let soloNote = "Single executor. Do this task yourself. No delegation, subagents, tracking subtasks, handoffs or report polling. Keep permissions and deployment restrictions."
     public static let scopeNote = """
     Keep the approved scope and existing API behaviour. Fix the smallest cause. Do not silently expand a single update into a transaction, new dependencies or unrelated refactoring. Ask before changing semantics. Check the original failure. Distinguish passed, skipped and unverified checks. Never claim an untested scenario passed.
@@ -14,8 +13,6 @@ public enum TaskExecution {
 
     public static func initialize(_ id: UUID, defaults: UserDefaults = .standard) {
         if defaults.object(forKey: soloKey(id)) == nil { defaults.set(true, forKey: soloKey(id)) }
-        let limit = TaskTokenMetric.goalKey(id)
-        if defaults.object(forKey: limit) == nil { defaults.set(initialLimit, forKey: limit) }
     }
 
     /// Only direct instructions at the start of a user message. Never inspect tool output or reports.
@@ -32,10 +29,6 @@ public enum TaskExecution {
         return ["делай сам", "делай все сам", "работай сам", "без агентов", "без субагентов",
                 "останови всех агентов", "останови всех и делай", "останови все и делай",
                 "work alone", "no subagents", "do it yourself"].contains { text.hasPrefix($0 + " ") }
-    }
-
-    public static func blocksDelegation(used: Int, limit: Int) -> Bool {
-        limit > 0 && used >= limit - limit / 10
     }
 
     public static func duplicate(_ title: String, among tasks: [ProjectTask]) -> Bool {

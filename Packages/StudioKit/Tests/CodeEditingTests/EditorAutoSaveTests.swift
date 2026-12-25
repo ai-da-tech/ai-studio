@@ -22,12 +22,18 @@ import Testing
     @Test func onlyLastEditIsSavedAndDisablingCancelsPendingWrite() async throws {
         let timer = EditorAutoSave()
         var saved: [Int] = []
-        for i in 1...10 { timer.schedule(after: .milliseconds(5)) { saved.append(i) } }
-        try await Task.sleep(for: .milliseconds(100))
+        var writes: [Task<Void, Never>] = []
+        for i in 1...10 {
+            timer.schedule(after: .milliseconds(5)) { saved.append(i) }
+            writes.append(try #require(timer.pending))
+        }
+        for write in writes { await write.value }
         #expect(saved == [10])
         timer.schedule(after: .milliseconds(5)) { saved.append(11) }
+        let cancelled = try #require(timer.pending)
         timer.schedule(after: nil) { saved.append(12) }
-        try await Task.sleep(for: .milliseconds(50))
+        await cancelled.value
+        #expect(timer.pending == nil)
         #expect(saved == [10])
     }
 }

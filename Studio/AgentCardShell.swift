@@ -188,20 +188,14 @@ struct AgentSection<Content: View>: View {
     }
 }
 
-/// The two Tokens settings every coding agent has, the same pickers in the same column.
 struct AgentTokensSection: View {
     let agentID: String
-    /// Whether the engine tells its tokens exactly; otherwise they are counted by estimate.
-    let exact: Bool
     @AppStorage private var freshSession: Int
-    @AppStorage private var turnBudget: Int
 
-    init(agentID: String, exact: Bool) {
+    init(agentID: String) {
         self.agentID = agentID
-        self.exact = exact
         ProviderSettings.migrateTokenSettings()
         _freshSession = AppStorage(wrappedValue: ProviderSettings.defaultFreshSession, ProviderSettings.freshSessionKey(for: agentID))
-        _turnBudget = AppStorage(wrappedValue: ProviderSettings.defaultTurnBudget, ProviderSettings.turnBudgetKey(for: agentID))
     }
 
     var body: some View {
@@ -222,29 +216,7 @@ struct AgentTokensSection: View {
                     }
                 }
             }
-            settingRow("Stop a turn at") {
-                Picker("Stop a turn at", selection: $turnBudget) {
-                    Text("Off").tag(0)
-                    Text(verbatim: "500K").tag(500_000)
-                    Text(verbatim: "1M").tag(1_000_000)
-                    Text(verbatim: "3M").tag(3_000_000)
-                    Text(verbatim: "5M").tag(5_000_000)
-                    Text(verbatim: "10M").tag(10_000_000)
-                    Text(verbatim: "20M").tag(20_000_000)
-                    if ![0, 500_000, 1_000_000, 3_000_000, 5_000_000, 10_000_000, 20_000_000].contains(turnBudget) {
-                        Text("Custom (\(turnBudget.formatted()))").tag(turnBudget)
-                    }
-                }
-            }
-            Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                .padding(.leading, AgentRowMetrics.inset)
         }
-    }
-
-    private var caption: LocalizedStringKey {
-        exact
-            ? "A long conversation goes on in a new session, and a turn stops at its limit; “go on” continues it in the same session."
-            : "Counted by estimate. A long conversation goes on in a new session, and a turn stops at its limit."
     }
 
     private func settingRow<Control: View>(_ title: LocalizedStringKey, @ViewBuilder control: () -> Control) -> some View {

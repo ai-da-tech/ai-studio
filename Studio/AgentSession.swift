@@ -37,7 +37,6 @@ final class AgentSession {
         var files: [URL] = []
         var transcript = RunTranscript()
         var errorMessage: String?
-        var stoppedAtBudget = false
         /// What answered: the provider or program, the model, the effort.
         var engine: String?
         /// The tokens the turn took, its teammates' and subagents' with it, as far as the engine says.
@@ -63,7 +62,7 @@ final class AgentSession {
     var runState: AgentRunState {
         AgentRunState(running: isRunning, preparingCopy: isMakingOwnCopy, starting: isPreparing,
                       approval: approval != nil, pauseRequested: pauseRequested, waitingAtStep: waitingAtStep,
-                      background: worksInBackground, pausedMessages: queuePaused && !queued.isEmpty)
+                      background: worksInBackground, pausedMessages: queuePaused && queueCount > 0)
     }
     var canStop: Bool { runState.canStop }
     var onStartBlocked: () -> Void = {}
@@ -392,14 +391,6 @@ final class AgentSession {
             for await _ in signal.stream {}
             try Task.checkCancellation()
         }
-        try checkBudget()
-    }
-
-    private func checkBudget() throws {
-        if let reason = taskLimitReason() {
-            holdAutomaticTurns()
-            throw BudgetStop(reason: reason)
-        }
     }
     /// How many times the agent was stopped: work deferred past a stop — a message the program wouldn't take —
     /// doesn't start the agent again after it.
@@ -455,16 +446,19 @@ final class AgentSession {
     }
     @ObservationIgnored var addedFiles: [UUID: [URL]] = [:]
     var saveInterruptedDraft: () -> Void = {}
+    var pendingReportCount: () -> Int = { 0 }
+    var resumeReports: () -> Void = {}
+    var queueCount: Int { queued.count + pendingReportCount() }
+
+    func toggleQueuePause() {
+        queuePaused.toggle()
+        // Only an explicit resume may start a report ahead of the next user turn.
+        if !queuePaused && queued.isEmpty { resumeReports() }
+    }
+
     var queuePaused = false {
         didSet { if !queuePaused { deliverQueued() } }
     }
-    struct BudgetStop: LocalizedError {
-        let reason: String
-        var errorDescription: String? { reason }
-    }
-    var taskLimitReason: () -> String? = { nil }
-    func taskLimitReached() -> Bool { taskLimitReason() != nil }
-
 
     @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
     @ObservationIgnored var readingOffset: CGFloat?
@@ -577,11 +571,6 @@ final class AgentSession {
         Task { @MainActor [weak self] in
             await Task.yield()
             guard let self, self.willSendQueued, !self.isRunning, !self.isMakingOwnCopy else { return }
-            guard !self.taskLimitReached() else {
-                self.queuePaused = true
-                self.onStartBlocked()
-                return
-            }
             let next = self.queued.removeFirst()
             if next.automation {
                 self.ask(next.text, files: next.files, automation: true)
@@ -661,7 +650,7 @@ final class AgentSession {
     var externalAsked = false
     var sentServiceScope = false
     var sentMCPPreference: Bool?
-    /// How the external agent's last turn ended (`end_turn`, `cancelled`, `budget`…): only one that finished starts
+    /// How the external agent's last turn ended (`end_turn`, `cancelled`…): only one that finished starts
     /// the next in a new session when its conversation grew large.
     var lastExternalFinish: String?
     /// Whether the external agent's turn is still going: the stream of its updates hasn't ended.
@@ -715,12 +704,6 @@ final class AgentSession {
     func ask(_ question: String, files: [URL] = [], byAgent: Bool = false, automation: Bool = false) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isRunning, !question.isEmpty || !files.isEmpty else { return }
-        if taskLimitReached() {
-            queuePaused = true
-            queued.append(Queued(text: question, files: files, automation: automation))
-            onStartBlocked()
-            return
-        }
         // Written while the working copy is being made: queued, in view at once, rather than lost.
         if isMakingOwnCopy {
             if !byAgent { queued.append(Queued(text: question, files: files, automation: automation)) }
@@ -898,7 +881,6 @@ final class AgentSession {
                 helper.observeRequest = { await estimate($0, true) }
                 helper.beforeStep = {
                     if let reason = await MainActor.run(body: { self.delegationRefusal() }) { throw HostFailure(reason) }
-                    try await self.checkBudget()
                 }
                 subagents.append(helper)
             }
@@ -1066,7 +1048,6 @@ final class AgentSession {
 
     /// `ask_agent`, kept on the agent map: who was asked what, its steps and tokens as it answers, the answer.
     func askColleague(_ handle: String, _ question: String) async throws -> String {
-        try checkBudget()
         if let reason = delegationRefusal() { throw HostFailure(reason) }
         let id = UUID()
         let engine = consultants().first { $0.id == handle }.map { policy($0).summary } ?? ""
@@ -1164,7 +1145,6 @@ final class AgentSession {
             },
             hooks: hooks()
         )
-        runtime.beforeStep = { try await self.checkBudget() }
         runtime.accountUsage = { usage, spentBy in
             await MainActor.run {
                 self.onUsage(other.id, provider.rawValue, spentBy, usage, false)
@@ -1302,7 +1282,6 @@ final class AgentSession {
                     runningTurn { $0.usage = $0.usage + usage }
                     // Into the project's spend too: the colleague's program spends the user's subscription.
                     onUsage(other.id, usageKey, usageName, usage, false)
-                    if session is CodexAppServerSession { try checkBudget() }
                 default:
                     break
                 }

@@ -468,36 +468,9 @@ extension TaskWorkspace {
             return (solo ? TaskExecution.soloNote + " " : "") + TaskExecution.scopeNote
         }
         session.delegationRefusal = { [weak self] in
-            guard let self else { return "Task closed." }
+            guard self != nil else { return "Task closed." }
             if UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID)) { return TaskExecution.soloNote }
-            let limit = UserDefaults.standard.integer(forKey: TaskTokenMetric.goalKey(goalID))
-            if limit > 0 {
-                guard let spend = try? self.usage?.spend(inTaskTree: goalID) else { return "Cannot verify goal budget." }
-                if TaskExecution.blocksDelegation(used: TaskTokenMetric.total.used(spend), limit: limit) {
-                    return "Goal budget almost spent. No further delegation. Finish with the evidence already collected."
-                }
-            }
             return nil
-        }
-        session.taskLimitReason = { [weak self] in
-            let goalLimit = UserDefaults.standard.integer(forKey: TaskTokenMetric.goalKey(goalID))
-            let limits = TaskTokenMetric.allCases.map { ($0, UserDefaults.standard.integer(forKey: $0.key(task.id))) }
-            let local = limits.contains(where: { $0.1 > 0 })
-            guard goalLimit > 0 || local, let self else { return nil }
-            guard let usage = self.usage else { return String(localized: "Cannot check token usage") }
-            do {
-                if try usage.goalLimitReached(goalLimit, root: goalID) { return String(localized: "Goal token limit reached") }
-                guard local else { return nil }
-                let spend = try usage.spend(ofTask: task.id)
-                guard let metric = limits.first(where: { $0.0.reached($0.1, spend: spend) })?.0 else { return nil }
-                switch metric {
-                case .total: return String(localized: "Task token limit reached")
-                case .uncached: return String(localized: "Uncached input limit reached")
-                case .cached: return String(localized: "Cache read limit reached")
-                case .output: return String(localized: "Output token limit reached")
-                }
-            }
-            catch { return String(localized: "Cannot check token usage") }
         }
         session.onUsage = { [weak self] agentID, provider, model, tokens, estimated in
             guard let self else { return }
@@ -566,6 +539,8 @@ extension TaskWorkspace {
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
         }
+        session.pendingReportCount = { [weak self] in self?.pendingReports[taskID]?.count ?? 0 }
+        session.resumeReports = { [weak self] in self?.deliverReports(to: taskID) }
         session.onStartBlocked = { [weak self, weak session] in
             guard let self, let session, !session.isRunning, !session.worksInBackground,
                   let current = try? self.store?.task(taskID), current.status == .running else { return }
@@ -847,7 +822,7 @@ extension TaskWorkspace {
         // Its subagents or workflow still at work: not the user's yet, and nothing to tell them.
         let inBackground = turn.errorMessage == nil && sessions[taskID]?.worksInBackground == true
         let review = deploymentReviews.removeValue(forKey: taskID)
-        let clean = !Task.isCancelled && !turn.stoppedAtBudget
+        let clean = !Task.isCancelled
             && turn.transcript.isFinished && turn.errorMessage == nil && flagged == nil && !turn.transcript.isRefused
             && turn.transcript.pausedAfter == nil && !turn.transcript.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && sessions[taskID]?.approval == nil && !turn.added.hasPending
@@ -1221,7 +1196,7 @@ extension TaskWorkspace {
         let session = session(for: goal)
         guard session.runState.acceptsReport(queuePaused: session.queuePaused),
               !session.isRunning, !session.isMakingOwnCopy, !session.willSendQueued else { return }
-        guard session.delegationRefusal() == nil, !session.taskLimitReached() else {
+        guard session.delegationRefusal() == nil else {
             pendingReports[goalID] = nil
             if goal.status == .running { setStatus(.waiting, of: goal, inTracker: false) }
             return

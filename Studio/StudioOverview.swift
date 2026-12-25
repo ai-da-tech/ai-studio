@@ -37,7 +37,7 @@ struct StudioOverview: View {
                             }
                             if task.status == .waiting || task.status == .running { return true }
                             guard let session = workspace.sessions[task.id] else { return false }
-                            return session.canStop || !session.queued.isEmpty
+                            return session.canStop || session.queueCount > 0
                         }
                         if matches || !tasks.isEmpty {
                             GroupBox {
@@ -109,12 +109,10 @@ private struct AgentControls: View {
                     Text(verbatim: step.tool + " " + step.subject).lineLimit(2).textSelection(.enabled)
                 }
             }
-            if !session.queued.isEmpty {
+            if session.queueCount > 0 {
                 HStack {
-                    Label(session.queued.count.formatted(), systemImage: "clock")
-                    Button(session.queuePaused ? "Resume queue" : "Pause queue") { session.queuePaused.toggle() }
-                        .disabled(session.taskLimitReached())
-                    if let reason = session.taskLimitReason() { Text(verbatim: reason).foregroundStyle(.secondary) }
+                    Label(session.queueCount.formatted(), systemImage: "clock")
+                    Button(session.queuePaused ? "Resume queue" : "Pause queue") { session.toggleQueuePause() }
                 }
             }
         }
