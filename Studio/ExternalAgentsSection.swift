@@ -76,6 +76,9 @@ private struct CLIAgentCard: View {
     @State private var signsOut = false
     /// The sign-in running in a terminal inside AI Studio.
     @State private var signInTerminal: TerminalSession?
+    /// Kiro logs in inside its sandbox: the sandboxes it could be signed in to, when there are several to choose from.
+    @State private var kiroChoices: [String] = []
+    @State private var choosesKiroSandbox = false
     /// Cards fold away; the one that needs a sign-in opens by itself.
     @State private var expanded = false
     @State private var showsBalance = false
@@ -135,7 +138,9 @@ private struct CLIAgentCard: View {
             if loggedIn == false || macCheck == "needs" { expanded = true }
         }
         .sheet(item: $signInTerminal) { session in
-            SignInTerminalSheet(session: session, service: agent.service ?? "") { found in
+            SignInTerminalSheet(session: session, service: agent.service ?? "",
+                                title: agent == .kiro ? "Sign In with Kiro" : nil,
+                                message: agent == .kiro ? "kiro-cli login runs inside the sandbox and opens the browser: sign in there. Kiro keeps the login in that sandbox." : nil) { found in
                 // The Claude token, read off the screen as it is printed: kept by sbx, no pasting.
                 Task {
                     do {
@@ -148,6 +153,11 @@ private struct CLIAgentCard: View {
                 }
             } close: {
                 Task { await signInClosed() }
+            }
+        }
+        .confirmationDialog("Sign in to which sandbox?", isPresented: $choosesKiroSandbox) {
+            ForEach(kiroChoices, id: \.self) { name in
+                Button(name) { startKiroLogin(in: name) }
             }
         }
         .confirmationDialog("Sign \(agent.name) out of sandboxes?", isPresented: $signsOut) {
@@ -169,7 +179,7 @@ private struct CLIAgentCard: View {
     private var sandboxCaption: LocalizedStringKey {
         switch agent {
         case .opencode: "It uses the provider keys sbx keeps — Anthropic, OpenAI, OpenRouter… — set on Claude Code’s or Codex’s card."
-        case .kiro: "It logs in inside its sandbox: open a terminal in it (Sandboxes) and run kiro-cli login."
+        case .kiro: "It logs in inside its sandbox: Sign In runs kiro-cli login there, in the project’s Kiro sandbox, or in one of its own when there is none."
         default: "sbx keeps the login and hands it to the sandbox’s requests; it never enters the sandbox."
         }
     }
@@ -178,6 +188,9 @@ private struct CLIAgentCard: View {
         AgentPlaceRow(symbol: "shippingbox", title: "Docker Sandbox", caption: sandboxCaption) {
             AgentStatusView(status: sandboxStatus)
         } actions: {
+            if agent == .kiro {
+                Button("Sign In") { Task { await startKiroLoginFlow() } }.buttonStyle(.glassProminent).disabled(working)
+            }
             if agent.service != nil, !usesKey {
                 if loggedIn == false {
                     Button("Sign In") { signInAction() }.buttonStyle(.glassProminent).disabled(working)
@@ -272,6 +285,34 @@ private struct CLIAgentCard: View {
             let launch = try DockerSandboxes.launch(["exec", "-it", DockerSandboxes.claudeLoginSandbox, "claude", "setup-token"])
             signInTerminal = TerminalSession(name: "claude setup-token", launch: launch)
             awaitsToken = true
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    /// Finds the sandboxes Kiro lives in (making one when there is none) and signs in to the one, or the chosen one.
+    private func startKiroLoginFlow() async {
+        working = true
+        defer { working = false }
+        do {
+            let names = try await DockerSandboxes.sandboxesForLogin(kit: agent.kit)
+            failure = nil
+            if names.count == 1 {
+                startKiroLogin(in: names[0])
+            } else {
+                kiroChoices = names
+                choosesKiroSandbox = true
+            }
+        } catch {
+            failure = error.localizedDescription
+        }
+    }
+
+    private func startKiroLogin(in sandbox: String) {
+        do {
+            let launch = try DockerSandboxes.launch(["exec", "-it", sandbox, "kiro-cli", "login"])
+            signInTerminal = TerminalSession(name: "kiro-cli login", launch: launch)
             failure = nil
         } catch {
             failure = error.localizedDescription
@@ -388,6 +429,8 @@ private struct AgentMacRow: View {
     @State private var methods: [AgentAuthMethod] = []
     @State private var session: ExternalAgentSession?
     @State private var codex: CodexAppServerSession?
+    /// A login that runs in a terminal inside AI Studio.
+    @State private var loginTerminal: TerminalSession?
     @AppStorage private var stored: String
 
     static func checkKey(_ id: String) -> String { "agentMacCheck.\(id)" }
@@ -441,6 +484,11 @@ private struct AgentMacRow: View {
                               key: $key, save: save, cancel: { showsKey = false; key = "" })
             }
             AgentFailureLine(text: failure)
+        }
+        .sheet(item: $loginTerminal) { terminal in
+            SignInTerminalSheet(session: terminal, service: "", title: "Sign In with \(agent.name)",
+                                message: "The agent’s own login runs here and opens the browser: sign in there. The sheet closes when it is done.",
+                                tokenFound: { _ in }, close: { closeLogin() })
         }
         .onDisappear {
             if let session { Task { await session.close() } }
@@ -543,11 +591,11 @@ private struct AgentMacRow: View {
         }
         if method.type == "terminal" {
             if method.id == "kiro-login" {
-                openLoginScript(agentID: agent.id, line: AgentConfiguration.launch("kiro-cli", agent: "kiro", arguments: method.args))
+                openLogin(line: AgentConfiguration.launch("kiro-cli", agent: "kiro", arguments: method.args))
                 return
             }
             guard let command = agent.command(platform: AgentCatalog.platform(uname: "Darwin \(Self.machine)") ?? "") else { return }
-            openLoginScript(agentID: agent.id, line: AgentConfiguration.launch(command, agent: agent.id, arguments: method.args))
+            openLogin(line: AgentConfiguration.launch(command, agent: agent.id, arguments: method.args))
             return
         }
         guard let session else {
@@ -563,10 +611,22 @@ private struct AgentMacRow: View {
         }
     }
 
+    /// A login that runs in a terminal inside AI Studio: the agent's command, through the login shell.
+    private func openLogin(line: String) {
+        loginTerminal = TerminalSession(name: "\(agent.name) login",
+                                        launch: ProcessLaunch(executable: "/bin/zsh", arguments: ["-l", "-c", line], environment: [:]))
+    }
+
+    private func closeLogin() {
+        loginTerminal?.close()
+        loginTerminal = nil
+        Task { await check() }
+    }
+
     private func logInCodex(_ method: AgentAuthMethod) async {
         do {
             let program = try await ExternalAgents.shared.codexProgram(on: LocalHost(), in: NSHomeDirectory())
-            openLoginScript(agentID: agent.id, line: AgentConfiguration.launch(program, agent: agent.id, arguments: method.args))
+            openLogin(line: AgentConfiguration.launch(program, agent: agent.id, arguments: method.args))
         } catch {
             failure = error.localizedDescription
         }
@@ -579,14 +639,6 @@ private struct AgentMacRow: View {
         "x86_64"
         #endif
     }
-}
-
-/// A login that runs in Terminal: a script with the agent's command, opened.
-private func openLoginScript(agentID: String, line: String) {
-    let script = FileManager.default.temporaryDirectory.appending(path: "ai-studio-login-\(agentID).command")
-    try? "#!/bin/zsh -l\n\(line)\n".write(to: script, atomically: true, encoding: .utf8)
-    try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-    NSWorkspace.shared.open(script)
 }
 
 /// The ACP Registry's agents, to add.
@@ -666,6 +718,8 @@ private struct ExternalAgentCatalog: View {
 private struct SignInTerminalSheet: View {
     let session: TerminalSession
     let service: String
+    var title: LocalizedStringKey?
+    var message: LocalizedStringKey?
     /// A Claude token seen on the screen.
     let tokenFound: (String) -> Void
     let close: () -> Void
@@ -674,10 +728,14 @@ private struct SignInTerminalSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(service == "anthropic" ? "Sign In with Claude" : "Sign In with ChatGPT").font(.headline)
-                Text(service == "anthropic"
+                if let title {
+                    Text(title).font(.headline)
+                } else {
+                    Text(service == "anthropic" ? "Sign In with Claude" : "Sign In with ChatGPT").font(.headline)
+                }
+                Text(message ?? (service == "anthropic"
                      ? "Claude Code runs in a sandbox and opens the browser: sign in there, and if it asks, paste the code back here. The token it prints is kept by sbx and never enters a sandbox."
-                     : "sbx opens the browser: sign in there. The login is kept by sbx and handed to sandboxes' requests by its proxy.")
+                     : "sbx opens the browser: sign in there. The login is kept by sbx and handed to sandboxes' requests by its proxy."))
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

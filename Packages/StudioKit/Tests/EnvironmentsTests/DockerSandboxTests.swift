@@ -198,3 +198,10 @@ func everythingOfAIStudiosStops() async throws {
     #expect(!IsolatedPlaces.mayStopDaemon(Data(#"[{"name":"personal","status":"running"}]"#.utf8)))
     #expect(!IsolatedPlaces.mayStopDaemon(Data("unknown".utf8)))
 }
+
+@Test func agentSandboxesOfAKit() {
+    let list = Data(#"[{"name": "ai-studio-a-1-kiro"}, {"name": "ai-studio-a-1"}, {"name": "ai-studio-b-2-kiro"}, {"name": "ai-studio-claude-login"}, {"name": "other-kiro"}]"#.utf8)
+    #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: list) == ["ai-studio-a-1-kiro", "ai-studio-b-2-kiro"])
+    #expect(DockerSandboxes.agentSandboxes(kit: "kiro", inList: Data("[]".utf8)).isEmpty)
+    #expect(DockerSandboxes.loginSandbox(kit: "kiro") == "ai-studio-kiro-login")
+}

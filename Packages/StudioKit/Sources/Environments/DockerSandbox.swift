@@ -199,6 +199,29 @@ public enum DockerSandboxes {
         _ = try? await run(["rm", "--force", claudeLoginSandbox], timeout: .seconds(120))
     }
 
+    /// Where an agent that logs in inside its sandbox (Kiro) signs in: the project sandboxes of its kit already made,
+    /// or a sandbox of its own, `ai-studio-<kit>-login`, made when there is none.
+    public static func loginSandbox(kit: String) -> String { "ai-studio-\(kit)-login" }
+
+    /// The names of the agent sandboxes of `kit` in `sbx ls --json` output (`ai-studio-<project>-<kit>`), by name.
+    package static func agentSandboxes(kit: String, inList data: Data) -> [String] {
+        guard let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
+        return list.compactMap { entry in ["name", "Name", "sandbox", "id"].lazy.compactMap { entry[$0] as? String }.first }
+            .filter { $0.hasPrefix("ai-studio-") && $0.hasSuffix("-\(kit)") && $0 != claudeLoginSandbox }
+            .sorted()
+    }
+
+    /// The sandboxes `kit`'s agent can be signed in to, made first when there are none.
+    public static func sandboxesForLogin(kit: String) async throws -> [String] {
+        try await ensureDaemon()
+        let list = try await json(["ls", "--json"], timeout: .seconds(20))
+        let found = agentSandboxes(kit: kit, inList: list)
+        if !found.isEmpty { return found }
+        let name = loginSandbox(kit: kit)
+        try await checked(["create", "--name", name, "--no-progress", kit], timeout: .seconds(900))
+        return [name]
+    }
+
     /// `sbx` with `arguments`, for a terminal inside AI Studio.
     public static func launch(_ arguments: [String]) throws -> ProcessLaunch {
         guard let executable else { throw Failure(output: String(localized: "Docker Sandboxes (sbx) isn’t installed on this Mac.")) }
