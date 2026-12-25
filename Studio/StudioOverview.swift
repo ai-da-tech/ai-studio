@@ -131,7 +131,19 @@ struct AgentActivityLabel: View {
         case .pausing: Label("Pausing after this step", systemImage: "pause.circle")
         case .preparingCopy: Label("Preparing working copy", systemImage: "folder")
         case .starting: Label("Starting agent", systemImage: "hourglass")
-        case .running: Label("Working", systemImage: "play.circle")
+        case .running:
+            TimelineView(.periodic(from: .now, by: 10)) { _ in
+                if session.repetitiveTools {
+                    Label("Repeated tool activity. Check whether the task is progressing.", systemImage: "repeat")
+                        .foregroundStyle(.orange)
+                } else if session.awaitingProgress {
+                    Label("No updates for two minutes", systemImage: "clock.badge.exclamationmark")
+                        .foregroundStyle(.orange)
+                        .help("A long command may still be running. Check the last step before stopping.")
+                } else {
+                    Label("Working", systemImage: "play.circle")
+                }
+            }
         case .background: Label("Working in background", systemImage: "gearshape.2")
         case .queuePaused: Label("Queue paused", systemImage: "pause.circle")
         case .idle: EmptyView()

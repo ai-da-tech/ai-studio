@@ -33,12 +33,24 @@ final class ProjectRuns {
     let terminals = TerminalList()
 
     private let projectKey: String
+    private(set) var history = RunHistory() {
+        didSet {
+            if let data = try? JSONEncoder().encode(history) {
+                UserDefaults.standard.set(data, forKey: "RunHistory." + projectKey)
+            }
+        }
+    }
     private var host: any ProjectHost = LocalHost()
     private var terminalHost: any ProjectHost = LocalHost()
     private var terminalFolder: String?
 
     init(projectID: UUID) {
         projectKey = projectID.uuidString
+        if let data = UserDefaults.standard.data(forKey: "RunHistory." + projectID.uuidString),
+           var old = try? JSONDecoder().decode(RunHistory.self, from: data) {
+            old.recover()
+            history = old
+        }
         chosenID = UserDefaults.standard.string(forKey: "ChosenRun.\(projectKey)")
     }
 
@@ -175,6 +187,9 @@ final class ProjectRuns {
             sessions.append(new)
             return new
         }()
+        session.finishHistory?(.stopped)
+        let run = history.begin(configuration: configuration.id, title: configuration.title)
+        session.finishHistory = { [weak self] result in self?.history.finish(run, result: result) }
         if reveal {
             chosenID = configuration.id
             shownSessionID = session.id
@@ -308,6 +323,7 @@ final class ProjectRuns {
 
     func close(_ session: RunSession) {
         session.stop()
+        session.finishHistory?(.stopped)
         sessions.removeAll { $0.id == session.id }
         if shownSessionID == session.id { shownSessionID = sessions.last?.id }
         if sessions.isEmpty { showsPanel = false }
@@ -332,7 +348,18 @@ final class RunSession: Identifiable {
     private(set) var output = ""
     /// Counts the times the output was cleared or cut from the front, so a view showing it starts over.
     private(set) var resets = 0
-    private(set) var state = State.running
+    var finishHistory: ((RunHistory.Result) -> Void)?
+    private(set) var state = State.running {
+        didSet {
+            switch state {
+            case .running: return
+            case .failed: finishHistory?(.failed)
+            case .stopped: finishHistory?(.stopped)
+            case .exited(let code): finishHistory?(.exited(code))
+            }
+            finishHistory = nil
+        }
+    }
     /// Its ports on localhost serve: the container's program is up, not only started.
     private(set) var ready = false
     private var watching: Task<Void, Never>?

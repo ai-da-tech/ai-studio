@@ -173,14 +173,7 @@ final class TaskWorkspace {
         }
     }
     @ObservationIgnored var historyReaders: [ProjectTask.ID: Int] = [:]
-    /// Reports for `@lead` that wait while it is busy, by goal.
-    var pendingReports: [ProjectTask.ID: [TaskReport]] = [:]
     @ObservationIgnored var deploymentReviews: [UUID: (turn: UUID, child: UUID, verification: String)] = [:]
-    /// How many reports each goal has sent `@lead`, to stop a loop that never ends.
-    var reportCounts: [ProjectTask.ID: Int] = [:]
-    /// Reports per goal before `@lead` stops and asks the user to look.
-    static let reportLimit = 20
-
     /// Bumped when spend is recorded, so what shows it reads it again.
     var spendVersion = 0
     /// Whether the project builds for Apple's platforms and Android, looked up once (see `platforms()`).

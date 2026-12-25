@@ -6,6 +6,14 @@ import UniformTypeIdentifiers
 @testable import AgentKit
 
 @Suite struct MessageAttachmentsTests {
+    @Test func duplicateAttachmentsAreIncludedOnce() throws {
+        let (folder, text, _) = try Self.files()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(MessageAttachments.prompt("Read", files: [text, text]) == MessageAttachments.prompt("Read", files: [text]))
+        #expect(MessageAttachments.message("Read", files: [text, text], sees: false)
+                == MessageAttachments.message("Read", files: [text], sees: false))
+    }
+
     /// A folder with a text file and a 3000×1000 picture.
     static func files() throws -> (folder: URL, text: URL, picture: URL) {
         let folder = FileManager.default.temporaryDirectory.appending(path: "MessageAttachments-\(UUID().uuidString)")

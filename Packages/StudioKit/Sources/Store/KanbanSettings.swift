@@ -49,8 +49,8 @@ public enum KanbanSettings {
         return selected
     }
 
-    /// Traverse expanded branches in display order without recursion or a depth limit.
-    public static func rows(_ roots: [ProjectTask], expanded: Set<UUID>, children: (UUID) -> [ProjectTask])
+    /// Traverse expanded branches in display order. A nil selection expands the whole tree.
+    public static func rows(_ roots: [ProjectTask], expanded: Set<UUID>?, children: (UUID) -> [ProjectTask])
         -> [(task: ProjectTask, depth: Int)] {
         var seen = Set<UUID>()
         var result: [(task: ProjectTask, depth: Int)] = []
@@ -58,7 +58,7 @@ public enum KanbanSettings {
         while let (task, depth) = stack.popLast() {
             guard seen.insert(task.id).inserted else { continue }
             result.append((task, depth))
-            if expanded.contains(task.id) {
+            if expanded?.contains(task.id) != false {
                 stack.append(contentsOf: children(task.id).reversed().map { ($0, depth + 1) })
             }
         }

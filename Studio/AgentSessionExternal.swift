@@ -99,6 +99,7 @@ extension AgentSession {
     /// A turn of an external agent over ACP: started on the project's host the first time, it keeps its
     /// session; its messages and tool calls fill the transcript, its requests to act come to the approval bar.
     func askExternal(_ question: String, files: [URL] = [], start: @escaping @MainActor () async throws -> any CodingAgentSession) {
+        suppressUnprompted = false
         let turn = Turn(agentID: self.agent.id, question: question, files: files)
         let question = MessageAttachments.prompt(question, files: files.map(TaskAttachments.forAgent))
         turns.append(turn)
@@ -140,7 +141,17 @@ extension AgentSession {
                 // Before the program starts: it lists the bridged tools, `use_skill` among them, as it does.
                 let skillsNote = externalAsked ? nil : await engineSkills()
                 try Task.checkCancellation()
-                let session = try await start()
+                let session: any CodingAgentSession
+                do {
+                    session = try await start()
+                } catch where TurnRecovery.retryStartup(error) {
+                    try Task.checkCancellation()
+                    closeExternal()
+                    record(.text(String(localized: "Connection lost. Retrying before sending the request.") + "\n"), in: index)
+                    try await Task.sleep(for: .seconds(1))
+                    try Task.checkCancellation()
+                    session = try await start()
+                }
                 if Task.isCancelled {
                     if external !== session { await session.close() }
                     throw CancellationError()
@@ -187,11 +198,13 @@ extension AgentSession {
             } catch {
                 guard turns.last?.id == turn.id else { return }
                 turns[index].errorMessage = error.localizedDescription
-                pendingHandOff = nil
+                holdAutomaticTurns()
                 // A kept Claude Code session that is gone: the next turn starts a new one with the briefing.
                 if error.localizedDescription.localizedCaseInsensitiveContains("no conversation found") { keptSession = nil }
                 closeExternal()
             }
+            guard turns.last?.id == turn.id else { return }
+            await captureResult(turn.id)
             guard turns.last?.id == turn.id else { return }
             isRunning = false
             onTurnFinished(turns[index])
@@ -221,6 +234,7 @@ extension AgentSession {
         defer { meterCounted.ended = true; meter?.cancel() }
         for await update in updates {
             guard !Task.isCancelled, turns.indices.contains(index), turns[index].id == turnID else { return }
+            lastActivity = .now
             switch update {
             case .message(let text):
                 record(.text(text), in: index)
@@ -281,9 +295,32 @@ extension AgentSession {
                     meterCounted.estimate = TokenUsage(input: 0, output: 0)
                 }
                 lastExternalFinish = reason
+                if TurnRecovery.interrupted(reason) {
+                    interruptExternal(index, reason: reason)
+                }
                 if reason == "refusal" { record(.refused, in: index) }
                 record(.finished([]), in: index)
             }
+        }
+        guard !meterCounted.ended, !Task.isCancelled, turns.indices.contains(index), turns[index].id == turnID else { return }
+        lastExternalFinish = "ended"
+        interruptExternal(index, reason: "ended")
+        record(.finished([]), in: index)
+    }
+
+    private func interruptExternal(_ index: Int, reason: String) {
+        guard index == turns.indices.last else { return }
+        holdAutomaticTurns()
+        switch reason {
+        case "ended":
+            turns[index].errorMessage = String(localized: "Connection closed before the answer finished. Check completed steps before continuing.")
+            closeExternal()
+        case "cancelled":
+            turns[index].errorMessage = String(localized: "The agent cancelled this turn.")
+        case "max_tokens", "max_turn_requests":
+            turns[index].errorMessage = String(localized: "The provider stopped this turn at its limit.")
+        default:
+            turns[index].errorMessage = String(localized: "The agent reported an error. Check the last response before continuing.")
         }
     }
 
@@ -703,6 +740,7 @@ extension AgentSession {
     /// Stops the agent's run; what it said so far stays. An external agent that hasn't ended its turn a few seconds
     /// after being asked to is closed, so the next question starts it again instead of waiting behind it.
     func stop() {
+        suppressUnprompted = true
         if let claude = external as? ClaudeCodeSession {
             // Claude Code's interrupt ends the turn and its foreground command, but a command it started in the
             // background lives as long as the process: Stop closes it all. The next message resumes the conversation.
@@ -727,6 +765,7 @@ extension AgentSession {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard self.external === acp, !self.isRunning || self.turns.last?.unprompted == true else { return }
                 if await acp.canContinue, let id = await acp.sessionID {
+                    guard self.external === acp, !self.isRunning || self.turns.last?.unprompted == true else { return }
                     let options = self.agentOptions
                     self.acpResume = id
                     self.closeExternal()

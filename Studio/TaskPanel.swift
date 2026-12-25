@@ -10,6 +10,7 @@ struct TaskPanel: View {
     let workspace: TaskWorkspace
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var ratesAnswers = false
+    @State private var journalOpen = false
     @State private var snapshot: Result<Snapshot, Error>?
 
     private struct Snapshot: Sendable {
@@ -75,7 +76,15 @@ struct TaskPanel: View {
                     TaskExecutionControls(id: task.id, workspace: workspace)
                         .id(task.id)
                 }
+                Button("Open code with task and terminal", systemImage: "rectangle.split.3x1") {
+                    NotificationCenter.default.post(name: ProjectView.openTaskWorkspace, object: task.id)
+                }.buttonStyle(.link)
+                ParallelTaskNotice(workspace: workspace, task: task)
+                SubtaskProgress(workspace: workspace, root: task.id)
                 TaskReviews(workspace: workspace, task: task)
+                Button("Task journal", systemImage: "clock.arrow.circlepath") { journalOpen = true }
+                    .buttonStyle(.link)
+                    .sheet(isPresented: $journalOpen) { TaskJournalView(workspace: workspace, task: task) }
                 Text("Who took part").font(.subheadline.weight(.semibold))
                 if parts.isEmpty {
                     Text("No agent has worked on it yet.")
@@ -250,6 +259,42 @@ private struct TaskReplay: View {
                         }
                     }.font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+    }
+}
+
+private struct SubtaskProgress: View {
+    let workspace: TaskWorkspace
+    let root: UUID
+    @State private var expanded = false
+
+    private var rows: [(task: ProjectTask, depth: Int)] {
+        KanbanSettings.rows(workspace.subtasks(of: root), expanded: nil, children: workspace.subtasks)
+    }
+
+    var body: some View {
+        let items = rows
+        if !items.isEmpty {
+            let done = items.count { $0.task.status == .done }
+            DisclosureGroup(isExpanded: $expanded) {
+                if expanded {
+                    ForEach(items, id: \.task.id) { row in
+                        VStack(alignment: .leading) {
+                            Text(verbatim: row.task.title).lineLimit(2)
+                            HStack {
+                                Text(row.task.status.title)
+                                if let agent = row.task.assignee { Text(verbatim: "@" + agent) }
+                            }.font(.caption).foregroundStyle(.secondary)
+                        }
+                        .padding(.leading, CGFloat(min(row.depth, 6)) * 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            } label: {
+                ProgressView(value: Double(done), total: Double(items.count)) {
+                    Text("Subtask progress")
+                } currentValueLabel: { Text(verbatim: "\(done) / \(items.count)") }
             }
         }
     }

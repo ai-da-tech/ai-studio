@@ -203,3 +203,12 @@ private func marked(_ snippet: String) -> (text: String, matches: [String]) {
     #expect(try database.history.search("walrus").map(\.id) == [taskID])
     #expect(try database.history.search("old").count == 2)
 }
+
+@Test func verificationSummaryDoesNotStoreCommandArguments() {
+    var journal = TaskJournal(id: UUID(), taskID: UUID(), agent: "dev")
+    journal.steps.append(.init(tool: "shell", succeeded: false, files: [], subject: "swift test --filter PrivateCase"))
+    journal.steps.append(.init(tool: "shell", succeeded: true, files: [], subject: "echo swift test"))
+    #expect(journal.steps.compactMap(\.check) == ["swift test"])
+    #expect(journal.summary.contains("Failed or denied calls: swift test"))
+    #expect(!journal.summary.contains("PrivateCase"))
+}

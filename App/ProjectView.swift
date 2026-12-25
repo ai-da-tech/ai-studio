@@ -22,6 +22,7 @@ struct ProjectView: View {
     let projects: ProjectList
     let workspace: TaskWorkspace
     /// Posted with a task's id when it is clicked in the sidebar, chosen already or not.
+    static let openTaskWorkspace = Notification.Name("StudioOpenTaskWorkspace")
     static let showTaskNotification = Notification.Name("StudioShowTask")
     /// The project's row in the sidebar was clicked: its page shows the task board, whatever it showed before (the
     /// user, 2026-12-14: "clicking a project on the left should always open the board with the tasks").
@@ -121,7 +122,7 @@ struct ProjectView: View {
     @AppStorage("ShowsProjectChat") var showsIDEChat = true
     /// Studio can opt into the selected task chat without changing the task layout.
     var showsChat: Bool {
-        get { layout == .ide ? showsIDEChat : codeLayout == .studio && studioChat && mode == .editor }
+        get { layout == .ide ? showsIDEChat : studioChat && mode == .editor }
         nonmutating set { if layout == .ide { showsIDEChat = newValue } else { studioChat = newValue } }
     }
 
@@ -327,6 +328,16 @@ struct ProjectView: View {
             mode = .agents
             if layout != .ide { activeTab = .tasks }
         }
+        #if !EDITOR_ONLY
+        .onReceive(NotificationCenter.default.publisher(for: Self.openTaskWorkspace)) { note in
+            guard let id = note.object as? UUID, taskID == id || codeTask == id, chosenTask(id) != nil else { return }
+            if layout == .modes { codeTask = id }
+            mode = .editor
+            showsChat = true
+            returnToCode()
+            workspace.runs.showTerminal()
+        }
+        #endif
         .onReceive(NotificationCenter.default.publisher(for: Self.showTaskNotification)) { note in
             guard let id = note.object as? ProjectTask.ID, chosenTask(id) != nil else { return }
             taskID = id

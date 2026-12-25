@@ -221,7 +221,8 @@ extension TaskWorkspace {
             // Its subagents and workflows too: a turn over with them still at work is a task at work.
             if session.canStop { session.stop() }
         }
-        pendingReports[taskID] = nil
+        sessions[taskID]?.reports = []
+        perform { try $0.saveQueuedWork(nil, for: taskID) }
     }
 
     /// The tasks a done one closed under it: their agents stop — a report of one would start the goal's lead again —
@@ -323,7 +324,6 @@ extension TaskWorkspace {
         }
         for item in removed {
             let id = item.id
-            pendingReports[id] = nil
             statusChanges[id] = nil
             automationTurns.remove(id)
             finishedUnseen.remove(id)
@@ -406,7 +406,7 @@ extension TaskWorkspace {
                 waiting: waiting,
                 finished: unread.contains(task.id) || (demo && waiting && shownTask != task.id),
                 news: news[task.id] ?? 0, approval: request,
-                failed: waiting && (session?.turns.last?.errorMessage != nil || failedTurns.contains(task.id))
+                failed: waiting && (session?.lastTurnFailed == true || failedTurns.contains(task.id))
             )
         }
     }
@@ -514,7 +514,27 @@ extension TaskWorkspace {
             guard let self else { throw HostFailure("Gone.") }
             return try await self.cliPlace(agent, task: task.id, note: note)
         }
-        session.checkpoint = { [weak self] in await self?.checkpoint(taskID) }
+        session.saveJournal = { [weak self] item in
+            self?.perform { try $0.saveJournal(item) }
+        }
+        session.checkpoint = { [weak self, weak session] in
+            guard let self, let session, let id = session.journal?.id else { return }
+            let trees = await self.checkpoint(taskID)
+            guard session.journal?.id == id else { return }
+            session.journal?.before = trees
+            if let item = session.journal { session.saveJournal(item) }
+        }
+        session.captureResult = { [weak self, weak session] id in
+            guard let self, let session, let item = session.journal, item.id == id,
+                  !item.before.isEmpty, !Task.isCancelled else { return }
+            let host = ProjectHosts.host(for: self.project)
+            var trees: [String: String] = [:]
+            for folder in item.before.keys {
+                guard !Task.isCancelled, session.journal?.id == id else { return }
+                trees[folder] = await Checkpoints.snapshot(folder, on: host)
+            }
+            if session.journal?.id == id { session.journal?.after = trees }
+        }
         session.taskTitle = { [weak self] in self?.task(taskID)?.title ?? "" }
         session.briefing = { [weak self] in
             guard let self, let task = self.task(taskID) else { return nil }
@@ -539,7 +559,20 @@ extension TaskWorkspace {
             guard let files = TaskAttachments.briefing(of: taskID, onThisMac: self.project.environment.kind == .local) else { return briefing }
             return briefing + "\n\n" + files
         }
-        session.pendingReportCount = { [weak self] in self?.pendingReports[taskID]?.count ?? 0 }
+        if let saved = perform({ try TaskQueue.restore(for: taskID, in: $0) }) {
+            session.queuePaused = saved.paused
+            session.queued = saved.messages
+            session.reports = saved.reports
+        }
+        session.saveQueue = { [weak self, weak session] in
+            guard let self, let session, self.sessions[taskID] === session else { return }
+            let state = TaskQueue(messages: session.queued, reports: session.reports, paused: session.queuePaused)
+            self.perform { try state.save(for: taskID, in: $0) }
+        }
+        // A restored queue can resume from Overview before the composer has ever opened.
+        session.sendQueued = { [weak self] message in
+            self?.ask(message.text, files: message.files, about: task)
+        }
         session.resumeReports = { [weak self] in self?.deliverReports(to: taskID) }
         session.onStartBlocked = { [weak self, weak session] in
             guard let self, let session, !session.isRunning, !session.worksInBackground,
@@ -555,14 +588,19 @@ extension TaskWorkspace {
         // them while its agent worked).
         session.saveInterruptedDraft = { [weak self, weak session] in
             guard let self, let session, let turn = session.turns.last, !turn.unprompted else { return }
-            let parts = [turn.question] + turn.added.map(\.text) + session.queued.map(\.text)
-            let files = turn.files + turn.added.flatMap { session.addedFiles[$0.id] ?? [] } + session.queued.flatMap(\.files)
+            let parts = [turn.question] + turn.added.map(\.text)
+            let files = turn.files + turn.added.flatMap { session.addedFiles[$0.id] ?? [] }
             let draft = TaskStore.Draft(text: parts.filter { !$0.isEmpty }.joined(separator: "\n\n"), files: files)
             self.perform { try $0.stagePrompt(turn.question, for: taskID, draft: draft) }
         }
         session.onTurnStarted = { [weak self, weak session] in
             guard let self, let session, let task = self.task(taskID) else { return }
             session.addedFiles.removeAll()
+            if let turn = session.turns.last {
+                let item = TaskJournal(id: turn.id, taskID: taskID, agent: turn.agentID, started: turn.asked)
+                session.journal = item
+                session.saveJournal(item)
+            }
             session.saveInterruptedDraft()
             guard task.status != .running else { return }
             // A turn the program took by itself — its background work came back — doesn't take up a task put aside:
@@ -644,7 +682,7 @@ extension TaskWorkspace {
 
     /// Hands the task with its history to `agent` and sets it to work, with the note as its first instruction;
     func handOff(_ task: ProjectTask, to agent: AgentProfile, note: String, byAgent: Bool = false, automation: Bool = false) {
-        if isLead(agent.id) { resetReports(of: task) }
+        if isLead(agent.id) { session(for: task).reportHistory = TaskRepetition() }
         let session = session(for: task)
         // The automation question already contains the complete instructions. Avoid a clipped copy in the briefing.
         guard perform({ try $0.handOff(task.id, to: agent.id, note: automation ? "" : note) }) != nil else { return }
@@ -752,17 +790,18 @@ extension TaskWorkspace {
     }
 
     /// Writes each repository's working copy as a git tree before an agent's turn, kept on the task to bring back.
-    func checkpoint(_ taskID: ProjectTask.ID) async {
+    func checkpoint(_ taskID: ProjectTask.ID) async -> [String: String] {
         let host = ProjectHosts.host(for: project)
         var trees: [String: String] = [:]
         for folder in folders(for: taskID) {
             if let tree = await Checkpoints.snapshot(folder, on: host) { trees[folder] = tree }
         }
-        guard !trees.isEmpty else { return }
+        guard !trees.isEmpty else { return [:] }
         // A turn that changed nothing leaves the same trees: the checkpoint before it already keeps them.
         let last = (entries[taskID] ?? perform({ try $0.entries(of: taskID) }) ?? []).last { if case .checkpoint = $0.kind { true } else { false } }
-        if case .checkpoint(let kept)? = last?.kind, kept == trees { return }
+        if case .checkpoint(let kept)? = last?.kind, kept == trees { return trees }
         perform { try $0.append(TaskEntry(taskID: taskID, kind: .checkpoint(trees: trees))) }
+        return trees
     }
 
     /// What the task has changed since its first checkpoint, per repository, as a patch; nil when it has none.
@@ -828,6 +867,11 @@ extension TaskWorkspace {
             && sessions[taskID]?.approval == nil && !turn.added.hasPending
             && !turn.transcript.steps.contains { [.running, .denied, .stopped].contains($0.state) }
             && AutomationTurn.trouble(in: turn.transcript.steps) == nil
+        if let session = sessions[taskID], var item = session.journal, item.id == turn.id {
+            item.outcome = clean ? .answered : .interrupted
+            session.journal = item
+            session.saveJournal(item)
+        }
         if !inBackground, let task = self.task(taskID), case .automation = task.source {
             Notifier.post(title: task.title, body: turn.errorMessage ?? flagged ?? turn.transcript.text, needsYou: turn.errorMessage != nil || flagged != nil, task: taskID)
         } else if review == nil, !inBackground, let task = self.task(taskID), task.parentID == nil, Notifier.aboutAgents, !Notifier.isInView(taskID, shown: shownTask),
@@ -841,7 +885,7 @@ extension TaskWorkspace {
         let steps = turn.transcript.steps.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         var cost = TurnCost(engine: turn.engine ?? "", inputTokens: turn.usage.input, outputTokens: turn.usage.output, cachedTokens: turn.usage.cached)
         if turn.inputEstimate.total > 0 { cost.inputEstimate = try? JSONEncoder().encode(turn.inputEstimate) }
-        let entry = TaskEntry(taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question),
+        let entry = TaskEntry(id: turn.id, taskID: taskID, kind: .turn(agentID: turn.agentID, prompt: turn.added.kept(with: turn.question),
                                                         answer: turn.transcript.text, steps: steps, error: turn.errorMessage, cost: cost))
         let saved = perform { try $0.append(entry) } != nil
         if saved, clean, !inBackground, !turn.unprompted,
@@ -877,7 +921,7 @@ extension TaskWorkspace {
             }
         }
         if !goesOn, clean, saved, let review, review.turn == turn.id, isLead(turn.agentID),
-           pendingReports[taskID]?.isEmpty != false,
+           sessions[taskID]?.reports.isEmpty != false,
            (perform { try $0.finishAfterDeployment(taskID, deployment: review.child, lead: turn.agentID,
                                                    verification: review.verification) }) == true {
             statusChanges[taskID, default: 0] += 1
@@ -1090,7 +1134,7 @@ extension TaskWorkspace {
             let session = sessions[id]
             session?.bridgeListChanged()
             guard enabled else { continue }
-            pendingReports[id] = nil
+            session?.reports = []
             deploymentReviews[id] = nil
             deliveryCycles[id] = nil
             session?.pendingHandOff = nil
@@ -1136,7 +1180,7 @@ extension TaskWorkspace {
         guard let current = perform({ try $0.task(task.id) }) ?? nil, current.parentID == nil,
               current.status != .done, (cycle.phase == .develop || !current.status.putsAside),
               !isWorking(task.id), sessions[task.id]?.worksInBackground != true,
-              sessions[task.id]?.queued.isEmpty != false, pendingReports[task.id]?.isEmpty != false,
+              sessions[task.id]?.queued.isEmpty != false, sessions[task.id]?.reports.isEmpty != false,
               let worker = agents.first(where: { $0.id == id }) else {
             deliveryCycles[task.id] = nil
             errorMessage = String(localized: "Automatic handoff stopped. Check the task and available agents.")
@@ -1159,8 +1203,9 @@ extension TaskWorkspace {
         if let reason = session(for: task).delegationRefusal() { return reason }
         if task.status == .done { return "Already completed. Do not restart a closed task." }
         let worker = session(for: task)
-        guard worker.handOffsInARow < TaskExecution.maxTransfers else { return "Transfer limit reached. Report unresolved findings to the user." }
-        if task.assignee != nil { worker.handOffsInARow += 1 }
+        let key = TaskRepetition.transfer(to: agentID, note: note)
+        guard !worker.transfers.repeats(key) else { return "Repeated assignment. Provide new instructions or report the blocker." }
+        worker.transfers.record(key)
         handOff(task, to: agent, note: note, byAgent: true)
         return nil
     }
@@ -1168,48 +1213,47 @@ extension TaskWorkspace {
     /// Sends `@lead` a report on one of its goal's tasks — now if it is free, after its turn if not.
     func report(_ report: TaskReport, to goal: ProjectTask) {
         guard !UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goal.id)) else { return }
-        var queue = pendingReports[goal.id] ?? []
-        guard report.enqueue(in: &queue) else {
-            pendingReports[goal.id] = queue
+        let worker = session(for: goal)
+        var queue = worker.reports
+        let added = report.enqueue(in: &queue)
+        worker.reports = queue
+        let key = report.child.uuidString + report.agent + "\n" + report.text
+        if added && worker.reportHistory.repeats(key) {
+            worker.holdAutomaticTurns()
+            perform { try $0.append(TaskEntry(taskID: goal.id, kind: .handOff(from: leadID ?? "lead", to: "you",
+                note: String(localized: "Repeated subtask reports. Review the results before resuming the queue.")))) }
+            if !worker.isRunning { setStatus(.waiting, of: goal) }
             return
         }
-        let count = (reportCounts[goal.id] ?? 0) + 1
-        reportCounts[goal.id] = count
-        guard count <= Self.reportLimit else {
-            if count == Self.reportLimit + 1 {
-                perform { try $0.append(TaskEntry(taskID: goal.id, kind: .handOff(from: leadID ?? "lead", to: "you", note: String(localized: "@\(leadID ?? "lead") stopped after \(Self.reportLimit) reports; look at the goal and give it back to it to go on.")))) }
-                setStatus(.waiting, of: goal)
-            }
-            return
-        }
-        pendingReports[goal.id] = queue
+        if added { worker.reportHistory.record(key) }
         deliverReports(to: goal.id)
     }
 
     func deliverReports(to goalID: ProjectTask.ID) {
-        guard var queue = pendingReports[goalID], !queue.isEmpty, let goal = perform({ try $0.task(goalID) }) ?? nil else { return }
+        guard var queue = sessions[goalID]?.reports, !queue.isEmpty, let goal = perform({ try $0.task(goalID) }) ?? nil else { return }
         // A late report must not restart a goal the user paused or closed.
         guard goal.status != .done, !goal.status.putsAside else {
-            pendingReports[goalID] = nil
+            sessions[goalID]?.reports = []
             return
         }
         let session = session(for: goal)
         guard session.runState.acceptsReport(queuePaused: session.queuePaused),
               !session.isRunning, !session.isMakingOwnCopy, !session.willSendQueued else { return }
         guard session.delegationRefusal() == nil else {
-            pendingReports[goalID] = nil
+            sessions[goalID]?.reports = []
             if goal.status == .running { setStatus(.waiting, of: goal, inTracker: false) }
             return
         }
         guard let children = try? store?.subtasks(of: goalID) else { return }
-        queue.removeAll { report in !children.contains(where: report.isCurrent) }
+        let current = Dictionary(uniqueKeysWithValues: children.map { ($0.id, $0) })
+        queue.removeAll { report in current[report.child].map(report.isCurrent) != true }
         var messages = queue.map(\.text)
         guard let next = ContextBudget.takeReports(from: &messages) else {
-            pendingReports[goalID] = nil
+            sessions[goalID]?.reports = []
             return
         }
         queue.removeFirst(queue.count - messages.count)
-        pendingReports[goalID] = queue
+        session.reports = queue
         if let lead = agents.first(where: { isLead($0.id) }) { session.agent = lead }
         ask(next, about: goal)
     }
@@ -1257,7 +1301,6 @@ extension TaskWorkspace {
                         for gone in result.cancelledTasks {
                             // Its agent stops and its in-memory state goes, as for a task deleted by hand.
                             let id = gone.id
-                            pendingReports[id] = nil
                             statusChanges[id] = nil
                             automationTurns.remove(id)
                             finishedUnseen.remove(id)
@@ -1307,11 +1350,6 @@ extension TaskWorkspace {
             if let known = try store.tasks(from: source.id, in: project.id)[item.reference] { return known }
             return try store.sync([item], from: source, in: project.id).created.first
         } ?? nil
-    }
-
-    /// Gives `@lead` a fresh count of reports when the user hands the goal back to it.
-    func resetReports(of goal: ProjectTask) {
-        reportCounts[goal.id] = 0
     }
 
     @discardableResult

@@ -324,6 +324,22 @@ public struct TaskStore: Sendable {
         }
     }
 
+    public func queuedWork(for id: UUID) throws -> Data? {
+        try writer.read { db in
+            try Data.fetchOne(db, sql: "SELECT payload FROM taskQueue WHERE taskID = ?", arguments: [id])
+        }
+    }
+
+    public func saveQueuedWork(_ data: Data?, for id: UUID) throws {
+        try writer.write { db in
+            if let data {
+                try db.execute(sql: "INSERT OR REPLACE INTO taskQueue(taskID, payload) SELECT id, ? FROM task WHERE id = ?", arguments: [data, id])
+            } else {
+                try db.execute(sql: "DELETE FROM taskQueue WHERE taskID = ?", arguments: [id])
+            }
+        }
+    }
+
     public struct Draft: Codable, Sendable, Equatable {
         public let text: String
         public let files: [URL]

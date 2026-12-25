@@ -3,10 +3,9 @@ import Store
 
 /// Shared by the root task and its children. Missing preferences preserve existing workflows.
 public enum TaskExecution {
-    public static let maxTransfers = 3
     public static let soloNote = "Single executor. Do this task yourself. No delegation, subagents, tracking subtasks, handoffs or report polling. Keep permissions and deployment restrictions."
     public static let scopeNote = """
-    Keep the approved scope and existing API behaviour. Fix the smallest cause. Do not silently expand a single update into a transaction, new dependencies or unrelated refactoring. Ask before changing semantics. Check the original failure. Distinguish passed, skipped and unverified checks. Never claim an untested scenario passed.
+    Keep the approved scope and existing API behaviour. Fix the smallest cause. Do not silently expand a single update into a transaction, new dependencies or unrelated refactoring. Ask before changing semantics. Check the original failure. Before finishing code changes, review the diff against the request, run relevant builds and tests within your permissions, and state what remains unverified. If repeated attempts produce no new evidence, change approach or report the blocker. Distinguish passed, skipped and unverified checks. Never claim an untested scenario passed.
     """
 
     public static func soloKey(_ id: UUID) -> String { "task.solo." + id.uuidString }
@@ -41,7 +40,7 @@ public enum TaskExecution {
 }
 
 /// A pending report belongs to one child and one assignment. Keep the latest version only.
-public struct TaskReport: Sendable {
+public struct TaskReport: Codable, Equatable, Sendable {
     public let child: UUID
     public let agent: String
     public let text: String

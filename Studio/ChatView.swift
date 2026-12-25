@@ -36,6 +36,7 @@ struct ChatView<History: View>: View {
     #if DEBUG
     @State private var streamMeter: FrameMeter?
     #endif
+    @State private var editingMessage: TaskQueue.Message?
     @State private var atEnd = true
     @State private var chatID = UUID()
     @State private var scrollingByHand = false
@@ -82,11 +83,29 @@ struct ChatView<History: View>: View {
                             .id(ObjectIdentifier(session))
                         // What was written while it worked and can't be given to it before the turn ends: in the
                         // conversation at once, queued, and still to be taken back.
+                        if !session.isRunning, let turn = session.turns.last, turn.errorMessage != nil, !turn.question.isEmpty {
+                            Button("Prepare continuation", systemImage: "arrow.uturn.forward") {
+                                let prompt = String(localized: "Check what already succeeded. Continue from the last verified step without repeating completed actions.")
+                                let request = [prompt, turn.question].joined(separator: "\n\n")
+                                if !session.draft.contains(request) {
+                                    session.draft = [session.draft, request].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                                }
+                                for file in turn.files where !session.draftFiles.contains(file) { session.draftFiles.append(file) }
+                            }
+                            .buttonStyle(.link)
+                        }
                         if session.queueCount > 0 {
                             HStack {
                                 Button(session.queuePaused ? "Resume queue" : "Pause queue") {
                                     session.toggleQueuePause()
                                 }.buttonStyle(.glass)
+                            }
+                        }
+                        if !session.reports.isEmpty {
+                            DisclosureGroup("Pending subtask reports") {
+                                ForEach(session.reports, id: \.child) { report in
+                                    Text(verbatim: report.text).textSelection(.enabled).font(.callout)
+                                }
                             }
                         }
                         ForEach(session.queued) { message in
@@ -95,15 +114,22 @@ struct ChatView<History: View>: View {
                                 session.queued.removeAll { $0.id == message.id }
                             }
                             .contextMenu {
-                                Button("Move to front") {
-                                    if let index = session.queued.firstIndex(where: { $0.id == message.id }) {
-                                        let first = session.queued.remove(at: index)
-                                        session.queued.insert(first, at: 0)
+                                Button("Move to front") { TaskQueue.move(message.id, to: .first, in: &session.queued) }
+                                Button("Move up") { TaskQueue.move(message.id, to: .up, in: &session.queued) }
+                                Button("Move down") { TaskQueue.move(message.id, to: .down, in: &session.queued) }
+                                Button("Move to end") { TaskQueue.move(message.id, to: .last, in: &session.queued) }
+                                if !message.automation {
+                                    Button("Edit queued message…") {
+                                        session.queuePaused = true
+                                        editingMessage = message
                                     }
                                 }
                             }
                             .transition(.opacity.combined(with: .move(edge: .bottom)))
                         }
+                    }
+                    .sheet(item: $editingMessage) { message in
+                        QueueEdit(session: session, message: message)
                     }
                     .pageWidth(.reading, alignment: .leading)
                     .padding(.horizontal, 24)
@@ -809,7 +835,7 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
             submitAsSubtask()
             return
         }
-        if let send { session.sendQueued = { send($0.text, $0.files) } }
+        if session.sendQueued == nil, let send { session.sendQueued = { send($0.text, $0.files) } }
         // While the agent works, the message goes into its turn — where the turn can't take it, it waits for its
         // end — or waits for the end when Settings says so.
         if session.isRunning {

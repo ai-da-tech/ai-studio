@@ -18,10 +18,16 @@ extension AgentSession {
             await session.onUnprompted { turnSink.yield($0) }
         }
         let following = Task { [weak self] in
-            for await event in work { self?.applyWork(event) }
+            for await event in work {
+                guard !Task.isCancelled else { return }
+                self?.applyWork(event)
+            }
         }
         let taking = Task { [weak self] in
-            for await turn in turns { self?.takeUnprompted(turn, from: session) }
+            for await turn in turns {
+                guard !Task.isCancelled else { return }
+                self?.takeUnprompted(turn, from: session)
+            }
         }
         stopListening = { [weak self] in
             workSink.finish()
@@ -41,6 +47,7 @@ extension AgentSession {
     }
 
     func applyWork(_ event: AgentWorkEvent) {
+        lastActivity = .now
         if let id = workHelpers[event.workID] { helpers.change(id) { $0.lastNewsAt = .now } }
         switch event {
         case .started(let work):
@@ -95,16 +102,17 @@ extension AgentSession {
     /// A turn the program took by itself — its subagent or workflow came back — shown as one, with what it says and
     /// does, and kept as the others are.
     func takeUnprompted(_ stream: AsyncStream<AgentUpdate>, from session: any CodingAgentSession) {
-        guard (external as AnyObject?) === (session as AnyObject) else {
+        guard !suppressUnprompted, (external as AnyObject?) === (session as AnyObject) else {
             Task { for await _ in stream {} }
             return
         }
         // After the user's turn that may still be closing — its last updates read, its end recorded — so the two
         // don't overlap: the stream keeps what comes meanwhile.
         let previous = task
+        let generation = stops
         task = Task {
             await previous?.value
-            guard !Task.isCancelled, (external as AnyObject?) === (session as AnyObject) else { return }
+            guard !Task.isCancelled, generation == stops, (external as AnyObject?) === (session as AnyObject) else { return }
             turns.append(Turn(agentID: agent.id, question: "", engine: externalEngine, unprompted: true))
             let index = turns.count - 1
             isRunning = true
@@ -140,6 +148,8 @@ extension AgentSession {
     /// waits on the agent: what the user sent shows before anything is awaited.
     func retainedAttachments(_ files: [URL]) -> [URL] {
         guard !files.isEmpty else { return [] }
+        var seen = Set<URL>()
+        let files = files.filter { seen.insert($0).inserted }
         let folder = UUID()
         guard TaskAttachments.set(files, of: folder) else { return files }
         return TaskAttachments.files(of: folder)
@@ -172,7 +182,10 @@ extension AgentSession {
                     self.turns[at].added.markTaken([message.id])
                 } else {
                     // The program wouldn't take it: it waits for the turn's end like any other, in the queue.
-                    if let at { self.turns[at].added.discard(message.id) }
+                    if let at {
+                        self.turns[at].added.discard(message.id)
+                        if self.isRunning && at == self.turns.indices.last { self.saveInterruptedDraft() }
+                    }
                     if self.stops != stopsBefore { self.queuePaused = true }
                     self.queued.append(message)
                     // Not after a stop or a pause meanwhile: it waits for the user to go on.

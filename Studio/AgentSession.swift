@@ -180,9 +180,8 @@ final class AgentSession {
     var delegationRefusal: () -> String? = { nil }
     var taskInstructions: () -> String? = { nil }
     var workAlone: (() -> Void)?
-    /// Hand-offs since the last direct user request.
-    var handOffsInARow = 0
-    var handOffLimit: Int { workAlone == nil ? 6 : TaskExecution.maxTransfers }
+    var transfers = TaskRepetition()
+    var reportHistory = TaskRepetition()
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() + MacAppTools.all }
     /// Chat overrides follow the role. Explicit task choices survive a hand-off.
@@ -290,6 +289,7 @@ final class AgentSession {
     @ObservationIgnored private var flushingFragments = false
     private(set) var firstQuestionAt: Date?
     private(set) var turnCount = 0
+    private(set) var lastTurnFailed = false
     private(set) var firstActiveTurn: Int?
     private(set) var addedCount = 0
     private(set) var lastUsage: TokenUsage?
@@ -312,8 +312,12 @@ final class AgentSession {
         let last = turns.last
         if firstQuestionAt != turns.first?.asked { firstQuestionAt = turns.first?.asked }
         if turnCount != turns.count { turnCount = turns.count }
-        let first = turns.firstIndex { !$0.transcript.isFinished && $0.errorMessage == nil }
-        if firstActiveTurn != first { firstActiveTurn = first }
+        let failed = last?.errorMessage != nil
+        if lastTurnFailed != failed { lastTurnFailed = failed }
+        if !updatingLiveStep {
+            let first = turns.firstIndex { !$0.transcript.isFinished && $0.errorMessage == nil }
+            if firstActiveTurn != first { firstActiveTurn = first }
+        }
         let added = last?.added.count ?? 0
         if addedCount != added { addedCount = added }
         if lastUsage != last?.usage { lastUsage = last?.usage }
@@ -322,8 +326,10 @@ final class AgentSession {
         let activity = step.map { $0.subject.isEmpty ? $0.tool : "\($0.tool) \($0.subject)" }
         if dockActivity != activity { dockActivity = activity }
 
-        updateCompletedKeys()
+        if !updatingLiveStep { updateCompletedKeys() }
     }
+
+    @ObservationIgnored private var updatingLiveStep = false
 
     private func updateCompletedKeys() {
         // A provider can fail with its final fragment still buffered. The same turn ID
@@ -340,11 +346,15 @@ final class AgentSession {
     /// The subagents the agent started and the colleagues it asked in this conversation, for the agent map.
     var helpers: [AgentHelper] = [] {
         didSet {
-            let working = worksInBackground
-            if working != oldValue.contains(where: \.keepsTaskAtWork) { onBackgroundChanged(working) }
-            for helper in helpers where helper.kind == .command {
-                let before = oldValue.first { $0.id == helper.id }
-                if before == nil || before?.kind != .command || before?.isRunning != helper.isRunning { onCommandChanged(helper) }
+            let working = helpers.contains(where: \.keepsTaskAtWork)
+            if working != worksInBackground {
+                worksInBackground = working
+                onBackgroundChanged(working)
+            }
+            var prior: [UUID: Bool] = [:]
+            for helper in oldValue where helper.kind == .command { prior[helper.id] = helper.isRunning }
+            for helper in helpers where helper.kind == .command && prior[helper.id] != helper.isRunning {
+                onCommandChanged(helper)
             }
         }
     }
@@ -352,7 +362,7 @@ final class AgentSession {
     /// task stays at work while they are (the user, 2026-12-24: a release building in the background showed the task
     /// as waiting for them). A command meant to run until stopped, such as a dev server, doesn't: it has its subtask,
     /// and the task is the user's again.
-    var worksInBackground: Bool { helpers.contains(where: \.keepsTaskAtWork) }
+    private(set) var worksInBackground = false
     /// A command left running in the background started or ended: its task shows it as a subtask.
     var onCommandChanged: (AgentHelper) -> Void = { _ in }
     /// Those commands' subtasks, by helper.
@@ -395,6 +405,7 @@ final class AgentSession {
     /// How many times the agent was stopped: work deferred past a stop — a message the program wouldn't take —
     /// doesn't start the agent again after it.
     @ObservationIgnored var stops = 0
+    @ObservationIgnored var suppressUnprompted = false
     /// Ends the listening to the last program's background work and its turns of its own.
     @ObservationIgnored var stopListening: () -> Void = {}
     /// The message being written and its files, not sent yet: kept while another task or chat is looked at.
@@ -402,6 +413,9 @@ final class AgentSession {
     var draftFiles: [URL] = []
     /// Whether the agents' panel over the message field is open.
     var showsAgents = false
+    @ObservationIgnored var lastActivity = Date.now
+    var quietInterval: TimeInterval { max(0, Date.now.timeIntervalSince(lastActivity)) }
+    var awaitingProgress: Bool { runState == .running && quietInterval >= 120 }
     var isRunning = false {
         didSet {
             if !isRunning { flushStream() }
@@ -434,7 +448,12 @@ final class AgentSession {
             }
             if oldValue, !isRunning { deliverQueued() }
             if oldValue, !isRunning { releaseCompletedTask() }
-            if !oldValue, isRunning { onTurnStarted() }
+            if !oldValue, isRunning {
+                recentTools = TaskRepetition()
+                repetitiveTools = false
+                lastActivity = .now
+                onTurnStarted()
+            }
         }
     }
     /// Called as each turn starts, however it was asked for — by the user, a queued message or another agent.
@@ -442,22 +461,28 @@ final class AgentSession {
     /// What the user wrote while the agent was at work (the user, 2026-12-14: nothing could be added then): each
     /// goes to the agent as the next turn once this one is over, in order, unless taken back.
     var queued: [Queued] = [] {
-        didSet { if isRunning { saveInterruptedDraft() } }
+        didSet { saveQueue() }
     }
     @ObservationIgnored var addedFiles: [UUID: [URL]] = [:]
     var saveInterruptedDraft: () -> Void = {}
-    var pendingReportCount: () -> Int = { 0 }
+    var saveQueue: () -> Void = {}
+    var reports: [TaskReport] = [] { didSet { saveQueue() } }
     var resumeReports: () -> Void = {}
-    var queueCount: Int { queued.count + pendingReportCount() }
+    var queueCount: Int { queued.count + reports.count }
 
     func toggleQueuePause() {
+        if queuePaused { reportHistory = TaskRepetition() }
         queuePaused.toggle()
         // Only an explicit resume may start a report ahead of the next user turn.
         if !queuePaused && queued.isEmpty { resumeReports() }
     }
 
     var queuePaused = false {
-        didSet { if !queuePaused { deliverQueued() } }
+        didSet {
+            guard oldValue != queuePaused else { return }
+            saveQueue()
+            if !queuePaused { deliverQueued() }
+        }
     }
 
     @ObservationIgnored private var streamed: [Turn.ID: RunTranscript.StreamBatch] = [:]
@@ -503,13 +528,26 @@ final class AgentSession {
     /// so the order stays as it came.
     func record(_ event: AgentEvent, in index: Int) {
         guard turns.indices.contains(index) else { return }
+        lastActivity = .now
         let id = turns[index].id
         if streamed[id, default: .init()].enqueue(event, for: turns[index].transcript) {
             scheduleFlush()
             return
         }
         flushStream()
+        // A step inside an unfinished turn cannot change the completed history.
+        if case .finished = event {
+            turns[index].transcript.apply(event)
+            return
+        }
+        updatingLiveStep = !turns[index].transcript.isFinished && turns[index].errorMessage == nil
+        defer { updatingLiveStep = false }
         turns[index].transcript.apply(event)
+        switch event {
+        case .toolFinished(let call, _), .toolDenied(let call):
+            if let step = turns[index].transcript.steps.last(where: { $0.id == call.id }) { recordStep(step, in: index) }
+        default: break
+        }
     }
 
     private func scheduleFlush() {
@@ -553,12 +591,7 @@ final class AgentSession {
     /// How a queued message is sent — through the task, for a task's conversation; a plain `ask` otherwise.
     var sendQueued: ((Queued) -> Void)?
 
-    struct Queued: Identifiable {
-        let id = UUID()
-        let text: String
-        let files: [URL]
-        var automation = false
-    }
+    typealias Queued = TaskQueue.Message
 
     func queue(_ text: String, files: [URL]) {
         queued.append(Queued(text: text, files: retainedAttachments(files)))
@@ -631,6 +664,21 @@ final class AgentSession {
     var hooks: () -> (any ToolHooks)? = { nil }
     /// Keeps the project's files as they are, to bring back later; awaited before each turn starts.
     var checkpoint: () async -> Void = {}
+    @ObservationIgnored private var recentTools = TaskRepetition()
+    private(set) var repetitiveTools = false
+    var journal: TaskJournal?
+    var saveJournal: (TaskJournal) -> Void = { _ in }
+    var captureResult: (UUID) async -> Void = { _ in }
+
+    func recordStep(_ step: RunTranscript.Step, in index: Int) {
+        let key = [step.tool, String(step.subject.prefix(500)), String(step.output.suffix(300)), String(describing: step.state)].joined(separator: "\n")
+        repetitiveTools = recentTools.repeats(key)
+        recentTools.record(key)
+        guard journal?.id == turns[index].id else { return }
+        let paths = step.changes.map(\.path)
+        journal?.steps.append(.init(tool: step.tool, succeeded: step.state == .done, files: paths, subject: step.subject))
+        if let journal { saveJournal(journal) }
+    }
     var task: Task<Void, Never>?
     /// The external agent's ACP session, kept between turns so it remembers them.
     var external: (any CodingAgentSession)? {
@@ -709,7 +757,7 @@ final class AgentSession {
             if !byAgent { queued.append(Queued(text: question, files: files, automation: automation)) }
             return
         }
-        if queuePaused && queued.isEmpty && !byAgent && !automation { queuePaused = false }
+        if queuePaused && queueCount == 0 && !byAgent && !automation { queuePaused = false }
         // A task that works in its own worktree gets it first: the tools, the instructions and the agent's program
         // are all made for where it works. The question shows meanwhile, in its turn, which the real one replaces.
         if needsOwnCopy() {
@@ -743,7 +791,7 @@ final class AgentSession {
             }
             return
         }
-        if !byAgent { handOffsInARow = 0 }
+        if !byAgent { transfers = TaskRepetition() }
         var files = files
         if !files.isEmpty {
             let folder = UUID()
@@ -948,6 +996,7 @@ final class AgentSession {
                 turns[index].errorMessage = pause.localizedDescription
             } catch {
                 guard turns.last?.id == started.id else { return }
+                holdAutomaticTurns()
                 turns[index].errorMessage = error.localizedDescription
             }
             guard turns.last?.id == started.id else { return }
@@ -963,6 +1012,8 @@ final class AgentSession {
                 }
                 messages = conversation + [ModelMessage(role: .assistant, parts: [.text(text)])]
             }
+            await captureResult(started.id)
+            guard turns.last?.id == started.id else { return }
             isRunning = false
             onTurnFinished(turns[index])
             passOn(finished: finished)
@@ -977,12 +1028,12 @@ final class AgentSession {
         guard !others.isEmpty, rules.canConsult else { return [] }
         var tools: [any AgentKit.Tool] = []
         // Always there, refusing past the limit: the tools stay the same from turn to turn.
-        tools.append(HandOffTool(agents: others.map(\.id), refusal: { [weak self] in
+        tools.append(HandOffTool(agents: others.map(\.id), repeats: { [weak self] handle, note in
+            await MainActor.run { self?.transfers.repeats(TaskRepetition.transfer(to: handle, note: note)) ?? true }
+        }, refusal: { [weak self] in
             await MainActor.run {
                 guard let self else { return "Session closed." }
-                if let reason = self.delegationRefusal() { return reason }
-                guard self.handOffsInARow >= self.handOffLimit else { return nil }
-                return "The task has been passed on \(self.handOffLimit) times in a row: finish it yourself or ask the user."
+                return self.delegationRefusal()
             }
         }) { [weak self] handle, note in
             await MainActor.run { self?.pendingHandOff = (handle, note) }
@@ -1067,7 +1118,7 @@ final class AgentSession {
         defer { pendingHandOff = nil }
         guard !queuePaused, let handOff = pendingHandOff, finished, delegationRefusal() == nil, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
         pendingHandOff = nil
-        handOffsInARow += 1
+        transfers.record(TaskRepetition.transfer(to: handOff.agent, note: handOff.note))
         let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note
         if let onHandOff { onHandOff(next, note) } else { agent = next; ask(note, byAgent: true) }
     }

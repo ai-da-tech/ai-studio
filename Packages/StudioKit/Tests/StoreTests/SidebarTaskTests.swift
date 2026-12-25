@@ -69,6 +69,11 @@ import Testing
     }
     #expect(rows.map(\.task.id) == (chain + [sibling]).map(\.id))
     #expect(rows.map(\.depth) == Array(0...20) + [1])
+    let all = KanbanSettings.rows([root], expanded: nil) { id in
+        if id == last.id { return [root] }
+        return (chain + [sibling]).filter { $0.parentID == id }
+    }
+    #expect(all.map(\.task.id) == rows.map(\.task.id))
     #expect(KanbanSettings.rows([root], expanded: []) { _ in [sibling] }.count == 1)
 }
 

@@ -1,6 +1,53 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Repeated tool activity. Check whether the task is progressing.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Действия повторяются. Проверьте, продвигается ли задача."}}}},
+    "Failed checks": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Неудачные проверки"}}}},
+    "Verification commands": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Команды проверки"}}}},
+    "Edit queued message…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Изменить сообщение в очереди…"}}}},
+    "The queue stays paused until you resume it.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Очередь останется на паузе, пока вы её не возобновите."}}}},
+    "Move down": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Переместить ниже"}}}},
+    "Move to end": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "В конец очереди"}}}},
+    "Task journal": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Журнал задачи"}}}},
+    "No saved turns yet": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сохранённых ходов пока нет"}}}},
+    "Last checkpoint": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Последняя контрольная точка"}}}},
+    "Interrupted": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Прервано"}}}},
+    "Answered": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Получен ответ"}}}},
+    "Recorded steps": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Записанные шаги"}}}},
+    "File changes during this turn": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Изменения файлов за этот ход"}}}},
+    "Includes changes made by others in the same working copy. Review the diff before restoring.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Включены и чужие изменения в той же рабочей копии. Проверьте разницу перед восстановлением."}}}},
+    "No final file snapshot": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Нет итогового снимка файлов"}}}},
+    "Prepare verification": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Подготовить проверку"}}}},
+    "Compare the result with the original request. Check the diff, run relevant builds and tests, and report any gaps.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сверь результат с исходным запросом. Проверь изменения, выполни нужные сборки и тесты. Укажи, что осталось непроверенным."}}}},
+    "Wait for running tasks before restoring files.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Перед восстановлением файлов дождитесь завершения активных задач."}}}},
+    "Restore this file…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Восстановить этот файл…"}}}},
+    "Restore the selected file to its state before this turn?": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Вернуть выбранный файл к состоянию перед этим ходом?"}}}},
+    "The working copy is unavailable or busy.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Рабочая копия недоступна или занята."}}}},
+    "A file created during this turn will be removed. The Git index will not change.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Если файл создан во время хода, он будет удалён. Индекс Git останется без изменений."}}}},
+    "Parallel tasks share this working copy": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Параллельные задачи используют общую рабочую копию"}}}},
+    "Use separate Git worktrees…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Использовать отдельные рабочие деревья Git…"}}}},
+    "Use a separate Git worktree for each task?": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Использовать отдельное рабочее дерево Git для каждой задачи?"}}}},
+    "Existing runs stay in their current folders. New task runs use separate working copies.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Текущие запуски продолжат работу в своих папках. Новые запуски задач получат отдельные рабочие копии."}}}},
+    "Open code with task and terminal": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Открыть код с задачей и терминалом"}}}},
+    "Run history": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "История запусков"}}}},
+    "No runs yet": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Запусков пока нет"}}}},
+    "Passed after failure": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Успешно после ошибки"}}}},
+    "Succeeded": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Успешно"}}}},
+    "Exit code: %lld": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Код завершения: %lld"}}}},
+    "Repeated subtask reports. Review the results before resuming the queue.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Отчёты подзадач повторяются. Проверьте результаты перед возобновлением очереди."}}}},
+    "Connection lost. Retrying before sending the request.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Связь потеряна. Повторное подключение перед отправкой запроса."}}}},
+    "Connection closed before the answer finished. Check completed steps before continuing.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Связь прервалась до завершения ответа. Перед продолжением проверьте выполненные шаги."}}}},
+    "The agent cancelled this turn.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Агент отменил ход."}}}},
+    "The provider stopped this turn at its limit.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Провайдер остановил ход по своему лимиту."}}}},
+    "The agent reported an error. Check the last response before continuing.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Агент сообщил об ошибке. Проверьте последний ответ перед продолжением."}}}},
+    "No updates for two minutes": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Нет обновлений две минуты"}}}},
+    "A long command may still be running. Check the last step before stopping.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Долгая команда может ещё выполняться. Проверьте последний шаг перед остановкой."}}}},
+    "Queued messages and reports": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сообщения и отчёты в очереди"}}}},
+    "Paused queues": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Приостановленные очереди"}}}},
+    "Prepare continuation": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Подготовить продолжение"}}}},
+    "Check what already succeeded. Continue from the last verified step without repeating completed actions.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Проверь, что уже выполнено успешно. Продолжи с последнего проверенного шага без повторения выполненных действий."}}}},
+    "Pending subtask reports": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Ожидающие отчёты подзадач"}}}},
+    "Subtask progress": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Выполнение подзадач"}}}},
     "Show recent task results locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать последние результаты задачи без вызова модели"}}}},
     "Show the current task status locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать статус задачи без вызова модели"}}}},
     "Single agent": {
@@ -3640,16 +3687,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "У проекта нет ни одного репозитория."
-          }
-        }
-      }
-    },
-    "@lead stopped after %lld reports; look at the goal and give it back to @lead to go on.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "@lead остановился после %lld отчётов: посмотрите на цель и отдайте её @lead снова, чтобы продолжить."
           }
         }
       }
@@ -43206,16 +43243,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Руководит проектом: сначала план, потом разбивает цель на задачи и раздаёт их"
-          }
-        }
-      }
-    },
-    "@%@ stopped after %lld reports; look at the goal and give it back to it to go on.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "@%1$@ остановился после %2$lld отчётов: посмотрите на цель и отдайте её ему снова, чтобы продолжить."
           }
         }
       }

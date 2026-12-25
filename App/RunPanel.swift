@@ -130,6 +130,7 @@ func symbol(_ source: RunConfiguration.Source?) -> String {
 
 /// The runs' output under the open task or file: a tab per run, its output as a terminal would show it.
 struct RunPanel: View {
+    @State private var showHistory = false
     let runs: ProjectRuns
     let debugger: ProjectDebugger
 
@@ -160,6 +161,11 @@ struct RunPanel: View {
                 }
                 .scrollIndicators(.never)
                 Spacer(minLength: 8)
+                }
+                if runs.panelTab == .run {
+                    Button { showHistory = true } label: { Label("Run history", systemImage: "clock.arrow.circlepath") }
+                        .labelStyle(.iconOnly).help("Run history")
+                        .popover(isPresented: $showHistory) { RunHistoryList(runs: runs) }
                 }
                 if runs.panelTab == .run, let session = runs.shownSession {
                     if session.ready, let port = session.configuration.readyPorts.first, let url = URL(string: "http://localhost:\(port)") {
@@ -356,5 +362,45 @@ extension View {
             .imageScale(.medium)
             .frame(width: 24, height: 24)
             .contentShape(Rectangle())
+    }
+}
+
+private struct RunHistoryList: View {
+    let runs: ProjectRuns
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Run history").font(.headline)
+            if runs.history.items.isEmpty { Text("No runs yet").foregroundStyle(.secondary) }
+            List(runs.history.items) { item in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: item.title).lineLimit(1)
+                        Text(item.started, format: .dateTime.day().month().hour().minute().second())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    switch item.result {
+                    case .running: Text("Running")
+                    case .interrupted: Text("Interrupted")
+                    case .failed: Text("Failed").foregroundStyle(.red)
+                    case .stopped: Text("Stopped")
+                    case .exited(0):
+                        Text(runs.history.recoveredAfterFailure(item) ? "Passed after failure" : "Succeeded").foregroundStyle(.green)
+                    case .exited(let code):
+                        Text("Exit code: \(Int(code))").foregroundStyle(.red)
+                    }
+                    if let configuration = runs.configurations.first(where: { $0.id == item.configuration }) {
+                        Button {
+                            dismiss()
+                            runs.run(configuration)
+                        } label: { Label("Run again", systemImage: "play.fill") }
+                        .buttonStyle(.borderless).labelStyle(.iconOnly)
+                        .disabled(runs.session(for: configuration)?.state == .running)
+                    }
+                }
+            }
+        }.padding().frame(width: 470, height: 340)
     }
 }

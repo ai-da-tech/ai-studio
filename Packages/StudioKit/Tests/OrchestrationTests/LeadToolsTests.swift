@@ -330,3 +330,86 @@ private actor StatusChanges {
     child.status = .done
     #expect(!review.isCurrent(child))
 }
+
+@Test func restoredWorkWaitsForExplicitResumeAndKeepsSeparateMessages() throws {
+    let db = try StudioDatabase()
+    let project = try db.projects.addLocal(folder: URL(filePath: "/tmp/queue-\(UUID())"))
+    let task = try db.tasks.add(ProjectTask(projectID: project.id, title: "Work"))
+    let queue = TaskQueue(messages: [.init(text: "first", files: [URL(filePath: "/tmp/one")]),
+                                     .init(text: "second", files: [], automation: true)],
+                          reports: [.init(child: UUID(), agent: "dev", text: "ready")])
+    try queue.save(for: task.id, in: db.tasks)
+    try db.tasks.stagePrompt("running", for: task.id)
+    try db.tasks.append(TaskEntry(taskID: task.id, kind: .turn(agentID: "dev", prompt: "running", answer: "OK", steps: [], error: nil)))
+    let restored = try TaskQueue.restore(for: task.id, in: db.tasks)
+    #expect(restored.paused)
+    #expect(restored.messages == queue.messages)
+    #expect(restored.reports == queue.reports)
+    try TaskQueue(paused: true).save(for: task.id, in: db.tasks)
+    #expect(try TaskQueue.restore(for: task.id, in: db.tasks).paused)
+    try TaskQueue().save(for: task.id, in: db.tasks)
+    #expect(try db.tasks.queuedWork(for: task.id) == nil)
+}
+
+@Test func repeatedAssignmentsStopOnlyWhenTheSequenceRepeats() {
+    var history = TaskRepetition()
+    for i in 0..<100 {
+        let next = TaskRepetition.transfer(to: "dev", note: "Fix \(i)")
+        #expect(!history.repeats(next))
+        history.record(next)
+    }
+    for item in ["dev", "review", "dev", "review", "dev"] {
+        #expect(!history.repeats(item))
+        history.record(item)
+    }
+    #expect(history.repeats("review"))
+    #expect(!history.repeats("new evidence"))
+    #expect(TaskRepetition.transfer(to: "dev", note: "a  b") == TaskRepetition.transfer(to: "dev", note: "a\nb"))
+}
+
+@Test func reconnectOnlyForTransientStartupErrorsAndHoldUnfinishedTurns() {
+    #expect(TurnRecovery.retryStartup(URLError(.networkConnectionLost)))
+    #expect(!TurnRecovery.retryStartup(URLError(.userAuthenticationRequired)))
+    #expect(!TurnRecovery.retryStartup(CancellationError()))
+    for reason in [nil, "error", "ended", "cancelled", "max_tokens"] {
+        #expect(TurnRecovery.interrupted(reason))
+    }
+    #expect(!TurnRecovery.interrupted("end_turn"))
+}
+
+@Test func queueMovesAndEditsKeepIdentityAndFiles() {
+    var items = ["a","b","c"].map { TaskQueue.Message(text: $0, files: [URL(filePath: "/tmp/" + $0)]) }
+    let b = items[1]
+    TaskQueue.move(b.id, to: .first, in: &items)
+    items[0].text = "edited"
+    #expect(items[0].files == b.files)
+    TaskQueue.move(b.id, to: .last, in: &items)
+    TaskQueue.move(b.id, to: .up, in: &items)
+    #expect(items.map(\.text) == ["a","edited","c"])
+    TaskQueue.move(b.id, to: .down, in: &items)
+    #expect(items.last?.id == b.id)
+}
+
+@Test func taskJournalSurvivesReopeningAndTracksConflicts() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: "studio.sqlite")
+    let db = try StudioDatabase(url: file)
+    let project = try db.projects.addLocal(folder: dir)
+    let task = try db.tasks.add(ProjectTask(projectID: project.id, title: "Work"))
+    var journal = TaskJournal(id: UUID(), taskID: task.id, agent: "dev")
+    journal.steps.append(.init(tool: "edit_file", succeeded: true, files: ["a"]))
+    try db.tasks.saveJournal(journal)
+    let queue = TaskQueue(messages: [.init(text: "next", files: [])])
+    try queue.save(for: task.id, in: db.tasks)
+    let reopened = try StudioDatabase(url: file)
+    #expect(try reopened.tasks.journals(for: task.id) == [journal])
+    #expect(try TaskQueue.restore(for: task.id, in: reopened.tasks).paused)
+    var other = TaskJournal(id: UUID(), taskID: UUID(), agent: "review")
+    other.steps = journal.steps
+    #expect(journal.conflicts(with: other) == ["a"])
+    journal.outcome = .answered
+    try reopened.tasks.saveJournal(journal)
+    #expect(try db.tasks.journals(for: task.id) == [journal])
+}

@@ -400,6 +400,25 @@ public final class StudioDatabase: Sendable {
         migrator.registerMigration("v43: server credential references") { db in
             try db.execute(sql: "ALTER TABLE serverJob ADD COLUMN credentialFile TEXT")
         }
+        migrator.registerMigration("v44: task queues") { db in
+            try db.execute(sql: """
+                CREATE TABLE taskQueue (
+                    taskID BLOB PRIMARY KEY NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    payload BLOB NOT NULL
+                )
+                """)
+        }
+        migrator.registerMigration("v45: task progress") { db in
+            try db.execute(sql: """
+                CREATE TABLE taskJournal (
+                    id BLOB PRIMARY KEY NOT NULL,
+                    taskID BLOB NOT NULL REFERENCES task(id) ON DELETE CASCADE,
+                    started DATETIME NOT NULL,
+                    payload BLOB NOT NULL
+                );
+                CREATE INDEX taskJournalTask ON taskJournal(taskID, started DESC);
+                """)
+        }
         return migrator
     }
 }

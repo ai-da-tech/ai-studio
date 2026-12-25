@@ -55,3 +55,35 @@ import Testing
         #expect(await Checkpoints.diff(since: tree, in: "/", on: host) == nil)
     }
 }
+
+@Test func selectiveCheckpointRejectsNewerEditsAndPreservesIndex() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let folder = root.path(percentEncoded: false)
+    let host = LocalHost()
+    func run(_ command: String) async throws -> String {
+        let result = try await host.run(command, in: folder, timeout: .seconds(15))
+        try #require(result.status == 0)
+        return result.output
+    }
+    _ = try await run("git init -q && printf old > 'a file' && printf original > gone && git add .")
+    let before = try #require(await Checkpoints.snapshot(folder, on: host))
+    _ = try await run("printf new > 'a file' && rm gone && printf added > ':new' && git add 'a file'")
+    let after = try #require(await Checkpoints.snapshot(folder, on: host))
+    let paths = try await Checkpoints.paths(from: before, to: after, in: folder, on: host)
+    #expect(Set(paths) == ["a file", "gone", ":new"])
+    #expect(try await Checkpoints.patch("a file", from: before, to: after, in: folder, on: host).contains("+new"))
+    func restore(_ path: String) async throws {
+        try await Checkpoints.restoreFile(path, from: before, matching: after, in: folder, on: host)
+    }
+    _ = try await run("printf later > 'a file'")
+    await #expect(throws: CheckpointError.self) { try await restore("a file") }
+    await #expect(throws: CheckpointError.self) { try await restore("../outside") }
+    try await restore("gone")
+    try await restore(":new")
+    #expect(try await run("cat 'a file' gone") == "lateroriginal")
+    _ = try await run("test ! -e ':new' && printf new > 'a file'")
+    try await restore("a file")
+    #expect(try await run("cat 'a file' && git show ':a file'") == "oldnew")
+}

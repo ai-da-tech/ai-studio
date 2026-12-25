@@ -56,7 +56,8 @@ public enum MessageAttachments {
         var images: [MessagePart] = []
         var text = question + "\n\nFiles the user attached:\n"
         var budget = 60_000
-        for file in files {
+        var seen = Set<URL>()
+        for file in files where seen.insert(file).inserted {
             text += "\n- \(file.lastPathComponent) — \(file.path(percentEncoded: false))\n"
             if isImage(file) {
                 if sees, let image = image(file) {
@@ -83,8 +84,9 @@ public enum MessageAttachments {
     /// For agents that read files themselves (Claude Code, Codex): the question with the files' paths.
     public static func prompt(_ question: String, files: [URL]) -> String {
         guard !files.isEmpty else { return question }
+        var seen = Set<URL>()
         return question + "\n\nFiles the user attached (open them with your tools):\n"
-            + files.map { "- " + $0.path(percentEncoded: false) }.joined(separator: "\n")
+            + files.filter { seen.insert($0).inserted }.map { "- " + $0.path(percentEncoded: false) }.joined(separator: "\n")
     }
 
     private static func readText(_ file: URL) -> String? {
