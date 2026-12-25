@@ -196,7 +196,13 @@ final class ExternalAgents {
         }
         progress(String(localized: "Starting \(agent.name)…"))
         let session = try ExternalAgentSession(name: agent.name, launch: launch, host: host, folder: folder, permission: permission)
-        try await session.connect()
+        do {
+            try await session.connect()
+        } catch {
+            // A session that didn't connect keeps its process: close it.
+            await session.close()
+            throw error
+        }
         return session
     }
 

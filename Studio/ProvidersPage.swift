@@ -112,7 +112,7 @@ private struct OnThisMacForm: View {
 /// API providers: the default model, which agents without their own use, the limits every agent keeps, and each
 /// provider's key, saved in its row.
 private struct APIProvidersForm: View {
-    /// The API keys (the Keys & Subscriptions tab), or the default model and the limits every agent keeps (Default Model).
+    /// The API keys (the Keys & Subscriptions tab), or the default model and the limits the agents AI Studio runs keep (Default Model); the coding agents' own token limits are on their cards (Coding Agents).
     let showsKeys: Bool
     @AppStorage(ProviderSettings.providerKey) private var providerID = ProviderKind.openAI.rawValue
     @State private var model = ""
@@ -179,7 +179,7 @@ private struct APIProvidersForm: View {
                 } header: {
                     Text("Every agent")
                 } footer: {
-                    Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page. The conversation is summed up at the size chosen for agents on Claude Code too.")
+                    Text("A run pauses after this many steps and goes on when asked; an answer is at most this many tokens long. An agent can have its own on the Agents page. Claude Code, Codex, Cursor, Kiro and OpenCode keep their own token limits on their cards under Coding Agents.")
                 }
             } else {
                 Section {

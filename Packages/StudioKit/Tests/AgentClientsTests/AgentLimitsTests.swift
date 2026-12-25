@@ -62,14 +62,19 @@ import Testing
             func launch(_ command: String, in folder: String) -> ProcessLaunch { fatalError() }
             func tunnel(to address: String, port: Int) -> ProcessLaunch? { nil }
         }
-        for status in [401, 429] {
+        for status in [401, 403] {
             let client = ClaudeLimitsClient(host: Host()) { request in
                 #expect(request.value(forHTTPHeaderField: "anthropic-beta") == "oauth-2025-04-20")
-                return (Data(), status)
+                return (Data(), status, nil)
             }
             #expect(try await client.readLimits().state == .signInAgain)
         }
-        #expect(ClaudeLimitsClient(host: Host()) { _ in (Data("{}".utf8), 500) }.canReset == false)
+        let limited = try await ClaudeLimitsClient(host: Host()) { _ in (Data(), 429, 30) }.readLimits()
+        guard case .notAvailable(let reason) = limited.state else { Issue.record("429 must not ask to sign in"); return }
+        #expect(reason.contains("30"))
+        let noHeader = try await ClaudeLimitsClient(host: Host()) { _ in (Data(), 429, nil) }.readLimits()
+        #expect(noHeader.state != .signInAgain)
+        #expect(ClaudeLimitsClient(host: Host()) { _ in (Data("{}".utf8), 500, nil) }.canReset == false)
     }
 
     @Test func kiroUsageTextIsParsedOrKeptRaw() {

@@ -8,16 +8,17 @@ import Foundation
 /// put on a command line.
 public struct ClaudeLimitsClient: AgentLimitsProviding {
     let host: any ProjectHost
-    let fetch: @Sendable (URLRequest) async throws -> (Data, Int)
+    let fetch: @Sendable (URLRequest) async throws -> (Data, Int, TimeInterval?)
 
     public init(host: any ProjectHost) {
         self.init(host: host) { request in
             let (data, response) = try await URLSession.shared.data(for: request)
-            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+            let http = response as? HTTPURLResponse
+            return (data, http?.statusCode ?? 0, http?.value(forHTTPHeaderField: "Retry-After").flatMap { TimeInterval($0) })
         }
     }
 
-    init(host: any ProjectHost, fetch: @escaping @Sendable (URLRequest) async throws -> (Data, Int)) {
+    init(host: any ProjectHost, fetch: @escaping @Sendable (URLRequest) async throws -> (Data, Int, TimeInterval?)) {
         self.host = host
         self.fetch = fetch
     }
@@ -31,12 +32,15 @@ public struct ClaudeLimitsClient: AgentLimitsProviding {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         request.timeoutInterval = 20
-        let (data, status) = try await fetch(request)
+        let (data, status, retryAfter) = try await fetch(request)
         switch status {
         case 200: return Self.decode(data)
-        case 401, 403, 429:
-            // 429 is what the endpoint answers an expired or refused token with, too.
+        case 401, 403:
             return AgentAccountLimits(agent: .claude, state: .signInAgain, dashboard: Self.dashboard)
+        case 429:
+            let wait = retryAfter.map { String(localized: "Rate limited, try again in \(Int($0.rounded(.up))) s.") }
+                ?? String(localized: "Rate limited, try again later.")
+            return AgentAccountLimits(agent: .claude, state: .notAvailable(reason: wait), dashboard: Self.dashboard)
         default:
             return AgentAccountLimits(agent: .claude, state: .notAvailable(reason: String(localized: "Claude's usage answered \(status).")), dashboard: Self.dashboard)
         }

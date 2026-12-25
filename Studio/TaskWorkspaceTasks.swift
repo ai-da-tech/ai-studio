@@ -1233,6 +1233,17 @@ extension TaskWorkspace {
                         let host = ProjectHosts.host(for: project)
                         let homes = MacBuildCopy.homes(for: project)
                         for gone in result.cancelledTasks {
+                            // Its agent stops and its in-memory state goes, as for a task deleted by hand.
+                            let id = gone.id
+                            pendingReports[id] = nil
+                            statusChanges[id] = nil
+                            automationTurns.remove(id)
+                            finishedUnseen.remove(id)
+                            deliveryCycles[id] = nil
+                            if trackerNews[id] != nil { trackerNews[id] = nil }
+                            sessions[id]?.discardConversation()
+                            sessions[id] = nil
+                            entries[id] = nil
                             TaskAttachments.removeAll(of: gone.id)
                             if let branch = gone.branch {
                                 for (folder, worktree) in gone.folders {
