@@ -259,8 +259,7 @@ public actor ExternalAgentSession {
         guard let id = result["sessionId"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "The agent gave no session.") }
         sessionID = id
         // Config options supersede modes; an agent that offers only modes still gets its mode chosen.
-        var options = AgentConfigOption.parse(result["configOptions"])
-        if options.isEmpty, let modes = AgentConfigOption.modes(result["modes"]) { options = [modes] }
+        let options = AgentConfigOption.reported(result)
         setOptions(options)
     }
 
@@ -279,8 +278,7 @@ public actor ExternalAgentSession {
             result = try await connection.request("session/load", .object(params))
         }
         sessionID = id
-        var options = AgentConfigOption.parse(result["configOptions"])
-        if options.isEmpty, let modes = AgentConfigOption.modes(result["modes"]) { options = [modes] }
+        let options = AgentConfigOption.reported(result)
         if !options.isEmpty { setOptions(options) }
     }
 
@@ -295,6 +293,9 @@ public actor ExternalAgentSession {
         guard let sessionID else { throw ACPConnection.RemoteError(code: -32603, message: "No session yet.") }
         if id == AgentConfigOption.modesID {
             _ = try await connection.request("session/set_mode", .object(["sessionId": .string(sessionID), "modeId": .string(value)]))
+            setCurrent(id, value)
+        } else if id == AgentConfigOption.modelsID {
+            _ = try await connection.request("session/set_model", .object(["sessionId": .string(sessionID), "modelId": .string(value)]))
             setCurrent(id, value)
         } else {
             let result = try await connection.request("session/set_config_option", .object([

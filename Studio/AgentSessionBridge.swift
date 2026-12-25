@@ -191,11 +191,19 @@ extension AgentSession {
         }
     }
 
+    /// The program's mode for this conversation: its plan, ask or read-only mode where the role may only read,
+    /// else its name for the conversation's mode. Nil when the program has none that matches; the permission
+    /// callback keeps refusing what the role may not do either way.
+    private func wantedMode(in option: AgentConfigOption) -> String? {
+        let readOnly = engineProgram != nil && policy(agent).tools == .readOnly
+        return option.modeChoice(for: mode, readOnly: readOnly)
+    }
+
     /// A new session's mode, set before its first question: Claude Code's adapter starts in its own Auto, where it
     /// decides itself what to run.
     func applyMode(to session: ExternalAgentSession) async {
-        guard let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
-              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+        guard let index = agentOptions.firstIndex(where: \.isMode),
+              let wanted = wantedMode(in: agentOptions[index]),
               wanted != agentOptions[index].currentValue else { return }
         agentOptions[index].currentValue = wanted
         try? await session.setOption(agentOptions[index].id, to: wanted)
@@ -205,8 +213,8 @@ extension AgentSession {
     /// Not remembered as the agent's option: the mode is the conversation's.
     func applyModeToExternal() {
         guard let session = external as? ExternalAgentSession,
-              let index = agentOptions.firstIndex(where: { $0.category == "mode" || $0.id == AgentConfigOption.modesID }),
-              let wanted = mode.agentNames.first(where: { name in agentOptions[index].choices.contains { $0.value == name } }),
+              let index = agentOptions.firstIndex(where: \.isMode),
+              let wanted = wantedMode(in: agentOptions[index]),
               wanted != agentOptions[index].currentValue else { return }
         let id = agentOptions[index].id
         agentOptions[index].currentValue = wanted

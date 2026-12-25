@@ -1228,14 +1228,7 @@ final class AgentSession {
     }
 
     /// The choice of a mode option that only plans or answers, if the agent has one.
-    static func readOnlyMode(in option: AgentConfigOption) -> String? {
-        for word in ["plan", "ask", "read"] {
-            if let choice = option.choices.first(where: { $0.value.lowercased().contains(word) || $0.name.lowercased().contains(word) }) {
-                return choice.value
-            }
-        }
-        return nil
-    }
+    static func readOnlyMode(in option: AgentConfigOption) -> String? { AgentConfigOption.readOnlyMode(in: option) }
 
     /// Sends `prompt` on `session` and collects what the agent says as the answer, showing its steps under its name;
     /// the session is closed either way.
@@ -1560,14 +1553,20 @@ final class AgentSession {
 
     func adopt(_ session: ExternalAgentSession) async {
         let agentID = agent.id
+        // What the program reports is kept for Setup's pickers: its models, thought levels and modes.
+        if let program = ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram, program.acpCommand(freely: false) != nil {
+            ProviderModels.shared.record(await session.configOptions, program: program, host: place()?.host.identity ?? "local")
+        }
         if engineProgram != nil {
-            // A role's engine names its model and effort: the agent's nearest choices are set.
+            // A role's engine names its model and effort: the program's nearest choices are set.
             let rules = policy(agent)
             let effort = engineEffort(rules)
             for option in await session.configOptions {
                 let wanted: String? = switch option.category {
-                case "model": rules.model == SubscriptionBackend.defaultModel ? nil : Self.closest(rules.model, in: option.choices)
-                case "thought_level": effort.flatMap { level in option.choices.first { $0.value == level }?.value }
+                case "model":
+                    rules.model == SubscriptionBackend.defaultModel || rules.model.isEmpty ? nil
+                        : option.choice(matching: rules.model)?.value ?? Self.closest(rules.model, in: option.choices)
+                case "thought_level": effort.flatMap { option.choice(matching: $0)?.value }
                 default: ultracode(option)
                 }
                 if let wanted, wanted != option.currentValue { try? await session.setOption(option.id, to: wanted) }

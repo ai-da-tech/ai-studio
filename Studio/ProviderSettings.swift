@@ -96,8 +96,9 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         switch self {
         case .openAI, .openRouter: ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
         case .anthropic, .claudeSubscription, .chatGPTSubscription: ["low", "medium", "high", "xhigh", "max"]
-        // Their own thinking levels, if any, come from the program's options once it runs.
-        case .cursorAgent, .kiroAgent, .openCodeAgent: []
+        // Their own thinking levels, if any, are what the program reported when a session last started.
+        case .cursorAgent, .kiroAgent, .openCodeAgent:
+            acpProgram.flatMap { ProgramOptionsCache.standard.latest(program: $0) }?.efforts.map(\.value) ?? []
         case .deepSeek: ["none", "low", "high", "max"]
         case .ollama, .lmStudio: ["none", "low", "medium", "high"]
         // gpt-oss and other thinking models on llama.cpp read reasoning_effort.
@@ -139,10 +140,16 @@ enum ProviderKind: String, CaseIterable, Identifiable {
         case .lmStudio: try await ModelCatalog.models(on: .lmStudio, apiKey: nil)
         case .claudeSubscription: await SubscriptionBackend.models(.claude)
         case .chatGPTSubscription: await SubscriptionBackend.models(.codex)
-        // The program lists its models itself when it starts.
-        case .cursorAgent, .kiroAgent, .openCodeAgent: nil
+        // The program lists its models itself when it starts: those its last session reported.
+        case .cursorAgent, .kiroAgent, .openCodeAgent: reportedModels()
         case .llamaCpp: EngineSettings.suggestedGGUF.map { ModelChoice(id: $0) }
         }
+    }
+
+    /// The models a coding program reported when a session last started, as a picker lists them; nil before any did.
+    func reportedModels() -> [ModelChoice]? {
+        guard let program = acpProgram, let snapshot = ProgramOptionsCache.standard.latest(program: program), !snapshot.models.isEmpty else { return nil }
+        return snapshot.models.map { ModelChoice(id: $0.value, name: $0.name) }
     }
 
     /// Local servers and subscriptions run without a key.
@@ -485,6 +492,13 @@ final class ProviderModels {
         guard kind == .claudeSubscription else { return list }
         let known = Set(list.map(\.id))
         return list + (lists[.anthropic] ?? []).filter { $0.id.hasPrefix("claude-") && !known.contains($0.id) }
+    }
+
+    /// What a coding program's session reported, kept for the pickers of Setup; the list and efforts follow it at once.
+    func record(_ options: [AgentConfigOption], program: CLIAgent, host: String) {
+        ProgramOptionsCache.standard.record(options, program: program, host: host)
+        guard let kind = ProviderKind.allCases.first(where: { $0.acpProgram == program }), let list = kind.reportedModels() else { return }
+        lists[kind] = list
     }
 
     /// A list read elsewhere, such as in Settings.

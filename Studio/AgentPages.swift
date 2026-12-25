@@ -901,7 +901,9 @@ struct ModelField: View {
     /// A model not on the list is typed: its menu's last item, not a button beside it.
     private func picker(_ list: [ModelChoice], labeled: Bool) -> some View {
         Picker("Model", selection: Binding(get: { model }, set: { if $0 == Self.typeOwn { typing = true } else { model = $0 } })) {
-            if settingsChoice == "default" {
+            if provider.acpProgram != nil {
+                Text("Program default").tag("")
+            } else if settingsChoice == "default" {
                 Text("Default").tag("")
             } else {
                 Text("Default: \(settingsChoice)").tag("")
@@ -925,6 +927,8 @@ struct EffortPicker: View {
     var labeled = false
 
     var body: some View {
+        // The program's own levels arrive with the models it reported.
+        let _ = ProviderModels.shared.models(of: provider)
         if !provider.efforts.isEmpty {
             if labeled { picker } else {
                 HStack(spacing: 6) {
