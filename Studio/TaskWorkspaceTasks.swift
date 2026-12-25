@@ -959,7 +959,7 @@ extension TaskWorkspace {
         } else if !goesOn, !task.status.putsAside, let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
             // Not of a task put aside: its agent was stopped, and the lead would give it out again.
             let text = task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage)
-            report(TaskReport(child: taskID, agent: turn.agentID, text: text), to: goal)
+            report(TaskReport(child: taskID, agent: turn.agentID, text: text, submittedForReview: submitted), to: goal)
         }
     }
 

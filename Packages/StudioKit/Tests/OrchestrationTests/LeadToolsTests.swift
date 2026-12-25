@@ -331,6 +331,22 @@ private actor StatusChanges {
     #expect(!review.isCurrent(child))
 }
 
+@Test func submittedReportSurvivesReviewAndQueueRestore() throws {
+    var child = ProjectTask(projectID: UUID(), title: "API", assignee: "dev")
+    child.status = .review
+    let ordinary = TaskReport(child: child.id, agent: "dev", text: "Result")
+    #expect(!ordinary.isCurrent(child))
+    let report = TaskReport(child: child.id, agent: "dev", text: "Result", submittedForReview: true)
+    let restored = try JSONDecoder().decode(TaskReport.self, from: JSONEncoder().encode(report))
+    #expect(restored.isCurrent(child))
+    child.assignee = "review"
+    #expect(!restored.isCurrent(child))
+    let checked = TaskReport(child: child.id, agent: "review", text: "Checked", submittedForReview: true)
+    #expect(checked.isCurrent(child))
+    child.status = .queued
+    #expect(!checked.isCurrent(child))
+}
+
 @Test func restoredWorkWaitsForExplicitResumeAndKeepsSeparateMessages() throws {
     let db = try StudioDatabase()
     let project = try db.projects.addLocal(folder: URL(filePath: "/tmp/queue-\(UUID())"))

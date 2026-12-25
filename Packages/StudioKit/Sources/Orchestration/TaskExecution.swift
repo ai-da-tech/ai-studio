@@ -44,15 +44,18 @@ public struct TaskReport: Codable, Equatable, Sendable {
     public let child: UUID
     public let agent: String
     public let text: String
-    public init(child: UUID, agent: String, text: String) {
+    // Older queues contain only reports for waiting tasks. Manual review still pauses work.
+    private let submittedForReview: Bool?
+    public init(child: UUID, agent: String, text: String, submittedForReview: Bool = false) {
         self.child = child
         self.agent = agent
         self.text = text
+        self.submittedForReview = submittedForReview ? true : nil
     }
 
     public func isCurrent(_ task: ProjectTask) -> Bool {
-        child == task.id && task.assignee == agent && task.status != .done
-            && task.status != .running && !task.status.putsAside
+        child == task.id && task.assignee == agent
+            && task.status == (submittedForReview == true ? .review : .waiting)
     }
 
     public func enqueue(in queue: inout [Self]) -> Bool {
