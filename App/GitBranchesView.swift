@@ -54,6 +54,7 @@ struct GitBranchesView: View {
     /// Shows the log of the one place chosen.
     private func show(_ place: Place) {
         guard place != shown else { return }
+        if let root = git.root { git.selectRepository(root) }
         git.showsStashes = place == .stashes
         open()
         switch place {
@@ -214,7 +215,7 @@ struct GitBranchesView: View {
         Menu {
             ForEach(git.roots, id: \.self) { root in
                 Button {
-                    git.root = root
+                    git.selectRepository(root)
                 } label: {
                     let summary = git.summaries[root]
                     let count = changes[root] ?? 0

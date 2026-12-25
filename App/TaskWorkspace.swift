@@ -86,7 +86,7 @@ final class TaskWorkspace {
     /// What has changed in its repositories, read again after each agent's turn.
     let changes = ProjectChanges()
     /// Its repositories' branches and the merge or rebase waiting, for the Git tab.
-    let git = ProjectGit()
+    let git: ProjectGit
     let gitDraft = GitDraft()
     let vault: any SecretVault
     /// Where tasks and spend are kept; none in the editor.
@@ -189,6 +189,7 @@ final class TaskWorkspace {
 
     init(project: Project, store: TaskStore?, usage: UsageStore? = nil, vault: any SecretVault) {
         self.project = project
+        self.git = ProjectGit(projectID: project.id)
         #if !EDITOR_ONLY
         self.trackerNews = Self.loadNews(project.id)
         #endif

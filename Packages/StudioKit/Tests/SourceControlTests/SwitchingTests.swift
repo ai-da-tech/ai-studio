@@ -68,6 +68,55 @@ private func eventually(_ seconds: Double = 15, _ condition: () -> Bool) async -
 
 @MainActor
 @Suite struct SwitchingTests {
+    @Test func manualRepositorySurvivesFileRestorationAndProjectReopening() async throws {
+        let first = try await repository("first", branch: "main")
+        defer { try? FileManager.default.removeItem(atPath: first) }
+        let second = try await repository("second", branch: "work")
+        defer { try? FileManager.default.removeItem(atPath: second) }
+        let id = UUID()
+        let git = ProjectGit(projectID: id)
+        defer { git.resumeFollowingFiles() }
+        git.configure(host: LocalHost(), roots: [first, second])
+        git.selectRepository(second)
+        git.followFile(first + "/base.txt")
+        git.configure(host: LocalHost(), roots: [first, second])
+        #expect(git.root == second)
+        let reopened = ProjectGit(projectID: id)
+        reopened.configure(host: LocalHost(), roots: [first, second])
+        reopened.followFile(first)
+        #expect(reopened.root == second)
+        #expect(await eventually { reopened.state.branch == "work" })
+        reopened.resumeFollowingFiles()
+        reopened.followFile(first + "/base.txt")
+        #expect(reopened.root == first)
+        reopened.selectRepository(second)
+        reopened.configure(host: LocalHost(), roots: [first])
+        #expect(reopened.root == first)
+        #expect(reopened.followsFiles)
+        #expect(await eventually { reopened.state.branch == "main" })
+    }
+
+    @Test func historyFilterReturnsWithItsRepository() async throws {
+        let first = try await repository("first", branch: "main")
+        defer { try? FileManager.default.removeItem(atPath: first) }
+        let second = try await repository("second", branch: "other")
+        defer { try? FileManager.default.removeItem(atPath: second) }
+        _ = try await sh("git branch topic", in: first)
+        let git = ProjectGit()
+        git.configure(host: LocalHost(), roots: [first, second])
+        git.logScope = .branch("topic")
+        git.root = second
+        #expect(git.logScope == .all)
+        git.logScope = .current
+        git.root = first
+        git.configure(host: LocalHost(), roots: [second, first])
+        #expect(await eventually { git.previewedBranch?.name == "topic" })
+        #expect(git.state.branch == "main")
+        git.root = second
+        #expect(git.logScope == .current)
+        #expect(await eventually { git.state.branch == "other" })
+    }
+
     @Test func historyAndCheckoutInLinkedWorktrees() async throws {
         let main = try await repository("history", branch: "feat/messenger-ai-2212")
         let linked = main + "-linked"

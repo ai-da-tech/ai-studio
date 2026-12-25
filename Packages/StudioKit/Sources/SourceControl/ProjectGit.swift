@@ -7,7 +7,32 @@ import Observation
 @MainActor
 @Observable
 public final class ProjectGit {
-    public init() {}
+    private let selectionKey: String?
+    public private(set) var followsFiles: Bool
+
+    public init(projectID: UUID? = nil) {
+        let key = projectID.map { "git.selectedRepository." + $0.uuidString }
+        selectionKey = key
+        followsFiles = key.flatMap { UserDefaults.standard.string(forKey: $0) } == nil
+    }
+
+    public func selectRepository(_ path: String) {
+        guard roots.contains(path) else { return }
+        followsFiles = false
+        if let selectionKey { UserDefaults.standard.set(path, forKey: selectionKey) }
+        root = path
+    }
+
+    public func resumeFollowingFiles() {
+        followsFiles = true
+        if let selectionKey { UserDefaults.standard.removeObject(forKey: selectionKey) }
+    }
+
+    public func followFile(_ path: String) {
+        guard followsFiles, let match = roots.filter({ path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") })
+            .max(by: { $0.count < $1.count }), match != root else { return }
+        root = match
+    }
 
     public private(set) var roots: [String] = []
     public var root: String? {
@@ -22,10 +47,10 @@ public final class ProjectGit {
             stashes = []
             tags = []
             defaultBranch = nil
-            // A branch picked in the last repository's log is not this one's: git said "bad revision" for it
-            // (the user, 2026-12-14). The log starts from all branches, the stashes and the last error go.
+            // A history filter belongs to its repository. Returning to it never checks out a branch.
+            if let oldValue, roots.contains(oldValue) { historyScopes[oldValue] = logScope }
             changingRoot = true
-            logScope = .all
+            logScope = root.flatMap { historyScopes[$0] } ?? .all
             showsStashes = false
             changingRoot = false
             error = nil
@@ -47,6 +72,7 @@ public final class ProjectGit {
         didSet { if oldValue != logScope, !changingRoot { Task { await refresh() } } }
     }
     /// While the repository changes: its own read follows, the scope's reset reads nothing.
+    @ObservationIgnored private var historyScopes: [String: GitLogScope] = [:]
     @ObservationIgnored private var changingRoot = false
     public private(set) var stashes: [GitStash] = []
     public private(set) var tags: [String] = []
@@ -136,7 +162,13 @@ public final class ProjectGit {
         hostIdentity = host.identity
         self.host = host
         self.roots = roots
+        historyScopes = historyScopes.filter { roots.contains($0.key) }
         if moved {
+            historyScopes.removeAll()
+            changingRoot = true
+            logScope = .all
+            showsStashes = false
+            changingRoot = false
             hostMoves.invalidate()
             reads.invalidate()
             summaryReads.invalidate()
@@ -152,7 +184,11 @@ public final class ProjectGit {
             summaries = [:]
             error = nil
         }
-        if root == nil || !roots.contains(root ?? "") { root = roots.first } else { Task { await refresh() } }
+        let saved = selectionKey.flatMap { UserDefaults.standard.string(forKey: $0) }
+        let preferred = followsFiles ? nil : (saved ?? root)
+        if let preferred, !roots.isEmpty, !roots.contains(preferred) { resumeFollowingFiles() }
+        let next = [preferred, root].compactMap { $0 }.first(where: roots.contains) ?? roots.first
+        if root != next { root = next } else { Task { await refresh() } }
         Task { await refreshSummaries() }
         startFetching()
     }

@@ -158,7 +158,7 @@ struct GitPanel: View {
                 Rectangle().fill(StudioColor.hairline).frame(height: 1).padding(.horizontal, -12)
                 Text("Changed in other repositories").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
                 ForEach(others) { repository in
-                    Button { git.root = repository.root } label: {
+                    Button { git.selectRepository(repository.root) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "shippingbox").foregroundStyle(StudioColor.accent)
                             Text(verbatim: repository.name)
@@ -292,7 +292,7 @@ struct GitPanel: View {
             if git.roots.count > 1 {
                 Menu {
                     ForEach(git.roots, id: \.self) { root in
-                        Toggle(isOn: Binding(get: { git.root == root }, set: { if $0 { git.root = root } })) {
+                        Toggle(isOn: Binding(get: { git.root == root }, set: { if $0 { git.selectRepository(root) } })) {
                             Text(verbatim: (root as NSString).lastPathComponent)
                             if let branch = git.summaries[root]?.branch { Text(verbatim: branch) }
                         }

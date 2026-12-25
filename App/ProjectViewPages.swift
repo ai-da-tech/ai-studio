@@ -261,14 +261,6 @@ extension ProjectView {
         }
     }
 
-    /// Git's repository: the one holding `path`, the innermost when repositories nest; the same one stays.
-    func followRepository(of path: String) {
-        let git = workspace.git
-        guard let root = git.roots.filter({ path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }).max(by: { $0.count < $1.count }),
-              root != git.root else { return }
-        git.root = root
-    }
-
     /// Shows Git — a tab among the code's — on its changes or its history; on the side it showed last, unsaid.
     func showGit(_ part: ProjectGit.Part? = nil) {
         guard hasGit else { return }
@@ -305,13 +297,14 @@ extension ProjectView {
         content
             // A repository shown alone in the files is the one Git is about: its branch by the project's name, its log.
             .onChange(of: focusedRoot) { _, root in
-                if let root { followRepository(of: root.path(percentEncoded: false)) }
+                if let root { workspace.git.followFile(root.path(percentEncoded: false)) }
             }
             // A diff asked for from anywhere — a task's changed file, the tree — is Git's, on its changes.
             .onChange(of: workspace.changes.asked) {
                 guard let shown = workspace.changes.shown else { return }
                 // Git goes to the diff's repository, whose changes the page then lists.
-                followRepository(of: shown.root)
+                if workspace.git.followsFiles { workspace.git.followFile(shown.root) }
+                else { workspace.git.selectRepository(shown.root) }
                 showGit(.changes)
             }
     }

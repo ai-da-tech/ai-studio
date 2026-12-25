@@ -503,12 +503,11 @@ struct ProjectView: View {
             workspace.debugger.repository = path
         }
         .onChange(of: activeTab) { _, tab in
-            if case .file(let url) = tab { lastFile = url }
-            // Git follows the repository being worked in: the file in front's, the diff's.
-            switch tab {
-            case .file(let url): followRepository(of: url.path(percentEncoded: false))
-            case .git: if workspace.git.part == .changes, let root = workspace.changes.shown?.root { followRepository(of: root) }
-            default: break
+            // Only a new diff request should follow its repository. A restored file can
+            // appear after the user has already picked a branch in another repository.
+            if case .file(let url) = tab {
+                lastFile = url
+                workspace.git.followFile(url.path(percentEncoded: false))
             }
         }
         // The middle never stands empty while there are tabs: in Code the Tasks tab isn't there, so a tab that
@@ -558,7 +557,7 @@ struct ProjectView: View {
     // Only a selection made in the tree can replace a preview. Following a tab never opens a file.
     func openFromTree(_ url: URL) {
         treeSelection = url
-        followRepository(of: url.path(percentEncoded: false))
+        workspace.git.followFile(url.path(percentEncoded: false))
         if UserDefaults.standard.bool(forKey: "editor.previewTabs"), !files.urls.contains(url) {
             if let old = files.preview, !files.isDirty(old), !files.pinned.contains(old),
                !split.urls.contains(old), files.buffer(old)?.externalChange == nil { forceClose(old) }

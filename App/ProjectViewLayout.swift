@@ -774,7 +774,7 @@ extension ProjectView {
                      decorations: workspace.changes.decorations,
                      diffAction: diffAction,
                      showInGit: { root in
-                         workspace.git.root = root
+                         workspace.git.selectRepository(root)
                          showGit(.history)
                      },
                      addFolder: folderAdding,

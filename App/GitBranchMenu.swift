@@ -15,11 +15,17 @@ struct GitBranchMenu: View {
         Menu {
             if git.roots.count > 1 {
                 Section("Repository") {
+                    Button {
+                        git.resumeFollowingFiles()
+                    } label: {
+                        if git.followsFiles { Image(systemName: "checkmark") }
+                        Text("Follow Active File")
+                    }
                     ForEach(git.roots, id: \.self) { root in
                         Button {
-                            git.root = root
+                            git.selectRepository(root)
                         } label: {
-                            if git.root == root { Image(systemName: "checkmark") }
+                            if !git.followsFiles && git.root == root { Image(systemName: "checkmark") }
                             Text(verbatim: (root as NSString).lastPathComponent)
                             if let branch = git.summaries[root]?.branch { Text(verbatim: branch) }
                         }
@@ -29,6 +35,7 @@ struct GitBranchMenu: View {
             Section("Branches") {
                 ForEach(git.branches.filter { !$0.isRemote }) { branch in
                     Button {
+                        if let root = git.root { git.selectRepository(root) }
                         guard !branch.isCurrent else { return }
                         git.perform(String(localized: "Checking out \(branch.name)…")) { try await $0.checkout(branch) }
                     } label: {
@@ -53,7 +60,7 @@ struct GitBranchMenu: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("The repository and branch Git works on: the open file’s. Branches, Fetch, Update, Push, Commit; the log is ⌘9")
+        .help("Git repository and branch. Open history with ⌘9.")
         .task {
             await git.refresh()
             await git.refreshSummaries()
