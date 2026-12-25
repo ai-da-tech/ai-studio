@@ -178,9 +178,12 @@ final class AgentSession {
     var onHandOff: ((AgentProfile, String) -> Void)?
     /// A hand-off asked for during the running turn.
     var pendingHandOff: (agent: String, note: String)?
-    /// Hand-offs in a row since the user last wrote, to stop agents passing it round for ever.
+    var delegationRefusal: () -> String? = { nil }
+    var taskInstructions: () -> String? = { nil }
+    var workAlone: (() -> Void)?
+    /// Hand-offs since the last direct user request.
     var handOffsInARow = 0
-    static let handOffLimit = 6
+    var handOffLimit: Int { workAlone == nil ? 6 : TaskExecution.maxTransfers }
     /// The agent's tools before any of its own: the built-in ones, or those of the project's host.
     var baseTools: () -> [any Tool] = { BuiltinTools.all() + MacAppTools.all }
     /// Chat overrides follow the role. Explicit task choices survive a hand-off.
@@ -801,6 +804,7 @@ final class AgentSession {
         // whole conversation, so the provider's prompt cache keeps serving them and the history after them. The task's
         // briefing opens the first message and so stays in the history the model sees on every later turn.
         var lead: [String] = []
+        if let note = taskInstructions() { lead.append(note) }
         if messages.isEmpty, let briefing = briefing() { lead.append(briefing) }
         if !messages.isEmpty, let lastAnswering, lastAnswering != agent.id {
             lead.append("You are @\(agent.id). The earlier answers in this conversation came from @\(lastAnswering); you take it over from here.")
@@ -877,7 +881,7 @@ final class AgentSession {
                 turns[index].inputEstimate.add(value, subagent: delegated)
             }
             var subagents: [any Tool] = []
-            if Self.offersSubagents(provider: provider, tools: tools) {
+            if delegationRefusal() == nil, Self.offersSubagents(provider: provider, tools: tools) {
                 // Reading jobs on the provider's cheaper model, as Claude Code's Explore on Haiku.
                 var lean = profile
                 lean.systemPrompt = helperInstructions.assemble(sections + [projectInstructions])
@@ -892,7 +896,10 @@ final class AgentSession {
                 )
                 helper.accountUsage = { usage, model in await account(usage, model) }
                 helper.observeRequest = { await estimate($0, true) }
-                helper.beforeStep = { try await self.checkBudget() }
+                helper.beforeStep = {
+                    if let reason = await MainActor.run(body: { self.delegationRefusal() }) { throw HostFailure(reason) }
+                    try await self.checkBudget()
+                }
                 subagents.append(helper)
             }
             Task {
@@ -990,8 +997,10 @@ final class AgentSession {
         // Always there, refusing past the limit: the tools stay the same from turn to turn.
         tools.append(HandOffTool(agents: others.map(\.id), refusal: { [weak self] in
             await MainActor.run {
-                guard let self, self.handOffsInARow >= Self.handOffLimit else { return nil }
-                return "The task has been passed on \(Self.handOffLimit) times in a row: finish it yourself or ask the user."
+                guard let self else { return "Session closed." }
+                if let reason = self.delegationRefusal() { return reason }
+                guard self.handOffsInARow >= self.handOffLimit else { return nil }
+                return "The task has been passed on \(self.handOffLimit) times in a row: finish it yourself or ask the user."
             }
         }) { [weak self] handle, note in
             await MainActor.run { self?.pendingHandOff = (handle, note) }
@@ -1058,6 +1067,7 @@ final class AgentSession {
     /// `ask_agent`, kept on the agent map: who was asked what, its steps and tokens as it answers, the answer.
     func askColleague(_ handle: String, _ question: String) async throws -> String {
         try checkBudget()
+        if let reason = delegationRefusal() { throw HostFailure(reason) }
         let id = UUID()
         let engine = consultants().first { $0.id == handle }.map { policy($0).summary } ?? ""
         helpers.append(AgentHelper(id: id, kind: .colleague, title: handle, prompt: question, model: engine, startedAt: .now))
@@ -1074,7 +1084,7 @@ final class AgentSession {
     /// Once a turn has ended, passes the conversation to the agent it was handed to — if it ended well.
     func passOn(finished: Bool) {
         defer { pendingHandOff = nil }
-        guard !queuePaused, let handOff = pendingHandOff, finished, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
+        guard !queuePaused, let handOff = pendingHandOff, finished, delegationRefusal() == nil, let next = consultants().first(where: { $0.id == handOff.agent }) else { return }
         pendingHandOff = nil
         handOffsInARow += 1
         let note = handOff.note.isEmpty ? String(localized: "Take over from here.") : handOff.note

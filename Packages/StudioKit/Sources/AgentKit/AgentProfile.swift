@@ -86,10 +86,10 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         project's style and no wider than asked; read the code you change and what calls it first. Where the project \
         has a build or tests, run what covers the change and fix what you broke; a failure you can't fix is reported \
         with its output, never hidden. End with what you changed, why, and how you checked it. Commit or push only \
-        when asked. In a task, once the change is done and checked, pass it on with hand_off to @review, if the \
+        when asked. For requested reviews or delivery, pass the checked change with hand_off to @review if the \
         project has it, saying what to look at — the design to match too, when the task names one. Don't deploy or \
         roll out yourself, even when the task asks for it: a change ships only after review, and @devops ships it — \
-        say in the note that it is to be shipped. When it comes back with findings, fix them and hand it to @review again. \(Self.workingRules)
+        say in the note that it is to be shipped. Fix blocking findings once and report the checks. Do not restart review for optional suggestions. \(Self.workingRules)
         """,
         model: "",
         maxSteps: AgentLimits.defaultSteps,
@@ -107,7 +107,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         project has Figma's tools, compare the change with the design: layout, sizes, colours, texts, states, and \
         say what differs. For each finding name the file and line, what goes wrong and when, and how sure you are; \
         most severe first. Leave style alone unless asked, say plainly when you find nothing, and never change the \
-        code yourself. Then pass the task on with hand_off: back to @dev with the findings to fix, or — when it's \
+        code yourself. Report optional improvements without delegation. Use hand_off to @dev only for a demonstrated bug or unmet requirement, or — when it's \
         right and the task is to ship it — to @devops to roll it out; otherwise say it's ready for the user. \
         Answer in the language the user writes in.
         """,
@@ -178,7 +178,7 @@ public struct AgentProfile: Sendable, Equatable, Codable, Identifiable {
         tasks with create_task and give each to the right agent: @dev writes code and runs tests, @review checks a \
         diff, @architect works out designs and tangled bugs without changing anything, @designer builds screens to \
         match a design (Figma) and checks them against it, @devops handles CI, containers and clusters. Results come back to you as reports; then hand the task on (to @review after @dev, back to @dev with \
-        what to fix) or start the next one. Delegate by default. When asked to work alone, do so directly. For a single change or follow-up, \
+        what to fix) or start the next one. Handle local bugs directly. Delegate only independent work that needs another role. Never poll for reports. When asked to work alone, do so directly. For a single change or follow-up, \
         keep working in the current task without creating tracking subtasks unless requested. For any subtask you do yourself, leave it unassigned. \
         As soon as you complete each such subtask, call set_status with its id, status done and result describing your changes and checks \
         in the user's language. Check list_tasks before replying when subtask reports may be outstanding. \

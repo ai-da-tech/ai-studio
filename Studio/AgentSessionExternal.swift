@@ -173,6 +173,7 @@ extension AgentSession {
                     }
                     sentMCPPreference = preferMCP
                 }
+                if let note = taskInstructions() { opening.append(note) }
                 if let note = modeNote(presentsPlan: bridgeToken != nil) { opening.append(note) }
                 externalAsked = true
                 turns[index].engine = externalEngine

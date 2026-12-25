@@ -65,6 +65,7 @@ extension TaskWorkspace {
         guard !title.isEmpty else { return nil }
         let assignee = parent == nil && source == .user ? initialAgent().id : nil
         let task = ProjectTask(projectID: project.id, title: title, details: details.trimmingCharacters(in: .whitespacesAndNewlines), source: source, assignee: assignee, parentID: parent)
+        if parent == nil, source == .user { TaskExecution.initialize(task.id) }
         guard !files.isEmpty, let store else { return perform { try $0.add(task) } }
         var saved: ProjectTask?
         guard TaskAttachments.set(files, of: task.id, commit: { saved = try store.add(task) }) else { return nil }
@@ -461,6 +462,23 @@ extension TaskWorkspace {
         session.teamMember = { [weak self] handle in self?.project.team.first { $0.handle == handle } }
         session.setTeamMember = { [weak self] member in self?.changeTeamMember(member) }
         let goalID = (try? store?.goalID(for: task)) ?? task.parentID ?? task.id
+        session.workAlone = { [weak self] in self?.setSolo(true, goal: goalID, keeping: taskID) }
+        session.taskInstructions = {
+            let solo = UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID))
+            return (solo ? TaskExecution.soloNote + " " : "") + TaskExecution.scopeNote
+        }
+        session.delegationRefusal = { [weak self] in
+            guard let self else { return "Task closed." }
+            if UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID)) { return TaskExecution.soloNote }
+            let limit = UserDefaults.standard.integer(forKey: TaskTokenMetric.goalKey(goalID))
+            if limit > 0 {
+                guard let spend = try? self.usage?.spend(inTaskTree: goalID) else { return "Cannot verify goal budget." }
+                if TaskExecution.blocksDelegation(used: TaskTokenMetric.total.used(spend), limit: limit) {
+                    return "Goal budget almost spent. No further delegation. Finish with the evidence already collected."
+                }
+            }
+            return nil
+        }
         session.taskLimitReason = { [weak self] in
             let goalLimit = UserDefaults.standard.integer(forKey: TaskTokenMetric.goalKey(goalID))
             let limits = TaskTokenMetric.allCases.map { ($0, UserDefaults.standard.integer(forKey: $0.key(task.id))) }
@@ -530,7 +548,7 @@ extension TaskWorkspace {
             let leading = self.isLead(task.assignee)
             var briefing = task.briefing(projectName: self.project.name, entries: self.entries[taskID] ?? (try? self.store?.entries(of: taskID)) ?? [],
                                          limit: leading ? 6_000 : 12_000, compactSteps: leading)
-            if let lead = self.leadID, task.assignee == lead {
+            if let lead = self.leadID, task.assignee == lead, !UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID)) {
                 let children = self.subtasks(of: taskID)
                 if !children.isEmpty { briefing += "\n\n" + LeadTools.overview(children) }
                 let pending = children.filter {
@@ -607,8 +625,9 @@ extension TaskWorkspace {
             }) { [weak self] in await self?.taskDiff(taskID) }
             // A colleague consulted via ask_agent gets extraTools too. Consulting the lead
             // must not let another agent create or dispatch tasks through that conversation.
-            let leadsSession = self.isLead(agent.id) && session?.agent.id == agent.id
-            return (leadsSession ? self.leadTools(for: taskID) : []) + [diff] + self.codeGraphTools() + self.passTools(for: taskID, by: agent.id)
+            let solo = UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goalID))
+            let leadsSession = !solo && self.isLead(agent.id) && session?.agent.id == agent.id
+            return (leadsSession ? self.leadTools(for: taskID) : []) + [diff] + self.codeGraphTools() + (solo ? [] : self.passTools(for: taskID, by: agent.id))
                 + self.serverJobTools(for: taskID) + BrowserTools.tools(self.browser) + self.teamTools() + self.flagTools(for: taskID) + self.mcpTools(for: agent.id)
         }
         sessions[task.id] = session
@@ -911,7 +930,8 @@ extension TaskWorkspace {
             deliverReports(to: taskID)
         } else if !goesOn, !task.status.putsAside, let parentID = task.parentID, let goal = perform({ try $0.task(parentID) }) ?? nil, goal.status != .done, isLead(goal.assignee) {
             // Not of a task put aside: its agent was stopped, and the lead would give it out again.
-            report(task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage), to: goal)
+            let text = task.report(agent: turn.agentID, answer: turn.transcript.text, error: turn.errorMessage)
+            report(TaskReport(child: taskID, agent: turn.agentID, text: text), to: goal)
         }
     }
 
@@ -1088,6 +1108,26 @@ extension TaskWorkspace {
 
     // MARK: @lead
 
+    func setSolo(_ enabled: Bool, goal: UUID, keeping active: UUID) {
+        UserDefaults.standard.set(enabled, forKey: TaskExecution.soloKey(goal))
+        let ids = [goal] + subtaskTree(of: goal).map(\.id)
+        for id in ids {
+            let session = sessions[id]
+            session?.bridgeListChanged()
+            guard enabled else { continue }
+            pendingReports[id] = nil
+            deploymentReviews[id] = nil
+            deliveryCycles[id] = nil
+            session?.pendingHandOff = nil
+            guard id != active, let session else { continue }
+            session.holdAutomaticTurns()
+            if session.canStop { session.stopByUser() }
+            if let current = try? store?.task(id), current.status == .running {
+                setStatus(.waiting, of: current, inTracker: false)
+            }
+        }
+    }
+
     /// `@lead`'s task tools for a goal; giving work starts that agent's session on the task.
     func leadTools(for goalID: ProjectTask.ID) -> [any Tool] {
         guard let store, let goal = perform({ try $0.task(goalID) }) ?? nil else { return [] }
@@ -1105,7 +1145,13 @@ extension TaskWorkspace {
                 try self.applyStatus(status, of: task, origin: .lead, inTracker: false)
             }
         }
-        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, deploymentReviewed: reviewed, setStatus: setStatus) { [weak self] taskID, agent, note in
+        return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, deploymentReviewed: reviewed, setStatus: setStatus,
+                         refusal: { [weak self] in
+            await MainActor.run {
+                guard let session = self?.sessions[goalID] else { return "Task closed." }
+                return session.delegationRefusal()
+            }
+        }) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }
@@ -1135,12 +1181,23 @@ extension TaskWorkspace {
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return String(localized: "The task is gone.") }
         guard let agent = agents.first(where: { $0.id == agentID }) else { return "No agent @\(agentID) on this project." }
         if sessions[taskID]?.isRunning == true { return "@\(task.assignee ?? agentID) is still working on this task; wait for its report." }
-        handOff(task, to: agent, note: note)
+        if let reason = session(for: task).delegationRefusal() { return reason }
+        if task.status == .done { return "Already completed. Do not restart a closed task." }
+        let worker = session(for: task)
+        guard worker.handOffsInARow < TaskExecution.maxTransfers else { return "Transfer limit reached. Report unresolved findings to the user." }
+        if task.assignee != nil { worker.handOffsInARow += 1 }
+        handOff(task, to: agent, note: note, byAgent: true)
         return nil
     }
 
     /// Sends `@lead` a report on one of its goal's tasks — now if it is free, after its turn if not.
-    func report(_ text: String, to goal: ProjectTask) {
+    func report(_ report: TaskReport, to goal: ProjectTask) {
+        guard !UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goal.id)) else { return }
+        var queue = pendingReports[goal.id] ?? []
+        guard report.enqueue(in: &queue) else {
+            pendingReports[goal.id] = queue
+            return
+        }
         let count = (reportCounts[goal.id] ?? 0) + 1
         reportCounts[goal.id] = count
         guard count <= Self.reportLimit else {
@@ -1150,7 +1207,7 @@ extension TaskWorkspace {
             }
             return
         }
-        pendingReports[goal.id, default: []].append(text)
+        pendingReports[goal.id] = queue
         deliverReports(to: goal.id)
     }
 
@@ -1162,8 +1219,21 @@ extension TaskWorkspace {
             return
         }
         let session = session(for: goal)
-        guard session.runState.acceptsReport(queuePaused: session.queuePaused) else { return }
-        guard let next = ContextBudget.takeReports(from: &queue) else { return }
+        guard session.runState.acceptsReport(queuePaused: session.queuePaused),
+              !session.isRunning, !session.isMakingOwnCopy, !session.willSendQueued else { return }
+        guard session.delegationRefusal() == nil, !session.taskLimitReached() else {
+            pendingReports[goalID] = nil
+            if goal.status == .running { setStatus(.waiting, of: goal, inTracker: false) }
+            return
+        }
+        guard let children = try? store?.subtasks(of: goalID) else { return }
+        queue.removeAll { report in !children.contains(where: report.isCurrent) }
+        var messages = queue.map(\.text)
+        guard let next = ContextBudget.takeReports(from: &messages) else {
+            pendingReports[goalID] = nil
+            return
+        }
+        queue.removeFirst(queue.count - messages.count)
         pendingReports[goalID] = queue
         if let lead = agents.first(where: { isLead($0.id) }) { session.agent = lead }
         ask(next, about: goal)

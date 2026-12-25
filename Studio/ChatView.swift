@@ -795,8 +795,20 @@ func mentionRow(_ agent: AgentProfile, selected: Bool) -> some View {
             draftBeforeVoice = ""
             return
         }
+        if attachments.isEmpty, original == draft, original.first?.isLetter == true,
+           let workAlone = session.workAlone, TaskExecution.requestsStopAll(draft) {
+            workAlone()
+            session.holdAutomaticTurns()
+            if session.canStop { session.stopByUser() }
+            commandNote = .info(String(localized: "Stop requested for all task agents. Automatic delegation is off."))
+            draft = ""
+            draftBeforeVoice = ""
+            return
+        }
+        let solo = session.workAlone != nil && original == draft && TaskExecution.requestsSolo(draft)
+        if solo { session.workAlone?() }
         // A command ran above whatever Send does; text may make a subtask.
-        if session.isRunning, action == .subtask, startSubtask != nil {
+        if !solo, session.isRunning, action == .subtask, startSubtask != nil {
             submitAsSubtask()
             return
         }

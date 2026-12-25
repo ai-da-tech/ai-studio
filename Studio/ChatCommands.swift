@@ -50,6 +50,9 @@ enum ChatCommands {
                                      choices: AgentMode.allCases.map(modeName)))
         commands.append(SlashCommand("compact", summary: String(localized: "Sum the conversation up so the next turns read less")))
         commands.append(SlashCommand("retry", summary: String(localized: "Ask the last question again")))
+        if session.workAlone != nil {
+            commands.append(SlashCommand("solo", summary: String(localized: "Stop other task agents and disable delegation")))
+        }
         commands.append(SlashCommand("stop", summary: String(localized: "Stop the agent")))
         if context.recap != nil {
             commands.append(SlashCommand("summary", summary: String(localized: "Show recent task results locally")))
@@ -96,6 +99,12 @@ enum ChatCommands {
             }
             send(last.question, last.files)
             return nil
+        case "solo":
+            guard argument.isEmpty, let workAlone = session.workAlone else {
+                return .error(String(localized: "This command takes no arguments."))
+            }
+            workAlone()
+            return .info(String(localized: "Single agent"))
         case "stop":
             guard session.canStop else { return .error(String(localized: "The agent isn’t working.")) }
             session.stopByUser()

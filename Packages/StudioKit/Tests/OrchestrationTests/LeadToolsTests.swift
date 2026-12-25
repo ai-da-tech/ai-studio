@@ -268,3 +268,71 @@ private actor StatusChanges {
 @Test func onlyQueuedAndReviewPutATaskAside() {
     #expect(TaskStatus.allCases.filter(\.putsAside) == [.queued, .review])
 }
+
+@Test func soloTaskBlocksAssignmentBeforeCreatingAnOrphan() async throws {
+    let (store, goal, _, _) = try setUp()
+    let tools = LeadTools(goal: goal, agents: ["dev"], store: store, refusal: { TaskExecution.soloNote }) { _, _, _ in
+        Issue.record("Unexpected dispatch")
+        return nil
+    }.all
+    let create = try #require(tools.first { $0.spec.name == "create_task" })
+    await #expect(throws: (any Error).self) {
+        try await create.call(.object(["title": .string("IAM transaction"), "agent": .string("dev")]))
+    }
+    #expect(try store.subtasks(of: goal.id).isEmpty)
+}
+
+@Test func duplicateOpenTaskDoesNotStartANewWorker() async throws {
+    let (store, goal, calls, tools) = try setUp()
+    let create = try #require(tools["create_task"])
+    _ = try await create.call(.object(["title": .string("Fix IAM"), "agent": .string("dev")]))
+    await #expect(throws: (any Error).self) {
+        try await create.call(.object(["title": .string(" fix   iam "), "agent": .string("dev")]))
+    }
+    #expect(try store.subtasks(of: goal.id).count == 1)
+    #expect(await calls.calls.count == 1)
+}
+
+@Test func manualTaskDefaultsAndOptOutAreIsolated() throws {
+    let id = UUID()
+    let suite = "TaskExecutionTests." + id.uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    TaskExecution.initialize(id, defaults: defaults)
+    #expect(defaults.bool(forKey: TaskExecution.soloKey(id)))
+    #expect(defaults.integer(forKey: TaskTokenMetric.goalKey(id)) == 300_000)
+    #expect(!TaskExecution.blocksDelegation(used: 269_999, limit: 300_000))
+    #expect(TaskExecution.blocksDelegation(used: 270_000, limit: 300_000))
+    #expect(!TaskExecution.blocksDelegation(used: 12_402_368, limit: 0))
+    defaults.set(false, forKey: TaskExecution.soloKey(id))
+    defaults.set(0, forKey: TaskTokenMetric.goalKey(id))
+    TaskExecution.initialize(id, defaults: defaults)
+    #expect(!defaults.bool(forKey: TaskExecution.soloKey(id)))
+    #expect(defaults.integer(forKey: TaskTokenMetric.goalKey(id)) == 0)
+}
+
+@Test func soloRequestAndSupersededIAMReports() {
+    #expect(TaskExecution.requestsSolo("останови все и делай все сам - дофига токенов потрачена"))
+    #expect(TaskExecution.requestsSolo("Делай сам!"))
+    #expect(TaskExecution.requestsStopAll("Останови всех агентов!"))
+    #expect(!TaskExecution.requestsStopAll("останови всех и делай сам"))
+    #expect(!TaskExecution.requestsSolo("«делай сам» — это команда?"))
+    #expect(!TaskExecution.requestsSolo("можно ли работать без агентов?"))
+    #expect(!TaskExecution.requestsSolo("Report: делай сам"))
+    var child = ProjectTask(projectID: UUID(), title: "IAM", assignee: "dev")
+    child.status = .waiting
+    var queue: [TaskReport] = []
+    let first = TaskReport(child: child.id, agent: "dev", text: "First result")
+    #expect(first.enqueue(in: &queue))
+    #expect(!first.enqueue(in: &queue))
+    #expect(first.isCurrent(child))
+    child.assignee = "review"
+    #expect(!first.isCurrent(child))
+    let review = TaskReport(child: child.id, agent: "review", text: "Checked")
+    #expect(!review.enqueue(in: &queue))
+    #expect(queue.map(\.text) == ["Checked"])
+    child.status = .running
+    #expect(!review.isCurrent(child))
+    child.status = .done
+    #expect(!review.isCurrent(child))
+}

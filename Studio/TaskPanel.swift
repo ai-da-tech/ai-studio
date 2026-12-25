@@ -1,3 +1,4 @@
+import Orchestration
 import Store
 import StudioArt
 import SwiftUI
@@ -70,6 +71,11 @@ struct TaskPanel: View {
         let parts = Self.parts(entries: entries, spend: spend, assignee: task.assignee, includeCache: includeCache)
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                if task.parentID == nil {
+                    TaskExecutionControls(id: task.id, workspace: workspace,
+                                          used: data?.records.reduce(0) { $0 + $1.inputTokens + $1.outputTokens } ?? 0)
+                        .id(task.id)
+                }
                 TaskReviews(workspace: workspace, task: task)
                 Text("Who took part").font(.subheadline.weight(.semibold))
                 if parts.isEmpty {
@@ -196,6 +202,43 @@ struct TaskPanel: View {
                 }
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+private struct TaskExecutionControls: View {
+    let id: UUID
+    let workspace: TaskWorkspace
+    let used: Int
+    @AppStorage private var solo: Bool
+    @AppStorage private var limit: Int
+
+    init(id: UUID, workspace: TaskWorkspace, used: Int) {
+        self.id = id
+        self.workspace = workspace
+        self.used = used
+        _solo = AppStorage(wrappedValue: false, TaskExecution.soloKey(id))
+        _limit = AppStorage(wrappedValue: 0, TaskTokenMetric.goalKey(id))
+    }
+
+    var body: some View {
+        Toggle("Single agent", isOn: Binding(get: { solo }, set: {
+            workspace.setSolo($0, goal: id, keeping: id)
+        }))
+        Text("Turning this on stops other task agents and disables automatic delegation.")
+            .font(.caption).foregroundStyle(.secondary)
+        if limit > 0 {
+            ProgressView(value: Double(min(used, limit)), total: Double(limit)) {
+                Text("Goal budget including subtasks")
+            }
+            Text(verbatim: used.formatted() + " / " + limit.formatted()).monospacedDigit()
+            Text("Includes cache reads. Checked as usage arrives. Zero means unlimited.").font(.caption).foregroundStyle(.secondary)
+            if TaskExecution.blocksDelegation(used: used, limit: limit) {
+                Text(used >= limit ? "Goal token limit reached" : "Delegation paused at 90% of the goal budget")
+                    .foregroundStyle(.orange)
+            } else if Double(used) >= Double(limit) * 0.7 {
+                Text("Over 70% of the goal budget used").foregroundStyle(.orange)
+            }
         }
     }
 }

@@ -123,7 +123,7 @@ extension AgentSession {
         if bridgeLoading.beginTurn() { bridgeListChanged() }
     }
 
-    private func bridgeListChanged() {
+    func bridgeListChanged() {
         bridgeSpecs = nil
         if let bridgeToken { ToolBridge.shared.toolsChanged(bridgeToken) }
     }

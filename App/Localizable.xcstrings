@@ -1,8 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Delegation paused at 90% of the goal budget": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Делегирование приостановлено при расходе 90% бюджета цели"
+          }
+        }
+      }
+    },
+    "Over 70% of the goal budget used": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Израсходовано не менее 70% бюджета цели"
+          }
+        }
+      }
+    },
     "Show recent task results locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать последние результаты задачи без вызова модели"}}}},
     "Show the current task status locally": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Показать статус задачи без вызова модели"}}}},
+    "Single agent": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Один исполнитель"
+          }
+        }
+      }
+    },
     "This command takes no arguments.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Эта команда не принимает аргументы."}}}},
     "No saved answers for this task yet.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Для этой задачи пока нет сохранённых ответов."}}}},
     "From task history \u00b7 no model request": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Из истории задачи · без обращения к модели"}}}},
@@ -11,6 +41,16 @@
     "This turn used %@ tokens excluding cache reads and %@ cached tokens.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "За этот ход использовано %@ токенов без учёта кэша и %@ токенов из кэша."}}}},
     "Search agents or models": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Поиск по агентам и моделям"}}}},
     "No matching agents": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Агенты не найдены"}}}},
+    "Turning this on stops other task agents and disables automatic delegation.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При включении остальные агенты задачи остановятся. Автоматическая передача работы отключится."
+          }
+        }
+      }
+    },
     "Waiting for approval": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Ждёт разрешения"}}}},
     "Pausing after this step": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Пауза после этого шага"}}}},
     "Preparing working copy": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Подготовка рабочей копии"}}}},
@@ -2884,6 +2924,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сообщение для %@…"
+          }
+        }
+      }
+    },
+    "Stop other task agents and disable delegation": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить остальных агентов задачи и отключить делегирование"
+          }
+        }
+      }
+    },
+    "Stop requested for all task agents. Automatic delegation is off.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всем агентам задачи отправлена команда остановки. Автоматическая передача работы отключена."
           }
         }
       }

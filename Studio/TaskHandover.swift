@@ -68,6 +68,7 @@ extension TaskWorkspace {
                       let project = hub.projects(besides: self.project).first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else {
                     throw HostFailure("The project or the task is gone.")
                 }
+                if let reason = self.sessions[taskID]?.delegationRefusal() { throw HostFailure(reason) }
                 guard task.assignee == nil || task.assignee == agentID else {
                     throw HostFailure("Only @\(task.assignee ?? ""), who has the task, can pass it on.")
                 }

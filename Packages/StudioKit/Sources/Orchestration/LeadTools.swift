@@ -14,6 +14,7 @@ public struct LeadTools: Sendable {
     let agents: [String]
     let store: TaskStore
     let dispatch: Dispatch
+    let refusal: @Sendable () async -> String?
     let deploymentReviewed: (@Sendable (UUID, String) async -> Void)?
     /// Sets a task's status: the app's own way, which stops an agent on a task put aside; the store's alone otherwise.
     let setStatus: @Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void
@@ -27,6 +28,7 @@ public struct LeadTools: Sendable {
     public init(goal: ProjectTask, agents: [String], lead: String = "lead", store: TaskStore,
                 deploymentReviewed: (@Sendable (UUID, String) async -> Void)? = nil,
                 setStatus: (@Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void)? = nil,
+                refusal: @escaping @Sendable () async -> String? = { nil },
                 dispatch: @escaping Dispatch) {
         self.goal = goal
         self.handle = lead
@@ -34,6 +36,7 @@ public struct LeadTools: Sendable {
         self.store = store
         self.deploymentReviewed = deploymentReviewed
         self.setStatus = setStatus ?? { [store] id, status in _ = try store.transition(status, of: id, origin: .lead) }
+        self.refusal = refusal
         self.dispatch = dispatch
     }
 
@@ -107,7 +110,7 @@ private struct ListTasks: Tool {
 
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let tasks = try lead.store.subtasks(of: lead.goal.id)
-        guard !tasks.isEmpty else { return ToolResult("The goal has no tasks yet. Create them with create_task.") }
+        guard !tasks.isEmpty else { return ToolResult("No subtasks. Handle a single change here.") }
         return ToolResult(tasks.map(LeadTools.line).joined(separator: "\n"))
     }
 }
@@ -117,7 +120,7 @@ private struct CreateTask: Tool {
     var spec: ToolSpec {
         ToolSpec(
             name: "create_task",
-            description: "Add a subtask to this goal. For work you do yourself omit agent, then report each completed task with set_status(task, status: done, result). " + (lead.agents.isEmpty ? "No other agents are configured." : "Delegate by naming one of: \(lead.agents.map { "@" + $0 }.joined(separator: ", "))."),
+            description: "Create only independent work. Never duplicate a running assignment or track your own steps. " + (lead.agents.isEmpty ? "No other agents are configured." : "Delegate by naming one of: \(lead.agents.map { "@" + $0 }.joined(separator: ", "))."),
             inputSchema: object([
                 ("title", "string", "What should be done, in a few words."),
                 ("details", "string", "What the agent needs to know: the change, where, how to check it."),
@@ -135,6 +138,14 @@ private struct CreateTask: Tool {
         // Models often send an empty string for a field they leave out: that keeps the task queued too.
         let named = arguments["agent"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
         let agent = try named.flatMap { $0.isEmpty ? nil : $0 }.map(lead.checkAgent)
+        if let reason = await lead.refusal() { throw LeadFailure(reason) }
+        let siblings = try lead.store.subtasks(of: lead.goal.id)
+        guard !TaskExecution.duplicate(title, among: siblings) else {
+            throw LeadFailure("Task already open. Use its existing result or wait for its report.")
+        }
+        if let agent, siblings.contains(where: { $0.assignee == agent && $0.status == .running }) {
+            throw LeadFailure("This agent is already working on this goal. Wait for its report.")
+        }
         var draft = ProjectTask(projectID: lead.goal.projectID, title: title, details: details, parentID: lead.goal.id)
         draft.createdByLead = lead.handle
         let task = try lead.store.add(draft)
@@ -162,6 +173,7 @@ private struct HandOff: Tool {
     func call(_ arguments: JSONValue) async throws -> ToolResult {
         let task = try lead.task(arguments["task"]?.stringValue ?? "")
         let agent = try lead.checkAgent(arguments["agent"]?.stringValue ?? "")
+        if let reason = await lead.refusal() { throw LeadFailure(reason) }
         let note = arguments["note"]?.stringValue ?? ""
         if let error = await lead.dispatch(task.id, agent, note) { return ToolResult(error, isError: true) }
         return ToolResult("Gave \(LeadTools.shortID(task.id)) to @\(agent). Its result comes back to you when it is done.")

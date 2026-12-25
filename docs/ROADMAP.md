@@ -399,6 +399,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Apply the strictest shared, project and environment rule to Studio-mediated actions on local, SSH and sandbox projects.
 - [x] Allow an optional backup model on the same backend after transient provider retries in the main built-in run.
 - [x] Report saved turns, errors, task counts and measured tokens by agent, project and period.
+- [x] Start new manual tasks with a single executor and a shared 300,000 token budget. Allow opting into delegation, stop other task agents with `/solo`, and drop superseded queued reports.
 - [x] Preserve project tabs on background file restores and keep late reports and queued requests on hold after Stop or a token limit.
 - [x] Compact project briefings, reuse repeated context and separate estimated usage from provider totals.
 - [x] Batch queued reports for the lead, summarize long native conversations earlier on large windows, and show task limits for total tokens, uncached input, cache reads and output alongside the largest input record.
