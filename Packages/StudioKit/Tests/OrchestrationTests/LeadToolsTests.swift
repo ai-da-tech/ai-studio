@@ -465,3 +465,32 @@ private actor StatusChanges {
     #expect(!TaskJournal.sharesCheckout(roots: roots, first: copy, second: [:]))
     #expect(TaskJournal.sharesCheckout(roots: roots, first: copy, second: copy))
 }
+
+@Test func irregularReadLoopsRequireRepeatedResults() {
+    var tracker = TaskInspection()
+    let start = Date.now
+    var flagged = false
+    for (i, key) in ["a","b","a","c","b","a","a","b"].enumerated() {
+        flagged = tracker.record(tool: "read_file", observation: key, at: start.addingTimeInterval(Double(i * 10)))
+    }
+    #expect(flagged)
+    let reset = tracker.record(tool: "write_file", at: start.addingTimeInterval(80))
+    #expect(!reset)
+}
+
+@Test func automaticCheckMemoryIsScopedDeduplicatedAndRedacted() throws {
+    let db = try StudioDatabase()
+    let project = try db.projects.addLocal(folder: FileManager.default.temporaryDirectory)
+    var journal = TaskJournal(id: UUID(), taskID: UUID(), agent: "dev")
+    let check = TaskJournal.Step(tool: "shell", succeeded: true, files: [], subject: "swift test --filter PrivateCase")
+    let edit = TaskJournal.Step(tool: "write_file", succeeded: true, files: ["secret"])
+    journal.steps = [.init(tool: "shell", succeeded: false, files: [], subject: "swift test"), edit, check]
+    #expect(try !db.memory.learnChecks(from: journal, projectID: project.id))
+    journal.outcome = .answered
+    #expect(try db.memory.learnChecks(from: journal, projectID: project.id))
+    #expect(try !db.memory.learnChecks(from: journal, projectID: project.id))
+    #expect(try db.memory.notes(for: nil).isEmpty)
+    #expect(try db.memory.notes(for: project.id).map(\.text) == ["Previously failed and later passed in this project: swift test"])
+    journal.steps += [edit, .init(tool: "read_file", succeeded: true, files: [], subject: "swift build")]
+    #expect(try !db.memory.learnChecks(from: journal, projectID: project.id))
+}

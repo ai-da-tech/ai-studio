@@ -139,7 +139,7 @@ struct ChatView<History: View>: View {
                     .sheet(item: $editingMessage) { message in
                         QueueEdit(session: session, message: message)
                     }
-                    .pageWidth(.reading, alignment: .leading)
+                    .modifier(ConversationColumn())
                     .padding(.horizontal, 24)
                     .padding(.top, 20)
                     .padding(.bottom, 10)
@@ -947,3 +947,38 @@ private enum ChatScrollTrace {
     static let enabled = UserDefaults.standard.bool(forKey: "StudioDemo") && UserDefaults.standard.bool(forKey: "StudioTraceScroll")
 }
 #endif
+
+/// Sidebar changes often leave the reading column at its maximum width.
+private struct ConversationColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        ReadingLayout { content }
+    }
+
+    private struct ReadingLayout: Layout {
+        struct Cache {
+            var width: CGFloat?
+            var height: CGFloat = 0
+        }
+
+        func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+        func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = Cache() }
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+            let maximum = PageWidth.reading.rawValue
+            let available = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? maximum
+            let width = min(maximum, available)
+            if cache.width != width {
+                cache.width = width
+                cache.height = subviews[0].sizeThatFits(.init(width: width, height: nil)).height
+            }
+            return CGSize(width: available, height: cache.height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+            let width = min(PageWidth.reading.rawValue, bounds.width)
+            subviews[0].place(at: CGPoint(x: bounds.midX - width / 2, y: bounds.minY),
+                              anchor: .topLeading, proposal: .init(width: width, height: nil))
+        }
+    }
+}

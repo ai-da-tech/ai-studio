@@ -889,6 +889,15 @@ extension TaskWorkspace {
                                                         answer: turn.transcript.text, steps: steps, error: turn.errorMessage, cost: cost))
         let saved = perform { try $0.append(entry) } != nil
         if saved, clean, !inBackground, !turn.unprompted,
+           UserDefaults.standard.object(forKey: "LearnChecks." + project.id.uuidString) as? Bool ?? true,
+           let item = sessions[taskID]?.journal, item.id == turn.id, let memory = MemoryBook.store {
+            do {
+                if try memory.learnChecks(from: item, projectID: project.id) {
+                    for session in sessions.values { session.loadedMemory = nil }
+                }
+            } catch { errorMessage = error.localizedDescription }
+        }
+        if saved, clean, !inBackground, !turn.unprompted,
            UserDefaults.standard.object(forKey: "LearnWorkflows." + project.id.uuidString) as? Bool ?? true {
             var settings = project.roleSkills[turn.agentID] ?? RoleSkills()
             let previous = settings

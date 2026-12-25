@@ -71,9 +71,10 @@ public struct TaskQueue: Codable, Equatable, Sendable {
 public struct TaskInspection: Sendable {
     private var started: Date?
     private var reads = 0
+    private var recent: [String] = []
     public init() {}
 
-    public mutating func record(tool: String, at now: Date) -> Bool {
+    public mutating func record(tool: String, observation: String = "", at now: Date) -> Bool {
         guard ["read_file", "list_files", "find_symbol", "find_references", "code_outline", "search_task_history",
                "search_files", "read", "search", "list"].contains(tool.lowercased()) else {
             self = Self()
@@ -82,7 +83,14 @@ public struct TaskInspection: Sendable {
         let first = started ?? now
         started = first
         reads += 1
-        return reads >= 12 && now.timeIntervalSince(first) >= 180
+        // Interleaved repeated reads can evade ordered cycle matching. Only compare unchanged results.
+        if !observation.isEmpty {
+            recent.append(observation)
+            if recent.count > 16 { recent.removeFirst() }
+        }
+        let elapsed = now.timeIntervalSince(first)
+        let revisiting = recent.count >= 8 && Set(recent).count <= recent.count / 2
+        return (reads >= 12 && elapsed >= 180) || (revisiting && elapsed >= 60)
     }
 }
 

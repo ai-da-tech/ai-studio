@@ -1,7 +1,7 @@
 import Store
 import SwiftUI
 
-/// A task can contribute to the project's existing memory only after the user edits and saves the note.
+/// Free-form notes require review. Automatic learning keeps only known check names.
 struct TaskKnowledgeSheet: View {
     let task: ProjectTask
     let workspace: TaskWorkspace
@@ -14,6 +14,7 @@ struct TaskKnowledgeSheet: View {
     @State private var hits: [HistoryHit] = []
     @State private var skills = false
     @State private var learn = true
+    @State private var learnChecks = true
 
     private var topics: [String] {
         [String(localized: "Architecture"), String(localized: "Business rules"), String(localized: "Services and dependencies"),
@@ -31,6 +32,10 @@ struct TaskKnowledgeSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Project knowledge").font(.title2.bold())
+            Toggle("Remember successful project checks automatically", isOn: $learnChecks)
+                .onAppear { learnChecks = UserDefaults.standard.object(forKey: "LearnChecks." + task.projectID.uuidString) as? Bool ?? true }
+                .onChange(of: learnChecks) { UserDefaults.standard.set(learnChecks, forKey: "LearnChecks." + task.projectID.uuidString) }
+                .help("Only recognized check names are saved, without arguments or output.")
             Toggle("Learn role workflows automatically from completed turns", isOn: $learn)
             .onAppear { learn = UserDefaults.standard.object(forKey: "LearnWorkflows." + task.projectID.uuidString) as? Bool ?? true }
             .onChange(of: learn) { UserDefaults.standard.set(learn, forKey: "LearnWorkflows." + task.projectID.uuidString) }

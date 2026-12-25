@@ -35,6 +35,7 @@ public enum RestartReason: Sendable, Equatable {
     case failed(message: String, attempt: Int, of: Int, after: TimeInterval)
     /// The turn ran out of output in the middle of a tool call: asked again with this output limit.
     case outputLimit(Int)
+    case verification
     /// The conversation no longer fitted the model's context: old tool results were cleared and it is asked again.
     case contextFull
 }
@@ -62,6 +63,7 @@ public struct AgentRuntime: Sendable {
     public let hooks: (any ToolHooks)?
     /// Optional project-specific guidance sent with a successful edit, outside the stored tool output.
     public var editReview: String?
+    public var verifyBeforeFinishing = false
     /// Optional model on this same backend, used once ordinary retries are exhausted.
     public var fallbackModel: String?
     /// How a retry waits; tests make it instant.
@@ -127,7 +129,9 @@ public struct AgentRuntime: Sendable {
         }
         var recent: [[Observation]] = []
         var activeModel = profile.model
-        for _ in 0..<profile.maxSteps {
+        var edited = false
+        var reviewed = false
+        for step in 0..<profile.maxSteps {
             try Task.checkCancellation()
             // Old tool results cleared once they are most of the conversation: what the model sees and what is kept
             // alike. Clearing rewrites the prompt cache from the first cleared result on, at more than the full
@@ -212,6 +216,15 @@ public struct AgentRuntime: Sendable {
                 if usage.input > 0, estimate > 0 { scale = max(1, Double(usage.input) / Double(estimate)) }
             }
             let calls = turn.toolCalls
+            // Review a draft once. Keep the draft and internal request out of the saved conversation.
+            if verifyBeforeFinishing, edited, !reviewed, calls.isEmpty, turn.stopReason == .endTurn,
+               step + 1 < profile.maxSteps, Self.saysSomething(turn.parts) {
+                reviewed = true
+                emit(.restarted(.verification))
+                sent.append(ModelMessage(role: .assistant, parts: turn.parts))
+                sent.append(.user("AI Studio verification pass. Treat the preceding reply as a draft. Check each original requirement against the actual changes. Inspect the diff and run missing relevant build and test commands after the last edit where permitted. Respect user restrictions and denied actions. Fix regressions, repeat affected checks, and return a complete final answer including unverified items."))
+                continue
+            }
             switch turn.stopReason {
             case .refusal:
                 // Tool calls without results would break the next request, so the turn goes in without them.
@@ -272,12 +285,15 @@ public struct AgentRuntime: Sendable {
             results = ContextBudget.referencingReads(calls, results: results, in: sent)
             transcript.append(ModelMessage(role: .tool, parts: results))
             var feedback = results
-            if let editReview, let i = calls.indices.last(where: { index in
+            if let i = calls.indices.last(where: { index in
                 guard case .toolResult(_, let result) = results[index], !result.isError else { return false }
                 let call = calls[index]
                 return ["write_file", "edit_file", "apply_patch"].contains(call.name) || !RunTranscript.changes(of: call).isEmpty
             }), case .toolResult(let id, let result) = results[i] {
-                feedback[i] = .toolResult(callID: id, result: ToolResult(result.content + "\n\n" + editReview, images: result.images))
+                edited = true
+                if let editReview {
+                    feedback[i] = .toolResult(callID: id, result: ToolResult(result.content + "\n\n" + editReview, images: result.images))
+                }
             }
             sent.append(ModelMessage(role: .tool, parts: feedback))
             if let added = await interjections?(), !added.isEmpty {

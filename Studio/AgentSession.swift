@@ -677,7 +677,7 @@ final class AgentSession {
 
     func recordStep(_ step: RunTranscript.Step, in index: Int) {
         let key = [step.tool, String(step.subject.prefix(500)), String(step.output.suffix(300)), String(describing: step.state)].joined(separator: "\n")
-        prolongedInspection = inspection.record(tool: step.tool, at: step.startedAt)
+        prolongedInspection = inspection.record(tool: step.tool, observation: key, at: step.startedAt)
         repetitiveTools = recentTools.repeats(key)
         recentTools.record(key)
         guard journal?.id == turns[index].id else { return }
@@ -958,6 +958,7 @@ final class AgentSession {
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             let projectID: UUID? = if case .project(let id) = self.scope { id } else { nil }
             runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
+            runtime.verifyBeforeFinishing = true
             runtime.editReview = "AI Studio: before finishing, compare the diff to the original request. Run relevant builds and tests after the final edit within the allowed scope. Fix failures or report any unverified requirements."
             runtime.beforeStep = { try await self.waitForStep() }
             runtime.accountUsage = { usage, model in await account(usage, model) }

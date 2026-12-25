@@ -510,6 +510,9 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Filter the task journal by agent and the run history by configuration title, failure or recovery. Compare actual checkout paths across multiple roots while parallel jobs are active.
 - [x] Filter loaded file trees in a single traversal. A local Debug run of 240 editor jumps on two 7,500-line files completed without mismatches, with a median of 14.5 ms and p95 of 19.5 ms for Accessibility round trips.
 - [x] Verify signed updates and restoration of both apps using disposable local copies with scripts/check-local-update.sh. Exercised 0.6.23 to 0.6.24 and back.
+- [x] Run a single verification pass before accepting a native answer after a recognized edit. Keep the draft and internal request out of the saved conversation. Tool permissions still apply.
+- [x] Learn recognized successful check names and recoveries in project memory with a per-project switch. Detect irregular cycles with recurring read results.
+- [x] Reuse measured conversation height for unchanged column widths. Two local eight-cycle runs recorded 184 and 431 ms of lost display time with glass and 210 and 382 ms without. Baselines were 481 and 508 ms. Late callback counts varied across runs.
 - [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.
 
 ### Local and SSH model workflows

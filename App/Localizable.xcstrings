@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Remember successful project checks automatically": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Автоматически запоминать успешные проверки проекта"}}}},
+    "Only recognized check names are saved, without arguments or output.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сохраняются только известные названия проверок без аргументов и вывода."}}}},
+    "Checking the result against the request": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Проверка результата по исходному запросу"}}}},
     "Filter runs": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Фильтр запусков"}}}},
     "All runs": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Все запуски"}}}},
     "Failed or interrupted": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Ошибки и прерывания"}}}},

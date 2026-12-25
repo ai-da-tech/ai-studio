@@ -41,6 +41,37 @@ public struct MemoryStore: Sendable {
         }
     }
 
+    /// Only learn fixed command names. Never retain arguments, tool output, paths or model replies.
+    public func learnChecks(from journal: TaskJournal, projectID: UUID) throws -> Bool {
+        guard journal.outcome == .answered, journal.verification != nil else { return false }
+        let allowed: Set<String> = ["swift test", "swift build", "cargo test", "cargo build", "go test", "go build",
+                                    "flutter test", "flutter build", "flutter analyze", "bash scripts/build.sh",
+                                    "xcodebuild test", "xcodebuild build", "make test", "make check",
+                                    "run_tests", "build_project", "test_project", "run_checks"]
+        var passed = Set<String>()
+        var failed = Set<String>()
+        for step in journal.steps {
+            if step.isEdit { passed.removeAll() }
+            guard let name = step.check, allowed.contains(name) else { continue }
+            if step.succeeded { passed.insert(name) }
+            else { failed.insert(name); passed.remove(name) }
+        }
+        guard !passed.isEmpty else { return false }
+        return try writer.write { db in
+            var known = Set(try MemoryNote.filter(Column("projectID") == projectID).fetchAll(db).map(\.text))
+            var changed = false
+            for name in passed.sorted() {
+                let text = failed.contains(name)
+                    ? "Previously failed and later passed in this project: " + name
+                    : "Previously passed after edits in this project: " + name
+                guard known.insert(text).inserted else { continue }
+                try MemoryNote(projectID: projectID, text: text, author: "project").insert(db)
+                changed = true
+            }
+            return changed
+        }
+    }
+
     /// Every note, for Settings.
     public func all() throws -> [MemoryNote] {
         try writer.read { db in try MemoryNote.order(Column("createdAt")).fetchAll(db) }

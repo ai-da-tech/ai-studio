@@ -702,6 +702,8 @@ extension ThinkingRow {
             Text("Switching to backup model \(model)")
         case .outputLimit(let tokens):
             Text("Ran out of room mid-step — asking again with \(tokens.formatted()) tokens")
+        case .verification:
+            Text("Checking the result against the request")
         case .contextFull:
             Text("The conversation outgrew the context — old tool results cleared, asking again")
         }

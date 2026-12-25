@@ -454,3 +454,21 @@ private final class FileProbe: Tool {
         if allowed { #expect(events.contains(.toolFinished(call, ToolResult("written")))) }
     }
 }
+
+@Test func automaticReviewReplacesDraftOnceAndLeavesReadOnlyTurnsAlone() async throws {
+    let write = ToolCall(id: "w", name: "write_file")
+    let backend = ScriptedBackend([use(write), reply("draft"), reply("verified")])
+    var runtime = AgentRuntime(backend: backend, tools: [WriteTool()], gate: RiskPolicy { _, _ in .allow })
+    runtime.verifyBeforeFinishing = true
+    let events = try await collect(runtime.run(profile, messages: [.user("Change it")]))
+    #expect(events.contains(.restarted(.verification)))
+    #expect(backend.recorded.count == 3)
+    guard case .finished(let messages) = events.last else { Issue.record("Missing completion"); return }
+    #expect(messages.count == 4)
+    #expect(messages.last?.parts == [.text("verified")])
+    let read = ScriptedBackend([reply("answer")])
+    var plain = AgentRuntime(backend: read, tools: [])
+    plain.verifyBeforeFinishing = true
+    _ = try await collect(plain.run(profile, messages: [.user("Explain")]))
+    #expect(read.recorded.count == 1)
+}

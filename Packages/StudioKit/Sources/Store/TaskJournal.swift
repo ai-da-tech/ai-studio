@@ -8,6 +8,9 @@ public struct TaskJournal: Codable, Sendable, Identifiable, Equatable {
         public let succeeded: Bool
         public let files: [String]
         public let check: String?
+        var isEdit: Bool {
+            !files.isEmpty || (succeeded && ["write_file", "edit_file", "apply_patch"].contains(tool))
+        }
 
         public init(tool: String, succeeded: Bool, files: [String], subject: String = "") {
             let words = subject.split(whereSeparator: \.isWhitespace).prefix(2).joined(separator: " ")
@@ -16,7 +19,7 @@ public struct TaskJournal: Codable, Sendable, Identifiable, Equatable {
                             "xcodebuild test", "xcodebuild build", "make test", "make check"]
             if ["run_tests", "build_project", "test_project", "run_checks"].contains(tool) {
                 check = tool
-            } else if commands.contains(words) {
+            } else if ["shell", "execute", "terminal", "run_command", "exec_command"].contains(tool), commands.contains(words) {
                 check = words
             } else {
                 check = nil
@@ -61,9 +64,7 @@ public struct TaskJournal: Codable, Sendable, Identifiable, Equatable {
 
     /// Earlier checks still belong in the history, but cannot verify later edits.
     public var verification: (build: CheckState, tests: CheckState)? {
-        guard let last = steps.lastIndex(where: { !$0.files.isEmpty ||
-            ($0.succeeded && ["write_file", "edit_file", "apply_patch"].contains($0.tool))
-        }) else { return nil }
+        guard let last = steps.lastIndex(where: \.isEdit) else { return nil }
         var build = CheckState.missing
         var tests = CheckState.missing
         for step in steps.dropFirst(last + 1) {
