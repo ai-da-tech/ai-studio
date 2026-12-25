@@ -142,6 +142,8 @@ public actor ExternalAgentSession {
     /// What the session's calls to the model take, guessed from what passes; kept between turns, as the
     /// conversation is.
     private var estimate = ACPUsageEstimate()
+    /// The conversation's size: the agent's own gauge where it sends one, else guessed.
+    public var contextTokens: Int? { estimate.context }
     /// Notifications taken off the connection's stream and handled.
     private var handled = 0
     /// Who waits for a count of handled notifications: woken when it's reached, or after two seconds.

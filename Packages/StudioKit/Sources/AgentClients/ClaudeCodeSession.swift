@@ -16,9 +16,14 @@ public protocol CodingAgentSession: Actor {
     /// Gives the turn at work more from the user: the agent reads it at its next step and takes it into account
     /// in the same turn. False when the agent can't take a message in the middle of a turn, or no turn is at work.
     func steer(_ text: String) async throws -> Bool
+    /// The size, in tokens, of the conversation as the agent's next call to the model reads it, as far as the agent
+    /// says or it can be guessed; nil when unknown. A new session is started when it passes the setting's limit.
+    var contextTokens: Int? { get }
 }
 
 extension CodingAgentSession {
+    /// An agent that tells no size of its conversation.
+    public var contextTokens: Int? { nil }
     /// An agent that never works between turns.
     public func onUnprompted(_ handler: @escaping @Sendable (AsyncStream<AgentUpdate>) -> Void) {}
     /// An agent that tells nothing of work beside its own.

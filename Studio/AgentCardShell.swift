@@ -193,15 +193,12 @@ struct AgentTokensSection: View {
     let agentID: String
     /// Whether the engine tells its tokens exactly; otherwise they are counted by estimate.
     let exact: Bool
-    /// Whether a long conversation can be moved to a new session for this engine.
-    let canStartFresh: Bool
     @AppStorage private var freshSession: Int
     @AppStorage private var turnBudget: Int
 
-    init(agentID: String, exact: Bool, canStartFresh: Bool) {
+    init(agentID: String, exact: Bool) {
         self.agentID = agentID
         self.exact = exact
-        self.canStartFresh = canStartFresh
         ProviderSettings.migrateTokenSettings()
         _freshSession = AppStorage(wrappedValue: ProviderSettings.defaultFreshSession, ProviderSettings.freshSessionKey(for: agentID))
         _turnBudget = AppStorage(wrappedValue: ProviderSettings.defaultTurnBudget, ProviderSettings.turnBudgetKey(for: agentID))
@@ -223,7 +220,6 @@ struct AgentTokensSection: View {
                         Text("Custom (\(freshSession.formatted()))").tag(freshSession)
                     }
                 }
-                .disabled(!canStartFresh)
             }
             settingRow("Stop a turn at") {
                 Picker("Stop a turn at", selection: $turnBudget) {
@@ -243,12 +239,9 @@ struct AgentTokensSection: View {
     }
 
     private var caption: LocalizedStringKey {
-        switch (exact, canStartFresh) {
-        case (true, true): "A long conversation goes on in a new session, and a turn stops at its limit; “go on” continues it in the same session."
-        case (true, false): "A turn stops at its limit; “go on” continues it in the same session. A new session after a long conversation is only for Claude Code so far."
-        case (false, true): "Counted by estimate. A long conversation goes on in a new session, and a turn stops at its limit."
-        case (false, false): "Counted by estimate. A turn stops at its limit; “go on” continues it. A new session after a long conversation is only for Claude Code so far."
-        }
+        exact
+            ? "A long conversation goes on in a new session, and a turn stops at its limit; “go on” continues it in the same session."
+            : "Counted by estimate. A long conversation goes on in a new session, and a turn stops at its limit."
     }
 
     private func settingRow<Control: View>(_ title: LocalizedStringKey, @ViewBuilder control: () -> Control) -> some View {

@@ -314,14 +314,19 @@ extension AgentSession {
         return String(localized: "The last turn took \(took) of the turn’s budget of \(limit) tokens: this one may stop at it (Setup → Coding Agents → Tokens).")
     }
 
-    /// The size of the Claude Code session's conversation when its last turn finished, if it is over the setting's
+    /// The size of the session's conversation when its last turn finished, if it is over the setting's
     /// limit and the turn ended by itself: one stopped, or over its budget, goes on where it was. Read where the
     /// program runs: this Mac, an SSH host, a sandbox.
     private func largeFinishedSession() async -> Int? {
         let limit = ProviderSettings.freshSession(for: tokenSettingsID)
-        guard limit > 0, lastExternalFinish == "end_turn", acpResume == nil, claudeResume == nil,
-              (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude,
-              let place = place(), let id = keptSession else { return nil }
+        guard limit > 0, lastExternalFinish == "end_turn", acpResume == nil, claudeResume == nil else { return nil }
+        guard (ExternalAgents.shared.cliAgent(for: agent) ?? engineProgram) == .claude else {
+            // Codex and the ACP agents tell their conversation's size as they work: Codex its last request's input,
+            // an ACP agent its own gauge or a count guessed from what passed.
+            guard let external else { return nil }
+            return SessionHandover.exceeded(limit: limit, context: await external.contextTokens, lastFinish: lastExternalFinish)
+        }
+        guard let place = place(), let id = keptSession else { return nil }
         let size: Int?
         if place.host is LocalHost {
             let path = ClaudeTranscriptMeter.path(folder: place.folder, sessionID: id)
@@ -332,7 +337,7 @@ extension AgentSession {
         } else {
             size = nil
         }
-        return size.flatMap { $0 > limit ? $0 : nil }
+        return SessionHandover.exceeded(limit: limit, context: size, lastFinish: lastExternalFinish)
     }
 
     /// The project's map for the first message: its folders and build files, so the agent needn't look around.

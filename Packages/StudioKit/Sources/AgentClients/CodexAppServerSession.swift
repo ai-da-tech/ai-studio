@@ -55,6 +55,9 @@ public actor CodexAppServerSession: CodingAgentSession {
     private(set) var lastError: String?
     /// The thread's tokens so far: each update gives what was spent since the one before.
     private var meter = ThreadUsageMeter()
+    /// What the last request to the model read — the thread's conversation as it stood — from Codex's token usage.
+    private var context: Int?
+    public var contextTokens: Int? { context }
     /// Whether the app-server is gone, and who wants to know when it goes.
     private var gone = false
     private var onEnd: (@Sendable () -> Void)?
@@ -150,6 +153,7 @@ public actor CodexAppServerSession: CodingAgentSession {
         let result = try await connection.request("thread/start", .object(threadSettings(freely: freely).merging(["serviceName": .string("ai_studio")]) { old, _ in old }))
         guard let id = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex started no thread.") }
         meter = ThreadUsageMeter()
+        context = nil
         threadID = id
     }
 
@@ -160,6 +164,7 @@ public actor CodexAppServerSession: CodingAgentSession {
         let result = try await connection.request("thread/resume", .object(threadSettings(freely: freely).merging(["threadId": .string(id)]) { old, _ in old }))
         guard let resumed = result["thread"]?["id"]?.stringValue else { throw ACPConnection.RemoteError(code: -32603, message: "Codex resumed no thread.") }
         meter = ThreadUsageMeter(resumed: true)
+        context = nil
         threadID = resumed
     }
 
@@ -316,6 +321,7 @@ public actor CodexAppServerSession: CodingAgentSession {
                 guard let count, let output = count["outputTokens"]?.intValue else { return nil }
                 return TokenUsage(input: count["inputTokens"]?.intValue ?? 0, output: output, cached: count["cachedInputTokens"]?.intValue ?? 0)
             }
+            if let last = usage(params["tokenUsage"]?["last"]), last.input > 0 { context = last.input }
             if let delta = meter.update(total: usage(params["tokenUsage"]?["total"]), last: usage(params["tokenUsage"]?["last"])) {
                 updates?.yield(.usage(delta))
             }

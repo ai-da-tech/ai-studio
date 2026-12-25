@@ -122,7 +122,7 @@ private struct CLIAgentCard: View {
             sandboxSection
             macSection
             AgentSection {
-                AgentTokensSection(agentID: agent.rawValue, exact: agent == .claude || agent == .codex, canStartFresh: agent == .claude)
+                AgentTokensSection(agentID: agent.rawValue, exact: agent == .claude || agent == .codex)
             }
             AgentSection {
                 AgentPlaceRow(symbol: "gauge.with.needle", title: "Account",
