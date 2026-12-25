@@ -110,10 +110,18 @@ struct ChatView<History: View>: View {
                         }
                         ForEach(session.queued) { message in
                             SentWhileWorking(text: message.text.isEmpty ? message.files.map(\.lastPathComponent).joined(separator: ", ") : message.text,
-                                             caption: String(localized: "After this turn"), symbol: "clock") {
+                                             caption: message.isPriority ? String(localized: "High priority") : String(localized: "After this turn"),
+                                             symbol: message.isPriority ? "flag.fill" : "clock") {
                                 session.queued.removeAll { $0.id == message.id }
                             }
                             .contextMenu {
+                                Button {
+                                    TaskQueue.setPriority(!message.isPriority, for: message.id, in: &session.queued)
+                                } label: {
+                                    if message.isPriority { Text("Set normal priority") }
+                                    else { Text("Set high priority") }
+                                }
+                                Divider()
                                 Button("Move to front") { TaskQueue.move(message.id, to: .first, in: &session.queued) }
                                 Button("Move up") { TaskQueue.move(message.id, to: .up, in: &session.queued) }
                                 Button("Move down") { TaskQueue.move(message.id, to: .down, in: &session.queued) }

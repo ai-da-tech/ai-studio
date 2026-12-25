@@ -29,3 +29,17 @@ import Testing
     try Data("new".utf8).write(to: url)
     #expect(await FileSynchronization.Stamp.read(url) != nil)
 }
+
+@Test func editorDirtyChecksPreserveBytesAcrossEditsAndUndo() {
+    let source = String(repeating: "let title = \"Привет 👋\"\n", count: 7500)
+    var edited = source
+    #expect(FileSynchronization.sameBytes(source, edited))
+    edited.replaceSubrange(edited.index(before: edited.endIndex)..., with: " ")
+    #expect(!FileSynchronization.sameBytes(source, edited))
+    edited.replaceSubrange(edited.index(before: edited.endIndex)..., with: "\n")
+    #expect(FileSynchronization.sameBytes(source, edited))
+    #expect(!FileSynchronization.sameBytes("é", "e\u{301}"))
+    #expect(!FileSynchronization.sameBytes("a\0b", "a\0c"))
+    #expect(FileSynchronization.sameBytes("", ""))
+    #expect(!FileSynchronization.sameBytes("", "a"))
+}

@@ -51,13 +51,32 @@ public struct TaskJournal: Codable, Sendable, Identifiable, Equatable {
         return changedFiles.intersection(other.changedFiles)
     }
 
+    public enum CheckState: String, Sendable { case missing, passed, failed }
+
+    /// Earlier checks still belong in the history, but cannot verify later edits.
+    public var verification: (build: CheckState, tests: CheckState)? {
+        guard let last = steps.lastIndex(where: { !$0.files.isEmpty ||
+            ($0.succeeded && ["write_file", "edit_file", "apply_patch"].contains($0.tool))
+        }) else { return nil }
+        var build = CheckState.missing
+        var tests = CheckState.missing
+        for step in steps.dropFirst(last + 1) {
+            guard let name = step.check else { continue }
+            let state: CheckState = step.succeeded ? .passed : .failed
+            if name.contains("build") && !name.hasSuffix(" test") { build = state }
+            if name.hasSuffix(" test") || ["run_tests", "test_project"].contains(name) { tests = state }
+        }
+        return (build, tests)
+    }
+
     public var summary: String {
         let done = steps.filter(\.succeeded).suffix(8).map { $0.check ?? $0.tool }
         let failed = steps.filter { !$0.succeeded }.suffix(5).map { $0.check ?? $0.tool }
         let paths = changedFiles.sorted().prefix(12)
+        let status = verification.map { "Since last recorded edit: build \($0.build.rawValue), tests \($0.tests.rawValue)." }
         return ["Successful calls: " + done.joined(separator: ", "),
                 "Failed or denied calls: " + failed.joined(separator: ", "),
-                "Reported paths: " + paths.joined(separator: ", ")].joined(separator: "\n")
+                "Reported paths: " + paths.joined(separator: ", "), status].compactMap { $0 }.joined(separator: "\n")
     }
 }
 

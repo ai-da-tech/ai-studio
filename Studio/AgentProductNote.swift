@@ -38,7 +38,7 @@ enum AgentProductNote {
         // its steps read again (the user, 2026-12-14).
         text += "\nGroup independent reads in one step. Request only relevant lines and concise test results. Reuse prior findings, rechecking changed state. Use targeted edits. Keep required checks and approvals."
         // Self-check before the final reply: an answer that skips one of several asks costs a whole extra turn.
-        text += "\nBefore your final reply, check the result against each thing the user asked for in this request; finish what is missing or say plainly what was left out and why."
+        text += "\nBefore finishing, compare the result with each original requirement. For code changes inspect the diff and run relevant builds and tests after the last edit where permitted. Respect request scope and approvals. Fix regressions and repeat affected checks. Report failures and anything skipped with reasons. Never claim an unverified result."
         if !groups.isEmpty {
             let mcpTitle = "The project's MCP server"
             let ordered = preferMCP ? groups.filter { $0.title.hasPrefix(mcpTitle) } + groups.filter { !$0.title.hasPrefix(mcpTitle) } : groups

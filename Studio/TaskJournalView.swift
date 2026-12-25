@@ -85,10 +85,22 @@ struct TaskJournalView: View {
         } catch { if !Task.isCancelled { problem = error.localizedDescription } }
     }
 
+    private func checkLabel(_ state: TaskJournal.CheckState) -> Text {
+        switch state {
+        case .missing: Text("No recorded result")
+        case .passed: Text("Passed")
+        case .failed: Text("Failed")
+        }
+    }
+
     private func details(_ item: TaskJournal) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Recorded steps").font(.headline)
+                if let results = item.verification {
+                    LabeledContent("Last build after edit") { checkLabel(results.build) }
+                    LabeledContent("Last test run after edit") { checkLabel(results.tests) }
+                }
                 let checks = item.steps.compactMap(\.check)
                 if !checks.isEmpty {
                     LabeledContent("Verification commands", value: checks.count.formatted())

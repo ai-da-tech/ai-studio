@@ -438,3 +438,19 @@ private final class FileProbe: Tool {
     _ = try await collect(runtime.run(profile, messages: [.user("Look")]))
     #expect(backend.recorded.count == 6)
 }
+
+@Test func reviewGuidanceOnlyFollowsSuccessfulEdits() async throws {
+    let call = ToolCall(id: "w", name: "write_file")
+    for allowed in [true, false] {
+        let backend = ScriptedBackend([use(call), reply("Done")])
+        var runtime = AgentRuntime(backend: backend, tools: [WriteTool()], gate: RiskPolicy { _, _ in allowed ? .allow : .deny })
+        runtime.editReview = "Review the diff"
+        let events = try await collect(runtime.run(profile, messages: [.user("Write it")]))
+        guard case .toolResult(_, let result) = backend.recorded[1].messages[2].parts[0] else {
+            Issue.record("Missing tool result")
+            return
+        }
+        #expect(result.content.contains("Review the diff") == allowed)
+        if allowed { #expect(events.contains(.toolFinished(call, ToolResult("written")))) }
+    }
+}

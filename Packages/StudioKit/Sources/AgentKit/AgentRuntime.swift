@@ -60,6 +60,8 @@ public struct AgentRuntime: Sendable {
     public let tools: [any Tool]
     public let gate: any PermissionGate
     public let hooks: (any ToolHooks)?
+    /// Optional project-specific guidance sent with a successful edit, outside the stored tool output.
+    public var editReview: String?
     /// Optional model on this same backend, used once ordinary retries are exhausted.
     public var fallbackModel: String?
     /// How a retry waits; tests make it instant.
@@ -269,7 +271,15 @@ public struct AgentRuntime: Sendable {
             }
             results = ContextBudget.referencingReads(calls, results: results, in: sent)
             transcript.append(ModelMessage(role: .tool, parts: results))
-            sent.append(ModelMessage(role: .tool, parts: results))
+            var feedback = results
+            if let editReview, let i = calls.indices.last(where: { index in
+                guard case .toolResult(_, let result) = results[index], !result.isError else { return false }
+                let call = calls[index]
+                return ["write_file", "edit_file", "apply_patch"].contains(call.name) || !RunTranscript.changes(of: call).isEmpty
+            }), case .toolResult(let id, let result) = results[i] {
+                feedback[i] = .toolResult(callID: id, result: ToolResult(result.content + "\n\n" + editReview, images: result.images))
+            }
+            sent.append(ModelMessage(role: .tool, parts: feedback))
             if let added = await interjections?(), !added.isEmpty {
                 let message = Self.interjection(added)
                 transcript.append(message)

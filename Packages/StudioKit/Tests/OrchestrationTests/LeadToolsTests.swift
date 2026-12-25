@@ -413,3 +413,46 @@ private actor StatusChanges {
     try reopened.tasks.saveJournal(journal)
     #expect(try db.tasks.journals(for: task.id) == [journal])
 }
+
+@Test func prioritiesSurviveRoundTripAndRespectManualOrdering() throws {
+    var items = ["a","b","c","d"].map { TaskQueue.Message(text: $0, files: []) }
+    let ids = items.map(\.id)
+    TaskQueue.setPriority(true, for: ids[2], in: &items)
+    TaskQueue.setPriority(true, for: ids[3], in: &items)
+    TaskQueue.move(ids[1], to: .first, in: &items)
+    TaskQueue.move(ids[2], to: .last, in: &items)
+    #expect(items.map(\.text) == ["d","c","b","a"])
+    let restored = try JSONDecoder().decode(TaskQueue.self, from: JSONEncoder().encode(TaskQueue(messages: items)))
+    #expect(restored.messages.map(\.isPriority) == [true,true,false,false])
+    TaskQueue.setPriority(false, for: ids[3], in: &items)
+    #expect(items.map(\.text) == ["c","d","b","a"])
+}
+
+@Test func journalChecksApplyOnlyToLatestEdit() {
+    var journal = TaskJournal(id: UUID(), taskID: UUID(), agent: "dev")
+    let edit = TaskJournal.Step(tool: "edit_file", succeeded: true, files: ["a"])
+    let build = TaskJournal.Step(tool: "shell", succeeded: true, files: [], subject: "swift build")
+    journal.steps = [build, edit, .init(tool: "shell", succeeded: false, files: [], subject: "xcodebuild test")]
+    #expect(journal.verification?.build == .missing)
+    #expect(journal.verification?.tests == .failed)
+    journal.steps += [build, .init(tool: "run_tests", succeeded: true, files: [])]
+    #expect(journal.verification?.build == .passed)
+    #expect(journal.verification?.tests == .passed)
+    journal.steps.append(edit)
+    #expect(journal.verification?.tests == .missing)
+}
+
+@Test func prolongedInspectionRequiresTimeAndResetsAfterWork() {
+    var tracker = TaskInspection()
+    let start = Date.now
+    for _ in 0..<12 {
+        let early = tracker.record(tool: "read_file", at: start)
+        #expect(!early)
+    }
+    let prolonged = tracker.record(tool: "find_symbol", at: start.addingTimeInterval(181))
+    let changed = tracker.record(tool: "edit_file", at: start.addingTimeInterval(182))
+    let restarted = tracker.record(tool: "read_file", at: start.addingTimeInterval(500))
+    #expect(prolonged)
+    #expect(!changed)
+    #expect(!restarted)
+}

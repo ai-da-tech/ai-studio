@@ -136,6 +136,9 @@ struct AgentActivityLabel: View {
                 if session.repetitiveTools {
                     Label("Repeated tool activity. Check whether the task is progressing.", systemImage: "repeat")
                         .foregroundStyle(.orange)
+                } else if session.prolongedInspection {
+                    Label("Extended investigation. Review the findings so far.", systemImage: "magnifyingglass")
+                        .foregroundStyle(.orange)
                 } else if session.awaitingProgress {
                     Label("No updates for two minutes", systemImage: "clock.badge.exclamationmark")
                         .foregroundStyle(.orange)

@@ -1,6 +1,14 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Extended investigation. Review the findings so far.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Долгое исследование. Проверьте промежуточные выводы."}}}},
+    "Last build after edit": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Последняя сборка после правки"}}}},
+    "Last test run after edit": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Последний запуск тестов после правки"}}}},
+    "No recorded result": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Результат не записан"}}}},
+    "Passed": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Успешно"}}}},
+    "High priority": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Высокий приоритет"}}}},
+    "Set normal priority": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Установить обычный приоритет"}}}},
+    "Set high priority": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Установить высокий приоритет"}}}},
     "Repeated tool activity. Check whether the task is progressing.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Действия повторяются. Проверьте, продвигается ли задача."}}}},
     "Failed checks": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Неудачные проверки"}}}},
     "Verification commands": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Команды проверки"}}}},

@@ -678,7 +678,8 @@ final class FileBuffer {
     let url: URL
     var text: String {
         didSet {
-            guard !text.utf8.elementsEqual(oldValue.utf8) else { return }
+            guard !FileSynchronization.sameBytes(text, oldValue) else { return }
+            updateDirtyState()
             revision &+= 1
             didChange(url, text)
             snapshot(text, delay: true)
@@ -706,7 +707,9 @@ final class FileBuffer {
         scannedRevision = version
         if entries != found { entries = found }
     }
-    private(set) var savedText: String
+    private(set) var savedText: String {
+        didSet { updateDirtyState() }
+    }
     var supportsHistory: Bool { host is LocalHost && text.utf8.count <= 1_000_000 }
     private var snapshotTask: Task<Void, Never>?
     private func snapshot(_ value: String, delay: Bool = false) {
@@ -752,7 +755,13 @@ final class FileBuffer {
         snapshot(text)
     }
 
-    var isDirty: Bool { !text.utf8.elementsEqual(savedText.utf8) }
+    // A scroll can redraw every tab without changing the document.
+    private(set) var isDirty = false
+    private func updateDirtyState() {
+        let changed = !FileSynchronization.sameBytes(text, savedText)
+        if changed != isDirty { isDirty = changed }
+    }
+
     enum ExternalChange: Equatable {
         case conflict(String), missing, unreadable(String)
     }

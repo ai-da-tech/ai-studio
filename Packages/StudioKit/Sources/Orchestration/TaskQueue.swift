@@ -7,6 +7,9 @@ public struct TaskQueue: Codable, Equatable, Sendable {
         public var text: String
         public let files: [URL]
         public let automation: Bool
+        // Older saved queues omit this field.
+        fileprivate var priority: Bool?
+        public var isPriority: Bool { priority == true }
 
         public init(text: String, files: [URL], automation: Bool = false) {
             self.id = UUID()
@@ -16,14 +19,24 @@ public struct TaskQueue: Codable, Equatable, Sendable {
         }
     }
 
+    public static func setPriority(_ high: Bool, for id: UUID, in messages: inout [Message]) {
+        guard let index = messages.firstIndex(where: { $0.id == id }), messages[index].isPriority != high else { return }
+        var message = messages.remove(at: index)
+        message.priority = high ? true : nil
+        let boundary = messages.firstIndex { !$0.isPriority } ?? messages.endIndex
+        messages.insert(message, at: boundary)
+    }
+
     public enum Move: Sendable { case first, up, down, last }
     public static func move(_ id: UUID, to position: Move, in messages: inout [Message]) {
         guard let from = messages.firstIndex(where: { $0.id == id }) else { return }
+        let boundary = messages.firstIndex { !$0.isPriority } ?? messages.endIndex
+        let range = messages[from].isPriority ? 0..<boundary : boundary..<messages.endIndex
         let to = switch position {
-        case .first: 0
-        case .up: max(0, from - 1)
-        case .down: min(messages.count - 1, from + 1)
-        case .last: messages.count - 1
+        case .first: range.lowerBound
+        case .up: max(range.lowerBound, from - 1)
+        case .down: min(range.upperBound - 1, from + 1)
+        case .last: range.upperBound - 1
         }
         guard to != from else { return }
         let item = messages.remove(at: from)
@@ -51,6 +64,25 @@ public struct TaskQueue: Codable, Equatable, Sendable {
         // Restoring a window must never execute commands without user action.
         state.paused = true
         return state
+    }
+}
+
+/// Signal prolonged inspection without preventing read-only investigations from finishing.
+public struct TaskInspection: Sendable {
+    private var started: Date?
+    private var reads = 0
+    public init() {}
+
+    public mutating func record(tool: String, at now: Date) -> Bool {
+        guard ["read_file", "list_files", "find_symbol", "find_references", "code_outline", "search_task_history",
+               "search_files", "read", "search", "list"].contains(tool.lowercased()) else {
+            self = Self()
+            return false
+        }
+        let first = started ?? now
+        started = first
+        reads += 1
+        return reads >= 12 && now.timeIntervalSince(first) >= 180
     }
 }
 

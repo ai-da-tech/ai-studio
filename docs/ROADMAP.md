@@ -464,7 +464,7 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Optionally bundle the official llama.cpp archive for the checked build. Match its SHA-256 against GitHub release metadata before installing it and retain the prior build.
 - [x] Offer to fetch and verify the saved engine build for profiles without a bundled archive. Reload a portable copy of real weights and a trained adapter and check the response.
 - [x] Restored model, LoRA adapter, sampling, context and idle timeout with two installed builds in temporary storage.
-- [ ] Exercise the full settings flow on a second Mac with a different installed build and a real LoRA adapter.
+- [ ] Exercise the full settings flow with a real LoRA adapter on an isolated local installation.
 - [x] Open and validate reviewed splits. Train output-layer LoRA adapters in process with Accelerate and local llama.cpp features, progress and cancellation.
 - [x] Record training parameters and digests and check the matching base and adapter on selection and load when the receipt is present.
 - [x] Optionally fit signed low-rank directions in the last two attention output projections and save them alongside the trained output layer. Report validation loss before and after attention.
@@ -504,6 +504,9 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Pass a task’s explicit Auto choice to existing and new descendants during the session. Respect local mode choices and actions requiring separate approval. Show the requester, tool and task in the sidebar and parent conversation. Exercise with `bash scripts/check-task-modes.sh`.
 - [x] Measure first display callback latency separately for every sidebar toggle. Reuse ancestors when grouping active tasks and cover deep, cyclic and incomplete task trees.
 - [x] Local Debug run on 2026-12-25. The 180-second stream with 30 terminals peaked at 220.4 MiB RSS. The separate scroll test ended at a 0 pt gap. With six sidebar cycles, late callbacks fell from 24 to 12 with glass and from 24 to 7 without glass. Lost time was 190 and 134 ms respectively. These are individual runs, not a latency guarantee.
+- [x] Preserve high-priority messages across restarts. Allow manual ordering inside each priority group.
+- [x] Track the latest recognized build and test after an edit. Remind the native runtime to verify successful edits and flag long read-only investigations without stopping them.
+- [x] Cache the editor’s dirty flag on edits and saves and compare exact UTF-8 bytes. Add a two-hour terminal stress mode to scripts/check-session.sh.
 - [ ] Reduce remaining late display callbacks during sidebar switching and long streaming chat in both display modes.
 
 ### Local and SSH model workflows

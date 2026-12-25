@@ -443,12 +443,15 @@ final class AgentSession {
                 if let last = turns.indices.last {
                     for left in pendingInterjections { turns[last].added.discard(left.id) }
                 }
-                queued.insert(contentsOf: pendingInterjections, at: 0)
+                let start = queued.firstIndex { !$0.isPriority } ?? queued.endIndex
+                queued.insert(contentsOf: pendingInterjections, at: start)
                 pendingInterjections = []
             }
             if oldValue, !isRunning { deliverQueued() }
             if oldValue, !isRunning { releaseCompletedTask() }
             if !oldValue, isRunning {
+                inspection = TaskInspection()
+                prolongedInspection = false
                 recentTools = TaskRepetition()
                 repetitiveTools = false
                 lastActivity = .now
@@ -664,6 +667,8 @@ final class AgentSession {
     var hooks: () -> (any ToolHooks)? = { nil }
     /// Keeps the project's files as they are, to bring back later; awaited before each turn starts.
     var checkpoint: () async -> Void = {}
+    @ObservationIgnored private var inspection = TaskInspection()
+    private(set) var prolongedInspection = false
     @ObservationIgnored private var recentTools = TaskRepetition()
     private(set) var repetitiveTools = false
     var journal: TaskJournal?
@@ -672,6 +677,7 @@ final class AgentSession {
 
     func recordStep(_ step: RunTranscript.Step, in index: Int) {
         let key = [step.tool, String(step.subject.prefix(500)), String(step.output.suffix(300)), String(describing: step.state)].joined(separator: "\n")
+        prolongedInspection = inspection.record(tool: step.tool, at: step.startedAt)
         repetitiveTools = recentTools.repeats(key)
         recentTools.record(key)
         guard journal?.id == turns[index].id else { return }
@@ -952,6 +958,7 @@ final class AgentSession {
             var runtime = AgentRuntime(backend: backend, tools: tools + subagents + consulting, gate: gate, hooks: hooks())
             let projectID: UUID? = if case .project(let id) = self.scope { id } else { nil }
             runtime.fallbackModel = ModelBackup.choice(handle: profile.id, provider: provider, project: projectID)
+            runtime.editReview = "AI Studio: before finishing, compare the diff to the original request. Run relevant builds and tests after the final edit within the allowed scope. Fix failures or report any unverified requirements."
             runtime.beforeStep = { try await self.waitForStep() }
             runtime.accountUsage = { usage, model in await account(usage, model) }
             runtime.observeRequest = { await estimate($0, false) }
