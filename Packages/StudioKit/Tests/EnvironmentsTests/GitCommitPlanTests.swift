@@ -2,6 +2,15 @@ import Testing
 @testable import Environments
 
 @Suite struct GitCommitPlanTests {
+    @Test(arguments: [false, true])
+    func emptySelectionCannotCommit(amend: Bool) {
+        let file = ChangedFile(path: "a", oldPath: nil, kind: .modified, isStaged: true)
+        let key = GitCommitPlan.Key(root: "one", path: "a")
+        let plan = GitCommitPlan(roots: ["one"], files: ["one": [file]], included: [], partial: [key: []],
+                                 patches: [:], message: "subject", amend: amend, amendTarget: "one")
+        #expect(plan == nil)
+    }
+
     @Test func selectionIsRootScopedAndAmendCannotCrossRepositories() throws {
         let file = ChangedFile(path: "a", oldPath: nil, kind: .modified, isStaged: false)
         let key = GitCommitPlan.Key(root: "two", path: "a")

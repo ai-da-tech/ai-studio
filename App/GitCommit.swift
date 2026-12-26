@@ -92,7 +92,7 @@ struct CommitSheet: View {
     /// Amend changes one repository's last commit: files checked in another one don't go with it.
     private var amendFits: Bool { !amend || (amendTarget != nil && chosenRoots.allSatisfy { $0 == amendTarget }) }
     private var canCommit: Bool {
-        !working && !loading && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (chosenCount > 0 || amend) && amendFits
+        !working && !loading && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chosenCount > 0 && amendFits
     }
 
     private func name(_ root: String) -> String { (root as NSString).lastPathComponent }
@@ -589,7 +589,7 @@ struct CommitSheet: View {
 
     /// The parts of a repository's commit: whole files and the chosen hunks of others.
     private func commit(thenPush: Bool) async {
-        guard !working else { return }
+        guard canCommit else { return }
         // The plan, fixed before the first commit begins: each repository's parts, the message and Amend. The window
         // changing meanwhile changes none of the commits (@architect, 2026-12-15).
         guard let snapshot = GitCommitPlan(roots: roots, files: files, included: included, partial: partial,

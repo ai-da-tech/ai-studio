@@ -164,6 +164,15 @@ private struct DebugToolbar: View {
             if run.state == .starting || run.isStopping { ProgressView().controlSize(.mini) }
             Text(verbatim: stateText).font(.caption).foregroundStyle(stateStyle).lineLimit(1)
                 .help(Text(verbatim: stateText))
+            if run.canReconnect, run.isLive {
+                Toggle(isOn: Binding(get: { run.reconnectOnLoss }, set: { run.reconnectOnLoss = $0 })) {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                }
+                .toggleStyle(.button)
+                .controlSize(.small)
+                .help("Reconnect to the sandbox debugger after a lost connection, up to 8 attempts per session")
+                .accessibilityLabel("Reconnect on connection loss")
+            }
             Toggle(isOn: Binding(get: { debugger.verbose }, set: { debugger.verbose = $0 })) {
                 Image(systemName: "text.magnifyingglass")
             }

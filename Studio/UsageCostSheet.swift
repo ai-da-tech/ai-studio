@@ -10,6 +10,7 @@ struct UsageCostSheet: View {
     @State private var rows: [UsageCost] = []
     @State private var editing: UsageCost?
     @State private var failure: String?
+    @State private var periodStart = Date.now
     @State private var loading = true
 
     private func amount(_ row: UsageCost) -> Decimal? {
@@ -38,6 +39,7 @@ struct UsageCostSheet: View {
             else if loading { ProgressView() }
             else if rows.isEmpty { Text("No usage recorded") }
             else {
+                UsageAnalysisButton(source: .projects(projects, periodStart))
                 let amounts = rows.compactMap(amount)
                 if !amounts.isEmpty {
                     LabeledContent("Subtotal with known rates", value: money(amounts.reduce(0, +))).font(.headline)
@@ -86,6 +88,7 @@ struct UsageCostSheet: View {
             do {
                 let result = try await Task.detached { try usage?.costs(projects: ids, since: start ?? .now) ?? [] }.value
                 guard !Task.isCancelled else { return }
+                periodStart = start ?? .now
                 rows = result
             } catch {
                 guard !Task.isCancelled else { return }

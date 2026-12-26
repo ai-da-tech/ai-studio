@@ -18,13 +18,21 @@ public enum RunDiscovery {
                 .filter { $0.hasPrefix("./") }
                 .map { String($0.dropFirst(2)) }
                 .sorted { ($0.split(separator: "/").count, $0) < ($1.split(separator: "/").count, $1) }
+            let byFolder = Dictionary(grouping: paths) { ($0 as NSString).deletingLastPathComponent }
+                .mapValues { Set($0.map { ($0 as NSString).lastPathComponent }) }
+            let inputs = Set(paths.filter { path in
+                let file = (path as NSString).lastPathComponent
+                return path == ".vscode/tasks.json" || ["Makefile", "makefile", "GNUmakefile", "package.json", "pubspec.yaml"].contains(file)
+                    || ComposeFile.names.contains(file)
+            })
+            let batch = await DiscoveryBatch(on: host, files: inputs.map { (folder as NSString).appendingPathComponent($0) })
             for path in paths {
                 let file = (path as NSString).lastPathComponent
                 let place = (path as NSString).deletingLastPathComponent
                 let full = place.isEmpty ? folder : (folder as NSString).appendingPathComponent(place)
-                let needsText = path == ".vscode/tasks.json" || ["Makefile", "makefile", "GNUmakefile", "package.json", "pubspec.yaml"].contains(file) || ComposeFile.names.contains(file)
-                let text = needsText ? (try? await host.read((folder as NSString).appendingPathComponent(path))).map { String(decoding: $0, as: UTF8.self) } : nil
-                let siblings = Set(paths.filter { ($0 as NSString).deletingLastPathComponent == place }.map { ($0 as NSString).lastPathComponent })
+                let data = inputs.contains(path) ? await batch.read((folder as NSString).appendingPathComponent(path)) : nil
+                let text = data.map { String(decoding: $0, as: UTF8.self) }
+                let siblings = byFolder[place] ?? []
                 all += configurations(file: file, place: place, folder: full, workspace: folder, text: text, siblings: siblings)
             }
         }

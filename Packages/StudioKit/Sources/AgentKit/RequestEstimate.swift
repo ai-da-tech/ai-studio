@@ -21,9 +21,12 @@ public struct RequestEstimate: Sendable, Equatable, Codable {
         for message in request.messages {
             if message.role == .tool {
                 results += ContextBudget.tokens(message)
+                var overhead = ContextBudget.tokens(ModelMessage(role: .tool, parts: []))
+                let envelope = overhead
                 for part in message.parts {
                     guard case .toolResult(let id, _) = part else { continue }
-                    byTool[names[id] ?? "?", default: 0] += ContextBudget.tokens(ModelMessage(role: .tool, parts: [part]))
+                    byTool[names[id] ?? "?", default: 0] += ContextBudget.tokens(ModelMessage(role: .tool, parts: [part])) - envelope + overhead
+                    overhead = 0
                 }
             } else {
                 history += ContextBudget.tokens(message)

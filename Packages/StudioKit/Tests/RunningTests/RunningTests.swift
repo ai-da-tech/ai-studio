@@ -280,12 +280,14 @@ import Testing
 func stopInTheSandbox() async throws {
     let host = SandboxHost(name: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"]!)
     let marker = "ais-\(UUID().uuidString.prefix(8))"
-    let command = host.start("echo started; sleep 120 # \(marker)", in: "/tmp")
+    // The child ignores TERM and carries the marker in its own argv, even after its parent exits.
+    let command = host.start("sh -c 'trap \"\" TERM; echo started; sleep 120; exit 0' \(marker) & wait", in: "/tmp")
     var text = ""
     for await event in command.events {
         if case .output(let chunk) = event { text += chunk; if text.contains("started") { command.stop() } }
     }
-    try await Task.sleep(for: .seconds(2))
+    #expect(text.contains("started"))
+    try await Task.sleep(for: .seconds(4))
     let left = try await host.run("pgrep -f '\(marker)' | grep -v $$ || true", in: "/tmp", timeout: .seconds(30))
     let stillRunning = left.output.contains { $0.isNumber }
     #expect(!stillRunning, "still running: \(left.output)")

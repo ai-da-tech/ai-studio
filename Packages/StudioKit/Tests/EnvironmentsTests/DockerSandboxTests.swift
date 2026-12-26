@@ -214,3 +214,32 @@ func everythingOfAIStudiosStops() async throws {
     #expect(DockerSandboxes.kiroSignedIn(status: 0, output: "Not logged in") == false)
     #expect(DockerSandboxes.kiroSignedIn(status: 127, output: "kiro-cli: command not found") == nil)
 }
+
+@Test func sandboxFileFramingRejectsClippedPayloads() throws {
+    let start = "Starting\n:studio-file:\r\n"
+    let end = "\n:studio-end:\nDone"
+    #expect(try SandboxHost.decodeFile(start + end, path: "empty").isEmpty)
+    #expect(try SandboxHost.decodeFile(start + "YWJj\r\nZGVm" + end, path: "ok") == Data("abcdef".utf8))
+    for payload in [start + "YWJj\n… [20 bytes of output left out] …\nZGVm" + end, start + "YWJj", "YWJj" + end] {
+        #expect(throws: HostFailure.self) { try SandboxHost.decodeFile(payload, path: "partial") }
+    }
+}
+
+@Test func diagnosticsDistinguishMissingDataAndUnhealthyContainers() {
+    let report = SandboxDiagnostics("""
+    ram 100 8
+    disk 1000 500
+    dockerDisk 0 0
+    engine 29.10
+    compose 5.8
+    container|abc|done|exited|Exited (0) 1 hour ago|
+    container|def|service|running|Up 2 minutes (unhealthy)|127.0.0.1:8000->80/tcp
+    listed
+    """)
+    #expect(report.memory?.low == true && report.memory?.available == 8192)
+    #expect(report.disk?.low == false && report.dockerDisk == nil)
+    #expect(report.engine == "29.10" && report.compose == "5.8")
+    #expect(report.listed && report.containers.map(\.attention) == [true, false])
+    #expect(report.containers.first?.name == "service")
+    #expect(!SandboxDiagnostics("").listed)
+}

@@ -90,16 +90,21 @@ func aRealSandboxRunsListsReadsAndWrites() async throws {
     let folder = try #require(environment["SANDBOX_LIVE_FOLDER"])
     let entries = try await host.list(folder)
     #expect(!entries.isEmpty)
-    let run = try await host.run("git log --oneline -1 && pwd", in: folder, timeout: .seconds(120))
+    let run = try await host.run("git status --porcelain && pwd", in: folder, timeout: .seconds(120))
     #expect(run.status == 0)
     #expect(run.output.contains(folder))
     let text = "written by AI Studio's test — ünïcødé\nline 2\n"
     try await host.write(Data(text.utf8), to: "/tmp/ai-studio-check/note.txt")
     #expect(String(decoding: try await host.read("/tmp/ai-studio-check/note.txt"), as: UTF8.self) == text)
+    let directory = "/tmp/ai-studio-check"
+    let note = directory + "/note.txt"
+    let batch = await DiscoveryBatch(on: host, files: [note, note + ".missing"], directories: [directory])
+    #expect(await batch.read(note) == Data(text.utf8))
+    #expect(await batch.read(note + ".missing") == nil)
+    #expect(await batch.list(directory).contains("note.txt"))
     let tools = Dictionary(uniqueKeysWithValues: HostTools(host: host, place: .sandbox, folders: [folder]).all.map { ($0.spec.name, $0) })
     _ = try await tools["edit_file"]!.call(.object(["path": .string("/tmp/ai-studio-check/note.txt"), "old_text": .string("line 2"), "new_text": .string("line two")]))
     #expect(String(decoding: try await host.read("/tmp/ai-studio-check/note.txt"), as: UTF8.self).contains("line two"))
-    print("sandbox entries: \(entries.prefix(6)); last commit: \(run.output.split(separator: "\n").first ?? "")")
 }
 
 /// A real SSH host, when `SSH_LIVE_HOST` names it (`user@host` works); skipped otherwise. Writes only under

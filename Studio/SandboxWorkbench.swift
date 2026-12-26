@@ -132,6 +132,7 @@ struct SandboxWorkbench: View {
     @State private var monitor = SandboxActivityMonitor()
     @State private var watch = SandboxNetworkWatch()
     @State private var monitoredSandbox: String?
+    @State private var diagnostics = false
     @Environment(\.scenePhase) private var scenePhase
 
     private var activeMonitor: String? {
@@ -149,6 +150,8 @@ struct SandboxWorkbench: View {
                         )).toggleStyle(.switch)
                         Text("Polling keeps the sandbox running.").font(.caption).foregroundStyle(.secondary)
                         Spacer()
+                        Button("Diagnostics", systemImage: "stethoscope") { diagnostics = true }
+                            .sheet(isPresented: $diagnostics) { SandboxDiagnosticsSheet(name: sandbox.name) }
                     }.padding(.horizontal, 16).padding(.vertical, 8)
                     if monitoredSandbox == sandbox.name {
                         charts.padding(.horizontal, 16).padding(.bottom, 10)
@@ -399,6 +402,77 @@ struct SandboxProcessTable: View {
         case ..<3600: "\(seconds / 60)m"
         case ..<86_400: "\(seconds / 3600)h \(seconds % 3600 / 60)m"
         default: "\(seconds / 86_400)d \(seconds % 86_400 / 3600)h"
+        }
+    }
+}
+
+private struct SandboxDiagnosticsSheet: View {
+    let name: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var report: SandboxDiagnostics?
+    @State private var failure: String?
+    @State private var refresh = UUID()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("Diagnostics", systemImage: "stethoscope").font(.headline)
+                Text(verbatim: name).foregroundStyle(.secondary)
+                Spacer()
+                Button("Check again") { refresh = UUID() }.disabled(report == nil && failure == nil)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            if let report {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        resource("Available memory", report.memory)
+                        resource("Free space in sandbox", report.disk)
+                        resource("Free space on Docker volume", report.dockerDisk)
+                        Divider()
+                        LabeledContent("Docker Engine", value: report.engine ?? String(localized: "Unavailable"))
+                        LabeledContent("Docker Compose", value: report.compose ?? String(localized: "Unavailable"))
+                        Divider()
+                        Text("Containers and published ports").font(.headline)
+                        if !report.listed {
+                            Label("Could not list containers. Check the Docker engine.", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        } else if report.containers.isEmpty { Text("No containers") }
+                        ForEach(report.containers) { item in
+                            HStack {
+                                if item.attention { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                                Text(verbatim: item.name).bold()
+                                Spacer()
+                                Text(verbatim: item.status)
+                            }
+                            if !item.ports.isEmpty { Text(verbatim: item.ports).font(.callout.monospaced()).foregroundStyle(.secondary) }
+                            Divider()
+                        }
+                    }.padding(.trailing, 10).textSelection(.enabled)
+                }
+            } else if let failure {
+                Text(verbatim: failure).foregroundStyle(.red)
+            } else { ProgressView() }
+            Spacer(minLength: 0)
+        }
+        .padding(20).frame(minWidth: 540, idealWidth: 650, minHeight: 360, idealHeight: 480)
+        .task(id: refresh) {
+            report = nil
+            failure = nil
+            do {
+                let snapshot = try await SandboxDiagnostics.read(from: SandboxHost(name: name))
+                if !Task.isCancelled { report = snapshot }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func resource(_ label: LocalizedStringKey, _ resource: SandboxDiagnostics.Resource?) -> some View {
+        LabeledContent(label) {
+            if let resource {
+                if resource.low { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                Text(verbatim: resource.available.formatted(.byteCount(style: .file)) + " / " + resource.total.formatted(.byteCount(style: .file)))
+            } else { Text("Unavailable") }
         }
     }
 }

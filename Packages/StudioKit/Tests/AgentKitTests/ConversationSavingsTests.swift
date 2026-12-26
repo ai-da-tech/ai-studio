@@ -32,7 +32,7 @@ import Testing
     }
 
     @Test func repeatedReadRequiresSameToolArgumentsAndBytes() {
-        let text = String(repeating: "result", count: 300)
+        let text = String(repeating: "result", count: 120)
         let prior = ToolCall(id: "old", name: "code_outline")
         let history: [ModelMessage] = [
             .init(role: .assistant, parts: [.toolCall(prior)]),

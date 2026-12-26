@@ -101,26 +101,8 @@ struct TurnEngineLabel: View {
                     .accessibilityLabel("Estimated input tokens")
                     .accessibilityValue(Text(verbatim: input.total.formatted()))
                     .popover(isPresented: $showsEstimate) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            LabeledContent("Estimated input tokens", value: input.total.formatted()).font(.headline)
-                            Divider()
-                            LabeledContent("Instructions", value: input.system.formatted())
-                            LabeledContent("Tools", value: input.tools.formatted())
-                            LabeledContent("History", value: input.history.formatted())
-                            LabeledContent("Tool results", value: input.results.formatted())
-                            ForEach(input.topTools(), id: \.name) { tool in
-                                LabeledContent {
-                                    Text(tool.tokens.formatted())
-                                } label: {
-                                    Text(verbatim: tool.name).font(.callout.monospaced()).lineLimit(1).truncationMode(.middle)
-                                }.padding(.leading, 12).foregroundStyle(.secondary)
-                            }
-                            Divider()
-                            Text("Already included in the total").font(.caption).foregroundStyle(.secondary)
-                            LabeledContent("Subagents", value: input.delegated.formatted())
-                            LabeledContent("Retries", value: input.retries.formatted())
-                            LabeledContent("Summaries", value: input.summaries.formatted())
-                        }.font(.body).foregroundStyle(.primary).frame(width: 280).padding(16)
+                        ScrollView { InputComposition(input: input).padding(16) }
+                            .frame(width: 360, height: 440).foregroundStyle(.primary)
                     }
                     .help(Text("Estimated input tokens · Instructions \(input.system) · Tools \(input.tools) · History \(input.history) · Results \(input.results)\nIncluded above · Subagents \(input.delegated) · Retries \(input.retries) · Summaries \(input.summaries)"))
             }

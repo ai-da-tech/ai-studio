@@ -49,13 +49,32 @@ public enum ProjectEntries {
     /// A Flutter app's device is chosen when it starts.
     public static func configurations(for runs: [RunConfiguration], on host: any ProjectHost) async -> [DebugConfiguration] {
         var configurations: [DebugConfiguration] = []
-        for project in projects(in: runs) {
-            let files = await candidates(project.source) { subfolder in
-                (try? await host.list((project.folder as NSString).appendingPathComponent(subfolder))) ?? []
+        let projects = projects(in: runs)
+        var directories: [String] = []
+        if host is SandboxHost {
+            for project in projects {
+                _ = await candidates(project.source) { subfolder in
+                    directories.append((project.folder as NSString).appendingPathComponent(subfolder))
+                    return []
+                }
             }
+        }
+        let listing = await DiscoveryBatch(on: host, directories: directories)
+        var candidatesByProject: [[String]] = []
+        var paths: [String] = []
+        for project in projects {
+            let files = await candidates(project.source) { subfolder in
+                await listing.list((project.folder as NSString).appendingPathComponent(subfolder))
+            }
+            candidatesByProject.append(files)
+            let inputs = files + (project.source == .python ? pythonWebFiles : [])
+            paths += inputs.map { (project.folder as NSString).appendingPathComponent($0) }
+        }
+        let batch = await DiscoveryBatch(on: host, files: paths)
+        for (project, files) in zip(projects, candidatesByProject) {
             for relative in files {
                 let path = (project.folder as NSString).appendingPathComponent(relative)
-                guard let data = try? await host.read(path) else { continue }
+                guard let data = await batch.read(path) else { continue }
                 let fileName = (relative as NSString).lastPathComponent
                 guard let entry = EntryPoints.find(fileName: fileName, text: String(decoding: data, as: UTF8.self)).first(where: { $0.kind == .main }),
                       let configuration = DebugConfiguration.entry(entry, folder: (path as NSString).deletingLastPathComponent, file: fileName) else { continue }
@@ -65,7 +84,7 @@ public enum ProjectEntries {
             guard project.source == .python else { continue }
             for relative in pythonWebFiles {
                 let path = (project.folder as NSString).appendingPathComponent(relative)
-                guard let data = try? await host.read(path),
+                guard let data = await batch.read(path),
                       let web = pythonWebApp(relative, text: String(decoding: data, as: UTF8.self), folder: project.folder) else { continue }
                 let shown = project.place.isEmpty ? relative : (project.place as NSString).appendingPathComponent(relative)
                 let name = "Python: \(shown) (\(web.framework))"

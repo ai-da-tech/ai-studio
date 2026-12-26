@@ -48,6 +48,18 @@ import Testing
         #expect(report.count < 3_100)
     }
 
+    @Test func batchedResultsShareOneMessageEnvelope() {
+        let calls = ["read_file", "list_files"].map { ToolCall(id: $0, name: $0, arguments: .object([:])) }
+        let messages = [
+            ModelMessage(role: .assistant, parts: calls.map { .toolCall($0) }),
+            ModelMessage(role: .tool, parts: calls.map { .toolResult(callID: $0.id, result: ToolResult("data")) }),
+        ]
+        let request = ModelRequest(model: "m", system: "", messages: messages, tools: [], maxTokens: 200)
+        let estimate = RequestEstimate(request, retry: false, summary: false)
+        #expect(estimate.byTool.count == 2)
+        #expect(estimate.byTool.values.reduce(0, +) == estimate.results)
+    }
+
     @Test func inputCategoriesAddUpWithoutDoubleCounting() {
         let tools = [ToolSpec(name: "check", description: "Test", risk: .read)]
         let request = ModelRequest(model: "m", system: "rules", messages: conversation(), tools: tools, maxTokens: 200)
@@ -57,7 +69,7 @@ import Testing
         #expect(all.total == ContextBudget.size(conversation(), system: "rules", tools: tools))
         #expect(all.delegated == all.total && all.summaries == all.total && all.retries == all.total)
         #expect(all.results > 1_000 && all.tools > 0 && all.history > 1_000)
-        #expect(all.byTool.values.reduce(0, +) > 0)
+        #expect(all.byTool.values.reduce(0, +) == all.results)
         #expect(all.topTools(1).first?.tokens == all.byTool.values.max())
         let old = try! JSONDecoder().decode(RequestEstimate.self, from: Data(#"{"system":3,"tools":1,"history":2,"results":4,"retries":0,"summaries":0,"delegated":0}"#.utf8))
         #expect(old.total == 10 && old.byTool.isEmpty)

@@ -117,7 +117,7 @@ struct TaskPanel: View {
                         Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
                     }
                     if let data, !data.records.isEmpty {
-                        TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, sheet: false)
+                        TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, store: workspace.store, sheet: false)
                             .padding(.horizontal, -12)
                     }
                 }.id(task.id)

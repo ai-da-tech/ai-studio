@@ -41,6 +41,30 @@ public final class DebugRun: Identifiable {
     /// How many times the program has stopped, so an agent's step can wait for the next stop.
     public private(set) var stops = 0
     private var session: DebugSession?
+    public private(set) var canReconnect = false
+    public var reconnectOnLoss = false {
+        didSet { if reconnectOnLoss { trackContainer() } }
+    }
+    @ObservationIgnored private var sandbox: SandboxHost?
+    @ObservationIgnored private var portLookup: Task<SandboxDebugPort?, Never>?
+
+    private func trackContainer() {
+        guard let sandbox, let configuration, session != nil, portLookup == nil else { return }
+        portLookup = Task { await SandboxDebugPort.find(configuration, on: sandbox) }
+    }
+
+    @ObservationIgnored private var requestedExceptions: [String]?
+    @ObservationIgnored private var currentBreakpoints: [String: [SourceBreakpoint]] = [:]
+
+    static func supportsReconnect(_ configuration: DebugConfiguration, on host: any ProjectHost) -> Bool {
+        guard host is SandboxHost, configuration.request == "attach",
+              ["go", "python", "debugpy"].contains(configuration.type),
+              configuration.prepare == nil, configuration.background == nil,
+              configuration.arguments["debugServer"] == nil,
+              case .connect(let address, _) = try? DebugAdapters.start(for: configuration, onMac: false)
+        else { return false }
+        return ["127.0.0.1", "localhost", "::1"].contains(address)
+    }
     @ObservationIgnored private var starting: Task<Void, Never>?
     /// The Dart VM service of a Dart or Flutter program, which DevTools connects to.
     public private(set) var vmServiceURI: String?
@@ -85,6 +109,7 @@ public final class DebugRun: Identifiable {
                refresh: (@Sendable (String) async throws -> Void)? = nil) {
         guard var configuration else { return }
         append(String(localized: "Starting “\(configuration.name)”…") + "\n")
+        currentBreakpoints = breakpoints
         starting = Task {
             await previous?.value
             defer { starting = nil }
@@ -111,32 +136,93 @@ public final class DebugRun: Identifiable {
                     for note in notes { append(note + "\n") }
                 }
                 try Task.checkCancellation()
-                let session = try await DebugSession.start(configuration, on: host, onMac: host is LocalHost, sourceBreakpoints: breakpoints, exceptions: exceptions)
-                if Task.isCancelled { await session.stop(); return }
-                self.session = session
-                starting = nil
-                exceptionFilters = await session.exceptionFilters
-                enabledExceptions = Set(exceptions ?? exceptionFilters.filter(\.isDefault).map(\.filter))
-                canSetValues = await session.supportsSetVariable
-                if state == .starting { state = .running }
-                var batch = 0
-                for await event in session.events {
-                    await handle(event)
-                    batch += 1
-                    if batch == 64 {
-                        batch = 0
-                        await Task.yield()
-                    }
-                }
-                flushConsole()
-                devTools.map(ProcessTree.end)
-                devTools = nil
-                await session.stop()
-                if isLive { state = .ended }
-                clearStop()
+                canReconnect = Self.supportsReconnect(configuration, on: host)
+                if canReconnect { sandbox = host as? SandboxHost }
+                try await monitor(configuration, on: host, exceptions: exceptions)
             } catch {
                 if !Task.isCancelled { fail(error.localizedDescription) }
             }
+        }
+    }
+
+    private func monitor(_ configuration: DebugConfiguration, on host: any ProjectHost, exceptions: [String]?) async throws {
+        requestedExceptions = exceptions
+        var retries = 0
+        while isLive && stopping == nil {
+            if retries > 0 {
+                guard reconnectOnLoss else { state = .ended; return }
+                let message = String(localized: "Reconnecting to debugger…") + " (\(retries)/8)"
+                progress = message
+                append(message + "\n")
+                try await Task.sleep(for: .seconds(min(retries, 4)))
+                guard reconnectOnLoss else { state = .ended; return }
+            }
+            try Task.checkCancellation()
+            let active: DebugSession
+            let sent = currentBreakpoints
+            let filters = requestedExceptions
+            do {
+                var target = configuration
+                if retries > 0, let mapping = await portLookup?.value {
+                    target = try await mapping.resolve(configuration, on: host)
+                }
+                try Task.checkCancellation()
+                active = try await DebugSession.start(target, on: host, onMac: host is LocalHost,
+                                                      sourceBreakpoints: sent, exceptions: filters)
+            } catch {
+                if retries == 0 || retries >= 8 || Task.isCancelled { throw error }
+                retries += 1
+                continue
+            }
+            guard !Task.isCancelled, stopping == nil, retries == 0 || reconnectOnLoss else {
+                await active.stop()
+                state = .ended
+                return
+            }
+            session = active
+            if reconnectOnLoss { trackContainer() }
+            if retries > 0 { append(String(localized: "Debugger reconnected.") + "\n") }
+            progress = nil
+            for (path, list) in currentBreakpoints where sent[path] != list {
+                _ = try? await active.setBreakpoints(path, list)
+            }
+            exceptionFilters = await active.exceptionFilters
+            enabledExceptions = Set(requestedExceptions ?? exceptionFilters.filter(\.isDefault).map(\.filter))
+            if requestedExceptions != filters, let requestedExceptions {
+                try? await active.setExceptionBreakpoints(requestedExceptions)
+            }
+            canSetValues = await active.supportsSetVariable
+            if state == .starting { state = .running }
+            var batch = 0
+            for await event in active.events {
+                await handle(event)
+                batch += 1
+                if batch == 64 {
+                    batch = 0
+                    await Task.yield()
+                }
+            }
+            flushConsole()
+            devTools.map(ProcessTree.end)
+            devTools = nil
+            await active.stop()
+            session = nil
+            clearStop()
+            // An explicit stop or DAP termination is final. Only recover a lost transport.
+            guard canReconnect, reconnectOnLoss, isLive, stopping == nil, exitStatus == nil else {
+                if isLive { state = .ended }
+                return
+            }
+            if retries >= 8 {
+                fail(String(localized: "Debugger connection lost. Restart to try again."))
+                return
+            }
+            threads = []
+            watchValues = [:]
+            progressTitles.removeAll()
+            canSetValues = false
+            state = .starting
+            retries += 1
         }
     }
 
@@ -311,6 +397,7 @@ public final class DebugRun: Identifiable {
     }
 
     public func setBreakpoints(_ path: String, _ list: [SourceBreakpoint]) {
+        currentBreakpoints[path] = list
         guard let session else { return }
         Task { _ = try? await session.setBreakpoints(path, list) }
     }
@@ -319,6 +406,7 @@ public final class DebugRun: Identifiable {
     public func setException(_ filter: String, on: Bool) {
         if on { enabledExceptions.insert(filter) } else { enabledExceptions.remove(filter) }
         let filters = exceptionFilters.map(\.filter).filter(enabledExceptions.contains)
+        requestedExceptions = filters
         exceptionsChanged(filters)
         guard let session else { return }
         Task {

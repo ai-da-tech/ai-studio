@@ -291,15 +291,30 @@ public struct SandboxHost: ProjectHost {
     }
 
     public func read(_ path: String) async throws -> Data {
-        // The whole file: the 50 KB a command's output is cut to would leave base64 that doesn't decode.
-        let result = try await DockerSandboxes.run(arguments(for: "base64 < \(Shell.quote(path))"), timeout: .seconds(120), limit: 50_000_000)
-        // sbx says so when it starts a stopped sandbox first; only base64's own lines are the file.
-        let encoded = result.output.split(whereSeparator: \.isNewline).filter { line in
-            line.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "+" || $0 == "/" || $0 == "=") }
-        }.joined()
-        guard result.status == 0, let data = Data(base64Encoded: encoded) else {
-            throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+        let command = "exec 3< \(Shell.quote(path)) && printf '\\n:studio-file:\\n' && base64 <&3 && printf '\\n:studio-end:\\n'"
+        let result = try await DockerSandboxes.run(arguments(for: command), timeout: .seconds(120), limit: 50_000_000)
+        guard result.status == 0, !result.timedOut else {
+            // Diagnostics may follow a partial file. Never display its encoded contents as an error.
+            if !result.timedOut, !result.output.contains(":studio-file:"), !result.output.isEmpty {
+                throw HostFailure(result.output.trimmingCharacters(in: .whitespacesAndNewlines))
+            }
+            throw Self.incompleteRead(path)
         }
+        return try Self.decodeFile(result.output, path: path)
+    }
+
+    private static func incompleteRead(_ path: String) -> HostFailure {
+        HostFailure(String(localized: "Could not read the complete file from the sandbox: \(path)"))
+    }
+
+    // Startup notices can surround the payload. Inside it, reject any diagnostic or output clipping marker.
+    static func decodeFile(_ output: String, path: String) throws -> Data {
+        guard let start = output.range(of: ":studio-file:"),
+              let end = output.range(of: ":studio-end:", range: start.upperBound..<output.endIndex) else {
+            throw incompleteRead(path)
+        }
+        let bytes = output[start.upperBound..<end.lowerBound].utf8.filter { $0 != 10 && $0 != 13 }
+        guard let data = Data(base64Encoded: Data(bytes)) else { throw incompleteRead(path) }
         return data
     }
 

@@ -36,7 +36,7 @@ public struct GitCommitPlan: Sendable {
                     parts.append(CommitPart(file: file, patch: text))
                 }
             }
-            if !parts.isEmpty || (amend && root == amendTarget) { steps.append(Step(root: root, parts: parts)) }
+            if !parts.isEmpty { steps.append(Step(root: root, parts: parts)) }
         }
         guard pending.isEmpty, !steps.isEmpty, !amend || steps.count == 1 else { return nil }
         self.steps = steps

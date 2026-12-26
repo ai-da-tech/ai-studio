@@ -194,7 +194,16 @@ extension SandboxHost {
             arguments: ["--no-input", "exec", "-i", name, "sh", "-lc", Shell.toolPath + "export PYTHONUNBUFFERED=1; echo $$ > \(pidFile) && cd \(Shell.quote(folder)) && \(script)"],
             environment: ["PATH": ProcessRunner.toolPath],
             remoteStop: {
-                let kill = "p=$(cat \(pidFile) 2>/dev/null) && { kill -TERM -- -$p 2>/dev/null || kill -TERM $p; sleep 2; kill -KILL -- -$p 2>/dev/null; }; rm -f \(pidFile)"
+                // dash's kill builtin rejects "--". A negative PID after the signal addresses the group.
+                let kill = """
+                p=$(cat \(pidFile) 2>/dev/null) || exit 0
+                rm -f \(pidFile)
+                case "$p" in ''|*[!0-9]*) exit 1 ;; esac
+                [ "$p" -gt 1 ] || exit 1
+                kill -TERM "-$p" 2>/dev/null || { kill -TERM "$p"; exit; }
+                sleep 2
+                kill -KILL "-$p" 2>/dev/null || true
+                """
                 _ = try? await DockerSandboxes.run(["exec", name, "sh", "-c", kill], timeout: .seconds(30))
             }
         )

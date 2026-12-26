@@ -268,7 +268,19 @@ import Testing
 @Suite(.serialized) struct LiveContainerAttachTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["DOCKER_SSH_LIVE_HOST"] != nil), .timeLimit(.minutes(10)))
     func attachesToAServiceInAContainer() async throws {
-        let host = SSHHost(host: ProcessInfo.processInfo.environment["DOCKER_SSH_LIVE_HOST"]!)
+        try await checkAttach(on: SSHHost(host: ProcessInfo.processInfo.environment["DOCKER_SSH_LIVE_HOST"]!))
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"] != nil), .timeLimit(.minutes(10)))
+    func attachesToGoInsideDockerSandbox() async throws {
+        let name = try #require(ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"])
+        let keepAlive = SandboxKeepAlive.shared
+        keepAlive.hold(name)
+        defer { keepAlive.release(name) }
+        try await checkAttach(on: SandboxHost(name: name))
+    }
+
+    private func checkAttach(on host: any ProjectHost) async throws {
         let tag = "ais-dap-\(UUID().uuidString.prefix(8).lowercased())"
         let folder = "/tmp/\(tag)"
         let files: [String: String] = [
@@ -302,23 +314,117 @@ import Testing
             CMD ["/go/bin/dlv", "exec", "/app/bin/svc", "--headless", "--listen=:40000", "--accept-multiclient", "--continue", "--only-same-user=false"]
             """,
         ]
+        let down = host is SandboxHost ? "docker compose -f \(folder)/compose.yaml down; " : ""
+        let cleanup = down + "docker rm -f \(tag) \(tag)-peer; docker rmi -f \(tag); rm -rf \(folder)"
+        do {
+            try await runProbe(on: host, files: files, folder: folder, tag: tag)
+        } catch {
+            _ = try? await host.run(cleanup, in: "/tmp", timeout: .seconds(120))
+            throw error
+        }
+        _ = try await host.run(cleanup, in: "/tmp", timeout: .seconds(120))
+    }
+
+    private func runProbe(on host: any ProjectHost, files: [String: String], folder: String, tag: String) async throws {
         for (name, text) in files { try await host.write(Data(text.utf8), to: "\(folder)/\(name)") }
+        let launchService: String
+        if host is SandboxHost {
+            let compose = """
+            services:
+              svc:
+                image: \(tag)
+                container_name: \(tag)
+                ports: ["127.0.0.1::40000"]
+                cap_add: [SYS_PTRACE]
+                security_opt: [seccomp=unconfined]
+                stop_grace_period: 1s
+            """
+            try await host.write(Data(compose.utf8), to: "\(folder)/compose.yaml")
+            launchService = "docker compose up -d"
+        } else {
+            launchService = "docker run -d --name \(tag) -p 127.0.0.1::40000 --cap-add SYS_PTRACE --security-opt seccomp=unconfined \(tag)"
+        }
         let up = try await host.run(
-            "docker build -q -t \(tag) . && docker run -d --name \(tag) -p 127.0.0.1:40077:40000 --cap-add SYS_PTRACE --security-opt seccomp=unconfined \(tag) && sleep 3",
+            "docker build -q -t \(tag) . && \(launchService) && sleep 3 && docker port \(tag) 40000/tcp",
             in: folder, timeout: .seconds(480)
         )
-        #expect(up.status == 0, "\(up.output)")
-        defer {
-            Task { _ = try? await host.run("docker rm -f \(tag); docker rmi -f \(tag); rm -rf \(folder)", in: "/tmp", timeout: .seconds(120)) }
-        }
+        try #require(up.status == 0, "\(up.output)")
+        let endpoint = try #require(up.output.split(whereSeparator: \.isNewline).last)
+        let port = try #require(Int(endpoint.split(separator: ":").last ?? ""), "\(up.output)")
         let launch = """
         {"configurations": [{
           "name": "Debug: svc", "type": "go", "debugAdapter": "dlv-dap", "request": "attach", "mode": "remote",
-          "host": "127.0.0.1", "port": 40077,
+          "host": "127.0.0.1", "port": \(port),
           "substitutePath": [{ "from": "${workspaceFolder}", "to": "/app/src/svc" }]
         }]}
         """
         let configuration = try #require(LaunchConfigurations.parse(launch, workspace: folder).configurations.first)
+        try await stopAndResume(configuration, on: host, folder: folder)
+        // Reattach to the same process after a clean detach.
+        try await stopAndResume(configuration, on: host, folder: folder)
+        if host is SandboxHost {
+            let second = try await host.run(
+                "docker run -d --name \(tag)-peer -p 127.0.0.1::40000 --cap-add SYS_PTRACE --security-opt seccomp=unconfined \(tag) && docker port \(tag)-peer 40000/tcp",
+                in: folder, timeout: .seconds(30))
+            try #require(second.status == 0, "\(second.output)")
+            let peerPort = try #require(Int(second.output.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":").last ?? ""))
+            let peerJSON = launch.replacingOccurrences(of: "Debug: svc", with: "Debug: peer")
+                .replacingOccurrences(of: "\"port\": \(port)", with: "\"port\": \(peerPort)")
+            let peer = try #require(LaunchConfigurations.parse(peerJSON, workspace: folder).configurations.first)
+            try await Self.checkRestart(configuration, peer: peer, host: host, folder: folder, tag: tag)
+        }
+        // Attached, not launched: the service keeps running after the debugger leaves.
+        try await Task.sleep(for: .seconds(1))
+        let running = try await host.run("docker inspect -f '{{.State.Running}}' \(tag)", in: "/tmp", timeout: .seconds(30))
+        #expect(running.output.trimmingCharacters(in: .whitespacesAndNewlines) == "true")
+    }
+
+    @MainActor private static func checkRestart(_ configuration: DebugConfiguration, peer: DebugConfiguration,
+                                                host: any ProjectHost, folder: String, tag: String) async throws {
+        let run = DebugRun(configuration: configuration, name: configuration.name)
+        let other = DebugRun(configuration: peer, name: peer.name)
+        defer { run.stop(); other.stop() }
+        func waitForStop(_ target: DebugRun, count: Int) async throws {
+            let deadline = ContinuousClock.now + .seconds(35)
+            while target.isLive, ContinuousClock.now < deadline {
+                if target.stops >= count, target.isStopped, target.selectedFrame?.line == 9 { return }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            throw HostFailure("No stop in \(target.name): \(target.state) \(target.console)")
+        }
+        let file = "\(folder)/main.go"
+        run.reconnectOnLoss = true
+        run.start(on: host, breakpoints: [file: [SourceBreakpoint(line: 9, condition: "tick % 2 == 0")]], exceptions: nil)
+        other.start(on: host, breakpoints: [file: [SourceBreakpoint(line: 9)]], exceptions: nil)
+        try await waitForStop(run, count: 1)
+        try await waitForStop(other, count: 1)
+        let peerTick = try await other.evaluateForAgent("tick")
+        let restart = try await host.run("docker restart -t 0 \(tag)", in: folder, timeout: .seconds(30))
+        try #require(restart.status == 0, "\(restart.output)")
+        try await waitForStop(run, count: 2)
+        #expect(try await run.evaluateForAgent("tick % 2") == "0")
+        let recreate = try await host.run("docker compose up -d --force-recreate svc", in: folder, timeout: .seconds(40))
+        try #require(recreate.status == 0, "\(recreate.output)")
+        try await waitForStop(run, count: 3)
+        #expect(try await run.evaluateForAgent("tick % 2") == "0")
+        #expect(other.stops == 1 && other.isStopped)
+        #expect(try await other.evaluateForAgent("tick") == peerTick)
+        run.stop()
+        other.stop()
+        await run.stopping?.value
+        await other.stopping?.value
+        #expect(!run.isLive && !other.isLive)
+        // A running container may still have its process paused in Delve.
+        for name in [tag, tag + "-peer"] {
+            let ticks = try await host.run(
+                "docker logs --tail 1 \(name) 2>/dev/null; sleep 1; docker logs --tail 1 \(name) 2>/dev/null",
+                in: folder, timeout: .seconds(15))
+            let lines = ticks.output.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("tick ") }
+            #expect(lines.count == 2 && lines.first != lines.last, "\(name) did not resume: \(ticks.output)")
+        }
+    }
+
+    private func stopAndResume(_ configuration: DebugConfiguration, on host: any ProjectHost, folder: String) async throws {
         let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: ["\(folder)/main.go": [9]])
         var thread: Int?
         for await event in session.events {
@@ -334,29 +440,80 @@ import Testing
         _ = try await session.setBreakpoints("\(folder)/main.go", lines: [])
         try await session.step(.continue, thread: stopped)
         await session.stop()
-        // Attached, not launched: the service keeps running after the debugger leaves.
-        try await Task.sleep(for: .seconds(1))
-        let running = try await host.run("docker inspect -f '{{.State.Running}}' \(tag)", in: "/tmp", timeout: .seconds(30))
-        #expect(running.output.trimmingCharacters(in: .whitespacesAndNewlines) == "true")
-        _ = try await host.run("docker rm -f \(tag); docker rmi -f \(tag); rm -rf \(folder)", in: "/tmp", timeout: .seconds(120))
     }
 }
 
 /// In a Docker Sandbox named by `SANDBOX_LIVE_NAME` with debugpy, its workspace at `SANDBOX_LIVE_FOLDER`: the
 /// adapter runs inside through `sbx exec -i`, and a Python program stops at a breakpoint.
 @Suite(.serialized) struct LiveSandboxDebugTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"] != nil), .timeLimit(.minutes(3)))
+    @MainActor func pythonReconnectsAfterComposeRecreation() async throws {
+        let host = SandboxHost(name: try #require(ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"]))
+        let folder = "/tmp/reconnect-\(UUID().uuidString.lowercased())"
+        let file = folder + "/service.py"
+        let compose = """
+        services:
+          python:
+            image: python:3.12-slim
+            volumes: ["\(folder):\(folder):ro"]
+            environment:
+              PYTHONPATH: "\(folder)/packages"
+            command: ["python", "-m", "debugpy", "--listen", "0.0.0.0:5678", "--wait-for-client", "\(file)"]
+            ports: ["127.0.0.1::5678"]
+        """
+        try await host.write(Data(compose.utf8), to: folder + "/compose.yaml")
+        try await host.write(Data("import time\nfor tick in range(600):\n    time.sleep(0.1)\n".utf8), to: file)
+        let cleanup = "docker compose down -t 0; rm -rf \(folder)"
+        do {
+            let start = try await host.run("""
+                mkdir packages && cp -R "$(python3 -m site --user-site)/debugpy" packages/ &&
+                docker compose up -d && docker compose port python 5678
+                """, in: folder, timeout: .seconds(90))
+            try #require(start.status == 0, "\(start.output)")
+            let port = try #require(Int(start.output.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":").last ?? ""))
+            let config = DebugConfiguration(name: "Python", type: "python", request: "attach",
+                arguments: .object(["connect": .object(["host": .string("127.0.0.1"), "port": .number(Double(port))])]), workspace: folder)
+            try await Task.sleep(for: .seconds(2))
+            let run = DebugRun(configuration: config, name: config.name)
+            defer { run.stop() }
+            run.reconnectOnLoss = true
+            run.start(on: host, breakpoints: [file: [SourceBreakpoint(line: 3)]], exceptions: nil)
+            for count in 1...2 {
+                let deadline = ContinuousClock.now + .seconds(35)
+                while run.isLive, ContinuousClock.now < deadline {
+                    if run.stops >= count && run.selectedFrame?.line == 3 { break }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                try #require(run.stops >= count && run.selectedFrame?.line == 3, "\(run.state) \(run.console)")
+                if count == 1 {
+                    let result = try await host.run("docker compose up -d --force-recreate -t 0", in: folder, timeout: .seconds(30))
+                    try #require(result.status == 0, "\(result.output)")
+                }
+            }
+            run.stop()
+            await run.stopping?.value
+        } catch {
+            _ = try? await host.run(cleanup, in: folder, timeout: .seconds(30))
+            throw error
+        }
+        _ = try await host.run(cleanup, in: folder, timeout: .seconds(30))
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["SANDBOX_LIVE_NAME"] != nil), .timeLimit(.minutes(3)))
     func pythonStopsInTheSandbox() async throws {
         let environment = ProcessInfo.processInfo.environment
         let host = SandboxHost(name: environment["SANDBOX_LIVE_NAME"]!)
         let folder = environment["SANDBOX_LIVE_FOLDER"]!
-        let file = "\(folder)/ais_debug_check.py"
-        try await host.write(Data("def total(prices):\n    result = sum(prices)\n    return result\n\nprint('total', total([3, 4]))\n".utf8), to: file)
+        let file = "\(folder)/ais_debug_\(UUID().uuidString).py"
+        try await host.write(Data("def total(prices):\n    result = sum(prices)\n    result += 1\n    return result\n\ntotal([1])\nprint('total', total([3, 4]))\n".utf8), to: file)
         let configuration = DebugConfiguration(
             name: "Python", type: "python", request: "launch",
             arguments: .object(["program": .string(file), "cwd": .string(folder), "console": .string("internalConsole")]), workspace: folder
         )
-        let session = try await DebugSession.start(configuration, on: host, onMac: false, breakpoints: [file: [3]])
+        let session = try await DebugSession.start(configuration, on: host, onMac: false, sourceBreakpoints: [file: [
+            SourceBreakpoint(line: 2, logMessage: "prices={prices}"),
+            SourceBreakpoint(line: 3, condition: "result == 7")
+        ]])
         var thread: Int?
         var output = ""
         for await event in session.events {
@@ -367,15 +524,28 @@ import Testing
         let stopped = try #require(thread, "never stopped: \(output)")
         let top = try #require(try await session.stackTrace(thread: stopped).first)
         #expect(top.line == 3)
-        let locals = try await session.variables(try #require(try await session.scopes(frame: top.id).first).reference)
+        let scope = try #require(try await session.scopes(frame: top.id).first)
+        let locals = try await session.variables(scope.reference)
         #expect(locals.contains { $0.name == "result" && $0.value == "7" })
         #expect(try await session.evaluate("result * 2", frame: top.id) == "14")
-        try await session.step(.continue, thread: stopped)
+        #expect(try await session.setVariable("result", to: "40", in: scope.reference) == "40")
+        try await session.step(.next, thread: stopped)
+        var next: Int?
+        for await event in session.events {
+            if event.name == "stopped" { next = event.body["threadId"]?.intValue; break }
+            if event.name == "terminated" { break }
+        }
+        let stepped = try #require(next)
+        let frame = try #require(try await session.stackTrace(thread: stepped).first)
+        #expect(frame.line == 4)
+        #expect(try await session.evaluate("result", frame: frame.id) == "41")
+        try await session.step(.continue, thread: stepped)
         for await event in session.events {
             if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
             if event.name == "terminated" { break }
         }
-        #expect(output.contains("total 7"))
+        #expect(output.contains("prices=[1]") && output.contains("prices=[3, 4]"), "\(output)")
+        #expect(output.contains("total 41"))
         await session.stop()
         _ = try await host.run("rm -f \(file)", in: folder, timeout: .seconds(30))
     }
@@ -387,7 +557,8 @@ import Testing
         let environment = ProcessInfo.processInfo.environment
         let host = SandboxHost(name: environment["SANDBOX_LIVE_NAME"]!)
         let folder = environment["SANDBOX_LIVE_FOLDER"]!
-        let file = "\(folder)/ais_attach_check.py"
+        let suffix = UUID().uuidString
+        let file = "\(folder)/ais_attach_\(suffix).py"
         try await host.write(Data("import time\n\nfor tick in range(600):\n    value = tick * 3\n    time.sleep(0.1)\n".utf8), to: file)
         let program = host.start("python3 -m debugpy --listen 127.0.0.1:5679 --wait-for-client \(file)", in: folder)
         defer { program.stop() }
@@ -407,7 +578,12 @@ import Testing
         #expect(top.line == 5)
         #expect(try await session.evaluate("value == tick * 3", frame: top.id) == "True")
         await session.stop()
-        _ = try await host.run("pkill -f ais_attach_check.py; rm -f \(file)", in: folder, timeout: .seconds(30))
+        program.stop()
+        let ended = try await host.run(
+            "for i in 1 2 3 4 5; do pgrep -f '[a]is_attach_\(suffix).py' >/dev/null || exit 0; sleep 1; done; exit 1",
+            in: folder, timeout: .seconds(15))
+        #expect(ended.status == 0, "The attached test program outlived Stop")
+        _ = try await host.run("rm -f \(file)", in: folder, timeout: .seconds(30))
     }
 }
 

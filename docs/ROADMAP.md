@@ -479,6 +479,9 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Benchmark 20 labeled single-line Swift changes and report false alarms, missed defects and malformed answers.
 - [x] Measure adapter quality on 12 held-out StudioKit changes with expected labels and explicit requirements. Record misses and false alarms separately.
 - [x] Browse recorded task turns, including prompts, step summaries, errors and replies, without executing the actions again.
+- [x] Filter usage by project, agent and model. Rank tasks, days and models by tokens or cost, inspect individual records and show estimated input by tool for saved turns.
+- [x] Export filtered usage records as CSV and JSON with cache counts, estimates and USD costs where rates are available.
+- [x] Reference unchanged read results from 512 bytes when the full matching result is still in context and the reference is shorter.
 - [x] Estimate USD costs across projects by provider and model using manual rates. Flag missing rates.
 - [x] Compare local fields with the last tracker snapshot and confirm individual local changes.
 - [x] Offer an explicitly confirmed file upload in the Jira REST report sheet, independently of comments and transitions.
@@ -502,6 +505,12 @@ A macOS VM as a full sandbox for Apple projects. Activity watching, long-term me
 - [x] Scan entry points off the main thread once per buffer revision for the toolbar and gutter. Defer highlighting of skipped screens during rapid jumps in large files.
 - [x] Exercise 240 jumps and 24 selections in two 7,500-line Swift files with `bash scripts/check-editor-scroll.sh`. This measures Accessibility response time on an unlocked Mac, separately from display callbacks.
 - [x] Move task token reads out of layout, cache measurements of long replies and compare streamed Markdown prefixes in contiguous UTF-8 buffers.
+- [x] Show on-demand sandbox diagnostics with memory, disk space, Docker and Compose versions, container states and published ports.
+- [x] Offer opt-in reconnect after a lost Go or Python debugger connection in Docker Sandbox. Track restarts by ID and match recreated containers by Compose project, service and replica or standalone name and image. Require a unique mapping with the same bind address and internal port.
+- [x] Clear source breakpoints and resume paused remote Go services before detaching from Delve. Verify progress after disconnect, parallel sessions, Compose recreation, conditions, logpoints, stepping and variable edits.
+- [x] Batch optional file reads and directory listings during sandbox run and debug discovery. Fall back to individual host operations when batching is unavailable.
+- [x] Check Docker Sandbox file transfers, detached Compose services, localhost forwarding and debugger attach in an isolated sandbox with `bash scripts/check-docker-sandbox.sh`. The check needs sbx, Docker image downloads, PyPI and Go modules. It creates and removes its own sandbox.
+- [x] Check workspace persistence and HTTP recovery for a Compose service with restart policy `unless-stopped` after stopping and restarting the entire Docker Sandbox.
 - [x] Choose automatic or manual startup independently for Docker, Intel/QEMU and Docker Sandboxes. Stop managed engines in parallel on quit, keeping unrelated sandbox workloads running.
 - [x] Confirm and delete the entire local task tree atomically so subtasks never reappear as standalone cards.
 - [x] Pass a task’s explicit Auto choice to existing and new descendants during the session. Respect local mode choices and actions requiring separate approval. Show the requester, tool and task in the sidebar and parent conversation. Exercise with `bash scripts/check-task-modes.sh`.

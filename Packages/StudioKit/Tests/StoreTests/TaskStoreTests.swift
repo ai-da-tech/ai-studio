@@ -482,6 +482,13 @@ private func project(in database: StudioDatabase) throws -> Project {
     rates.output = 4
     rates.read = 1
     rates.write = 3
+    let ledger = try db.usage.ledger(projects: [id], since: .now.addingTimeInterval(-60))
+    #expect(ledger.records.count == 2)
+    let bill = UsageBill(ledger.records, rates: [costs[0].key: rates])
+    #expect(bill.missing == 1 && bill.counts.total(includingCache: true) == 220)
+    #expect(bill.subtotal == costs[0].amount(at: rates))
+    #expect(bill.cached == Decimal(60) / 1_000_000 && bill.written == Decimal(60) / 1_000_000)
+    #expect(UsageBill(ledger.records, rates: [:]).subtotal == nil)
     #expect(costs.first?.amount(at: rates) == Decimal(200) / 1_000_000)
     rates.read = -1
     #expect(costs.first?.amount(at: rates) == nil)
@@ -588,4 +595,18 @@ private func project(in database: StudioDatabase) throws -> Project {
     #expect(Set(result.cancelledTasks.map(\.id)) == [a.id, child.id])
     #expect(result.cancelledTasks.first { $0.id == a.id }?.folders == ["/repo": "/repo-wt/a"])
     #expect(result.cancelledTasks.first { $0.id == child.id }?.branch == "task/c")
+}
+
+@Test func filteredUsageExportsPreserveUnknownPricesAndEscapeCells() throws {
+    let record = UsageRecord(agentID: "=1+2", provider: "local", model: "a,\"b", inputTokens: 90,
+                             outputTokens: 7, cachedTokens: 20, cacheWriteTokens: 10, estimated: true)
+    let csv = String(decoding: try UsageExport.csv.data([record], rates: [:]), as: UTF8.self)
+    #expect(csv.contains("\"'=1+2\",\"local\",\"a,\"\"b\",60,20,10,7,true,\r\n"))
+    var rate = TokenRates()
+    rate.input = 1
+    let json = try UsageExport.json.data([record], rates: [record.rateKey: rate])
+    let rows = try #require(JSONSerialization.jsonObject(with: json) as? [[String: Any]])
+    #expect(rows.count == 1)
+    #expect(rows.first?["usd"] as? Double == 0.00006)
+    #expect(rows.first?["freshTokens"] as? Int == 60)
 }

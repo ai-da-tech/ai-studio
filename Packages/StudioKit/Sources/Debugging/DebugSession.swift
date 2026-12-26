@@ -310,6 +310,7 @@ public actor DebugSession {
 
     /// Whether the root adapter has said the program is over.
     private var rootTerminated = false
+    private var pausedThread: Int?
 
     /// Connections whose events are still being passed on: the stream ends after the last of them, so a child's
     /// last output — debugpy's program runs in one — isn't lost when the root's connection ends first.
@@ -324,7 +325,14 @@ public actor DebugSession {
         let id = ObjectIdentifier(client)
         for await event in client.events {
             if event.name == "initialized" { markInitialized(id) }
-            if event.name == "terminated", id == ObjectIdentifier(root) { rootTerminated = true }
+            if id == ObjectIdentifier(root) {
+                switch event.name {
+                case "terminated": rootTerminated = true
+                case "stopped": pausedThread = event.body["threadId"]?.intValue ?? 1
+                case "continued", "exited": pausedThread = nil
+                default: break
+                }
+            }
             if event.name == "output", let text = event.body["output"]?.stringValue { remember(text) }
             // A child's end — a worker thread, one of a runner's processes — isn't the program's: the requests go
             // back to the session before it, and the root says when everything has ended.
@@ -579,10 +587,26 @@ public actor DebugSession {
         await task.value
     }
 
+    /// A multi-client Delve server keeps its breakpoints and pause state after disconnect.
+    /// Remove our source breakpoints before continuing or the next request can block again.
+    private func releaseDelve() async {
+        for (path, list) in breakpoints where !list.isEmpty {
+            guard !Task.isCancelled else { return }
+            _ = try? await setBreakpoints(path, [], on: root, capabilities: capabilities)
+        }
+        if let pausedThread, !Task.isCancelled {
+            _ = try? await root.request("continue", .object(["threadId": .number(Double(pausedThread))]))
+        }
+    }
+
     /// A launched program is stopped, an attached one keeps running.
     private func disconnect() async {
         for id in Array(initializing.keys) { failLaunch(id, CancellationError()) }
         let terminate = configuration.request == "launch"
+        if configuration.request == "attach", configuration.type == "go", configuration.arguments["mode"]?.stringValue == "remote",
+           !rootTerminated, forwarding > 0 {
+            try? await withTimeout(.seconds(3)) { await self.releaseDelve() }
+        }
         _ = try? await withTimeout(.seconds(3)) { [root] in
             try await root.request("disconnect", .object(["terminateDebuggee": .bool(terminate), "restart": .bool(false)]))
         }

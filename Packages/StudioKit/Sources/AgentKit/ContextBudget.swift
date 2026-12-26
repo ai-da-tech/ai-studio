@@ -6,6 +6,7 @@ public enum ContextBudget {
     /// Only refer to a complete result still present in the request, after executing
     /// the new call normally. The transcript UI receives the original tool events.
     static func referencingReads(_ calls: [ToolCall], results: [MessagePart], in messages: [ModelMessage]) -> [MessagePart] {
+        let minimumBytes = 512
         func reusable(_ call: ToolCall) -> Bool {
             switch call.name {
             case "read_file", "list_files", "find_symbol", "find_references", "code_outline": true
@@ -23,7 +24,7 @@ public enum ContextBudget {
                     pending[call.id] = call
                 case .toolResult(let id, let result):
                     if let call = pending.removeValue(forKey: id), !result.isError, result.images.isEmpty,
-                       !result.content.hasPrefix(clearedMark), result.content.utf8.count >= 1024 {
+                       !result.content.hasPrefix(clearedMark), result.content.utf8.count >= minimumBytes {
                         originals.append((call, result.content))
                     }
                 default: break
@@ -33,11 +34,13 @@ public enum ContextBudget {
         var compact = results
         for (index, call) in calls.enumerated() where reusable(call) {
             guard case .toolResult(_, let result) = results[index], !result.isError, result.images.isEmpty,
-                  result.content.utf8.count >= 1024 else { continue }
+                  result.content.utf8.count >= minimumBytes else { continue }
             if let match = originals.last(where: { $0.0.name == call.name && $0.0.arguments == call.arguments }),
                match.1.utf8.elementsEqual(result.content.utf8) {
-                compact[index] = .toolResult(callID: call.id, result: ToolResult(
-                    "[Read again, unchanged. See \(call.name) result \(match.0.id) above. If cleared, request a narrower range or reload the skill.]"))
+                let reference = "[Read again, unchanged. See \(call.name) result \(match.0.id) above. If cleared, request a narrower range or reload the skill.]"
+                if reference.utf8.count < result.content.utf8.count {
+                    compact[index] = .toolResult(callID: call.id, result: ToolResult(reference))
+                }
             } else {
                 originals.append((call, result.content))
             }

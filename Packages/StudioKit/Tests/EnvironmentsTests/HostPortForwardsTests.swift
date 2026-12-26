@@ -50,3 +50,50 @@ private struct RelayHost: ProjectHost {
         #expect(await forwards.forward(port, to: LocalHost()) == .direct)
     }
 }
+
+extension HostPortForwardsTests {
+    /// An actual detached service must still answer through the Mac after sbx's idle timeout.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"] != nil), .timeLimit(.minutes(5)))
+    func composeSurvivesIdleAndServesThroughSandboxForward() async throws {
+        let name = try #require(ProcessInfo.processInfo.environment["STUDIO_DOCKER_LIVE"])
+        let host = SandboxHost(name: name)
+        let keepAlive = SandboxKeepAlive()
+        keepAlive.hold(name)
+        defer { keepAlive.release(name) }
+        let port = try await Self.freePort()
+        let marker = UUID().uuidString.lowercased()
+        let folder = "/tmp/studio-\(marker)"
+        let compose = """
+        services:
+          probe:
+            image: python:3.12-slim
+            command: ["python", "-m", "http.server", "8000", "--directory", "/site"]
+            volumes: ["./site:/site:ro"]
+            ports: ["127.0.0.1:\(port):8000"]
+        """
+        try await host.write(Data(compose.utf8), to: "\(folder)/compose.yaml")
+        let cleanup = "docker compose down -v && rm -rf \(folder)"
+        do {
+            try await host.write(Data(marker.utf8), to: "\(folder)/site/index.html")
+            let up = try await host.run("docker compose up -d", in: folder, timeout: .seconds(150))
+            try #require(up.status == 0, "\(up.output)")
+            try await Task.sleep(for: .seconds(36))
+            let diagnostics = try await SandboxDiagnostics.read(from: host)
+            #expect(diagnostics.engine != nil && diagnostics.compose != nil)
+            #expect(diagnostics.memory != nil && diagnostics.disk != nil)
+            #expect(diagnostics.containers.contains { $0.ports.contains(":\(port)->8000/tcp") })
+            let forwards = HostPortForwards()
+            defer { forwards.stopAll() }
+            try #require(await forwards.forward(port, to: host) == .forwarded)
+            let url = try #require(URL(string: "http://127.0.0.1:\(port)/"))
+            let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+            let (body, _) = try await URLSession.shared.data(for: request)
+            #expect(body == Data(marker.utf8))
+        } catch {
+            _ = try? await host.run(cleanup, in: folder, timeout: .seconds(45))
+            throw error
+        }
+        let down = try await host.run(cleanup, in: folder, timeout: .seconds(45))
+        #expect(down.status == 0, "\(down.output)")
+    }
+}

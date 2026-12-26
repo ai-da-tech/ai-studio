@@ -89,7 +89,7 @@ struct TaskSpendDetail: View {
     var body: some View {
         switch Result(catching: { try workspace.report(for: task) }) {
         case .success(let data):
-            TokenReport(tasks: data.0, records: data.1, answers: data.2, sheet: sheet).frame(width: width)
+            TokenReport(tasks: data.0, records: data.1, answers: data.2, store: workspace.store, sheet: sheet).frame(width: width)
         case .failure(let error):
             VStack {
                 Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
@@ -103,6 +103,7 @@ struct TokenReport: View {
     let tasks: [ProjectTask]
     let records: [UsageRecord]
     let answers: Int
+    let store: TaskStore?
     let sheet: Bool
     @Environment(\.dismiss) private var dismiss
     @AppStorage("usage.includeCache") private var includeCache = false
@@ -381,6 +382,7 @@ struct TokenReport: View {
         let agents = Dictionary(grouping: records, by: \.agentID)
         let ranked = groups(records, by: \.agentID)
         return VStack(alignment: .leading, spacing: 12) {
+            UsageAnalysisButton(source: .tasks(tasks, records, store))
             metrics(counts, summary: true)
             if tasks.count > 1 {
                 Text("By task").font(.subheadline.weight(.semibold))
@@ -546,6 +548,10 @@ struct ProjectSpendCard: View {
                 Text("Last 90 days").tag(90)
             }
             Toggle("Include tokens read from cache", isOn: $includeCache).toggleStyle(.checkbox)
+            let calendar = Calendar.current
+            let start = days == 0 ? calendar.dateInterval(of: .month, for: .now)?.start
+                : calendar.date(byAdding: .day, value: -days, to: .now)
+            UsageAnalysisButton(source: .projects([workspace], start ?? .now))
             if loaded?.project == key.project, loaded?.days == key.days, let result {
                 switch result {
                 case .success(let data): rows(data.0, data.1)

@@ -264,7 +264,7 @@ struct ChangesPanel: View {
 
     /// Repositories with files ticked for the commit.
     private var tickedRoots: [String] {
-        repositories.filter { $0.files.contains(where: \.isStaged) }.map(\.root)
+        repositories.filter { $0.files.contains { $0.isStaged && $0.kind != .conflicted } }.map(\.root)
     }
 
     /// Amend works on one repository: the only one, or the only one with ticked files.
@@ -274,7 +274,7 @@ struct ChangesPanel: View {
     }
 
     private var canCommit: Bool {
-        !committing && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!tickedRoots.isEmpty || (amend && amendRoot != nil))
+        !committing && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !tickedRoots.isEmpty && (!amend || amendRoot != nil)
     }
 
     /// The message and the buttons under the files, as IntelliJ's commit tool window has them: the ticked files go in.
@@ -361,7 +361,7 @@ struct ChangesPanel: View {
         let snapshot = repositories
         let originalMessage = message
         let amendTarget = amend ? amendRoot : nil
-        let targets = tickedRoots.isEmpty ? [amendRoot].compactMap { $0 } : tickedRoots
+        let targets = tickedRoots
         draft.committing = true
         commitError = nil
         var failures: [String] = []
@@ -373,7 +373,7 @@ struct ChangesPanel: View {
                 failures.append(String(localized: "\(name): not committed — the repository can’t be reached"))
                 continue
             }
-            let ticked = snapshot.first { $0.root == root }?.files.filter(\.isStaged) ?? []
+            let ticked = snapshot.first { $0.root == root }?.files.filter { $0.isStaged && $0.kind != .conflicted } ?? []
             do {
                 try await repository.commit(ticked.map { CommitPart(file: $0) }, message: originalMessage, amend: root == amendTarget)
                 committed += 1
