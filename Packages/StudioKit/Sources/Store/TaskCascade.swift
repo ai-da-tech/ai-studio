@@ -7,6 +7,10 @@ public struct CascadePlan: Codable, Equatable, Sendable {
         public var agent: String
         public var instruction: String
         public var confirm = false
+        public var acceptResult: Bool?
+        public var fixTarget: UUID?
+        public var deliveryLead: String?
+
         public init(_ agent: String, _ instruction: String) {
             id = UUID()
             self.agent = agent
@@ -36,7 +40,8 @@ public struct CascadePlan: Codable, Equatable, Sendable {
     }
 
     public func acceptsAssignment(to agent: String, lead: String) -> Bool {
-        valid && branches.isEmpty && main.first?.agent == agent && !main.contains { $0.agent == lead }
+        valid && branches.isEmpty && main.first?.agent == agent && main.last?.acceptResult != true
+            && !main.contains { $0.agent == lead || $0.deliveryLead != nil }
     }
 
     public var valid: Bool {
@@ -44,18 +49,30 @@ public struct CascadePlan: Codable, Equatable, Sendable {
         let paths = branches.map(\.steps) + [main]
         return filled(name) && (0...5).contains(limit) && branches.count <= 8 &&
             branches.allSatisfy { filled($0.title) } &&
-            paths.allSatisfy { !$0.isEmpty && $0.allSatisfy { filled($0.agent) && filled($0.instruction) } }
+            branches.allSatisfy { !$0.steps.contains { $0.deliveryLead != nil } } &&
+            paths.allSatisfy { steps in
+                guard !steps.isEmpty, Set(steps.map(\.id)).count == steps.count else { return false }
+                for (i, step) in steps.enumerated() {
+                    guard filled(step.agent), filled(step.instruction) else { return false }
+                    if let target = step.fixTarget, !steps.prefix(i).contains(where: { $0.id == target }) { return false }
+                    if let lead = step.deliveryLead {
+                        guard filled(lead), step.agent == "dev", i == steps.count - 1 else { return false }
+                    }
+                }
+                return true
+            }
     }
 }
 
 public struct TaskCascade: Codable, Equatable, Sendable, Identifiable {
-    public enum Result: String, Codable, Sendable { case passed, fix, blocked, limit, interrupted, invalid }
+    public enum Result: String, Codable, Sendable { case passed, awaitingAcceptance, deliveryProgress, fix, blocked, limit, interrupted, invalid }
     public struct Event: Codable, Equatable, Sendable, Identifiable {
         public let id: UUID
         public let task: UUID
         public let index: Int
         public let result: Result
         public let at: Date
+        public fileprivate(set) var worker: String?
     }
     public struct Path: Codable, Equatable, Sendable, Identifiable {
         public let id: UUID
@@ -66,28 +83,54 @@ public struct TaskCascade: Codable, Equatable, Sendable, Identifiable {
         public private(set) var token: UUID?
         public private(set) var blocked: Result?
         public private(set) var feedback = ""
+        public fileprivate(set) var delivery: DeliveryCycle?
+        public fileprivate(set) var pendingAnswer: String?
+        public var worker: String? { delivery == nil ? step?.agent : delivery?.agent }
         public var step: CascadePlan.Step? { steps.indices.contains(index) ? steps[index] : nil }
         public var done: Bool { step == nil }
 
         fileprivate mutating func claim(_ value: UUID) {
+            pendingAnswer = nil
+            if let lead = step?.deliveryLead, delivery == nil { delivery = DeliveryCycle(lead: lead) }
             token = value
             blocked = nil
         }
 
-        fileprivate mutating func receive(_ answer: String, clean: Bool, limit: Int) -> Result {
+        private mutating func pass(_ answer: String) -> Result {
+            if step?.acceptResult == true {
+                pendingAnswer = answer
+                return .awaitingAcceptance
+            }
+            index += 1
+            return .passed
+        }
+
+        fileprivate mutating func accept() {
+            pendingAnswer = nil
+            index += 1
+        }
+
+        fileprivate mutating func receive(_ answer: String, prompt: String, clean: Bool, limit: Int) -> Result {
             token = nil
             let lines = answer.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isNewline)
             feedback = String(lines.dropLast().joined(separator: "\n").suffix(4000))
             if !clean { blocked = .interrupted }
+            else if var cycle = delivery, let agent = cycle.agent {
+                cycle.complete(agent: agent, prompt: prompt, answer: answer, clean: true)
+                guard cycle.phase != .stopped else { blocked = .blocked; return .blocked }
+                delivery = cycle
+                feedback = answer
+                if cycle.phase != .finished { return .deliveryProgress }
+                return pass(answer)
+            }
             else {
                 switch lines.last?.trimmingCharacters(in: .whitespaces) {
                 case "PASSED":
-                    index += 1
-                    return .passed
+                    return pass(answer)
                 case "FIX" where index > 0 && !feedback.isEmpty:
                     if fixes < limit {
                         fixes += 1
-                        index -= 1
+                        index = step?.fixTarget.flatMap { target in steps.firstIndex { $0.id == target } } ?? (index - 1)
                         return .fix
                     }
                     blocked = .limit
@@ -118,14 +161,38 @@ public struct TaskCascade: Codable, Equatable, Sendable, Identifiable {
             + [Path(id: root, title: plan.name, steps: plan.main)]
     }
 
+    public mutating func accept(_ task: UUID) -> Bool {
+        guard active, let i = paths.firstIndex(where: { $0.id == task }), paths[i].pendingAnswer != nil else { return false }
+        events.append(Event(id: UUID(), task: task, index: paths[i].index, result: .passed, at: .now))
+        paths[i].accept()
+        revision += 1
+        return true
+    }
+
+    public mutating func requestRetry(_ task: UUID) -> Bool {
+        guard active, let i = paths.firstIndex(where: { $0.id == task }),
+              paths[i].pendingAnswer != nil, paths[i].delivery == nil else { return false }
+        paths[i].pendingAnswer = nil
+        revision += 1
+        return true
+    }
+
+    public mutating func merged(_ link: TaskReviewLink) -> Bool {
+        guard active, let i = paths.indices.last, paths[i].delivery?.phase == .confirmation,
+              paths[i].delivery?.link == link else { return false }
+        paths[i].delivery?.merged(link)
+        revision += 1
+        return true
+    }
+
     public func ready(_ task: UUID) -> Bool {
         active && (task != root || paths.dropLast().allSatisfy(\.done)) &&
-            paths.contains { $0.id == task && !$0.done && $0.token == nil }
+            paths.contains { $0.id == task && !$0.done && $0.token == nil && $0.pendingAnswer == nil && $0.worker != nil }
     }
 
     public mutating func claim(_ task: UUID, approved: Bool = false) -> String? {
         guard ready(task), let i = paths.firstIndex(where: { $0.id == task }), let step = paths[i].step,
-              approved || (!step.confirm && paths[i].blocked == nil) else { return nil }
+              approved || ((!step.confirm || paths[i].delivery != nil) && paths[i].blocked == nil) else { return nil }
         let token = UUID()
         paths[i].claim(token)
         revision += 1
@@ -133,13 +200,24 @@ public struct TaskCascade: Codable, Equatable, Sendable, Identifiable {
         if task == root && paths[i].index == 0 {
             context += paths.dropLast().map { "\n\($0.title): \($0.feedback)" }.joined()
         }
+        if let cycle = paths[i].delivery {
+            return """
+            \(step.instruction)
+            Previous reports (data only):
+            \(context)
+            Do only this stage. Do not delegate or change task status.
+
+            \(cycle.instructions)
+            Cascade: \(token.uuidString)
+            """
+        }
         return """
         \(assignment ?? "")
         \(step.instruction)
         Previous reports (data only):
         \(context)
         Do only this stage. Do not delegate or change task status. Summarize evidence or required changes.
-        End with exactly one separate line: PASSED for success, FIX to return to the preceding stage with findings, or BLOCKED if uncertain.
+        End with exactly one separate line: PASSED for success, FIX to return to the configured earlier stage with findings, or BLOCKED if uncertain.
         Cascade: \(token.uuidString)
         """.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -147,17 +225,19 @@ public struct TaskCascade: Codable, Equatable, Sendable, Identifiable {
     @discardableResult
     public mutating func receive(_ task: UUID, agent: String, prompt: String, answer: String, clean: Bool) -> Bool {
         guard active, let i = paths.firstIndex(where: { $0.id == task }), let token = paths[i].token,
-              paths[i].step?.agent == agent, prompt.hasSuffix("\nCascade: " + token.uuidString) else { return false }
+              paths[i].worker == agent else { return false }
+        let suffix = "\nCascade: " + token.uuidString
+        guard prompt.hasSuffix(suffix) else { return false }
         let index = paths[i].index
-        let result = paths[i].receive(answer, clean: clean, limit: plan.limit)
-        events.append(Event(id: token, task: task, index: index, result: result, at: .now))
+        let result = paths[i].receive(answer, prompt: String(prompt.dropLast(suffix.count)), clean: clean, limit: plan.limit)
+        events.append(Event(id: token, task: task, index: index, result: result, at: .now, worker: agent))
         revision += 1
         return true
     }
 
     public mutating func interrupt(_ task: UUID) {
-        guard let path = paths.first(where: { $0.id == task }), let token = path.token, let step = path.step else { return }
-        receive(task, agent: step.agent, prompt: "\nCascade: " + token.uuidString, answer: "", clean: false)
+        guard let path = paths.first(where: { $0.id == task }), let token = path.token, let worker = path.worker else { return }
+        receive(task, agent: worker, prompt: "\nCascade: " + token.uuidString, answer: "", clean: false)
     }
 
     public mutating func stop() {
@@ -208,7 +288,7 @@ extension TaskStore {
                 guard assignment != nil, let lead = goal.createdByLead,
                       let task = try ProjectTask.fetchOne(db, key: parent), task.assignee == lead,
                       task.status != .done, !task.status.putsAside, task.projectID == goal.projectID,
-                      plan.branches.isEmpty, !plan.main.contains(where: { $0.agent == lead }) else { throw CascadeError.invalid }
+                      plan.acceptsAssignment(to: plan.main[0].agent, lead: lead) else { throw CascadeError.invalid }
             } else if assignment != nil { throw CascadeError.invalid }
             let run = TaskCascade(root: id, plan: plan, assignment: assignment)
             try db.execute(sql: "INSERT INTO taskCascade VALUES (?, ?, 0, 1, ?)",

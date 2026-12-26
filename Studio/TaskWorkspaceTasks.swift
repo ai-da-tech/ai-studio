@@ -191,7 +191,6 @@ extension TaskWorkspace {
         guard let result = try store.transition(status, of: task.id, origin: origin, activeSessions: active) else { return }
         if status == .done {
             stopCascade(task.id)
-            deliveryCycles[task.id] = nil
             Task { await releaseOwnCopy(task.id) }
         }
         statusChanges[task.id, default: 0] += 1
@@ -212,7 +211,6 @@ extension TaskWorkspace {
     /// the end and @lead hear of it (the user, 2026-12-17: "it must stop at once").
     private func putAside(_ taskID: ProjectTask.ID) {
         stopCascade(taskID)
-        deliveryCycles[taskID] = nil
         if let session = sessions[taskID] {
             // What the agent hadn't read yet goes with what was queued: a stop sends it on as the next turn.
             if let last = session.turns.indices.last {
@@ -920,23 +918,6 @@ extension TaskWorkspace {
         if completeCascade(taskID, turn: turn, clean: clean && saved && !goesOn && sessions[taskID]?.queuePaused != true) {
             return
         }
-        if var cycle = deliveryCycles[taskID], cycle.agent != nil {
-            cycle.complete(agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text,
-                           clean: clean && saved && !goesOn && task.status == .running && !turn.added.hasPending)
-            if let link = cycle.link, mcp.servers.filter(link.matches).count != 1 {
-                deliveryCycles[taskID] = nil
-                errorMessage = String(localized: "Configure one built-in Git server with a matching host to review here.")
-            } else {
-                deliveryCycles[taskID] = cycle
-                if cycle.agent != nil {
-                    Task { @MainActor in
-                        await Task.yield()
-                        self.runDeliveryStage(task, cycle: cycle)
-                    }
-                    return
-                }
-            }
-        }
         if !goesOn, clean, saved, let review, review.turn == turn.id, isLead(turn.agentID),
            sessions[taskID]?.reports.isEmpty != false,
            (perform { try $0.finishAfterDeployment(taskID, deployment: review.child, lead: turn.agentID,
@@ -1154,7 +1135,6 @@ extension TaskWorkspace {
             stopCascade(id)
             session?.reports = []
             deploymentReviews[id] = nil
-            deliveryCycles[id] = nil
             session?.pendingHandOff = nil
             guard id != active, let session else { continue }
             session.holdAutomaticTurns()
@@ -1182,39 +1162,28 @@ extension TaskWorkspace {
                 try self.applyStatus(status, of: task, origin: .lead, inTracker: false)
             }
         }
+        var choices: [String: String] = [:]
+        if UserDefaults.standard.bool(forKey: assignmentTemplateKey + ".choose"), let lead = leadID {
+            for plan in (try? store.cascadeTemplates(project: project.id)) ?? [] {
+                if let role = plan.main.first?.agent, plan.acceptsAssignment(to: role, lead: lead), canRun(plan) {
+                    choices[plan.name] = role
+                }
+            }
+        }
         return LeadTools(goal: goal, agents: agents.map(\.id), lead: leadID ?? "lead", store: store, deploymentReviewed: reviewed, setStatus: setStatus,
                          refusal: { [weak self] in
             await MainActor.run {
                 guard let session = self?.sessions[goalID] else { return "Task closed." }
                 return session.delegationRefusal()
             }
+        }, cascades: choices, startCascade: { [weak self] id, agent, note, name in
+            await self?.dispatch(id, to: agent, note: note, cascade: name)
         }) { [weak self] taskID, agent, note in
             await self?.dispatch(taskID, to: agent, note: note)
         }.all
     }
 
-    func runDeliveryStage(_ task: ProjectTask, cycle: DeliveryCycle) {
-        guard deliveryCycles[task.id] == cycle, let id = cycle.agent else { return }
-        guard let current = perform({ try $0.task(task.id) }) ?? nil, current.parentID == nil,
-              current.status != .done, (cycle.phase == .develop || !current.status.putsAside),
-              !isWorking(task.id), sessions[task.id]?.worksInBackground != true,
-              sessions[task.id]?.queued.isEmpty != false, sessions[task.id]?.reports.isEmpty != false,
-              let worker = agents.first(where: { $0.id == id }) else {
-            deliveryCycles[task.id] = nil
-            errorMessage = String(localized: "Automatic handoff stopped. Check the task and available agents.")
-            return
-        }
-        handOff(current, to: worker, note: cycle.instructions, byAgent: true)
-    }
-
-    func deliveryMerged(_ link: TaskReviewLink, task: ProjectTask) {
-        guard var cycle = deliveryCycles[task.id], cycle.phase == .confirmation, cycle.link == link else { return }
-        cycle.merged(link)
-        deliveryCycles[task.id] = cycle
-        runDeliveryStage(task, cycle: cycle)
-    }
-
-    func dispatch(_ taskID: ProjectTask.ID, to agentID: String, note: String) -> String? {
+    func dispatch(_ taskID: ProjectTask.ID, to agentID: String, note: String, cascade: String? = nil) -> String? {
         guard let task = perform({ try $0.task(taskID) }) ?? nil else { return String(localized: "The task is gone.") }
         guard let agent = agents.first(where: { $0.id == agentID }) else { return "No agent @\(agentID) on this project." }
         if sessions[taskID]?.isRunning == true { return "@\(task.assignee ?? agentID) is still working on this task; wait for its report." }
@@ -1225,12 +1194,14 @@ extension TaskWorkspace {
         guard !worker.transfers.repeats(key) else { return "Repeated assignment. Provide new instructions or report the blocker." }
         worker.transfers.record(key)
         if task.assignee == nil, let lead = task.createdByLead, isLead(lead),
-           let name = UserDefaults.standard.string(forKey: assignmentTemplateKey), !name.isEmpty,
+           let name = cascade ?? UserDefaults.standard.string(forKey: assignmentTemplateKey), !name.isEmpty,
+           cascade == nil || UserDefaults.standard.bool(forKey: assignmentTemplateKey + ".choose"),
            let template = perform({ try $0.cascadeTemplates(project: project.id) })?.first(where: { $0.name == name }),
            template.acceptsAssignment(to: agentID, lead: lead) {
             if startCascade(template, on: task.id, assignment: note) { return nil }
             return errorMessage ?? String(localized: "Automatic handoff stopped. Check the task and available agents.")
         }
+        if cascade != nil { return "Cascade unavailable for this assignment." }
         handOff(task, to: agent, note: note, byAgent: true)
         return nil
     }
@@ -1329,7 +1300,6 @@ extension TaskWorkspace {
                             statusChanges[id] = nil
                             automationTurns.remove(id)
                             finishedUnseen.remove(id)
-                            deliveryCycles[id] = nil
                             if trackerNews[id] != nil { trackerNews[id] = nil }
                             sessions[id]?.discardConversation()
                             sessions[id] = nil

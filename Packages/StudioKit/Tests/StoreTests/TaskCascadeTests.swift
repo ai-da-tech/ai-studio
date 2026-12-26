@@ -113,3 +113,53 @@ private func check(_ condition: Bool, sourceLocation: SourceLocation = #_sourceL
     plan.branches = [.init("Other", steps: plan.main)]
     #expect(!plan.acceptsAssignment(to: "dev", lead: "lead"))
 }
+
+@Test func manualCascadePersistsAcceptanceAndRoutesFixesByIdentity() throws {
+    let root = UUID()
+    var plan = CascadePlan(name: "Manual", main: [.init("dev", "A"), .init("dev", "B"), .init("review", "C")])
+    plan.main[0].acceptResult = true
+    plan.main[2].fixTarget = plan.main[0].id
+    #expect(plan.valid)
+    var run = TaskCascade(root: root, plan: plan)
+    let prompt = try claimed(run.claim(root))
+    run.receive(root, agent: "dev", prompt: prompt, answer: "OK\nPASSED", clean: true)
+    run = try JSONDecoder().decode(TaskCascade.self, from: JSONEncoder().encode(run))
+    check(run.claim(root, approved: true) == nil)
+    var retry = run
+    check(retry.requestRetry(root))
+    check(!retry.accept(root))
+    check(retry.claim(root, approved: true) != nil)
+    check(run.accept(root))
+    check(!run.accept(root))
+    let second = try claimed(run.claim(root))
+    run.receive(root, agent: "dev", prompt: second, answer: "PASSED", clean: true)
+    let review = try claimed(run.claim(root))
+    run.receive(root, agent: "review", prompt: review, answer: "repair A\nFIX", clean: true)
+    #expect(run.paths.first?.index == 0)
+    #expect(run.paths.first?.fixes == 1)
+    plan.main.removeFirst()
+    #expect(!plan.valid)
+}
+
+@Test func deliveryCascadeWaitsForVerifiedMergeAndResumesMonitoring() throws {
+    let root = UUID()
+    var step = CascadePlan.Step("dev", "Delivery")
+    step.deliveryLead = "lead"
+    let plan = CascadePlan(name: "Delivery", main: [step])
+    #expect(!plan.acceptsAssignment(to: "dev", lead: "lead"))
+    var run = TaskCascade(root: root, plan: plan)
+    for (role, answer) in [("dev", "READY https://github.com/a/b/pull/1"), ("review", "FIX"),
+                           ("dev", "READY https://github.com/a/b/pull/1"), ("review", "PASSED"), ("lead", "CONFIRM")] {
+        let prompt = try claimed(run.claim(root))
+        check(run.receive(root, agent: role, prompt: prompt, answer: answer, clean: true))
+    }
+    run = try JSONDecoder().decode(TaskCascade.self, from: JSONEncoder().encode(run))
+    check(run.claim(root, approved: true) == nil)
+    let other = try #require(TaskReviewLink(URL(string: "https://github.com/a/b/pull/2")!))
+    check(!run.merged(other))
+    let link = try #require(run.paths.last?.delivery?.link)
+    check(run.merged(link))
+    let prompt = try claimed(run.claim(root))
+    check(run.receive(root, agent: "devops", prompt: prompt, answer: "Published", clean: true))
+    #expect(!run.active)
+}

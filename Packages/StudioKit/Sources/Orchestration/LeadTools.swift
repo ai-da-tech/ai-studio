@@ -14,6 +14,20 @@ public struct LeadTools: Sendable {
     let agents: [String]
     let store: TaskStore
     let dispatch: Dispatch
+    let cascades: [String: String]
+    let startCascade: (@Sendable (UUID, String, String, String) async -> String?)?
+
+    var cascadeField: [(String, String, String)] {
+        guard !cascades.isEmpty else { return [] }
+        let choices = cascades.keys.sorted().map { $0 + " (@" + (cascades[$0] ?? "") + ")" }
+        return [("cascade", "string", "Optional saved sequence for a new assignment. Match the first agent: " + choices.joined(separator: ", "))]
+    }
+
+    func selection(_ arguments: JSONValue, agent: String?) throws -> Dispatch {
+        guard let name = arguments["cascade"]?.stringValue, !name.isEmpty else { return dispatch }
+        guard let agent, cascades[name] == agent, let startCascade else { throw LeadFailure("Choose a matching cascade and agent.") }
+        return { id, role, note in await startCascade(id, role, note, name) }
+    }
     let refusal: @Sendable () async -> String?
     let deploymentReviewed: (@Sendable (UUID, String) async -> Void)?
     /// Sets a task's status: the app's own way, which stops an agent on a task put aside; the store's alone otherwise.
@@ -29,6 +43,8 @@ public struct LeadTools: Sendable {
                 deploymentReviewed: (@Sendable (UUID, String) async -> Void)? = nil,
                 setStatus: (@Sendable (_ task: ProjectTask.ID, _ status: TaskStatus) async throws -> Void)? = nil,
                 refusal: @escaping @Sendable () async -> String? = { nil },
+                cascades: [String: String] = [:],
+                startCascade: (@Sendable (UUID, String, String, String) async -> String?)? = nil,
                 dispatch: @escaping Dispatch) {
         self.goal = goal
         self.handle = lead
@@ -37,6 +53,8 @@ public struct LeadTools: Sendable {
         self.deploymentReviewed = deploymentReviewed
         self.setStatus = setStatus ?? { [store] id, status in _ = try store.transition(status, of: id, origin: .lead) }
         self.refusal = refusal
+        self.cascades = cascades
+        self.startCascade = startCascade
         self.dispatch = dispatch
     }
 
@@ -125,7 +143,7 @@ private struct CreateTask: Tool {
                 ("title", "string", "What should be done, in a few words."),
                 ("details", "string", "What the agent needs to know: the change, where, how to check it."),
                 ("agent", "string", "The agent to start on it now, such as dev. Leave out to keep it queued."),
-            ], required: ["title"]),
+            ] + lead.cascadeField, required: ["title"]),
             risk: .write
         )
     }
@@ -139,6 +157,7 @@ private struct CreateTask: Tool {
         let named = arguments["agent"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
         let agent = try named.flatMap { $0.isEmpty ? nil : $0 }.map(lead.checkAgent)
         if let reason = await lead.refusal() { throw LeadFailure(reason) }
+        let dispatch = try lead.selection(arguments, agent: agent)
         let siblings = try lead.store.subtasks(of: lead.goal.id)
         guard !TaskExecution.duplicate(title, among: siblings) else {
             throw LeadFailure("Task already open. Use its existing result or wait for its report.")
@@ -150,7 +169,7 @@ private struct CreateTask: Tool {
         draft.createdByLead = lead.handle
         let task = try lead.store.add(draft)
         guard let agent else { return ToolResult("Created \(LeadTools.line(task)). If you do this yourself, call set_status with status done and a result describing the work and checks before your final reply.") }
-        if let error = await lead.dispatch(task.id, agent, details) { return ToolResult(error, isError: true) }
+        if let error = await dispatch(task.id, agent, details) { return ToolResult(error, isError: true) }
         return ToolResult("Created \(LeadTools.shortID(task.id)) and gave it to @\(agent). Its result comes back to you when it is done.")
     }
 }
@@ -165,7 +184,7 @@ private struct HandOff: Tool {
                 ("task", "string", "The task's id from list_tasks."),
                 ("agent", "string", "The agent to give it to, such as review."),
                 ("note", "string", "What the agent should do next."),
-            ], required: ["task", "agent", "note"]),
+            ] + lead.cascadeField, required: ["task", "agent", "note"]),
             risk: .write
         )
     }
@@ -174,8 +193,9 @@ private struct HandOff: Tool {
         let task = try lead.task(arguments["task"]?.stringValue ?? "")
         let agent = try lead.checkAgent(arguments["agent"]?.stringValue ?? "")
         if let reason = await lead.refusal() { throw LeadFailure(reason) }
+        let dispatch = try lead.selection(arguments, agent: agent)
         let note = arguments["note"]?.stringValue ?? ""
-        if let error = await lead.dispatch(task.id, agent, note) { return ToolResult(error, isError: true) }
+        if let error = await dispatch(task.id, agent, note) { return ToolResult(error, isError: true) }
         return ToolResult("Gave \(LeadTools.shortID(task.id)) to @\(agent). Its result comes back to you when it is done.")
     }
 }

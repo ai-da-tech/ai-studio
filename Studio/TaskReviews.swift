@@ -14,7 +14,7 @@ struct TaskReviews: View {
             if case .published(_, _, let url) = $0.kind { return url }
             return nil
         }
-        let links = [workspace.deliveryCycles[task.id]?.link?.url, task.source.url].compactMap { $0 }
+        let links = [workspace.delivery(for: task.id)?.link?.url, task.source.url].compactMap { $0 }
         return (published + links).filter { seen.insert($0).inserted }.compactMap(TaskReviewLink.init)
     }
 
@@ -164,8 +164,8 @@ private struct ReviewInspector: View {
         .task {
             await workspace.mcp.ready()
             await refresh()
-            while workspace.deliveryCycles[task.id]?.phase == .confirmation,
-                  workspace.deliveryCycles[task.id]?.link == link {
+            while workspace.delivery(for: task.id)?.phase == .confirmation,
+                  workspace.delivery(for: task.id)?.link == link {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
                 if !busy { await refresh() }
             }
@@ -200,10 +200,10 @@ private struct ReviewInspector: View {
         Task {
             defer { busy = false }
             do {
-                if action.name == merge, let cycle = workspace.deliveryCycles[task.id], cycle.link == link {
+                if action.name == merge, let cycle = workspace.delivery(for: task.id), cycle.link == link {
                     let raw = try await invoke(prefix + "review_status")
                     let state = try JSONValue(json: Data(raw.utf8))
-                    guard cycle.phase == .confirmation, workspace.deliveryCycles[task.id] == cycle,
+                    guard cycle.phase == .confirmation, workspace.delivery(for: task.id) == cycle,
                           server == action.server, let sha = args["sha"]?.stringValue,
                           ReviewReport.verified(state, gitLab: link.gitLab, sha: sha) else {
                         output = String(localized: "Merge stopped. Verify the current commit, CI and review status.") + "\n" + ReviewReport.summary(state)

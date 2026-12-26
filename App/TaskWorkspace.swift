@@ -139,7 +139,6 @@ final class TaskWorkspace {
     @ObservationIgnored var browserPage: BrowserPage?
     var sessions: [ProjectTask.ID: AgentSession] = [:]
     var cascades: [UUID: TaskCascade] = [:]
-    var deliveryCycles: [ProjectTask.ID: DeliveryCycle] = [:]
     #if !EDITOR_ONLY
     /// Automations' runs whose agent said the answer needs the user (`flag_for_user`), with why: the task waits in
     /// the Inbox instead of going to the Feed as done.

@@ -9,6 +9,40 @@ extension TaskWorkspace {
         cascades[id] ?? cascades.values.first { run in run.active && run.paths.contains { $0.id == id } }
     }
 
+    func canRun(_ plan: CascadePlan) -> Bool {
+        let roles = Set(agents.map(\.id))
+        if let lead = plan.main.last?.deliveryLead {
+            guard lead == leadID, Set(["dev", "review", "devops", lead]).isSubset(of: roles) else { return false }
+        }
+        return (plan.branches.flatMap(\.steps) + plan.main).allSatisfy { roles.contains($0.agent) }
+    }
+
+    func delivery(for id: UUID) -> DeliveryCycle? {
+        guard let run = cascades[id], run.active else { return nil }
+        return run.paths.last?.delivery
+    }
+
+    func deliveryMerged(_ link: TaskReviewLink, task: ProjectTask) {
+        guard var run = cascades[task.id], run.merged(link), persistCascade(run) else { return }
+        advanceCascade(root: run.root, task: run.root)
+    }
+
+    func retryStage(_ snapshot: TaskCascade, path: TaskCascade.Path) {
+        guard var run = cascades[snapshot.root], run == snapshot, run.requestRetry(path.id),
+              persistCascade(run) else { return }
+        advanceCascade(root: run.root, task: path.id, approved: true)
+    }
+
+    func acceptStage(_ snapshot: TaskCascade, path: TaskCascade.Path) {
+        guard var run = cascades[snapshot.root], run == snapshot, path.pendingAnswer != nil, let task = try? store?.task(path.id),
+              !task.status.putsAside, task.status != .done, !isWorking(path.id),
+              run.accept(path.id), persistCascade(run) else { return }
+        if run.active {
+            let next = run.ready(path.id) ? path.id : run.root
+            if run.ready(next) { advanceCascade(root: run.root, task: next) }
+        }
+    }
+
     func restoreCascades() {
         guard store != nil, let saved = perform({ try $0.cascades(project: project.id) }) else { return }
         for var run in saved {
@@ -29,10 +63,9 @@ extension TaskWorkspace {
 
     @discardableResult
     func startCascade(_ plan: CascadePlan, on id: UUID, assignment: String? = nil) -> Bool {
-        guard cascade(for: id)?.active != true, deliveryCycles[id] == nil,
+        guard cascade(for: id)?.active != true, canRun(plan),
               let goal = try? store?.task(id), !isWorking(id), !session(for: goal).canStop,
-              session(for: goal).delegationRefusal() == nil,
-              (plan.branches.flatMap(\.steps) + plan.main).allSatisfy({ step in agents.contains { $0.id == step.agent } })
+              session(for: goal).delegationRefusal() == nil
         else {
             errorMessage = String(localized: "Automatic handoff stopped. Check the task and available agents.")
             return false
@@ -51,7 +84,7 @@ extension TaskWorkspace {
 
     func advanceCascade(root: UUID, task id: UUID, approved: Bool = false) {
         guard var run = cascades[root], run.ready(id),
-              let path = run.paths.first(where: { $0.id == id }), let step = path.step,
+              let path = run.paths.first(where: { $0.id == id }), let role = path.worker,
               let current = try? store?.task(id), let goal = try? store?.task(root),
               goal.projectID == project.id, current.projectID == project.id,
               id == root || current.parentID == root, goal.status != .done, current.status != .done else { return }
@@ -64,8 +97,13 @@ extension TaskWorkspace {
         guard !goal.status.putsAside, !worker.canStop, !worker.isMakingOwnCopy,
               worker.queued.isEmpty, worker.reports.isEmpty, !worker.queuePaused,
               !UserDefaults.standard.bool(forKey: TaskExecution.soloKey(goal.parentID ?? root)),
-              let agent = agents.first(where: { $0.id == step.agent }) else {
+              let agent = agents.first(where: { $0.id == role }) else {
             errorMessage = String(localized: "Automatic handoff stopped. Check the task and available agents.")
+            return
+        }
+        if let link = path.delivery?.link, mcp.servers.filter(link.matches).count != 1 {
+            errorMessage = String(localized: "Configure one built-in Git server with a matching host to review here.")
+            waitForCascadeInput(run)
             return
         }
         guard let prompt = run.claim(id, approved: approved) else {
@@ -114,7 +152,8 @@ extension TaskWorkspace {
 
     func completeCascade(_ id: UUID, turn: AgentSession.Turn, clean: Bool) -> Bool {
         guard var run = cascade(for: id), run.active else { return false }
-        guard run.receive(id, agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text, clean: clean) else {
+        let safe = delivery(for: id) == nil || (sessions[id]?.worksInBackground != true && (try? store?.task(id))?.status == .running)
+        guard run.receive(id, agent: turn.agentID, prompt: turn.question, answer: turn.transcript.text, clean: clean && safe) else {
             // A manual message while paused is not a completed stage or a report to the lead.
             if let task = try? store?.task(id), task.status == .running, !isWorking(id) {
                 setStatus(.waiting, of: task, inTracker: false)

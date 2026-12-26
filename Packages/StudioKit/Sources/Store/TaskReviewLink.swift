@@ -1,7 +1,7 @@
 import Foundation
 
 /// A review link in task history. Reject ambiguous paths before choosing a server.
-public struct TaskReviewLink: Identifiable, Hashable, Sendable {
+public struct TaskReviewLink: Identifiable, Hashable, Codable, Sendable {
     public let url: URL
     public let gitLab: Bool
     public let repository: String

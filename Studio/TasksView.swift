@@ -600,7 +600,10 @@ struct TaskDetail: View {
                 Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
                 Button("Project memory", systemImage: "books.vertical") { knowledgeOpen = true }
             }
-            Button("Task workflow", systemImage: "list.number") { workflowOpen = true }
+            if task.parentID == nil || workspace.cascade(for: task.id) != nil ||
+                UserDefaults.standard.data(forKey: "TaskWorkflow." + task.id.uuidString) != nil {
+                Button("Task cascade", systemImage: "point.3.connected.trianglepath.dotted") { workflowOpen = true }
+            }
             Divider()
             Button("Rename…", systemImage: "character.cursor.ibeam") { renaming = task }
             Button("Edit…", systemImage: "pencil") { editing = true }

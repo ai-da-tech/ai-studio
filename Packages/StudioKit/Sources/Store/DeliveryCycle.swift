@@ -1,8 +1,8 @@
 import Foundation
 
 /// A user-started, bounded handoff sequence. No stage grants tool access or authorizes a merge.
-public struct DeliveryCycle: Equatable, Sendable {
-    public enum Phase: String, Sendable {
+public struct DeliveryCycle: Equatable, Codable, Sendable {
+    public enum Phase: String, Codable, Sendable {
         case develop, review, fix, report, confirmation, monitor, finished, stopped
     }
     public private(set) var phase: Phase = .develop

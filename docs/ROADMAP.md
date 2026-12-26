@@ -6,7 +6,7 @@ Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## December 25 update
 
-- [x] Project cascade templates in Task workflow. Run independent branches, join their reports, request fixes within a limit, and confirm selected stages. Persist each transition and require explicit retry after interruption.
+- [x] Task cascades with reusable presets, manual result acceptance, configurable FIX targets, optional lead selection and a delivery stage with confirmed merge. Run independent branches, join their reports, request fixes within a limit, and confirm selected stages. Persist each transition and require explicit retry after interruption.
 - [x] Optionally apply a saved sequence to new lead assignments matching the first role. Return the final report through the lead queue.
 
 - [x] Agents links directly to Providers → Coding Agents. Projects can assign Claude Code, Codex, Cursor, Kiro and OpenCode. The registry supplies their adapters. Previous custom registry entries stay in preferences and no longer appear in the picker.

@@ -8,19 +8,13 @@ struct TaskWorkflowSheet: View {
     let workspace: TaskWorkspace
     @Environment(\.dismiss) private var dismiss
     @State private var flow: TaskWorkflow
-    @State private var showsCascade = false
-    @State private var startsDelivery = false
     @AppStorage private var saved: Data
-    @AppStorage private var template: Data
-    @AppStorage private var extendedModel: String
 
     init(task: ProjectTask, workspace: TaskWorkspace) {
         self.task = task
         self.workspace = workspace
-        _extendedModel = AppStorage(wrappedValue: "", "ExtendedModel." + task.projectID.uuidString)
         let key = "TaskWorkflow." + task.id.uuidString
         _saved = AppStorage(wrappedValue: Data(), key)
-        _template = AppStorage(wrappedValue: Data(), "ProjectWorkflow." + workspace.project.id.uuidString)
         _flow = State(initialValue: UserDefaults.standard.data(forKey: key).flatMap {
             try? JSONDecoder().decode(TaskWorkflow.self, from: $0)
         } ?? TaskWorkflow())
@@ -31,103 +25,18 @@ struct TaskWorkflowSheet: View {
     private var agents: [String] { workspace.agents.map(\.id) }
 
     var body: some View {
+        if flow.current != nil && workspace.cascade(for: task.id)?.active != true {
+            legacy
+        } else {
+            CascadeSheet(workspace: workspace, task: task)
+        }
+    }
+
+    // Only unfinished workflows created before cascades still use the original answer matching.
+    private var legacy: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Task workflow").font(.title2.bold())
-                Spacer()
-                if task.parentID == nil || workspace.cascade(for: task.id)?.active == true {
-                    Button("Task cascade", systemImage: "point.3.connected.trianglepath.dotted") { showsCascade = true }
-                        .disabled(workspace.deliveryCycles[task.id] != nil || flow.stages.contains { $0.started != nil && !$0.accepted })
-                }
-            }
-            .sheet(isPresented: $showsCascade) { CascadeSheet(workspace: workspace, task: task) }
+            Text("Task workflow").font(.title2.bold())
             Text(verbatim: task.title).foregroundStyle(.secondary).lineLimit(2)
-            if workspace.project.team.isEmpty, workspace.project.engines.values.contains(where: { !$0.model.isEmpty }) {
-                Picker("Project model for complex tasks or 2,000+ characters", selection: $extendedModel) {
-                    Text("Use role settings").tag("")
-                    ForEach(agents, id: \.self) { role in
-                        if let engine = workspace.project.engines[role], !engine.model.isEmpty, !engine.provider.isEmpty {
-                            Text(verbatim: engine.provider + " · " + engine.model + " (@" + role + ")").tag(role)
-                        }
-                    }
-                }.help("Only applies to roles with the same project provider. Chat settings take priority.")
-            }
-            if task.parentID == nil {
-                if let cycle = workspace.deliveryCycles[task.id] {
-                    HStack {
-                        if let worker = cycle.agent {
-                            Text(verbatim: "@" + worker + " · \(cycle.fixes)/2")
-                        } else if cycle.phase == .confirmation {
-                            Text("Review the diff and confirm the merge in Code review.")
-                        } else if cycle.phase == .finished {
-                            Text("Release check completed")
-                        } else { Text("Automatic handoff stopped") }
-                        Spacer()
-                        Button("End automatic handoffs") { workspace.deliveryCycles[task.id] = nil }
-                    }
-                } else {
-                    Button("Develop, review and track release…") { startsDelivery = true }
-                        .disabled(busy || task.status == .done || !flow.stages.isEmpty || workspace.leadID == nil ||
-                                  !Set(["dev", "review", "devops"]).isSubset(of: Set(agents)))
-                        .help("Requires a lead, @dev, @review and @devops, and an empty workflow.")
-                        .confirmationDialog("Start automatic handoffs?", isPresented: $startsDelivery) {
-                            Button("Start") {
-                                guard let lead = workspace.leadID else { return }
-                                let cycle = DeliveryCycle(lead: lead)
-                                workspace.deliveryCycles[task.id] = cycle
-                                workspace.runDeliveryStage(task, cycle: cycle)
-                                dismiss()
-                            }
-                        } message: {
-                            Text("Open a PR or MR, review CI and allow up to two fixes. You confirm the merge. Then check release and deployment status without publishing.")
-                        }
-                }
-            }
-            HStack {
-                Menu("Templates") {
-                    Button("Develop and review") {
-                        preset([("architect", String(localized: "Propose a solution and identify risks.")),
-                                ("dev", String(localized: "Implement the agreed changes and run tests.")),
-                                ("review", String(localized: "Review the diff, tests and remaining risks."))])
-                    }
-                    Button("Investigate an incident") {
-                        preset([("devops", String(localized: "Collect logs and metrics without changing the environment.")),
-                                ("architect", String(localized: "Identify the cause and propose a fix."))])
-                    }
-                    Button("Fix a bug") {
-                        preset([("dev", String(localized: "Reproduce the issue and add a failing regression test.")),
-                                ("dev", String(localized: "Implement the agreed changes and run tests.")),
-                                ("review", String(localized: "Review the diff, tests and remaining risks."))])
-                    }
-                    Button("Prepare a release") {
-                        preset([("review", String(localized: "Review the diff, tests and remaining risks.")),
-                                ("lead", String(localized: "Draft release notes and a rollback plan without publishing."))])
-                    }
-                    if let custom = try? JSONDecoder().decode(TaskWorkflow.self, from: template) {
-                        Button("Use project template") { flow = custom.template }
-                    }
-                }
-                .fixedSize()
-                .disabled(!flow.stages.isEmpty)
-                Button("Save as project template") { template = (try? JSONEncoder().encode(flow.template)) ?? template }
-                    .disabled(flow.stages.isEmpty)
-                Spacer()
-                Menu("Add stage", systemImage: "plus") {
-                    ForEach(agents, id: \.self) { role in
-                        Menu("@" + role) {
-                            Button("Empty stage") { flow.stages.append(.init(agent: role, instructions: "")) }
-                            let settings = workspace.project.roleSkills[role] ?? RoleSkills()
-                            let shared = BuiltInSkills.enabled().filter { settings.gives(shared: $0.name) }
-                            ForEach((settings.own.map(\.name) + shared.map(\.name)).sorted(), id: \.self) { name in
-                                Button(name) {
-                                    flow.stages.append(.init(agent: role, instructions: String(localized: "Use skill") + " \(name). "))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            .disabled(busy || workspace.deliveryCycles[task.id] != nil)
             if !flow.stages.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
@@ -161,10 +70,6 @@ struct TaskWorkflowSheet: View {
     }
 
     private func persist() { if let data = try? JSONEncoder().encode(flow) { saved = data } }
-
-    private func preset(_ steps: [(String, String)]) {
-        flow = TaskWorkflow(stages: steps.map { .init(agent: $0.0, instructions: $0.1) })
-    }
 
     @ViewBuilder private func stageRow(_ binding: Binding<TaskWorkflow.Stage>) -> some View {
         let stage = binding.wrappedValue

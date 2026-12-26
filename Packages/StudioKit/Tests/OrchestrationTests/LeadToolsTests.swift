@@ -510,3 +510,23 @@ private actor StatusChanges {
     journal.steps += [edit, .init(tool: "read_file", succeeded: true, files: [], subject: "swift build")]
     #expect(try !db.memory.learnChecks(from: journal, projectID: project.id))
 }
+
+@Test func leadChoosesOnlyMatchingCascadeBeforeCreatingTask() async throws {
+    let (store, goal, calls, _) = try setUp()
+    let tools = LeadTools(goal: goal, agents: ["dev", "review"], store: store,
+                          cascades: ["Build": "dev"], startCascade: { id, role, _, name in
+        await calls.add((id, role, name))
+        return nil
+    }) { _, _, _ in "Unexpected direct handoff" }
+    let create = try #require(tools.all.first { $0.spec.name == "create_task" })
+    do {
+        _ = try await create.call(.object(["title": .string("UI"), "agent": .string("review"), "cascade": .string("Build")]))
+        Issue.record("Accepted a mismatched first role")
+    } catch {
+        #expect(try store.subtasks(of: goal.id).isEmpty)
+    }
+    let result = try await create.call(.object(["title": .string("UI"), "agent": .string("dev"), "cascade": .string("Build")]))
+    #expect(!result.isError)
+    let selected = await calls.calls
+    #expect(selected.count == 1 && selected.first?.2 == "Build")
+}
