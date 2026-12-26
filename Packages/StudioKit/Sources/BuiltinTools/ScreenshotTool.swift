@@ -74,6 +74,42 @@ public struct ScreenshotTool: Tool {
                 ?? windows.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
         }
         guard let window = chosen else { throw ToolFailure("\(name) has no window to take.") }
+        do {
+            return try await capture(window, name: name)
+        } catch {
+            guard shouldRetry(error, onScreen: window.isOnScreen) else { throw error }
+            try Task.checkCancellation()
+            // A Space transition can temporarily remove a window from the display.
+            // Never substitute another window, even one with the same title.
+            for attempt in 1...10 {
+                try await Task.sleep(for: .milliseconds(150))
+                let refreshed = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+                if let target = refreshed.windows.first(where: {
+                    $0.windowID == window.windowID && $0.owningApplication?.processID == app.processIdentifier && $0.isOnScreen
+                }) {
+                    // The window can be listed before the Space animation finishes.
+                    do {
+                        return try await capture(target, name: name)
+                    } catch {
+                        guard attempt < 10, isCaptureStartFailure(error) else { throw error }
+                    }
+                }
+            }
+            throw ToolFailure("The selected window of \(name) is off screen. Show it on the current desktop and retry.")
+        }
+    }
+
+    static func shouldRetry(_ error: Error, onScreen: Bool) -> Bool {
+        !onScreen && isCaptureStartFailure(error)
+    }
+
+    private static func isCaptureStartFailure(_ error: Error) -> Bool {
+        let failure = error as NSError
+        return failure.domain == SCStreamErrorDomain &&
+            (failure.code == SCStreamError.Code.internalError.rawValue || failure.code == SCStreamError.Code.failedToStart.rawValue)
+    }
+
+    private static func capture(_ window: SCWindow, name: String) async throws -> (image: CGImage, what: String) {
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let configuration = SCStreamConfiguration()
         let scale = max(1, CGFloat(filter.pointPixelScale))

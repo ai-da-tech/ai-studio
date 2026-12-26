@@ -1,11 +1,24 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ScreenCaptureKit
 import Carbon.HIToolbox
 import Testing
 @testable import BuiltinTools
 
 @Suite struct MacAppToolsTests {
+    @Test func onlyOffscreenCaptureFailuresAreRetried() {
+        for code in [SCStreamError.Code.internalError, .failedToStart] {
+            let failure = NSError(domain: SCStreamErrorDomain, code: code.rawValue)
+            #expect(ScreenshotTool.shouldRetry(failure, onScreen: false))
+            #expect(!ScreenshotTool.shouldRetry(failure, onScreen: true))
+            #expect(!ScreenshotTool.shouldRetry(NSError(domain: "other", code: code.rawValue), onScreen: false))
+        }
+        let denied = NSError(domain: SCStreamErrorDomain, code: SCStreamError.Code.userDeclined.rawValue)
+        #expect(!ScreenshotTool.shouldRetry(denied, onScreen: false))
+        #expect(!ScreenshotTool.shouldRetry(CancellationError(), onScreen: false))
+    }
+
     @Test func invalidGeometryKeepsControls() {
         let child = UINode(role: "AXButton", title: "Save", ref: 2)
         var root = UINode(role: "AXWindow", title: "Files", children: [child], ref: 1)
