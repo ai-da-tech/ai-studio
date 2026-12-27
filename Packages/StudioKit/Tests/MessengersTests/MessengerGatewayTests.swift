@@ -112,8 +112,9 @@ private func reply(_ text: String, to messages: [ModelMessage]) -> AsyncThrowing
         engine.push(.button(id: "p2", chat: "7", message: "2", data: engine.lastButtons[1].data))
         try await until { engine.texts(to: "7").count == 4 }
         #expect(Array(engine.texts(to: "7").suffix(2)) == ["allow then deny", String(repeating: "x", count: 40)])
-        #expect(engine.edits == 2)
-        #expect(engine.acks == ["p0", "p1", "p2"])
+        // Edits and acknowledgements finish independently of the reply and one another.
+        try await until { engine.edits == 2 && engine.acks.count == 3 }
+        #expect(engine.acks.sorted() == ["p0", "p1", "p2"])
     }
 
     @Test func piecesCutAtLineEnds() {
