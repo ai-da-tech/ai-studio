@@ -1451,7 +1451,9 @@ final class AgentSession {
         guard await decide(call, spec: spec, evenIfAllowed: true) == .allow else {
             throw HostFailure("The user declined the paid call to @\(other.id).")
         }
-        UserDefaults.standard.set(made + 1, forKey: key)
+        guard AgentPolicy.recordPaidCall(key: key, limit: rules.dailyLimit) else {
+            throw HostFailure("@\(other.id) was called \(UserDefaults.standard.integer(forKey: key)) times today, its limit; go on without it or ask the user.")
+        }
     }
 
     /// Takes up a kept conversation, as a chat's after a relaunch; nothing happens once this one has begun.

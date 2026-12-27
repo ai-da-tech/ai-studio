@@ -132,6 +132,15 @@ public struct AgentPolicy: Sendable {
     /// Paid per use: each call is approved, and there is a daily limit.
     public var isPaid = false
     public var dailyLimit = 0
+
+    /// Other sessions may have used the remaining calls while approval was pending.
+    @MainActor public static func recordPaidCall(key: String, limit: Int, defaults: UserDefaults = .standard) -> Bool {
+        let current = defaults.integer(forKey: key)
+        guard limit <= 0 || current < limit else { return false }
+        defaults.set(current + 1, forKey: key)
+        return true
+    }
+
     /// Its own effort; nil for its provider's.
     public var effort: String?
     /// Which level chose the provider and model, and which the effort: the chat, the project, the agent, Settings.

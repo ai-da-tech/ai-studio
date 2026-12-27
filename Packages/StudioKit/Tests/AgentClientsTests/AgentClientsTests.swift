@@ -5,6 +5,19 @@ import Foundation
 import Testing
 
 @Suite struct ExternalAgentSessionTests {
+    @Test @MainActor func pendingApprovalsShareTheLastPaidCall() throws {
+        let id = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: id))
+        defer { defaults.removePersistentDomain(forName: id) }
+        let key = "PaidCalls.test"
+        let pending = (0..<2).filter { _ in defaults.integer(forKey: key) < 1 }
+        let accepted = pending.map { _ in AgentPolicy.recordPaidCall(key: key, limit: 1, defaults: defaults) }
+        #expect(accepted == [true, false])
+        #expect(defaults.integer(forKey: key) == 1)
+        #expect(AgentPolicy.recordPaidCall(key: key, limit: 0, defaults: defaults))
+        #expect(defaults.integer(forKey: key) == 2)
+    }
+
     @Test func codexCompactionFollowsTheChosenWindow() {
         #expect(CodexSession.compactOption(nil).isEmpty)
         #expect(CodexSession.compactOption(0).isEmpty)
