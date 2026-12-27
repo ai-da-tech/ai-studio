@@ -25,9 +25,15 @@ struct RecoverHistory: View {
             }
             if !error.isEmpty { Text(verbatim: error).foregroundStyle(.red) }
         }.task(id: url) {
+            error = ""
             versions = []
             if enabled && !FileManager.default.fileExists(atPath: url.path) {
-                versions = (try? await LocalHistory.shared.versions(url)) ?? []
+                do {
+                    let result = try await LocalHistory.shared.read(url)
+                    guard !Task.isCancelled else { return }
+                    versions = result.versions
+                    error = result.hasDamage ? String(localized: "Some local snapshots are damaged.") : ""
+                } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             }
         }
     }
@@ -123,14 +129,15 @@ private struct LocalHistoryView: View {
     private func load(save: Bool = false, clear: Bool = false) async {
         do {
             let history = LocalHistory.shared
-            if clear { try await history.clear(buffer.url) }
+            if clear { try await buffer.clearLocalHistory() }
             if save {
                 try await history.record(buffer.url, text: buffer.text, label: label.isEmpty ? nil : label)
                 label = ""
             }
-            versions = try await history.versions(buffer.url)
+            let result = try await history.read(buffer.url)
+            versions = result.versions
             selected = shown.first?.id
-            error = ""
+            error = result.hasDamage ? String(localized: "Some local snapshots are damaged.") : ""
         } catch { self.error = error.localizedDescription }
     }
 }

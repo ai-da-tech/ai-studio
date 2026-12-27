@@ -252,7 +252,7 @@ import Testing
             print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "The workflow is done."}]}}), flush=True)
             print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "done", "stop_reason": "end_turn"}), flush=True)
             continue
-        print(json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
+        print("  " + json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "git status"}}]}}), flush=True)
         print(json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": False, "content": "On branch main"}]}}), flush=True)
         print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "echo: " + text}]}}), flush=True)
         print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "echo: " + text, "stop_reason": "end_turn"}), flush=True)
@@ -424,7 +424,7 @@ func claudeCodeInASandbox() async throws {
     import json, sys
     args = sys.argv[1:]
     prompt = args[-1]
-    def out(event): print(json.dumps(event), flush=True)
+    def out(event): print(("  " if event.get("type") == "item.completed" else "") + json.dumps(event), flush=True)
     if "resume" in args:
         out({"type": "thread.started", "thread_id": args[-2]})
     else:
@@ -796,4 +796,20 @@ extension ExternalAgentSessionTests {
         #expect(policy.source == .chat)
         #expect(!ProviderKind.models.contains(provider))
     }
+}
+
+@Test func acpAcceptsIndentedResponseAfterDiagnostic() async throws {
+    struct Channel: ByteChannel {
+        let input = AsyncStream<Data>.makeStream()
+        var incoming: AsyncStream<Data> { input.stream }
+        var diagnostics: AsyncStream<String> { AsyncStream { $0.finish() } }
+        func send(_ data: Data) throws {
+            input.continuation.yield(Data("shell output\n \t{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":true}\r\n".utf8))
+            close()
+        }
+        func close() { input.continuation.finish() }
+    }
+    let connection = ACPConnection(channel: Channel())
+    let response = try await connection.request("initialize")
+    #expect(response == .bool(true))
 }

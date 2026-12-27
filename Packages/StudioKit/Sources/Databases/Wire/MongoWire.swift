@@ -63,7 +63,11 @@ public struct MongoURI: Sendable, Equatable {
     /// Who and where, for the sidebar: `user@host:port/database`, the first host with how many more; no password.
     public var place: String {
         guard let first = hosts.first else { return "" }
-        var text = srv || first.port == 27017 ? first.host : "\(first.host):\(first.port)"
+        var text = first.host
+        if !srv, first.port != 27017 {
+            if text.contains(":") { text = "[\(text)]" }
+            text += ":\(first.port)"
+        }
         if hosts.count > 1 { text += " +\(hosts.count - 1)" }
         if !user.isEmpty { text = "\(user)@\(text)" }
         if !database.isEmpty { text += "/\(database)" }

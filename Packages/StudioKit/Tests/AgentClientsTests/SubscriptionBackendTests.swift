@@ -314,7 +314,7 @@ private struct FakeProgramsHost: ProjectHost {
           n=$((n + 1))
           case "$line" in *'"fail"'*) printf '{"type":"result","subtype":"success","is_error":true,"result":"It broke."}\\n'; continue ;; esac
           case "$line" in *slow*) sleep 1 ;; esac
-          printf '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s turn %s of %s"}}}\\n' "$$" "$n" "${#line}"
+          printf '  {"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"%s turn %s of %s"}}}\\n' "$$" "$n" "${#line}"
           printf '{"type":"result","subtype":"success","result":"","usage":{"input_tokens":3,"output_tokens":2}}\\n'
           case "$line" in *'"bye"'*) exit 0 ;; esac
         done

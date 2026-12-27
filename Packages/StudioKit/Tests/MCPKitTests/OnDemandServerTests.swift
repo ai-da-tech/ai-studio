@@ -77,3 +77,32 @@ private func onDemand(_ counter: Counter, cache: URL, idle: Duration = .seconds(
     let file = OnDemandServer.cacheFile(for: MCPServerConfig(name: "x", transport: .stdio(command: "/usr/bin/xcrun", args: ["mcpbridge"], env: [:])))
     #expect(file?.lastPathComponent == "-usr-bin-xcrun-mcpbridge.json")
 }
+
+@Test(.timeLimit(.minutes(1))) func stoppingDuringStartupPreventsLateCalls() async throws {
+    let entered = AsyncStream<Void>.makeStream()
+    let resume = AsyncStream<Void>.makeStream()
+    let counter = Counter()
+    let server = OnDemandServer(
+        config: MCPServerConfig(name: "test", transport: .stdio(command: "test", args: [], env: [:])),
+        cache: nil,
+        hooks: .init(willStart: {
+            entered.continuation.finish()
+            for await _ in resume.stream {}
+        }, didStop: { await counter.stopped() })
+    ) {
+        await counter.started()
+        return try await testServer()
+    }
+    let pending = Task { try await server.call("add", arguments: .object([:])) }
+    for await _ in entered.stream {}
+    await server.stop()
+    resume.continuation.finish()
+    await #expect(throws: CancellationError.self) { try await pending.value }
+    #expect(await counter.starts == 0)
+    #expect(await counter.stops == 1)
+    #expect(await server.isRunning == false)
+    #expect(try await server.call("add", arguments: .object([:])) == ToolResult("0"))
+    await server.stop()
+    #expect(await counter.starts == 1)
+    #expect(await counter.stops == 2)
+}

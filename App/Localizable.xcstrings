@@ -378,6 +378,8 @@
     "Version text": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Текст версии"}}}},
     "Restore in Editor": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Восстановить в редакторе"}}}},
     "Select a version": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Выберите версию"}}}},
+    "Some local snapshots are damaged.": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Некоторые локальные снимки повреждены."}}}},
+    "Could not load some Kubernetes resources": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Не удалось загрузить часть ресурсов Kubernetes"}}}},
     "Clear File History…": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Очистить историю файла…"}}}},
     "Delete all local snapshots of this file?": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Удалить все локальные снимки этого файла?"}}}},
     "Recover Deleted File": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Восстановить удалённый файл"}}}},

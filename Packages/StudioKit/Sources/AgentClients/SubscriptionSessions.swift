@@ -57,9 +57,9 @@ final class SubscriptionSession: Sendable {
             for await chunk in channel.incoming {
                 buffer.append(chunk)
                 while let newline = buffer.firstIndex(of: 0x0A) {
-                    let line = Data(buffer[buffer.startIndex..<newline])
+                    let line = buffer[buffer.startIndex..<newline]
                     buffer = Data(buffer[buffer.index(after: newline)...])
-                    guard line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: line) else { continue }
+                    guard let event = JSONValue.agentObject(from: line) else { continue }
                     _ = self?.state.withLock { $0.turn?.yield(event) }
                 }
             }

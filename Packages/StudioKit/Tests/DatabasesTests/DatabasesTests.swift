@@ -264,6 +264,15 @@ func redisWorksOverItsOwnProtocol() async throws {
     #expect(node.pretty() == "{\n  \"b\": 1,\n  \"a\": [\n    true,\n    {}\n  ],\n  \"c\": []\n}")
 }
 
+@Test func clickHouseDetectsErrorWhenTailStartsInsideUTF8Character() throws {
+    let error = "\nCode: 123. DB::Exception: query failed"
+    let row = "я" + String(repeating: "x", count: 4095 - error.utf8.count)
+    try ClickHouseDriver.checkResponseTail(Data(row.utf8))
+    #expect(throws: SQLFailure.self) {
+        try ClickHouseDriver.checkResponseTail(Data((row + error).utf8))
+    }
+}
+
 @Test func clickHouseTabSeparatedReadsAsWritten() {
     let body = Data("n\ts\ta\nUInt64\tNullable(String)\tArray(String)\n1\tline\\none\\ttab\t['x','y']\n2\t\\N\t[]\n".utf8)
     let table = ClickHouseDriver.tabSeparated(body)

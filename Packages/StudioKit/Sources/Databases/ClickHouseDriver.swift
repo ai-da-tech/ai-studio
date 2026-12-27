@@ -148,12 +148,18 @@ actor ClickHouseDriver: SQLDriver {
             let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             throw SQLFailure(text.isEmpty ? "ClickHouse answered \(http.statusCode)." : text)
         }
-        // An error after the rows began comes at the end of the body.
-        if let tail = String(data: data.suffix(4096), encoding: .utf8), let range = tail.range(of: "\nCode: ", options: .backwards),
+        try Self.checkResponseTail(data)
+        return (data, http)
+    }
+
+    // An error after the rows began comes at the end of the body.
+    static func checkResponseTail(_ data: Data) throws {
+        // The byte boundary may split a UTF-8 character before the error.
+        let tail = String(decoding: data.suffix(4096), as: UTF8.self)
+        if let range = tail.range(of: "\nCode: ", options: .backwards),
            tail[range.upperBound...].contains("DB::Exception") {
             throw SQLFailure(String(tail[tail.index(after: range.lowerBound)...]).trimmingCharacters(in: .whitespacesAndNewlines))
         }
-        return (data, http)
     }
 
     /// TabSeparatedWithNamesAndTypes: names, types, then rows; `\N` is NULL, the rest escaped with backslashes.

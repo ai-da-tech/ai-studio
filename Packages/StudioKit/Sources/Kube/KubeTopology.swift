@@ -32,6 +32,8 @@ public struct KubeTopology: Sendable {
     /// How many pods there were, when more than `podLimit`.
     public let truncated: Int?
 
+    public internal(set) var failures: [String: String] = [:]
+
     public var nodes: [Node] { columns.flatMap { $0 } }
 
     /// Keep a selected resource's paths in the same columns and order as the full graph.
@@ -39,7 +41,7 @@ public struct KubeTopology: Sendable {
         guard let id, nodes.contains(where: { $0.id == id }) else { return self }
         let visible = connected(to: id)
         return Self(namespace: namespace, columns: columns.map { $0.filter { visible.contains($0.id) } },
-                    edges: edges.filter { visible.contains($0.from) && visible.contains($0.to) }, truncated: truncated)
+                    edges: edges.filter { visible.contains($0.from) && visible.contains($0.to) }, truncated: truncated, failures: failures)
     }
 
     /// What to light up when `id` is pointed at: all it leads to, and all that leads to it or to any of those —
@@ -216,22 +218,48 @@ public struct KubeTopology: Sendable {
 extension KubeClient {
     /// A namespace's topology, its lists read side by side; a kind the user may not list is left out.
     public func topology(namespace: String) async -> KubeTopology {
+        await Self.readTopology(namespace: namespace) { path, query in
+            try await self.get(path, query: query)
+        }
+    }
+
+    static func readTopology(namespace: String, get: @escaping @Sendable (String, [String: String]) async throws -> JSONNode) async -> KubeTopology {
         let kinds: [(String, String)] = [
             ("ingresses", "/apis/networking.k8s.io/v1"), ("services", "/api/v1"), ("deployments", "/apis/apps/v1"),
             ("statefulsets", "/apis/apps/v1"), ("daemonsets", "/apis/apps/v1"), ("cronjobs", "/apis/batch/v1"),
             ("replicasets", "/apis/apps/v1"), ("jobs", "/apis/batch/v1"), ("pods", "/api/v1"),
         ]
-        let lists = await withTaskGroup(of: (String, [JSONNode]).self) { group in
+        return await withTaskGroup(of: (String, Result<[JSONNode], Error>).self) { group in
             for (kind, base) in kinds {
                 group.addTask {
-                    let list = try? await self.get("\(base)/namespaces/\(namespace)/\(kind)", query: ["limit": "1000"])
-                    return (kind, list?["items"]?.items ?? [])
+                    do {
+                        var items: [JSONNode] = []
+                        var query = ["limit": "1000"]
+                        while true {
+                            try Task.checkCancellation()
+                            let list = try await get("\(base)/namespaces/\(namespace)/\(kind)", query)
+                            guard case .array(let page) = list["items"] else {
+                                throw CocoaError(.coderReadCorrupt)
+                            }
+                            items += page
+                            guard let token = list.at("metadata", "continue")?.string, !token.isEmpty else { break }
+                            query["continue"] = token
+                        }
+                        return (kind, .success(items))
+                    } catch { return (kind, .failure(error)) }
                 }
             }
             var lists: [String: [JSONNode]] = [:]
-            for await (kind, items) in group { lists[kind] = items }
-            return lists
+            var failures: [String: String] = [:]
+            for await (kind, result) in group {
+                switch result {
+                case .success(let items): lists[kind] = items
+                case .failure(let error): failures[kind] = error.localizedDescription
+                }
+            }
+            var topology = KubeTopology.build(namespace: namespace, lists: lists)
+            topology.failures = failures
+            return topology
         }
-        return KubeTopology.build(namespace: namespace, lists: lists)
     }
 }

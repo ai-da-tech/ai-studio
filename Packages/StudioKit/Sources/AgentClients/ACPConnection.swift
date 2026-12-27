@@ -89,7 +89,7 @@ public actor ACPConnection {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer = Data(buffer[buffer.index(after: newline)...])
                 // Anything that isn't a JSON object, such as a line a login shell printed, is skipped.
-                guard line.first == UInt8(ascii: "{"), let message = try? JSONValue(json: Data(line)) else { continue }
+                guard let message = JSONValue.agentObject(from: line) else { continue }
                 await handle(message)
             }
         }
@@ -135,5 +135,14 @@ public actor ACPConnection {
         default:
             break
         }
+    }
+}
+
+extension JSONValue {
+    /// Ignore shell diagnostics while allowing JSON whitespace before the opening brace.
+    static func agentObject(from line: Data) -> JSONValue? {
+        let start = line.drop { $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }
+        guard start.first == UInt8(ascii: "{") else { return nil }
+        return try? JSONValue(json: line)
     }
 }

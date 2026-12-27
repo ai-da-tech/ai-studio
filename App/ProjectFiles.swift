@@ -718,10 +718,15 @@ final class FileBuffer {
             if delay {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
-            guard UserDefaults.standard.bool(forKey: LocalHistory.preference) else { return }
+            guard !Task.isCancelled, UserDefaults.standard.bool(forKey: LocalHistory.preference) else { return }
             try? await LocalHistory.shared.record(url, text: value)
         }
         if delay { snapshotTask = task }
+    }
+
+    func clearLocalHistory() async throws {
+        snapshotTask?.cancel()
+        try await LocalHistory.shared.clear(url)
     }
 
     func restoreVersion(_ value: String) {

@@ -101,7 +101,7 @@ public actor CodexSession: CodingAgentSession {
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer = Data(buffer[buffer.index(after: newline)...])
-                guard current == turn, line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: Data(line)) else { continue }
+                guard current == turn, let event = JSONValue.agentObject(from: line) else { continue }
                 handle(event)
             }
         }

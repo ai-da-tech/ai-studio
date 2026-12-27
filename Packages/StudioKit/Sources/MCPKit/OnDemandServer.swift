@@ -102,35 +102,51 @@ public actor OnDemandServer: MCPToolHost {
 
     private func connected() async throws -> MCPConnection {
         if let connection { return connection }
-        if let starting { return try await starting.value }
+        if let starting {
+            let started = try await starting.value
+            guard !starting.isCancelled, self.starting == starting || connection === started else {
+                throw CancellationError()
+            }
+            return started
+        }
         report(.connecting)
         let make = make, hooks = hooks
         let task = Task { () async throws -> MCPConnection in
             await hooks.willStart()
+            try Task.checkCancellation()
             let connection = try await make()
+            try Task.checkCancellation()
             try await connection.connect()
             return connection
         }
         starting = task
+        let started: MCPConnection
         do {
-            let started = try await task.value
-            if connection == nil {
-                connection = started
-                // The list as it is now, for the next time: a newer Xcode may bring tools.
-                if let tools = try? await started.tools() {
-                    toolCount = tools.count
-                    Self.keep(tools, at: cache)
-                }
-                report(.connected(tools: toolCount))
-            }
-            starting = nil
-            return connection ?? started
+            started = try await task.value
         } catch {
-            starting = nil
-            report(.failed(error.localizedDescription))
+            if starting == task {
+                starting = nil
+                report(.failed(error.localizedDescription))
+            }
             await hooks.didStop()
             throw error
         }
+        // The SDK can finish connecting after stop() cancelled this start.
+        guard starting == task else {
+            await started.stop()
+            await hooks.didStop()
+            throw CancellationError()
+        }
+        connection = started
+        let tools = try? await started.tools()
+        guard starting == task else { throw CancellationError() }
+        if let tools {
+            toolCount = tools.count
+            Self.keep(tools, at: cache)
+        }
+        report(.connected(tools: toolCount))
+        starting = nil
+        return started
     }
 
     private func stopWhenIdle() {

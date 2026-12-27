@@ -225,7 +225,7 @@ public actor ClaudeCodeSession: CodingAgentSession {
             while let newline = buffer.firstIndex(of: 0x0A) {
                 let line = buffer[buffer.startIndex..<newline]
                 buffer = Data(buffer[buffer.index(after: newline)...])
-                guard line.first == UInt8(ascii: "{"), let event = try? JSONValue(json: Data(line)) else { continue }
+                guard let event = JSONValue.agentObject(from: line) else { continue }
                 handle(event)
             }
         }

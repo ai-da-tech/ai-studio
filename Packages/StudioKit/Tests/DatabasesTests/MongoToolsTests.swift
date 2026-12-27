@@ -7,6 +7,8 @@ struct MongoToolsTests {
     @Test func connectionsShowWhoAndWhereWithoutThePassword() throws {
         #expect(try MongoURI("mongodb://ann:secret@db1:27018,db2/shop?authSource=admin").place == "ann@db1:27018 +1/shop")
         #expect(try MongoURI("mongodb+srv://cluster0.example.net").place == "cluster0.example.net")
+        #expect(try MongoURI("mongodb://ann:secret@[::1]:27018,db2/shop").place == "ann@[::1]:27018 +1/shop")
+        #expect(try MongoURI("mongodb://[::1]/shop").place == "::1/shop")
         #expect(SQLConnection(engine: .postgres, host: "db", port: 5432, database: "app", user: "me", password: "secret").place == "me@db:5432/app")
         #expect(SQLConnection(engine: .redis, host: "cache").place == "cache")
     }

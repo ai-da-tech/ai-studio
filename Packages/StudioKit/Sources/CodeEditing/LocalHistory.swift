@@ -24,14 +24,21 @@ public actor LocalHistory {
         return try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "plist" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
     }
-    private func decode(_ file: URL) throws -> Version {
-        try PropertyListDecoder().decode(Version.self, from: Data(contentsOf: file))
+    private func decode(_ file: URL) throws -> Version? {
+        let data = try Data(contentsOf: file)
+        do { return try PropertyListDecoder().decode(Version.self, from: data) }
+        catch is DecodingError { return nil }
     }
-    public func versions(_ url: URL) throws -> [Version] { try entries(url).map(decode) }
+    public func versions(_ url: URL) throws -> [Version] { try read(url).versions }
+    public func read(_ url: URL) throws -> (versions: [Version], hasDamage: Bool) {
+        let files = try entries(url)
+        let versions = try files.compactMap(decode)
+        return (versions, versions.count != files.count)
+    }
     public func record(_ url: URL, text: String, label: String? = nil) throws {
         guard url.isFileURL, text.utf8.count <= 1_000_000 else { throw CocoaError(.fileReadTooLarge) }
         let previous = try entries(url)
-        if label == nil, let first = previous.first, try decode(first).text.utf8.elementsEqual(text.utf8) { return }
+        if label == nil, let first = previous.first, try decode(first)?.text.utf8.elementsEqual(text.utf8) == true { return }
         var directory = folder(url)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         var values = URLResourceValues()

@@ -40,3 +40,21 @@ struct EditorStorageTests {
         copy.flush()
     }
 }
+
+@Test func damagedSnapshotDoesNotBlockHistory() async throws {
+    let dir = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let store = LocalHistory(root: dir)
+    let file = dir.appending(path: "file")
+    try await store.record(file, text: "one")
+    try await store.record(file, text: "two")
+    let folder = try #require(FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil).first)
+    let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    let newest = try #require(files.max { $0.path < $1.path })
+    try Data("bad".utf8).write(to: newest)
+    let result = try await store.read(file)
+    #expect(result.hasDamage)
+    #expect(result.versions.map(\.text) == ["one"])
+    try await store.record(file, text: "three")
+    #expect(try await store.versions(file).map(\.text) == ["three", "one"])
+}

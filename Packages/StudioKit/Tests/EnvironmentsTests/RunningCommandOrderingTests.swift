@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Environments
 
@@ -24,5 +25,16 @@ import Testing
                 }
             }
         }
+    }
+}
+
+@Test func commandOutputPreservesLineEndingsAcrossReads() {
+    let bytes = Data("готово\r\nnext\rprogress\r".utf8)
+    for split in 0...bytes.count {
+        var decoder = OutputDecoder()
+        let first = decoder.decode(bytes.prefix(split)) ?? ""
+        let second = decoder.decode(bytes.suffix(from: split)) ?? ""
+        let tail = decoder.decode(Data(), final: true) ?? ""
+        #expect(first + second + tail == "готово\nnext\rprogress\r")
     }
 }

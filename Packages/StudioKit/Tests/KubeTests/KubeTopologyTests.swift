@@ -56,3 +56,21 @@ func aTestClustersTopologyIsRead() async throws {
     print(topology.columns.map(\.count), topology.edges.count, topology.truncated ?? 0)
     #expect(!topology.columns[4].isEmpty && !topology.edges.isEmpty)
 }
+
+@Test func topologyReadsNextPageAndReportsFailedKinds() async {
+    let topology = await KubeClient.readTopology(namespace: "shop") { path, query in
+        if path.hasSuffix("/services") { throw KubeClient.Failure(message: "denied", status: 403) }
+        if path.hasSuffix("/pods") {
+            if query["continue"] == "next" {
+                return JSONNode.parse(#"{"items":[{"metadata":{"name":"last","uid":"last"}}]}"#)!
+            }
+            if query["continue"] != nil { throw CocoaError(.coderReadCorrupt) }
+            let pods = (0..<1000).map { #"{"metadata":{"name":"p\#($0)","uid":"\#($0)"}}"# }
+            return JSONNode.parse(#"{"metadata":{"continue":"next"},"items":[\#(pods.joined(separator: ","))]}"#)!
+        }
+        return JSONNode.parse(#"{"items":[]}"#)!
+    }
+    #expect(topology.truncated == 1001)
+    #expect(topology.nodes.count == KubeTopology.podLimit)
+    #expect(topology.failures == ["services": "denied"])
+}

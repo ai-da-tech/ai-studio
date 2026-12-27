@@ -10,15 +10,19 @@ final class KubeTopologyState {
     var namespace = ""
     var topology: KubeTopology?
     var loading = false
+    private var generation = 0
     var hovered: String?
     var focus: String?
     var search = ""
 
     func load(_ client: KubeClient) async {
         guard !namespace.isEmpty else { return }
+        generation &+= 1
+        let request = generation
         loading = true
         let read = await client.topology(namespace: namespace)
-        if read.namespace == namespace {
+        guard generation == request else { return }
+        if !Task.isCancelled, read.namespace == namespace {
             if let focus, !read.nodes.contains(where: { $0.id == focus }) { self.focus = nil }
             topology = read
         }
@@ -50,7 +54,19 @@ struct KubeTopologyPage: View {
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
             Group {
                 if let topology = state.topology, topology.namespace == state.namespace {
-                    if topology.nodes.isEmpty {
+                    if !topology.failures.isEmpty {
+                        DisclosureGroup("Could not load some Kubernetes resources") {
+                            ScrollView {
+                                ForEach(topology.failures.keys.sorted(), id: \.self) { kind in
+                                    Text(verbatim: "\(kind): \(topology.failures[kind] ?? "")")
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }.frame(maxHeight: 140)
+                        }.foregroundStyle(.orange).padding(8)
+                    }
+                    if topology.nodes.isEmpty && !topology.failures.isEmpty {
+                        Spacer()
+                    } else if topology.nodes.isEmpty {
                         Text("Nothing runs in \(state.namespace).").foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {

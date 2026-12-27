@@ -153,6 +153,8 @@ struct OutputDecoder {
                 }
                 if byte & 0b1000_0000 == 0 { break }
             }
+            // A terminal's CRLF can straddle two reads. Flush a lone CR at EOF.
+            if pending.last == 0x0D { end -= 1 }
         }
         let ready = pending.prefix(end)
         pending = Data(pending.dropFirst(end))
