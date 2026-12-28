@@ -45,6 +45,37 @@ final class ProjectLanguages {
     @ObservationIgnored private var projectIdle: Task<Void, Never>?
     @ObservationIgnored private var serverIdle: [String: Task<Void, Never>] = [:]
 
+    @ObservationIgnored private var dartIdle: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var sleepingDartRoots: [String: String] = [:]
+
+    // A tab can stay open for hours. Keep its buffer, but release the analyzer until the next request.
+    private func armDartIdle(_ key: String) {
+        dartIdle[key]?.cancel()
+        dartIdle[key] = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(300)) } catch { return }
+            guard let self else { return }
+            self.dartIdle[key] = nil
+            guard self.status[key] == .running, let owner = self.servers.removeValue(forKey: key) else { return }
+            self.status[key] = nil
+            self.retried.remove(key)
+            for path in self.endpoints.keys where self.endpoints[path]?["dart"] == owner {
+                self.sleepingDartRoots[path] = String(key.dropFirst("dart|".count))
+                self.endpoints[path]?["dart"] = nil
+                self.diagnostics[path]?["dart"] = nil
+            }
+            await owner.value?.stop()
+        }
+    }
+
+    private func dartActivity(_ path: String) {
+        guard sleepingDartRoots[path] != nil || endpoints[path]?["dart"] != nil else { return }
+        if sleepingDartRoots[path] != nil, let spec = main(for: path)?.spec {
+            _ = server(spec, for: path)
+        } else if let owner = endpoints[path]?["dart"], let key = servers.first(where: { $0.value == owner })?.key {
+            armDartIdle(key)
+        }
+    }
+
     func appeared(in window: UUID) {
         visibleWindows.insert(window)
         projectIdle?.cancel()
@@ -71,6 +102,7 @@ final class ProjectLanguages {
                 self.serverIdle[key] = nil
                 guard self.servers[key] == owner,
                       !self.endpoints.values.contains(where: { $0.values.contains(owner) }) else { return }
+                self.dartIdle.removeValue(forKey: key)?.cancel()
                 self.servers[key] = nil
                 self.status[key] = nil
                 self.retried.remove(key)
@@ -377,6 +409,7 @@ final class ProjectLanguages {
     func sync(_ url: URL, text: String) async {
         let path = url.path(percentEncoded: false)
         guard current[path] == text else { return }
+        dartActivity(path)
         flush(path)
         for task in (tails[path] ?? [:]).values { await task.value }
     }
@@ -394,6 +427,7 @@ final class ProjectLanguages {
         current[path] = text
         revisions[path] = UUID()
         invalidate(path)
+        dartActivity(path)
         guard endpoints[path] != nil else { return }
         scheduled[path]?.cancel()
         scheduled[path] = Task { [weak self] in
@@ -519,6 +553,7 @@ final class ProjectLanguages {
         let path = url.path(percentEncoded: false)
         // A remote write may finish after another edit. Never announce unsaved text as saved.
         guard let latest = current[path], latest.utf8.elementsEqual(text.utf8) else { return }
+        dartActivity(path)
         flush(path)
         for id in (endpoints[path] ?? [:]).keys {
             enqueue(path, id) { await $0.save(path) }
@@ -527,6 +562,7 @@ final class ProjectLanguages {
 
     func closed(_ url: URL) {
         let path = url.path(percentEncoded: false)
+        sleepingDartRoots[path] = nil
         webRoots[path] = nil
         scheduled.removeValue(forKey: path)?.cancel()
         revisions[path] = nil
@@ -610,6 +646,8 @@ final class ProjectLanguages {
         for path in editors.keys { closed(URL(filePath: path)) }
         for timer in serverIdle.values { timer.cancel() }
         serverIdle.removeAll()
+        for timer in dartIdle.values { timer.cancel() }
+        dartIdle.removeAll()
         let closing = tails.values.flatMap { $0.values }
         tails.removeAll()
         let running = servers.values
@@ -633,6 +671,7 @@ final class ProjectLanguages {
         let root = root(of: path, for: spec)
         let key = spec.id + "|" + root
         serverIdle.removeValue(forKey: key)?.cancel()
+        if spec.id == "dart" { armDartIdle(key) }
         if let running = servers[key] { return running }
         let host = host
         let generation = self.generation
@@ -661,6 +700,13 @@ final class ProjectLanguages {
             }
         }
         servers[key] = task
+        if spec.id == "dart" {
+            // Publish the new owner before reconnecting so every buffer shares one process.
+            for (file, folder) in sleepingDartRoots where folder == root {
+                reconnect(spec, path: file)
+                sleepingDartRoots[file] = nil
+            }
+        }
         return task
     }
 
@@ -739,6 +785,7 @@ final class ProjectLanguages {
     }
 
     private func dartOwner(_ path: String) -> String? {
+        if let root = sleepingDartRoots[path] { return root }
         if let owner = endpoints[path]?["dart"],
            let key = servers.first(where: { $0.value == owner })?.key {
             return String(key.dropFirst("dart|".count))
