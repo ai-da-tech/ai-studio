@@ -125,6 +125,18 @@ enum DatabaseConnection {
         }
     }
 
+    @MainActor var place: String? {
+        switch self {
+        case .mongo(let browser): (try? MongoURI(browser.connection.uri))?.place
+        case .sql(let browser): browser.entry.connection.place
+        case .redis(let browser): browser.entry.connection.place
+        case .storage(let browser): browser.entry.connection.place
+        case .broker(let browser): browser.entry.connection.place
+        case .stream(let browser): browser.entry.connection.place
+        case .vault(let browser): browser.place
+        }
+    }
+
     var icon: String {
         switch self {
         case .mongo: "leaf"
@@ -656,7 +668,12 @@ struct DatabasesPage: View {
                 VStack(spacing: 0) {
                 // Whose page this is, over every page alike: the connection, then the part of it shown.
                 if let item = model.selection {
-                    DatabaseCrumb(icon: icon(of: item.server), connection: item.server, part: part(item))
+                    let place = model.connections.first { $0.name == item.server }?.place
+                    if let tag = ConnectionTag(name: item.server, place: place) {
+                        ConnectionEnvironmentStrip(name: item.server, environment: tag, part: part(item))
+                    } else {
+                        DatabaseCrumb(icon: icon(of: item.server), connection: item.server, part: part(item))
+                    }
                     Rectangle().fill(StudioColor.hairline).frame(height: 1)
                 }
                 Group {

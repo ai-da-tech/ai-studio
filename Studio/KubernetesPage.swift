@@ -562,7 +562,7 @@ struct KubernetesPage: View {
                         if let cluster = model.selection.flatMap({ model.cluster($0.context) }), case .connected = cluster.state {
                             VStack(spacing: 0) {
                                 if let environment = cluster.context.environment {
-                                    KubeEnvironmentStrip(name: cluster.context.name, environment: environment)
+                                    ConnectionEnvironmentStrip(name: cluster.context.name, environment: ConnectionTag(environment))
                                 }
                                 if !cluster.allowsChanges { readOnlyBanner(cluster) }
                             }
@@ -1464,25 +1464,5 @@ extension KubeEnvironment {
         case .preproduction: StudioColor.waiting
         case .test: StudioColor.success
         }
-    }
-}
-
-/// Over a cluster's pages: what the cluster is, when its name says so plainly — a word, a symbol and a color.
-private struct KubeEnvironmentStrip: View {
-    let name: String
-    let environment: KubeEnvironment
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Label(environment.title, systemImage: environment.symbol)
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(environment.color)
-            Text(verbatim: name).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
-        .background(environment.color.opacity(0.10))
-        .accessibilityElement(children: .combine)
     }
 }

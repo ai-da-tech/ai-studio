@@ -316,3 +316,27 @@ extension ConnectionTag {
         self.init(environment)
     }
 }
+
+struct ConnectionEnvironmentStrip: View {
+    let name: String
+    let environment: ConnectionTag
+    var part: String? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(environment.title, systemImage: environment.symbol)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(environment.color)
+            Text(verbatim: name).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            if let part {
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                Text(verbatim: part).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .background(environment.color.opacity(0.10))
+        .accessibilityElement(children: .combine)
+    }
+}
