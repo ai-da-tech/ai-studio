@@ -29,3 +29,20 @@ import Testing
     #expect(extra.first?.lastPathComponent == "notes 2.txt")
     #expect(try String(contentsOf: original, encoding: .utf8) == "original")
 }
+
+@Test @MainActor func stalePreviewCannotOverwriteReplacement() async throws {
+    let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let folder = root.appending(path: "task")
+    let source = root.appending(path: "screen.png")
+    let preview = folder.appending(path: ".screen.png.txt")
+    try Data([1]).write(to: source)
+    _ = try AttachmentFiles.replace(in: folder, with: [source])
+    try Data([2]).write(to: source)
+    _ = try AttachmentFiles.replace(in: folder, with: [source])
+    try await AttachmentFiles.publishPreview(Data("new".utf8), to: preview) { true }
+    try await AttachmentFiles.publishPreview(Data("old".utf8), to: preview) { false }
+    #expect(try String(contentsOf: preview, encoding: .utf8) == "new")
+    #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted() == ["screen.png", "task"])
+}

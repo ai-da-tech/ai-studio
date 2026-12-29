@@ -52,13 +52,18 @@ final class FlutterTargets {
             try await FlutterDevices.launch(emulator, in: folder, on: host)
             // It takes a while to show among the devices.
             for _ in 0..<20 {
-                try? await Task.sleep(for: .seconds(3))
+                try await Task.sleep(for: .seconds(3))
                 await refresh(in: folder, on: host)
-                if let new = devices.first(where: { !before.contains($0.id) && $0.isEmulator }) {
+                if let new = emulator.launchedDevice(in: devices, excluding: before) {
                     chosen = new.id
                     return
                 }
             }
+            if errorMessage == nil {
+                errorMessage = String(localized: "Couldn’t identify the launched emulator. Refresh and select a device.")
+            }
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -119,6 +124,9 @@ struct FlutterDeviceMenu: View {
                         .disabled(targets.launching != nil)
                     }
                 }
+            }
+            if let message = targets.errorMessage {
+                Text(verbatim: message)
             }
             if let localRoot {
                 Section("Open the Native Project") {

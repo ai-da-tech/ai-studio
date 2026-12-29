@@ -462,6 +462,7 @@ public final class DebugRun: Identifiable {
         case pending, succeeded, failed(String)
     }
     public private(set) var flutterUpdate: FlutterUpdate?
+    public private(set) var flutterUpdateDuration: Duration?
     @ObservationIgnored private var updateID = UUID()
 
     private func flutter(_ command: String, _ note: String) {
@@ -471,11 +472,16 @@ public final class DebugRun: Identifiable {
         let request = UUID()
         updateID = request
         flutterUpdate = .pending
+        flutterUpdateDuration = nil
+        let started = ContinuousClock.now
         Task {
             do {
                 try await refreshCopy?()
                 try await session.custom(command)
-                if updateID == request { flutterUpdate = .succeeded }
+                if updateID == request {
+                    flutterUpdateDuration = started.duration(to: .now)
+                    flutterUpdate = .succeeded
+                }
             } catch {
                 if updateID == request { flutterUpdate = .failed(error.localizedDescription) }
                 append(error.localizedDescription + "\n")

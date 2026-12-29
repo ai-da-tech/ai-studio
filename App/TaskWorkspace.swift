@@ -176,6 +176,7 @@ final class TaskWorkspace {
     @ObservationIgnored var deploymentReviews: [UUID: (turn: UUID, child: UUID, verification: String)] = [:]
     /// Bumped when spend is recorded, so what shows it reads it again.
     var spendVersion = 0
+    var goalControls: [UUID: GoalControls] = [:]
     /// Whether the project builds for Apple's platforms and Android, looked up once (see `platforms()`).
     @ObservationIgnored var platformsFound: (apple: Bool, android: Bool)?
     #endif

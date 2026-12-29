@@ -26,12 +26,12 @@ final class ToolUpdates {
     /// Docker CLI's compose and buildx plugins.
     static let compose = ToolUpdates(tool: DockerPlugins.compose(), name: "Docker Compose", lastCheckKey: "dockerCompose.lastCheck")
     static let buildx = ToolUpdates(tool: DockerPlugins.buildx(), name: "Docker Buildx", lastCheckKey: "dockerBuildx.lastCheck")
+    #endif
     /// AXe, with which agents tap, type and swipe on simulators and read their accessibility tree; the whole tree
     /// of its release, its frameworks beside it.
     static let axe = ToolUpdates(tool: ReleaseTool(repository: "cameroncooke/AXe", command: "axe", folder: "tools/axe", treeExecutable: "axe",
                                                    assetName: { tag in "AXe-macOS-\(tag)-universal.tar.gz" }),
                                  name: "AXe", lastCheckKey: "axe.lastCheck")
-    #endif
 
     enum State: Equatable {
         case idle

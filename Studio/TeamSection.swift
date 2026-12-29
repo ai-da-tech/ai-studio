@@ -111,6 +111,10 @@ extension TeamTemplate {
         switch self {
         case .single: "One Agent"
         case .trio: "Lead, Planner, Reviewer"
+        case .development: "Development team"
+        case .inspection: "Code review team"
+        case .bugfix: "Bug fixing team"
+        case .release: "Release team"
         case .ladder: "Ladder of Subagents"
         }
     }
@@ -119,6 +123,10 @@ extension TeamTemplate {
         switch self {
         case .single: "A lead that does everything itself"
         case .trio: "A plan at the start of hard tasks, a review after changes"
+        case .development: "Implementation, tests and review"
+        case .inspection: "Read-only planning and diff review by specialists"
+        case .bugfix: "Diagnosis, regression tests and review"
+        case .release: "Development, review and release preparation"
         case .ladder: "Planner, architect, a paid specialist for dead ends, free workers for routine"
         }
     }

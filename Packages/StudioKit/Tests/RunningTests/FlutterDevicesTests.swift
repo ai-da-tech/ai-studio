@@ -3,6 +3,19 @@ import Testing
 @testable import Running
 
 @Suite struct FlutterDevicesTests {
+    @Test func launchMatchesPlatformAndHostWithoutGuessing() {
+        let target = FlutterDevices.Emulator(id: "Pixel", name: "Pixel", platform: "android")
+        func device(_ id: String, _ platform: String = "android-arm64", virtual: Bool = true) -> FlutterDevices.Device {
+            .init(id: id, name: id, platform: platform, isEmulator: virtual)
+        }
+        let others = [device("ios", "ios"), device(FlutterMacDevice.named("remote")),
+                      device("phone", virtual: false), device("old")]
+        let previous: Set<String> = ["old"]
+        #expect(target.launchedDevice(in: others, excluding: previous) == nil)
+        #expect(target.launchedDevice(in: others + [device("new")], excluding: previous)?.id == "new")
+        #expect(target.launchedDevice(in: [device("a"), device("b")], excluding: previous) == nil)
+    }
+
     @Test func devicesAndEmulatorsAreReadFromFlutter() {
         let devices = FlutterDevices.parseDevices("""
         Waiting for devices…

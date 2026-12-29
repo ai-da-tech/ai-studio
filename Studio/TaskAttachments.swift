@@ -20,19 +20,40 @@ enum TaskAttachments {
         return names.filter { !$0.hasPrefix(".") }.sorted().map { folder.appending(path: $0) }
     }
 
+    // A replacement may reuse the same filename while Vision is still reading the previous image.
+    @MainActor private static var pending: [UUID: [String: UUID]] = [:]
+
     /// Makes the task's files `wanted`: those from elsewhere are copied in (a name taken gets a number), those of
     /// the task no longer wanted are deleted.
     @MainActor @discardableResult
     static func set(_ wanted: [URL], of task: UUID, commit: () throws -> Void = {}) -> Bool {
         do {
             let added = try AttachmentFiles.replace(in: folder(of: task), with: wanted, commit: commit)
+            if let active = pending[task] {
+                let kept = Set(wanted.filter { $0.deletingLastPathComponent().standardizedFileURL.path == folder(of: task).path }.map(\.lastPathComponent))
+                let remaining = active.filter { kept.contains($0.key) }
+                pending[task] = remaining.isEmpty ? nil : remaining
+            }
             for target in added where isImage(target) {
+                let key = target.lastPathComponent
+                let token = UUID()
+                pending[task, default: [:]][key] = token
                 let sidecar = sidecar(of: target)
                 let copies = agentCopies(of: target)
                 Task.detached(priority: .utility) {
-                    writeScaled(target, to: copies)
+                    let current: @MainActor @Sendable () -> Bool = { pending[task]?[key] == token }
+                    if let image = scaled(target) {
+                        let copy = image.mediaType == "image/png" ? copies[0] : copies[1]
+                        try? await AttachmentFiles.publishPreview(image.data, to: copy, ifCurrent: current)
+                    }
+                    guard await current() else { return }
                     if let text = recognizedText(in: target), !text.isEmpty {
-                        try? text.write(to: sidecar, atomically: true, encoding: .utf8)
+                        try? await AttachmentFiles.publishPreview(Data(text.utf8), to: sidecar, ifCurrent: current)
+                    }
+                    await MainActor.run {
+                        guard current() else { return }
+                        pending[task]?[key] = nil
+                        if pending[task]?.isEmpty == true { pending[task] = nil }
                     }
                 }
             }
@@ -43,7 +64,8 @@ enum TaskAttachments {
         }
     }
 
-    static func removeAll(of task: UUID) {
+    @MainActor static func removeAll(of task: UUID) {
+        pending[task] = nil
         try? FileManager.default.removeItem(at: folder(of: task))
     }
 
@@ -99,11 +121,10 @@ enum TaskAttachments {
     }
 
     /// A copy of the picture at most `MessageAttachments.longestSide` on its longer side, when it is larger.
-    nonisolated private static func writeScaled(_ file: URL, to copies: [URL]) {
+    nonisolated private static func scaled(_ file: URL) -> ImagePart? {
         guard let size = NSImageRep(contentsOf: file).map({ max($0.pixelsWide, $0.pixelsHigh) }),
-              size > MessageAttachments.longestSide,
-              let image = MessageAttachments.image(file) else { return }
-        try? image.data.write(to: image.mediaType == "image/png" ? copies[0] : copies[1], options: .atomic)
+              size > MessageAttachments.longestSide else { return nil }
+        return MessageAttachments.image(file)
     }
 
     private static func sidecar(of file: URL) -> URL {

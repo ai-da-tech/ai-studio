@@ -18,7 +18,7 @@ An open, model-agnostic AI assistant for macOS. Own repository (github.com/ai-da
 ## Commands
 
 ```sh
-swift test --package-path Packages/StudioKit   # core tests
+bash scripts/test-studiokit.sh   # core tests
 bash scripts/build.sh                         # Debug app → build/Build/Products/Debug/AIStudio.app
 STUDIO_SCHEME=AIStudioCode bash scripts/build.sh   # the editor → build/Build/Products/Debug/AIStudioCode.app
 ```

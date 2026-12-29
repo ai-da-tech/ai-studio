@@ -31,7 +31,7 @@ protocol ItemReader: Sendable {
     /// The item's comments, oldest first; empty where the tracker's comments aren't read.
     func comments(of reference: String) async throws -> [TrackerComment]
     /// The files attached to the item, such as the pictures its comments show; empty where they aren't read.
-    func attachments(of reference: String) async throws -> [TrackerAttachment]
+    func attachments(of reference: String, matching names: Set<String>?) async throws -> [TrackerAttachment]
     /// Whether its items say if they are the user's own (`SourceItem.isMine`).
     var knowsMine: Bool { get }
     /// The account it reads with, to tell the user's own comments by; nil where the tracker won't say.
@@ -42,7 +42,10 @@ extension ItemReader {
     var knowsMine: Bool { false }
     func close() async {}
     func comments(of reference: String) async throws -> [TrackerComment] { [] }
-    func attachments(of reference: String) async throws -> [TrackerAttachment] { [] }
+    func attachments(of reference: String) async throws -> [TrackerAttachment] {
+        try await attachments(of: reference, matching: nil)
+    }
+    func attachments(of reference: String, matching names: Set<String>?) async throws -> [TrackerAttachment] { [] }
     func account() async -> TrackerAccount? { nil }
 }
 

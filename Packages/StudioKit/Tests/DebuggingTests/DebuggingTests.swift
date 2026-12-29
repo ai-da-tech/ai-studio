@@ -1317,7 +1317,13 @@ extension LiveEditorDebugTests {
         let entries = EntryPoints.find(fileName: "CalcTests.swift", text: text)
         for (name, line, local, value) in [("adds", 7, "total", "5"), ("LegacyTests/testMultiplies", 14, "product", "6")] {
             let entry = try #require(entries.first { $0.name == name })
-            let (values, output) = try await Self.locals(try #require(DebugConfiguration.entry(entry, folder: tests, file: "CalcTests.swift")), file: tests + "/CalcTests.swift", line: line)
+            let configuration = try #require(DebugConfiguration.entry(entry, folder: tests, file: "CalcTests.swift"))
+            // The nested XCTest runner must not try to join the parent xcodebuild session.
+            var arguments = try #require(configuration.arguments.objectValue)
+            if name.contains("/") {
+                arguments["initCommands"] = .array([.string("settings set target.inherit-env false")])
+            }
+            let (values, output) = try await Self.locals(configuration.with(arguments: .object(arguments)), file: tests + "/CalcTests.swift", line: line)
             #expect(values[local] == value, "\(name): \(values) \(output.suffix(600))")
         }
     }
@@ -1536,7 +1542,7 @@ extension FlutterAppDebugTests {
         #expect(made.status == 0, "\(made.output.suffix(800))")
         let mac = parent + "/mac", project = parent + "/project"
         // The breakpoint in a timer's callback, which runs again and again: none of a race with the breakpoints' setting.
-        let text = "import 'dart:async';\nimport 'package:flutter/material.dart';\n\nvoid main() {\n  Timer.periodic(const Duration(seconds: 1), (_) {\n    final where = 'sandbox';\n    debugPrint(where);\n  });\n  runApp(const MaterialApp(home: Text('x')));\n}\n"
+        let text = "import 'dart:async';\nimport 'package:flutter/material.dart';\n\nvoid main() { final initial = 'sandbox';\n  Timer.periodic(const Duration(seconds: 1), (_) {\n    final where = currentMarker();\n    debugPrint('$initial:$where');\n  });\n  runApp(const MaterialApp(home: Text('x')));\n}\nString currentMarker() => 'sandbox';\n"
         try text.write(toFile: project + "/lib/main.dart", atomically: true, encoding: .utf8)
 
         if emulator != nil {
@@ -1562,6 +1568,27 @@ extension FlutterAppDebugTests {
         let stopped = try #require(thread, "never stopped: \(console.suffix(3000))")
         let top = try #require(try await session.stackTrace(thread: stopped).first)
         #expect(top.line == 7 && top.path == project + "/lib/main.dart", "stopped at \(top.line) in \(top.path ?? "?")")
+        do {
+            _ = try await session.setBreakpoints(project + "/lib/main.dart", lines: [])
+            try await session.step(.continue, thread: stopped)
+            // Reload keeps main's captured state. Restart must run main again.
+            for (command, marker, expected) in [("hotReload", "updated", "sandbox:updated"),
+                                                ("hotRestart", "restarted", "restarted:restarted")] {
+                let edit = text.replacingOccurrences(of: "sandbox", with: marker)
+                try edit.write(toFile: project + "/lib/main.dart", atomically: true, encoding: .utf8)
+                _ = try await MacBuildCopy.sync(project, on: LocalHost(), into: mac, task: "flutter")
+                try await session.custom(command)
+                var output = ""
+                for await event in session.events {
+                    if event.name == "output" { output += event.body["output"]?.stringValue ?? "" }
+                    if output.contains(expected) || event.name == "terminated" || output.components(separatedBy: "\n").count > 30 { break }
+                }
+                try #require(output.contains(expected), "\(command): \(output.suffix(1200))")
+            }
+        } catch {
+            await session.stop()
+            throw error
+        }
         await session.stop()
     }
 }

@@ -224,6 +224,7 @@ struct ParallelTaskNotice: View {
     let workspace: TaskWorkspace
     let task: ProjectTask
     @State private var confirm = false
+    @State private var previous: TaskJournal?
 
     var body: some View {
         // Enabling worktrees applies only to future launches. Compare the actual checkout paths.
@@ -238,7 +239,7 @@ struct ParallelTaskNotice: View {
             VStack(alignment: .leading, spacing: 5) {
                 Label("Parallel tasks share this working copy", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
-                if let journal = workspace.sessions[task.id]?.journal {
+                if let journal = workspace.sessions[task.id]?.journal ?? previous {
                     ForEach(peers.keys.sorted(by: { $0.uuidString < $1.uuidString }), id: \.self) { id in
                         if let other = peers[id]?.journal {
                             let shared = journal.conflicts(with: other)
@@ -258,6 +259,12 @@ struct ParallelTaskNotice: View {
                             Button("Enable") { workspace.changeProject { $0.worktrees = true } }
                         } message: { Text("Existing runs stay in their current folders. New task runs use separate working copies.") }
                 }
+            }
+            .task(id: task.id) {
+                guard let store = workspace.store, workspace.sessions[task.id]?.journal == nil else { return }
+                let id = task.id
+                let latest = await Task.detached(priority: .utility) { try? store.journals(for: id, count: 1).first }.value
+                if !Task.isCancelled { previous = latest }
             }
         }
     }

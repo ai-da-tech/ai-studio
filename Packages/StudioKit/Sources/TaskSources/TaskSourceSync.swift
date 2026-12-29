@@ -108,7 +108,7 @@ public enum TaskSourceSync {
             for id in result.restored { result.commented[id] = nil }
             result.comments = result.commented.values.reduce(0, +)
             if let attachmentsFolder {
-                await syncAttachments(with: reader, source: source, project: project, tasks: tasks,
+                result.attachmentError = await syncAttachments(with: reader, source: source, project: project, tasks: tasks,
                                       listed: result.attachmentNames, folder: attachmentsFolder)
             }
             await reader.close()

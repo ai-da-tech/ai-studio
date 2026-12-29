@@ -207,6 +207,7 @@ public struct CancelledTask: Sendable, Equatable {
 
 /// What a sync changed.
 public struct SourceSyncResult: Sendable, Equatable {
+    public var attachmentError: String?
     /// File names from the issue list, keyed by tracker reference for the subsequent download pass.
     public var attachmentNames: [String: [String]] = [:]
     public var created: [ProjectTask] = []

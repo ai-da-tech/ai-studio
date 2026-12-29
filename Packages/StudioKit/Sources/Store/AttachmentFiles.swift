@@ -2,6 +2,22 @@ import Foundation
 
 /// Prepare a complete replacement alongside the task, then exchange directories on the same volume.
 public enum AttachmentFiles {
+    /// Stage outside the task folder, which can be swapped while the data is written.
+    /// Publish on the same actor as replacement so the check and rename cannot be interleaved.
+    @concurrent public static func publishPreview(_ data: Data, to target: URL,
+                                                 ifCurrent: @MainActor @Sendable () -> Bool) async throws {
+        let temporary = target.deletingLastPathComponent().deletingLastPathComponent()
+            .appending(path: ".preview-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try data.write(to: temporary, options: .withoutOverwriting)
+        try await MainActor.run {
+            guard ifCurrent() else { return }
+            guard rename(temporary.path, target.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        }
+    }
+
     public static func replace(in folder: URL, with wanted: [URL], commit: () throws -> Void = {}) throws -> [URL] {
         let manager = FileManager.default
         let existing = manager.fileExists(atPath: folder.path)

@@ -10,6 +10,7 @@ struct TaskPanel: View {
     let workspace: TaskWorkspace
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var ratesAnswers = false
+    @State private var overviewOpen = false
     @State private var journalOpen = false
     @State private var snapshot: Result<Snapshot, Error>?
 
@@ -73,6 +74,9 @@ struct TaskPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 if task.parentID == nil {
+                    Button("Goal overview", systemImage: "list.bullet.rectangle") { overviewOpen = true }
+                        .buttonStyle(.link)
+                        .sheet(isPresented: $overviewOpen) { GoalOverviewSheet(workspace: workspace, goal: task).id(task.id) }
                     TaskExecutionControls(id: task.id, workspace: workspace)
                         .id(task.id)
                 }

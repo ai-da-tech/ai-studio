@@ -9,7 +9,7 @@ Run these commands at the repository root.
 Requires macOS 26 and Xcode 26 or newer.
 
 ```sh
-swift test --package-path Packages/StudioKit   # core tests
+bash scripts/test-studiokit.sh   # core tests
 bash scripts/build.sh                         # Debug app in build/
 open build/Build/Products/Debug/AIStudio.app
 

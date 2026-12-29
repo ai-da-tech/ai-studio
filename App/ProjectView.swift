@@ -83,6 +83,8 @@ struct ProjectView: View {
     @State var treeSelection: URL?
     /// The project's Flutter app on this Mac, whose device the toolbar picks; nil without one.
     @State var flutterRoot: URL?
+    /// A preview next to the editor, independent of the selected debug session.
+    @State var showsMobileDevices = false
     @State var showsGoToFile = false
     @State var showsFindInFiles = false
     /// Find Usages, Go to Implementations, Go to Symbol: the list shown over the code.
@@ -238,6 +240,10 @@ struct ProjectView: View {
     private var arranged: some View {
         page
         .toolbar { projectToolbar }
+        .inspector(isPresented: $showsMobileDevices) {
+            MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local)
+                .inspectorColumnWidth(min: 400, ideal: 460, max: 680)
+        }
         .onAppear {
             workspace.languages.appeared(in: languageWindowID)
             // The Agents/Editor switch went (2026-12-02): a project shows its tasks, files open beside them.

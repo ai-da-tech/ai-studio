@@ -494,11 +494,12 @@ struct TaskDetail: View {
 
     private func handOffMenu(_ alternatives: [AgentProfile]) -> some View {
         Menu {
+            let load = GoalOverview.loadByAgent(workspace.tasks)
             ForEach(alternatives) { agent in
                 Button {
                     handingOffTo = agent
                 } label: {
-                    Text(verbatim: "@\(agent.id)")
+                    Text(verbatim: "@\(agent.id) · " + String(localized: "Running tasks") + " " + load[agent.id, default: 0].formatted())
                     if let member = workspace.project.team.first(where: { $0.handle == agent.id }) {
                         Text(verbatim: member.role).lineLimit(1)
                     } else if StudioAgents.own.contains(where: { $0.id == agent.id }) {

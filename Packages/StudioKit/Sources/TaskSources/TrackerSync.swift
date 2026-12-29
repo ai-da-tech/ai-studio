@@ -260,9 +260,13 @@ extension TaskSourceReport {
 
 extension TaskSourceSync {
     /// Include files listed only on the issue, as well as media in its description and comments.
+    @discardableResult
     static func syncAttachments(with reader: any ItemReader, source: TaskSourceConfig, project: Project.ID, tasks: TaskStore,
-                                listed: [String: [String]], folder: @Sendable (UUID) -> URL) async {
-        guard let open = try? tasks.tasks(from: source.id, in: project) else { return }
+                                listed: [String: [String]], folder: @Sendable (UUID) -> URL) async -> String? {
+        let open: [String: ProjectTask]
+        do { open = try tasks.tasks(from: source.id, in: project) }
+        catch { return error.localizedDescription }
+        var failure: String?
         let manager = FileManager.default
         for (reference, task) in open where task.status != .done {
             var text = task.details
@@ -271,13 +275,20 @@ extension TaskSourceSync {
             }
             let shown = Set((TrackerAttachment.shown(in: text) + (listed[reference] ?? [])).filter(TrackerAttachment.safeName))
             let place = folder(task.id)
-            guard shown.contains(where: { !manager.fileExists(atPath: place.appending(path: $0).path(percentEncoded: false)) }),
-                  let files = try? await reader.attachments(of: reference) else { continue }
-            try? manager.createDirectory(at: place, withIntermediateDirectories: true)
-            for file in files where shown.contains(file.name) && file.data.count <= 20_000_000 {
-                try? file.data.write(to: place.appending(path: file.name), options: .withoutOverwriting)
-            }
+            let missing = shown.filter { !manager.fileExists(atPath: place.appending(path: $0).path(percentEncoded: false)) }
+            guard !missing.isEmpty else { continue }
+            do {
+                let files = try await reader.attachments(of: reference, matching: missing)
+                guard !files.isEmpty else { continue }
+                try manager.createDirectory(at: place, withIntermediateDirectories: true)
+                for file in files where missing.contains(file.name) && file.data.count <= 20_000_000 {
+                    do { try file.data.write(to: place.appending(path: file.name), options: .withoutOverwriting) }
+                    catch CocoaError.fileWriteFileExists { continue }
+                    catch { failure = "\(reference) — \(file.name) — \(error.localizedDescription)" }
+                }
+            } catch { failure = "\(reference) — \(error.localizedDescription)" }
         }
+        return failure
     }
 
     /// Brings new comments of the source's open items into their tasks' histories, each once; AI Studio's own
@@ -301,7 +312,13 @@ extension TaskSourceSync {
             for entry in try tasks.entries(of: task.id) {
                 if case .trackerComment(let id, _, _) = entry.kind { known[id] = entry }
             }
-            for comment in try await reader.comments(of: reference) where !comment.isOurs {
+            let comments: [TrackerComment]
+            do { comments = try await reader.comments(of: reference) }
+            catch {
+                try Task.checkCancellation()
+                continue
+            }
+            for comment in comments where !comment.isOurs {
                 if let entry = known[comment.id] {
                     // Read before its time was taken: put at the tracker's time.
                     if let created = comment.created, abs(entry.at.timeIntervalSince(created)) > 1 { try tasks.retime(entry.id, at: created) }
@@ -427,12 +444,13 @@ extension JiraIssues {
 
 extension JiraIssues {
     /// The issue's attachments, each downloaded from Jira with the source's account.
-    func attachments(of reference: String) async throws -> [TrackerAttachment] {
+    func attachments(of reference: String, matching names: Set<String>?) async throws -> [TrackerAttachment] {
         let issue = try await client.get("rest/api/3/issue/\(reference)", query: [URLQueryItem(name: "fields", value: "attachment")]) as? [String: Any]
         let listed = (issue?["fields"] as? [String: Any])?["attachment"] as? [[String: Any]] ?? []
         var files: [TrackerAttachment] = []
         for attachment in listed.prefix(30) {
-            guard let name = attachment["filename"] as? String, let content = attachment["content"] as? String, let url = URL(string: content),
+            guard let name = attachment["filename"] as? String, names?.contains(name) != false,
+                  let content = attachment["content"] as? String, let url = URL(string: content),
                   url.scheme == site.scheme, url.host() == site.host(), url.port == site.port,
                   (attachment["size"] as? Int ?? 0) <= 20_000_000 else { continue }
             files.append(TrackerAttachment(name: name, data: try await client.download(url)))
@@ -443,7 +461,7 @@ extension JiraIssues {
 
 extension JiraMCPIssues {
     /// The issue's attachments through atlassian-mcp's `jira_download_attachments`.
-    func attachments(of reference: String) async throws -> [TrackerAttachment] {
+    func attachments(of reference: String, matching names: Set<String>?) async throws -> [TrackerAttachment] {
         guard let files else { return [] }
         return try await files("jira_download_attachments", .object(["issue_key": .string(reference)])).map {
             TrackerAttachment(name: $0.name, data: $0.data)

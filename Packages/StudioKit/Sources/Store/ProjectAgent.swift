@@ -70,6 +70,7 @@ public enum TeamTemplate: String, CaseIterable, Sendable, Identifiable {
     case trio
     /// A strong coordinator with a planner, an architect, a paid specialist for dead ends and cheap workers.
     case ladder
+    case development, inspection, bugfix, release
 
     public var id: Self { self }
 
@@ -88,6 +89,23 @@ public enum TeamTemplate: String, CaseIterable, Sendable, Identifiable {
             tools: .readOnly, whenToCall: "After a change, to review its diff.", tier: .cheap, maxSteps: 12
         )
         switch self {
+        case .development, .inspection, .bugfix, .release:
+            let dev = ProjectAgent(handle: "dev", role: "Implement the requested change and verify it with targeted tests.",
+                                   whenToCall: "Implementation and tests.", maxSteps: 40)
+            let review = ProjectAgent(handle: "review", role: "Check the diff for regressions and report evidence by file and line.",
+                                      tools: .readOnly, whenToCall: "Review before acceptance.", maxSteps: 20)
+            if self == .inspection { return [coordinator, planner, review] }
+            if self == .bugfix {
+                let architect = ProjectAgent(handle: "architect", role: "Trace the failure and propose a minimal fix and a regression test.",
+                                             tools: .readOnly, whenToCall: "Root cause analysis.", maxSteps: 20)
+                return [coordinator, architect, dev, review]
+            }
+            if self == .release {
+                let ops = ProjectAgent(handle: "devops", role: "Check CI and prepare a release. Publish or deploy only with explicit user approval.",
+                                       whenToCall: "Release readiness and approved releases.", maxSteps: 30)
+                return [coordinator, dev, review, ops]
+            }
+            return [coordinator, dev, review]
         case .single:
             return [coordinator]
         case .trio:

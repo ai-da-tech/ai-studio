@@ -2,6 +2,14 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "Test StudioKit",
+            "type": "shell",
+            "command": "bash scripts/test-studiokit.sh",
+            "options": { "cwd": "${workspaceFolder:ai-studio}" },
+            "group": "test",
+            "problemMatcher": []
+        },
+        {
             "label": "Build AI Studio.app",
             "detail": "Debug build into build/Build/Products/Debug/AIStudio.app (scripts/build.sh)",
             "type": "shell",

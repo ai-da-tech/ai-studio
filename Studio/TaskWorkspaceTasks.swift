@@ -1126,6 +1126,11 @@ extension TaskWorkspace {
     // MARK: @lead
 
     func setSolo(_ enabled: Bool, goal: UUID, keeping active: UUID) {
+        if enabled {
+            let controls = goalControls[goal] ?? GoalControls(goal: goal)
+            if !controls.queue.requests.isEmpty { controls.queue.requests.removeAll() }
+            controls.paused = false
+        }
         UserDefaults.standard.set(enabled, forKey: TaskExecution.soloKey(goal))
         let ids = [goal] + subtaskTree(of: goal).map(\.id)
         for id in ids {
@@ -1287,7 +1292,7 @@ extension TaskWorkspace {
                         try await TaskSourceSync.run(source, project: projectID, tasks: store, vault: vault, mcpServers: self.project.mcpServers,
                                                      restoreDismissed: now, attachmentsFolder: { TaskAttachments.folder(of: $0) })
                     }
-                    sourceErrors[source.id] = nil
+                    sourceErrors[source.id] = result.attachmentError
                     // A task closed in its tracker closed the ones under it here.
                     closedWithGoal(result.closedSubtasks)
                     // Tasks cancelled there are gone from the database; their worktrees are removed here, as for a deleted task.

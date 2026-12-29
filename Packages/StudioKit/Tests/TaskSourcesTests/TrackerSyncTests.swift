@@ -136,6 +136,47 @@ private final class Routes: Sendable {
         #expect(try database.tasks.entries(of: task.id).first { $0.id == entry.id }?.at == ISO8601DateFormatter().date(from: "2026-12-01T09:30:00Z"))
     }
 
+    @Test func failedCommentReadDoesNotDiscardOtherNews() async throws {
+        let database = try StudioDatabase()
+        let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/news-\(UUID())"))
+        let source = TaskSourceConfig(kind: .githubIssues(repository: "acme/app"))
+        let items = [3, 4].map { SourceItem(reference: "acme/app#\($0)", title: "Test", details: "", url: "", isOpen: true) }
+        _ = try database.tasks.sync(items, from: source, in: project.id)
+        let routes = Routes(["GET /repos/acme/app/issues/3/comments": [["id": 100, "body": "Hello", "user": ["login": "ann"]]]])
+        let reader = GitHubIssues(repository: "acme/app", token: "t", transport: { request in
+            if request.url?.path.hasSuffix("/4/comments") == true { throw URLError(.timedOut) }
+            return try await routes.transport(request)
+        })
+        let task = try #require(try database.tasks.tasks(from: source.id, in: project.id)["acme/app#3"])
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks) == [task.id: 1])
+        #expect(try await TaskSourceSync.newComments(with: reader, source: source, project: project.id, tasks: database.tasks).isEmpty)
+    }
+
+    @Test func jiraDownloadsOnlyMissingFilesAndReportsWriteFailure() async throws {
+        let site = "https://acme.atlassian.net"
+        let routes = Routes(["GET /rest/api/3/issue/OPS-1": ["fields": ["attachment": [
+            ["filename": "old.txt", "content": site + "/old"],
+            ["filename": "new.txt", "content": site + "/new"]
+        ]]]])
+        let reader = try JiraIssues(site: site, email: "me@example.com", token: "t", jql: "", transport: routes.transport)
+        let database = try StudioDatabase()
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let project = try database.projects.addLocal(folder: folder)
+        let source = TaskSourceConfig(kind: .jira(site: site, email: "me@example.com", jql: ""))
+        _ = try database.tasks.sync([SourceItem(reference: "OPS-1", title: "Test", details: "", url: "", isOpen: true)], from: source, in: project.id)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data().write(to: folder.appending(path: "old.txt"))
+        let listed = ["OPS-1": ["old.txt", "new.txt"]]
+        let failure = await TaskSourceSync.syncAttachments(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                                           listed: listed, folder: { _ in folder })
+        #expect(failure == nil)
+        #expect(routes.calls == ["GET /rest/api/3/issue/OPS-1", "GET /new"])
+        let blocked = await TaskSourceSync.syncAttachments(with: reader, source: source, project: project.id, tasks: database.tasks,
+                                                           listed: listed, folder: { _ in folder.appending(path: "old.txt") })
+        #expect(blocked?.contains("OPS-1") == true)
+    }
+
     @Test func newCommentsSayWhichTasksGotThem() async throws {
         let database = try StudioDatabase()
         let project = try database.projects.addLocal(folder: URL(filePath: "/tmp/tracker-news-\(UUID().uuidString)"))

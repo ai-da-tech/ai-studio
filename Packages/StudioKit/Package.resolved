@@ -1,5 +1,5 @@
 {
-  "originHash" : "9a779ad4e803c9075ce52dde74cdad3a8f26d9d159c0c7b4b89be03ca5946cfb",
+  "originHash" : "942156cf999c895ab246f9b50ba8afb8a52e22c254b367f56c19a1402c18420a",
   "pins" : [
     {
       "identity" : "codeeditlanguages",
@@ -168,8 +168,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ChimeHQ/SwiftTreeSitter.git",
       "state" : {
-        "revision" : "08ef81eb8620617b55b08868126707ad72bf754f",
-        "version" : "0.25.0"
+        "revision" : "f97df585296977d8fcaf644cbde567151d1367b8",
+        "version" : "0.10.0"
       }
     },
     {

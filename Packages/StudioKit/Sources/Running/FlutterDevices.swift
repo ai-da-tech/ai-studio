@@ -34,6 +34,16 @@ public enum FlutterDevices {
         public let name: String
         /// `ios` or `android`.
         public let platform: String
+
+        /// Flutter reports a runtime device ID distinct from the emulator's launch ID.
+        public func launchedDevice(in devices: [Device], excluding previous: Set<String>) -> Device? {
+            let candidates = devices.filter {
+                $0.isEmulator && !previous.contains($0.id)
+                    && (FlutterMacDevice.id($0.id) != nil) == (FlutterMacDevice.id(id) != nil)
+                    && ($0.platform == platform || $0.platform.hasPrefix(platform + "-"))
+            }
+            return candidates.count == 1 ? candidates.first : nil
+        }
     }
 
     /// The environment variable the run commands take a chosen device from (`EntryPoints.fromDartPackage`).

@@ -647,6 +647,9 @@ extension ProjectView {
                     if let flutterRoot {
                         FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
                     }
+                    Button { showsMobileDevices.toggle() } label: {
+                        Image(systemName: "iphone.gen3").toolbarIcon().accessibilityLabel("Mobile Devices")
+                    }.help("Mobile Devices")
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                 }
