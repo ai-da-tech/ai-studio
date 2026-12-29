@@ -8,6 +8,7 @@ struct CodeNavigation {
     var zen, focusCode, presentCode, panelProfiles: (() -> Void)?
     var refactor, extractVariable, extractMethod, extractConstant, inlineVariable, imports: (() -> Void)?
     var everywhere, recentFiles, recentPlaces, switchTabs, reopen, bookmark, bookmarks, nextIssue, prevIssue, quickDoc, parameters, peek: (() -> Void)?
+    var declaration: (() -> Void)?
     var definition: (() -> Void)?
     var implementations: (() -> Void)?
     var usages: (() -> Void)?
@@ -32,6 +33,8 @@ struct NavigateCommands: Commands {
             Button("Go to Definition") { navigation?.definition?() }
                 .keyboardShortcut(keymap.shortcut(.definition))
                 .disabled(navigation?.definition == nil)
+            Button("Go to Declaration") { navigation?.declaration?() }
+                .disabled(navigation?.declaration == nil)
             Button("Go to Implementations") { navigation?.implementations?() }
                 .keyboardShortcut(keymap.shortcut(.implementations))
                 .disabled(navigation?.implementations == nil)
@@ -242,6 +245,12 @@ struct CodeUsagesSheet: View {
                     }
                 }
                 .onChange(of: highlighted) { proxy.scrollTo(highlighted) }
+            }
+            if shown.indices.contains(highlighted), !shown[highlighted].preview.isEmpty {
+                Divider()
+                ScrollView([.horizontal, .vertical]) {
+                    Text(verbatim: shown[highlighted].preview).font(.code()).textSelection(.enabled).padding(10)
+                }.frame(maxWidth: .infinity, maxHeight: 140, alignment: .leading)
             }
         }
         .frame(width: 760, height: 480)

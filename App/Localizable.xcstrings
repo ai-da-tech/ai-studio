@@ -46759,6 +46759,176 @@
         }
       }
     },
+    "Go to Declaration": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к объявлению"
+          }
+        }
+      }
+    },
+    "This language’s server can’t find declarations.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковой сервер не поддерживает поиск объявлений."
+          }
+        }
+      }
+    },
+    "The language server returned no definition.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось получить определение от языкового сервера."
+          }
+        }
+      }
+    },
+    "Incoming calls": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Входящие вызовы"
+          }
+        }
+      }
+    },
+    "Outgoing calls": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходящие вызовы"
+          }
+        }
+      }
+    },
+    "Supertypes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Базовые типы"
+          }
+        }
+      }
+    },
+    "Subtypes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Производные типы"
+          }
+        }
+      }
+    },
+    "No related symbols": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет связанных символов"
+          }
+        }
+      }
+    },
+    "Hierarchy": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Иерархия"
+          }
+        }
+      }
+    },
+    "Hierarchy unavailable for this language.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Языковой сервер не поддерживает эту иерархию."
+          }
+        }
+      }
+    },
+    "No hierarchy at this position.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этого символа нет иерархии."
+          }
+        }
+      }
+    },
+    "Widget actions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Действия с виджетом"
+          }
+        }
+      }
+    },
+    "Flutter color": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цвет Flutter"
+          }
+        }
+      }
+    },
+    "Edit Flutter color…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменить цвет Flutter…"
+          }
+        }
+      }
+    },
+    "The file changed. Select the color again.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл изменился. Выберите цвет ещё раз."
+          }
+        }
+      }
+    },
+    "Flutter update succeeded": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flutter успешно обновил приложение"
+          }
+        }
+      }
+    },
+    "Show usage and implementation counts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать число использований и реализаций"
+          }
+        }
+      }
+    },
     "Go to Implementations": {
       "localizations": {
         "ru": {

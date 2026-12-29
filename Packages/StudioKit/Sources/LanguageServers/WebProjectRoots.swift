@@ -28,7 +28,7 @@ public enum WebProjectRoots {
         }
         guard !folders.isEmpty else { return [:] }
         let checks = specs.enumerated().map { index, spec in
-            let tests = spec.roots.map { "[ -f \"$dir\"/" + LanguageServer.quote($0) + " ]" }.joined(separator: " || ")
+            let tests = spec.rootMarkers(for: path).map { "[ -f \"$dir\"/" + LanguageServer.quote($0) + " ]" }.joined(separator: " || ")
             return "if " + tests + "; then echo " + String(index) + " \"$i\"; fi"
         }
         let script = """

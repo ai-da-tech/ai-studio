@@ -6,14 +6,14 @@ import Foundation
 /// carries its own Java runtime. A pinned release for the host's system is fetched once into a cache folder there
 /// (about 370 MB) and checked against its SHA-256; a sandbox made with the kotlin kit has it already.
 public enum KotlinLSP {
-    public static let version = "271.3588.0"
+    public static let version = "271.6135.0"
 
     /// The release's archives by `uname -s` and `uname -m`: macOS's are zip archives (`.sit`), Linux's tarballs.
     static let archives: [(system: String, file: String, sha256: String)] = [
-        ("Darwin arm64", "kotlin-server-\(version)-aarch64.sit", "db72f02b4a70936133d66ffbe7540bbed1da3740ab4822dc6684edd04e51b296"),
-        ("Darwin*", "kotlin-server-\(version).sit", "75685e727b7bb0adcc9d17d9a955d108e4bf6e6c19a6ec838d97315da50cb85a"),
-        ("Linux aarch64|Linux arm64", "kotlin-server-\(version)-aarch64.tar.gz", "a31835754904fb6286a974bb415edbde971a19fb81646fd431601f57cf33ff52"),
-        ("*", "kotlin-server-\(version).tar.gz", "0232cf959ff59e138c7ce2e8665018ca4622cad1088d63aa727e5b4f6ce73717"),
+        ("Darwin arm64", "kotlin-server-\(version)-aarch64.sit", "12292300886d9c796b7fa85aebf9d20ad48817777f5e236c287f0a3bb092cb9e"),
+        ("Darwin*", "kotlin-server-\(version).sit", "cce783ac0fc597393cbe50b5fc932be447ce08416f7e128ab966d55b3bf9cc5f"),
+        ("Linux aarch64|Linux arm64", "kotlin-server-\(version)-aarch64.tar.gz", "275753f169c46c596d09caae44858077b625a57e164ddea5273441b7fd783353"),
+        ("*", "kotlin-server-\(version).tar.gz", "e0407b58bd94622dad6ceb8752cb146b970fdaa12ee6ea8d34d36a1b1f9fd08d"),
     ]
 
     /// Finds the server — the kit's, else the cache's — fetching it where missing, and starts it on standard input.

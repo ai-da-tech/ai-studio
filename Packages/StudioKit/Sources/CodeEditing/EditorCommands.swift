@@ -47,7 +47,8 @@ final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
             guard let self, let controller else { return }
             _ = self.run(action, in: controller)
         }
-        secondary = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .scrollWheel]) { [weak self, weak view] event in
+        secondary = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown, .scrollWheel]) { [weak self, weak view] event in
+            if event.type == .leftMouseDown && event.modifierFlags.intersection([.command, .option, .control, .shift]) != .command { return event }
             if event.type == .scrollWheel && !event.modifierFlags.contains(.command) { return event }
             let handled = MainActor.assumeIsolated {
                 guard let view, let window = view.window, window == event.window,
@@ -66,10 +67,26 @@ final class EditorCommandCoordinator: @preconcurrency TextViewCoordinator {
                     }
                     return true
                 }
-                guard let items = self.marks?.contextItems, let menu = view.menu(for: event) else { return false }
                 let point = view.convert(event.locationInWindow, from: nil)
+                if event.type == .leftMouseDown {
+                    guard let offset = view.layoutManager.textOffsetAtPoint(point),
+                          let row = view.layoutManager.textLineForOffset(offset),
+                          let actions = self.marks?.navigationItems?(row.index, offset - row.range.location),
+                          !actions.isEmpty else { return false }
+                    let menu = NSMenu()
+                    menu.items = actions
+                    NSMenu.popUpContextMenu(menu, with: event, for: view)
+                    return true
+                }
+                guard let items = self.marks?.contextItems, let menu = view.menu(for: event) else { return false }
                 guard let line = view.layoutManager.textLineForPosition(point.y)?.index else { return false }
-                let extra = items(line)
+                var extra = items(line)
+                if let offset = view.layoutManager.textOffsetAtPoint(point),
+                   let row = view.layoutManager.textLineForOffset(offset),
+                   let navigation = self.marks?.navigationItems?(row.index, offset - row.range.location),
+                   !navigation.isEmpty {
+                    extra = navigation + [.separator()] + extra
+                }
                 guard !extra.isEmpty else { return false }
                 menu.addItem(.separator())
                 for item in extra { menu.addItem(item) }

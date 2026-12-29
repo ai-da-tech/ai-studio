@@ -323,6 +323,44 @@ final class ProjectLanguages {
         return await language.define(position.line, position.character)
     }
 
+    func counts(_ url: URL, at point: LSPPosition) async -> (uses: Int?, implementations: Int?) {
+        let path = url.path(percentEncoded: false)
+        var uses: Int?, implementations: Int?
+        for server in await answering(path) {
+            if Task.isCancelled { break }
+            if uses == nil, await server.findsReferences {
+                uses = try? await server.references(path, at: point).filter { $0.path != path || $0.range.start != point }.count
+            }
+            if Task.isCancelled { break }
+            if implementations == nil, await server.findsImplementations {
+                implementations = try? await server.implementation(path, at: point).count
+            }
+        }
+        return (uses, implementations)
+    }
+
+    func hierarchy(_ url: URL, text: String, at point: (Int, Int), relation: LanguageServer.Relation) async throws -> (LanguageServer, [LanguageServer.HierarchyItem]) {
+        let path = url.path(percentEncoded: false)
+        _ = editor(for: url, text: text)
+        await sync(url, text: text)
+        let servers = await answering(path)
+        guard !servers.isEmpty else { throw LSPError(String(localized: "No language server runs for this file.")) }
+        var supported = false
+        for server in servers {
+            if let roots = try await server.roots(path, at: .init(line: point.0, character: point.1), relation: relation) {
+                supported = true
+                if !roots.isEmpty { return (server, roots) }
+            }
+        }
+        throw LSPError(supported ? String(localized: "No hierarchy at this position.") : String(localized: "Hierarchy unavailable for this language."))
+    }
+
+    func declarations(_ url: URL, text: String, at position: (line: Int, character: Int)) async throws -> [CodeUsage] {
+        try await locations(url, text: text, at: position, asking: { await $0.findsDeclarations }, unsupported: String(localized: "This language’s server can’t find declarations.")) {
+            try await $0.declaration($1, at: $2)
+        }
+    }
+
     /// ⇧F12: every use of the symbol at the cursor, with its declaration, each with its line's text; an error says
     /// why there are none.
     func usages(_ url: URL, text: String, at position: (line: Int, character: Int)) async throws -> [CodeUsage] {
@@ -375,7 +413,8 @@ final class ProjectLanguages {
             let lines = texts[location.path] ?? []
             let line = lines.indices.contains(start.line) ? String(lines[start.line]) : ""
             let length = location.range.end.line == start.line ? max(location.range.end.character - start.character, 0) : 0
-            usages.append(CodeUsage(location: EditorLocation(path: location.path, line: start.line, character: start.character), text: line, length: length))
+            usages.append(CodeUsage(location: EditorLocation(path: location.path, line: start.line, character: start.character), text: line, length: length,
+                                    preview: lines.indices.contains(start.line) ? lines[max(0, start.line - 3)...min(lines.count - 1, start.line + 3)].joined(separator: "\n") : ""))
         }
         return usages.sorted { ($0.location.path, $0.location.line, $0.location.character) < ($1.location.path, $1.location.line, $1.location.character) }
     }
@@ -447,6 +486,21 @@ final class ProjectLanguages {
 
     /// Fixes from each server with a problem at the position — the language's server and its linters — the
     /// preferred first.
+    func highlights(_ url: URL, text: String, at point: LSPPosition) async -> [Int: [NSRange]]? {
+        let path = url.path(percentEncoded: false)
+        await sync(url, text: text)
+        for server in await answering(path) {
+            guard !Task.isCancelled else { return nil }
+            guard let ranges = try? await server.highlights(path, at: point) else { continue }
+            var lines: [Int: [NSRange]] = [:]
+            for range in ranges where range.start.line == range.end.line && range.start.character >= 0 && range.end.character > range.start.character {
+                lines[range.start.line, default: []].append(NSRange(location: range.start.character, length: range.end.character - range.start.character))
+            }
+            return lines
+        }
+        return nil
+    }
+
     func hints(_ url: URL, text: String) async -> [Int: String] {
         let path = url.path(percentEncoded: false)
         let parts = text.components(separatedBy: "\n")
@@ -468,6 +522,7 @@ final class ProjectLanguages {
         let range = LSPRange(start: .init(line: selection.startLine, character: selection.startCharacter),
                              end: .init(line: selection.endLine, character: selection.endCharacter))
         let filters: [String] = switch action {
+        case .fixes: []
         case .imports: ["source.organizeImports"]
         case .inlineVariable: ["refactor.inline"]
         case .extractConstant, .extractVariable, .extractMethod: ["refactor.extract"]
@@ -477,7 +532,11 @@ final class ProjectLanguages {
         for server in await answering(path) {
             guard let actions = try? await server.codeActions(path, range: range, problems: [], only: filters) else { continue }
             for item in actions where !item.edits.isEmpty || item.command != nil {
-                if let kind = item.kind, !filters.contains(where: { kind == $0 || kind.hasPrefix($0 + ".") }) { continue }
+                if action == .fixes {
+                    let title = item.title.lowercased()
+                    guard title.contains("wrap with") || title.contains("remove this widget") || title.contains("remove widget") else { continue }
+                }
+                if !filters.isEmpty, let kind = item.kind, !filters.contains(where: { kind == $0 || kind.hasPrefix($0 + ".") }) { continue }
                 let words: [String] = switch action {
                 case .extractVariable: ["variable", "local", "переменн"]
                 case .extractConstant: ["constant", "констант"]
@@ -622,6 +681,12 @@ final class ProjectLanguages {
             status[key] = .failed(error.localizedDescription)
             return
         }
+        // Vue's existing install command also supplies TypeScript and its Vue plugin.
+        if spec.id == "vue" {
+            for companion in companions(for: url.path(percentEncoded: false)) where companion.id == "typescript" {
+                retry(companion, url: url)
+            }
+        }
         restart(spec, key: key)
         for other in status.keys where other.hasPrefix(spec.id + "|") {
             if case .missing? = status[other] { restart(spec, key: other) }
@@ -761,7 +826,7 @@ final class ProjectLanguages {
         return found
     }
 
-    private func companions(for path: String) -> [LanguageServerSpec] {
+    func companions(for path: String) -> [LanguageServerSpec] {
         let name = (path as NSString).lastPathComponent
         // With no main server (an .html file outside Angular), there's nothing to stand beside.
         guard main(for: path) != nil else { return [] }
@@ -828,7 +893,7 @@ final class ProjectLanguages {
         let manager = FileManager.default
         while folder.count >= repository.count {
             let names = (try? manager.contentsOfDirectory(atPath: folder)) ?? []
-            for marker in spec.roots {
+            for marker in spec.rootMarkers(for: path) {
                 if marker.hasPrefix("*.") ? names.contains(where: { $0.hasSuffix(String(marker.dropFirst())) }) : names.contains(marker) { return folder }
             }
             if folder == "/" { break }
@@ -844,6 +909,7 @@ struct CodeUsage: Identifiable, Hashable {
     let text: String
     /// The symbol's length on the line, to mark it.
     let length: Int
+    var preview: String = ""
     var id: String { "\(location.path):\(location.line):\(location.character)" }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }

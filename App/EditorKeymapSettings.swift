@@ -92,6 +92,7 @@ struct EditorKeymapSettings: View {
     @AppStorage("editor.rainbow") private var rainbow = false
     @AppStorage("editor.occurrences") private var occurrences = true
     @AppStorage("editor.sticky") private var sticky = false
+    @AppStorage("editor.vision") private var vision = true
     @AppStorage("editor.inlay") private var inlay = false
     @AppStorage("editor.gitMarks") private var gitMarks = false
     @AppStorage("editor.inlineBlame") private var blame = false
@@ -117,6 +118,7 @@ struct EditorKeymapSettings: View {
             Toggle("Highlight occurrences", isOn: $occurrences)
             Toggle("Color nested brackets", isOn: $rainbow)
             Toggle("Sticky scope headers", isOn: $sticky)
+            Toggle("Show usage and implementation counts", isOn: $vision)
             Toggle("Language hints at line ends", isOn: $inlay)
             Toggle("Show changes against Git HEAD", isOn: $gitMarks)
             Toggle("Show Git author on the current line", isOn: $blame)

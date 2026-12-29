@@ -11,7 +11,7 @@ struct RefactorSheet: View {
     @State private var revision = -1
     var body: some View {
         VStack(alignment: .leading) {
-            Text(verbatim: action.title).font(.headline)
+            Text(verbatim: action == .fixes ? String(localized: "Widget actions") : action.title).font(.headline)
             if let choices {
                 if choices.isEmpty { Text("No applicable actions from the language server.") }
                 else {

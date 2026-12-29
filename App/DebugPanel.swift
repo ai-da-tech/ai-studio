@@ -9,6 +9,18 @@ struct DebugControls: View {
     let runs: ProjectRuns
 
     var body: some View {
+        if let run = debugger.shownSession, run.isFlutterApp, run.isLive {
+            ControlGroupBox(spacing: 4) {
+                Button { run.hotReload() } label: { Image(systemName: "bolt.fill").toolbarIcon() }.help("Hot Reload (⌥⌘R)")
+                Button { run.hotRestart() } label: { Image(systemName: "arrow.counterclockwise").toolbarIcon() }.help("Hot Restart (⇧⌥⌘R)")
+                switch run.flutterUpdate {
+                case .pending: ProgressView().controlSize(.small)
+                case .succeeded: Image(systemName: "checkmark.circle.fill").foregroundStyle(StudioColor.success).help("Flutter update succeeded")
+                case .failed(let reason): Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help(Text(verbatim: reason))
+                case nil: EmptyView()
+                }
+            }
+        }
         if debugger.hasConfigurations {
             ControlGroupBox(spacing: 0) {
                 Button {

@@ -74,7 +74,7 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
                            ])),
         // Angular's beside TypeScript in a workspace with angular.json or nx.json: templates, inline and in
         // .html files, with the project's own TypeScript and Angular language service first.
-        LanguageServerSpec(id: "angular", title: "Angular", languages: ["ts": "typescript", "html": "html"], roots: ["angular.json", "nx.json"],
+        LanguageServerSpec(id: "angular", title: "Angular", languages: ["ts": "typescript", "tsx": "typescriptreact", "html": "html"], roots: ["angular.json", "nx.json"],
                            commands: [], install: "npm install -g @angular/language-server typescript@6",
                            launch: """
                            if command -v ngserver >/dev/null 2>&1; then g=$(npm root -g 2>/dev/null); \
@@ -124,6 +124,12 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
         return all.filter { !$0.isLinter && $0 != main && $0.languages[ext] != nil }
     }
 
+    /// Nx alone also marks React workspaces. Require Angular CLI configuration for TSX.
+    public func rootMarkers(for path: String) -> [String] {
+        if id == "angular", (path as NSString).pathExtension.lowercased() == "tsx" { return ["angular.json"] }
+        return roots
+    }
+
     /// Runs the first of `commands` the host has, or says none is there (exit 127).
     var launchScript: String {
         if let launch { return launch }
@@ -132,7 +138,14 @@ public struct LanguageServerSpec: Sendable, Equatable, Hashable {
             let check = program == "xcrun" ? "xcrun --find \(command.split(separator: " ")[1]) >/dev/null 2>&1" : "command -v \(program) >/dev/null 2>&1"
             return "if \(check); then exec \(command); fi"
         }
-        return (tries + ["echo 'No \(title) language server on this host.' >&2; exit 127"]).joined(separator: "; ")
+        // Homebrew's dotnet launcher can find its SDK while the csharp-ls apphost cannot.
+        let setup = id == "csharp" ? """
+        if [ -z "$DOTNET_ROOT" ]; then
+          sdk=$(dotnet --list-sdks 2>/dev/null | sed -n 's|^.*\\[\\(/.*\\)/sdk\\]$|\\1|p' | tail -n 1)
+          if [ -x "$sdk/dotnet" ]; then export DOTNET_ROOT="$sdk"; fi
+        fi
+        """ + "\n" : ""
+        return setup + (tries + ["echo 'No \(title) language server on this host.' >&2; exit 127"]).joined(separator: "; ")
     }
 }
 
@@ -359,6 +372,8 @@ public actor LanguageServer {
             "workspaceFolders": .array([.object(["uri": .string(rootURI), "name": .string((root as NSString).lastPathComponent)])]),
             "capabilities": .object([
                 "textDocument": .object([
+                    "callHierarchy": .object(["dynamicRegistration": .bool(false)]),
+                    "typeHierarchy": .object(["dynamicRegistration": .bool(false)]),
                     "inlayHint": .object(["dynamicRegistration": .bool(false)]),
                     "synchronization": .object(["didSave": .bool(true)]),
                     "completion": .object([
@@ -383,6 +398,7 @@ public actor LanguageServer {
                     "codeAction": .object(["codeActionLiteralSupport": .object(["codeActionKind": .object(["valueSet": .array(
                         ["quickfix", "refactor", "refactor.extract", "refactor.inline", "refactor.rewrite", "source", "source.organizeImports"].map { .string($0) }
                     )])])]),
+                    "declaration": .object(["linkSupport": .bool(false)]),
                     "definition": .object(["linkSupport": .bool(false)]),
                     "documentSymbol": .object(["hierarchicalDocumentSymbolSupport": .bool(true)]),
                     "publishDiagnostics": .object(["relatedInformation": .bool(false), "versionSupport": .bool(true)]),
@@ -642,8 +658,68 @@ public actor LanguageServer {
         return text?.isEmpty == false ? text : nil
     }
 
+    public enum Relation: Sendable, CaseIterable {
+        case callers, callees, parents, children
+
+        var calls: Bool { self == .callers || self == .callees }
+        var method: String {
+            switch self {
+            case .callers: "callHierarchy/incomingCalls"
+            case .callees: "callHierarchy/outgoingCalls"
+            case .parents: "typeHierarchy/supertypes"
+            case .children: "typeHierarchy/subtypes"
+            }
+        }
+    }
+
+    public struct HierarchyItem: Sendable {
+        public let name: String
+        public let location: LSPLocation
+        fileprivate let raw: JSONValue
+
+        init?(_ item: JSONValue) {
+            guard let name = item["name"]?.stringValue, let uri = item["uri"]?.stringValue,
+                  let range = LanguageServer.range(item["selectionRange"] ?? item["range"] ?? .null) else { return nil }
+            self.name = name
+            location = LSPLocation(path: LanguageServer.path(uri), range: range)
+            raw = item
+        }
+    }
+
+    public func roots(_ path: String, at position: LSPPosition, relation: Relation) async throws -> [HierarchyItem]? {
+        let key = relation.calls ? "callHierarchyProvider" : "typeHierarchyProvider"
+        guard let provider = capabilities[key], provider != .bool(false), provider != .null else { return nil }
+        let method = relation.calls ? "textDocument/prepareCallHierarchy" : "textDocument/prepareTypeHierarchy"
+        let result = try await connection.request(method, Self.at(path, position))
+        return result.arrayValue?.compactMap(HierarchyItem.init) ?? []
+    }
+
+    public func related(to item: HierarchyItem, by relation: Relation) async throws -> [HierarchyItem] {
+        let result = try await connection.request(relation.method, .object(["item": item.raw]))
+        return Self.relatedItems(result, by: relation)
+    }
+
+    static func relatedItems(_ result: JSONValue, by relation: Relation) -> [HierarchyItem] {
+        (result.arrayValue ?? []).compactMap { entry in
+            if !relation.calls { return HierarchyItem(entry) }
+            return entry[relation == .callers ? "from" : "to"].flatMap(HierarchyItem.init)
+        }
+    }
+
+    public var findsDeclarations: Bool { capabilities["declarationProvider"].map { $0 != .bool(false) && $0 != .null } ?? false }
+
+    public func declaration(_ path: String, at position: LSPPosition) async throws -> [LSPLocation] {
+        Self.locations(try await connection.request("textDocument/declaration", Self.at(path, position)))
+    }
+
     public func definition(_ path: String, at position: LSPPosition) async throws -> [LSPLocation] {
         Self.locations(try await connection.request("textDocument/definition", Self.at(path, position)))
+    }
+
+    public func highlights(_ path: String, at position: LSPPosition) async throws -> [LSPRange]? {
+        guard let provider = capabilities["documentHighlightProvider"], provider != .null, provider != .bool(false) else { return nil }
+        let result = try await connection.request("textDocument/documentHighlight", Self.at(path, position))
+        return result.arrayValue?.compactMap { $0["range"].flatMap(Self.range) } ?? []
     }
 
     /// Where the symbol at a position is used, with its declaration: Find Usages.

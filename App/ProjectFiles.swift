@@ -1085,6 +1085,11 @@ struct FileViewer: View {
                 if let languages, let (spec, _) = languages.main(for: url.path(percentEncoded: false)) {
                     LanguageStatus(spec: spec, url: url, languages: languages, report: languages.problems[url.path(percentEncoded: false)])
                     if languages.status(for: spec, url: url) == .running {
+                        ForEach(languages.companions(for: url.path(percentEncoded: false)), id: \.id) { companion in
+                            if let state = languages.status(for: companion, url: url), state != .running {
+                                LanguageStatus(spec: companion, url: url, languages: languages, report: nil)
+                            }
+                        }
                         Button { Task { await format(languages) } } label: { Image(systemName: "text.alignleft") }
                             .buttonStyle(.borderless)
                             .keyboardShortcut(keymap.shortcut(.format))
@@ -1413,7 +1418,9 @@ private struct LanguageStatus: View {
             }
         case .missing(let install)?:
             HStack(spacing: 6) {
-                Text("No language server").font(.caption).foregroundStyle(.secondary)
+                Label { Text(verbatim: spec.title) } icon: { Image(systemName: "exclamationmark.triangle") }
+                    .font(.caption).foregroundStyle(.secondary)
+                    .help("No language server")
                 retryButton
                 if install != nil {
                     if installing {

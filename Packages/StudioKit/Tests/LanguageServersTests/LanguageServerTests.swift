@@ -34,6 +34,10 @@ import Testing
         #expect(LanguageServerSpec.forFile("main.go")?.spec.id == "go")
         #expect(LanguageServerSpec.forFile("App.tsx")?.languageID == "typescriptreact")
         #expect(LanguageServerSpec.forFile("lib.rs")?.spec.id == "rust")
+        for (file, id) in [("app.py", "python"), ("app.js", "typescript"), ("App.java", "java"),
+                           ("App.kt", "kotlin"), ("Program.cs", "csharp"), ("App.vue", "vue"), ("app.html", "angular")] {
+            #expect(LanguageServerSpec.forFile(file)?.spec.id == id)
+        }
         #expect(LanguageServerSpec.forFile("notes.md") == nil)
     }
 
@@ -45,7 +49,8 @@ import Testing
         // An .html file is Angular's alone, and only inside an Angular workspace.
         let html = LanguageServerSpec.forFile("app.component.html")
         #expect(html?.spec.id == "angular" && html?.spec.needsRoot == true)
-        #expect(LanguageServerSpec.companions(for: "App.tsx").isEmpty)
+        #expect(LanguageServerSpec.forFile("App.tsx")?.spec.id == "typescript")
+        #expect(LanguageServerSpec.companions(for: "App.tsx").map(\.id) == ["angular"])
     }
 }
 
@@ -63,7 +68,7 @@ import Testing
         let setup: String?
     }
 
-    static let probes: [String: Probe] = [
+    private static let baseProbes: [String: Probe] = [
         "go": Probe(files: ["go.mod": "module probe\n\ngo 1.22\n"], file: "main.go",
                     broken: "package main\n\nimport \"fmt\"\n\nfunc greet() string { return \"hi\" }\n\nfunc main() {\n\tfmt.Println(greet())\n\tvar count int = \"x\"\n\tfmt.\n}\n",
                     complete: (LSPPosition(line: 9, character: 5), "Println"), definition: (LSPPosition(line: 7, character: 14), 4), setup: nil),
@@ -102,13 +107,31 @@ import Testing
                        complete: (LSPPosition(line: 5, character: 5), "count"), definition: (LSPPosition(line: 2, character: 7), 0), setup: nil),
     ]
 
+    static let probes: [String: Probe] = {
+        var probes = baseProbes
+        if let c = probes["c"] {
+            for (id, file) in [("cpp", "main.cpp"), ("objective-c", "main.m"), ("objective-cpp", "main.mm")] {
+                probes[id] = Probe(files: [:], file: file, broken: c.broken, complete: c.complete, definition: c.definition, setup: nil)
+            }
+        }
+        probes["javascript"] = Probe(files: ["jsconfig.json": "{\"compilerOptions\":{\"checkJs\":true}}"], file: "app.js",
+            broken: "function greet() { return 'hi'; }\n\nconsole.log(greet());\nconst count = unknownName;\nconst text = 'a';\ntext.\n",
+            complete: (LSPPosition(line: 5, character: 5), "length"), definition: (LSPPosition(line: 2, character: 13), 0), setup: nil)
+        return probes
+    }()
+
     static func folder() throws -> String {
         let url = FileManager.default.temporaryDirectory.appending(path: "lsp-\(UUID().uuidString.prefix(8))")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return String(cString: realpath(url.path(percentEncoded: false), nil))
     }
 
-    @Test(.timeLimit(.minutes(5)), arguments: ["go", "c", "dart", "rust", "swift"] + (ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil ? ["python", "typescript"] : []) + (ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil ? ["java"] : []))
+    static let requested = ProcessInfo.processInfo.environment["STUDIO_LSP_LANGUAGES"]?.components(separatedBy: ",")
+    static let defaults = ["go", "c", "cpp", "objective-c", "objective-cpp", "dart", "rust", "swift"]
+        + (ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil ? ["python", "typescript", "javascript"] : [])
+        + (ProcessInfo.processInfo.environment["STUDIO_JAVA_LIVE"] != nil ? ["java"] : [])
+
+    @Test(.timeLimit(.minutes(5)), arguments: requested ?? defaults)
     func diagnosticsCompletionAndDefinitions(_ language: String) async throws {
         let probe = try #require(Self.probes[language])
         let folder = try Self.folder()
@@ -123,7 +146,9 @@ import Testing
         try probe.broken.write(toFile: path, atomically: true, encoding: .utf8)
         let (baseSpec, languageID) = try #require(LanguageServerSpec.forFile(probe.file))
         var spec = baseSpec
-        if let bin = ProcessInfo.processInfo.environment["STUDIO_WEB_LSP_BIN"], ["typescript", "python"].contains(language) {
+        let web = ["typescript", "javascript", "python"].contains(language)
+        let environment = ProcessInfo.processInfo.environment
+        if let bin = environment["STUDIO_LSP_BIN"] ?? (web ? environment["STUDIO_WEB_LSP_BIN"] : nil) {
             let quoted = bin.replacingOccurrences(of: "'", with: "'\\''")
             spec.launch = "export PATH='\(quoted)':$PATH; " + spec.launchScript
         }
@@ -131,7 +156,7 @@ import Testing
         do {
             server = try await LanguageServer.start(spec, root: folder, on: LocalHost())
         } catch where "\(error)".contains("unavailable for the active toolchain") || "\(error)".contains("No ") {
-            if ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil, ["go", "swift", "python", "typescript"].contains(language) { throw error }
+            if Self.requested != nil || (ProcessInfo.processInfo.environment["STUDIO_WEB_LIVE"] != nil && ["go", "swift", "python", "typescript", "javascript"].contains(language)) { throw error }
             // Not installed here (rustup's rust-analyzer without the component): nothing to check.
             return
         }
@@ -163,6 +188,14 @@ import Testing
         #expect(labels.contains { $0.hasPrefix(probe.complete.1) }, "\(language): \(labels.prefix(20))")
         let targets = try await server.definition(path, at: probe.definition.0)
         #expect(targets.first?.range.start.line == probe.definition.1, "\(language): \(targets)")
+        // SourceKit-LSP needs a project index for references. The Swift probe is a standalone file.
+        if language != "swift", await server.findsReferences {
+            let uses = try await server.references(path, at: probe.definition.0)
+            #expect(uses.contains { $0.range.start.line == probe.definition.0.line && $0.path == path }, "\(language): missing call site")
+        }
+        if let hits = try await server.highlights(path, at: probe.definition.0) {
+            #expect(hits.contains { $0.start.line == probe.definition.0.line }, "\(language): missing highlight")
+        }
         await server.stop()
     }
 
@@ -198,7 +231,7 @@ import Testing
     }
 
     @Test(.enabled(if: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"] != nil), .timeLimit(.minutes(20)),
-          arguments: ProcessInfo.processInfo.environment["STUDIO_LSP_WEB_ONLY"] == "1" ? ["typescript"] : ["go", "python", "typescript", "rust", "c", "csharp", "java", "kotlin"])
+          arguments: ProcessInfo.processInfo.environment["STUDIO_LSP_WEB_ONLY"] == "1" ? ["typescript", "javascript"] : ["go", "python", "typescript", "javascript", "rust", "c", "csharp", "java", "kotlin"])
     func serversInTheSandbox(_ language: String) async throws {
         let host = SandboxHost(name: ProcessInfo.processInfo.environment["STUDIO_LSP_SANDBOX"]!)
         let probe = try #require(LiveLanguageServerTests.probes[language])

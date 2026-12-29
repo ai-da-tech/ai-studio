@@ -458,16 +458,28 @@ public final class DebugRun: Identifiable {
         flutter("hotRestart", String(localized: "Hot restart…"))
     }
 
+    public enum FlutterUpdate: Equatable {
+        case pending, succeeded, failed(String)
+    }
+    public private(set) var flutterUpdate: FlutterUpdate?
+    @ObservationIgnored private var updateID = UUID()
+
     private func flutter(_ command: String, _ note: String) {
         guard let session, isFlutterApp else { return }
         append(note + "\n")
         let refreshCopy = refreshCopy
+        let request = UUID()
+        updateID = request
+        flutterUpdate = .pending
         Task {
-            // On a copy here: the change saved in the project comes first.
-            if let refreshCopy {
-                do { try await refreshCopy() } catch { append(error.localizedDescription + "\n"); return }
+            do {
+                try await refreshCopy?()
+                try await session.custom(command)
+                if updateID == request { flutterUpdate = .succeeded }
+            } catch {
+                if updateID == request { flutterUpdate = .failed(error.localizedDescription) }
+                append(error.localizedDescription + "\n")
             }
-            do { try await session.custom(command) } catch { append(error.localizedDescription + "\n") }
         }
     }
 

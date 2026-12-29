@@ -22,6 +22,10 @@ extension ProjectView {
         let roots = fileRoots.map { $0.path(percentEncoded: false) }
         let close = { navigationSheet = nil }
         switch sheet.kind {
+        case .hierarchy(let url, let text, let point, let relation):
+            EditorHierarchy(languages: languages, url: url, text: text, point: point, relation: relation, close: close)
+        case .flutterColor(let literal, let original, let marks):
+            FlutterColorEditor(literal: literal, original: original, marks: marks, close: close)
         case .layouts: PanelProfiles(project: self, close: close)
         case .refactor(let action, let url, let range):
             if let buffer = files.buffer(url) {
@@ -40,6 +44,9 @@ extension ProjectView {
         case .usages(let symbol, let url, let text, let at):
             CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Usages") : String(localized: "Usages of \(symbol)"), roots: roots,
                             load: { try await languages.usages(url, text: text, at: at) }, open: languages.go, close: close)
+        case .declarations(let url, let text, let at):
+            CodeUsagesSheet(title: String(localized: "Go to Declaration"), roots: roots,
+                            load: { try await languages.declarations(url, text: text, at: at) }, opensSingle: true, open: languages.go, close: close)
         case .implementations(let symbol, let url, let text, let at):
             CodeUsagesSheet(title: symbol.isEmpty ? String(localized: "Implementations") : String(localized: "Implementations of \(symbol)"), roots: roots,
                             load: { try await languages.implementations(url, text: text, at: at) }, opensSingle: true, open: languages.go, close: close)
@@ -86,6 +93,10 @@ extension ProjectView {
         navigation.assist = { startAssistant(url, line: cursor().0) }
         navigation.nextIssue = { moveToIssue(url, at: cursor(), forward: true) }
         navigation.prevIssue = { moveToIssue(url, at: cursor(), forward: false) }
+        navigation.definition = { goToDefinition(url, buffer, cursor()) }
+        navigation.declaration = { navigationSheet = .init(kind: .declarations(url, buffer.text, cursor())) }
+        navigation.usages = { showReferences(url, buffer, cursor(), implementations: false) }
+        navigation.implementations = { showReferences(url, buffer, cursor(), implementations: true) }
         guard languages.main(for: path) != nil else { return navigation }
         let refactor: (EditorAction) -> Void = { action in
             guard let range = languages.editor(for: url, text: buffer.text)?.selectedRange else { return }
@@ -100,22 +111,30 @@ extension ProjectView {
         navigation.quickDoc = { showInfo(.quickDoc, url, buffer, cursor()) }
         navigation.parameters = { showInfo(.parameters, url, buffer, cursor()) }
         navigation.peek = { showInfo(.peek, url, buffer, cursor()) }
-        navigation.definition = {
-            Task {
-                if let first = await languages.definitions(url, text: buffer.text, at: cursor()).first { languages.go(to: first) }
-            }
-        }
-        navigation.usages = {
-            let at = cursor()
-            navigationSheet = NavigationSheet(kind: .usages(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
-        }
-        navigation.implementations = {
-            let at = cursor()
-            navigationSheet = NavigationSheet(kind: .implementations(symbol: Self.word(in: buffer.text, at: at), url: url, text: buffer.text, at: at))
-        }
         navigation.fileSymbols = { navigationSheet = NavigationSheet(kind: .fileSymbols(url, text: buffer.text)) }
         navigation.workspaceSymbols = { navigationSheet = NavigationSheet(kind: .projectSymbols(near: url)) }
         return navigation
+    }
+
+    private func goToDefinition(_ url: URL, _ buffer: FileBuffer, _ at: (Int, Int)) {
+        let languages = workspace.languages
+        Task {
+            if let first = await languages.definitions(url, text: buffer.text, at: at).first {
+                languages.go(to: first)
+            } else {
+                let message = languages.main(for: url.path(percentEncoded: false)) == nil
+                    ? String(localized: "No language server runs for this file.")
+                    : String(localized: "The language server returned no definition.")
+                navigationSheet = .init(kind: .information(EditorAction.definition.title, message))
+            }
+        }
+    }
+
+    func showReferences(_ url: URL, _ buffer: FileBuffer, _ at: (Int, Int), implementations: Bool) {
+        let symbol = Self.word(in: buffer.text, at: at)
+        navigationSheet = .init(kind: implementations
+            ? .implementations(symbol: symbol, url: url, text: buffer.text, at: at)
+            : .usages(symbol: symbol, url: url, text: buffer.text, at: at))
     }
 
     /// The identifier at a 0-based line and UTF-16 column, for the list's title.
@@ -506,6 +525,42 @@ extension ProjectView {
     func marks(for url: URL) -> DebugMarks {
         let path = url.path(percentEncoded: false)
         let marks = workspace.debugger.marks(for: path)
+        marks.showFlutterColors = url.pathExtension == "dart"
+        marks.navigationItems = { line, column in
+            guard let buffer = files.buffer(url) else { return [] }
+            let at = (line, column)
+            var items: [NSMenuItem] = [
+                ClosureMenuItem(EditorAction.definition.title) { goToDefinition(url, buffer, at) },
+                ClosureMenuItem(String(localized: "Go to Declaration")) { navigationSheet = .init(kind: .declarations(url, buffer.text, at)) },
+                ClosureMenuItem(EditorAction.implementations.title) { showReferences(url, buffer, at, implementations: true) },
+                ClosureMenuItem(EditorAction.usages.title) { showReferences(url, buffer, at, implementations: false) }
+            ]
+            let hierarchy = NSMenuItem(title: String(localized: "Hierarchy"), action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for relation in LanguageServer.Relation.allCases {
+                submenu.addItem(ClosureMenuItem(relation.title) {
+                    navigationSheet = .init(kind: .hierarchy(url, buffer.text, at, relation))
+                })
+            }
+            hierarchy.submenu = submenu
+            items.append(hierarchy)
+            if url.pathExtension == "dart" {
+                items.append(ClosureMenuItem(String(localized: "Widget actions")) {
+                    let range = EditorRange(startLine: line, startCharacter: column, endLine: line, endCharacter: column)
+                    navigationSheet = .init(kind: .refactor(.fixes, url, range))
+                })
+                let original = buffer.text
+                if let literal = FlutterColor.at(line: line, column: column, in: original) {
+                    let item = ClosureMenuItem(String(localized: "Edit Flutter color…")) {
+                        navigationSheet = .init(kind: .flutterColor(literal, original, workspace.debugger.marks(for: path)))
+                    }
+                    item.image = NSImage(systemSymbolName: "circle.fill", accessibilityDescription: nil)?
+                        .withSymbolConfiguration(.init(paletteColors: [literal.swatch]))
+                    items.append(item)
+                }
+            }
+            return items
+        }
         marks.contextItems = { line in
             guard let buffer = files.buffer(url) else { return [] }
             let problem = workspace.languages.problems[path]?.first { $0.start.line <= line && line <= $0.end.line }

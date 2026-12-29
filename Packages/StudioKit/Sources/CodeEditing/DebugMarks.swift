@@ -43,6 +43,8 @@ public final class DebugMarks {
     /// Called with a one-based line when the gutter is clicked.
     public var toggle: (Int) -> Void = { _ in }
     public var moved: (Int, Int) -> Void = { _, _ in }
+    public var showFlutterColors = false
+    public var navigationItems: ((Int, Int) -> [NSMenuItem])?
     public var contextItems: ((Int) -> [NSMenuItem])?
     public var runEditorAction: ((EditorAction) -> Void)?
     public var selection: NSRange? { controller?.cursorPositions.first?.range }
@@ -65,6 +67,20 @@ public final class DebugMarks {
     weak var controller: TextViewController?
     fileprivate var overlay: BreakpointOverlay?
     fileprivate var guides: EditorGuides?
+    public struct Lens {
+        public let title: String
+        public let open: @MainActor () -> Void
+        public init(_ title: String, open: @escaping @MainActor () -> Void) {
+            self.title = title
+            self.open = open
+        }
+    }
+    public var lenses: [Int: [Lens]] = [:] { didSet { guides?.refresh() } }
+    public var visibleLines: ClosedRange<Int>? { guides?.visibleLines }
+    public var selectionChanged: ((NSRange?) -> Void)?
+    public var highlights: [Int: [NSRange]]? { didSet { guides?.needsDisplay = true } }
+    public var widgetSpans: [FlutterGuides.Span] = [] { didSet { guides?.needsDisplay = true } }
+    public var scrolled: ((ClosedRange<Int>) -> Void)?
     public var hints: [Int: String] = [:] { didSet { guides?.refresh() } }
     public var authors: [Int: String] = [:] { didSet { guides?.refresh() } }
     public var changes: [Int: Bool] = [:] { didSet { overlay?.needsDisplay = true } }
@@ -249,6 +265,7 @@ final class DebugMarksCoordinator: @preconcurrency TextViewCoordinator {
     }
 
     func textViewDidChangeSelection(controller: TextViewController, newPositions: [CursorPosition]) {
+        marks.selectionChanged?(newPositions.first?.range)
         marks.guides?.needsDisplay = true
     }
 
