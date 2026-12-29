@@ -67,6 +67,17 @@ private final class JiraRoutes: Sendable {
         #expect(TeamBoard.signals(of: issues[1], in: team, now: now).unassigned)
     }
 
+    @Test func searchCombinesAssigneeWithIssueFields() {
+        let url = URL(string: "https://acme.atlassian.net/browse/X-1")!
+        let issue = TeamIssue(key: "X-1", summary: "Login", status: "In Progress", phase: .inProgress, assignee: bob, url: url)
+        #expect(issue.matchesTeamSearch("BOB login x-1 progress"))
+        #expect(!issue.matchesTeamSearch("Ann login"))
+        #expect(issue.matchesTeamSearch(""))
+        let unassigned = TeamIssue(key: "X-1", summary: "Login", status: "To Do", phase: .toDo, assignee: nil, url: url)
+        #expect(!unassigned.matchesTeamSearch("Bob"))
+        #expect(unassigned.matchesTeamSearch("login to do"))
+    }
+
     @Test func lanesPutUnassignedFirstThenTheTeamThenOthers() {
         let url = URL(string: "https://acme.atlassian.net/browse/X")!
         let carl = TeamMember(id: "c3", name: "Carl")

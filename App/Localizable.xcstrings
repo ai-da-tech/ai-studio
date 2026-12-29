@@ -54348,12 +54348,14 @@
         }
       }
     },
-    "Key, summary, status": {
+    "%@ · %lld in progress · %lld to do": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "%@ · в работе %lld · к выполнению %lld"}}}},
+    "Select issues to assign or reassign": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Выберите задачи для назначения или смены исполнителя"}}}},
+    "Issue or assignee": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ключ, название, статус"
+            "value": "Задача или исполнитель"
           }
         }
       }

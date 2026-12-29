@@ -7,6 +7,7 @@ import TaskSources
 @MainActor @Observable final class TeamPageModel {
     var issues: [TeamIssue] = []
     var people: [TeamMember] = []
+    private(set) var supportsAssignment = false
     var isLoading = false
     var error: String?
     /// What is being changed in the tracker now.
@@ -19,6 +20,7 @@ import TaskSources
     private(set) var loadedTeam: PeopleTeam?
 
     func load(_ team: PeopleTeam, through jira: any TeamTracker) async {
+        supportsAssignment = jira.canAssign
         isLoading = true
         defer { isLoading = false }
         #if DEBUG
@@ -291,6 +293,18 @@ struct TeamPage: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 board(team)
+                if canAssign(team) {
+                    let keys = model.issues.filter { selection.contains($0.key) && shown($0, in: team) }.map(\.key).sorted()
+                    HStack {
+                        Text("Select issues to assign or reassign").foregroundStyle(.secondary)
+                        Spacer()
+                        assignmentMenu(keys).fixedSize()
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .studioGlassBar()
+                }
             }
         }
     }
@@ -323,7 +337,7 @@ struct TeamPage: View {
                 .help("Only what is stuck, overdue or nobody's")
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
-                TextField("Key, summary, status", text: $search).textFieldStyle(.plain)
+                TextField("Issue or assignee", text: $search).textFieldStyle(.plain)
             }
             .padding(.horizontal, 7)
             .frame(width: 180, height: 24)
@@ -401,8 +415,7 @@ struct TeamPage: View {
     private func shown(_ issue: TeamIssue, in team: PeopleTeam) -> Bool {
         if needsLookOnly, TeamBoard.signals(of: issue, in: team).isEmpty { return false }
         if sprintOnly, !model.sprints.isEmpty, !model.sprints.contains(where: { $0.issues.contains { $0.key == issue.key } }) { return false }
-        let words = search.lowercased().split(separator: " ")
-        return words.allSatisfy { word in [issue.key, issue.summary, issue.status].contains { $0.lowercased().contains(word) } }
+        return issue.matchesTeamSearch(search)
     }
 
     private func board(_ team: PeopleTeam) -> some View {
@@ -499,19 +512,28 @@ struct TeamPage: View {
 
     // MARK: Actions
 
+    private func assignmentMenu(_ keys: [String]) -> some View {
+        Menu(keys.count > 1 ? String(localized: "Assign \(keys.count) to") : String(localized: "Assign to")) {
+            ForEach(model.people) { person in
+                let issues = model.issues.filter { $0.assignee?.id == person.id }
+                let active = issues.filter { $0.phase == .inProgress }.count
+                Button { ask(String(localized: "Assign \(keys.count) issues to \(person.name)?"), keys) { try await $0.assign($1, to: person) } } label: {
+                    Text("\(person.name) · \(active) in progress · \(issues.count - active) to do")
+                }
+            }
+            Divider()
+            Button("Nobody") { ask(String(localized: "Take \(keys.count) issues off whoever has them?"), keys) { try await $0.assign($1, to: nil) } }
+        }
+        .disabled(keys.isEmpty || model.busy != nil || model.isLoading || model.loadedTeam != team)
+    }
+
     @ViewBuilder private func actions(_ keys: [String], team: PeopleTeam) -> some View {
         if !keys.isEmpty {
             let many = keys.count > 1
             Button(many ? String(localized: "Take \(keys.count) into Work") : String(localized: "Take into Work")) { take(keys, team: team) }
             Divider()
             if canAssign(team) {
-            Menu(many ? String(localized: "Assign \(keys.count) to") : String(localized: "Assign to")) {
-                ForEach(model.people) { person in
-                    Button(person.name) { ask(String(localized: "Assign \(keys.count) issues to \(person.name)?"), keys) { try await $0.assign($1, to: person) } }
-                }
-                Divider()
-                Button("Nobody") { ask(String(localized: "Take \(keys.count) issues off whoever has them?"), keys) { try await $0.assign($1, to: nil) } }
-            }
+                assignmentMenu(keys)
             }
             Menu(many ? String(localized: "Move \(keys.count) to") : String(localized: "Move to")) {
                 let shared = TeamBoard.sharedOutcomes(keys.map { model.outcomes[$0] ?? [] })
@@ -552,7 +574,7 @@ struct TeamPage: View {
 
     /// Whether the team's tracker gives issues to people from here.
     private func canAssign(_ team: PeopleTeam) -> Bool {
-        (try? jira(for: team))?.canAssign ?? false
+        model.loadedTeam == team && model.supportsAssignment
     }
 
     private func ask(_ question: String, _ keys: [String], run: @escaping (any TeamTracker, String) async throws -> Void) {

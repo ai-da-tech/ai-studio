@@ -20,6 +20,13 @@ public struct TeamIssue: Identifiable, Hashable, Sendable {
     public let url: URL
     public var id: String { key }
 
+    public func matchesTeamSearch(_ search: String) -> Bool {
+        let fields = [key, summary, status, assignee?.name ?? ""]
+        return search.split(separator: " ").allSatisfy { word in
+            fields.contains { $0.localizedCaseInsensitiveContains(String(word)) }
+        }
+    }
+
     public init(key: String, summary: String, status: String, phase: TrackerPhase?, assignee: TeamMember?, priority: String? = nil,
                 type: String? = nil, project: String = "", updated: Date? = nil, phaseSince: Date? = nil, due: Date? = nil, url: URL) {
         self.key = key
