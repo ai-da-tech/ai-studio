@@ -9,13 +9,14 @@ public final class SimulatorStream: @unchecked Sendable {
         public let name: String
         public let runtime: String
         public let isBooted: Bool
+        public let deviceType: String
         public var id: String { udid }
     }
 
     /// The available simulators, running ones first.
     public static func devices() async -> [Device] {
         guard let devices = try? await Simctl.devices() else { return [] }
-        let all = devices.map { Device(udid: $0.udid, name: $0.name, runtime: $0.runtime, isBooted: $0.isBooted) }
+        let all = devices.map { Device(udid: $0.udid, name: $0.name, runtime: $0.runtime, isBooted: $0.isBooted, deviceType: $0.deviceType) }
         return all.filter(\.isBooted) + all.filter { !$0.isBooted }
     }
 

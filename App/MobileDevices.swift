@@ -26,6 +26,41 @@ struct DeviceButton: View {
     }
 }
 
+struct DeviceToolbar<Actions: View>: View {
+    @Binding var selection: String
+    let ids: [String]
+    let titles: [String: String]
+    let running: Set<String>
+    let allowsDeselection: Bool
+    let details: String
+    let busy: Bool
+    let refresh: () -> Void
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Picker("Devices", selection: $selection) {
+                if allowsDeselection || selection.isEmpty { Text("Select a device").tag("") }
+                ForEach(ids, id: \.self) { id in
+                    let label = MobileDeviceLabel.unique(titles[id] ?? id, id: id, titles: titles)
+                    Text(verbatim: running.contains(id) ? "● " + label : label).tag(id)
+                }
+            }
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
+            .help(Text(verbatim: details))
+            if busy { ProgressView().controlSize(.small) }
+            actions()
+            DeviceButton("Refresh", "arrow.clockwise", action: refresh)
+        }
+        .controlSize(.small)
+        .buttonStyle(.glass)
+        .disabled(busy)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
+    }
+}
+
 struct MobileDevices: View {
     let debugger: ProjectDebugger
     let targets: FlutterTargets
@@ -105,13 +140,17 @@ private struct AndroidPanel: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack {
-                Picker("Devices", selection: $serial) {
-                    Text("Select a device").tag("")
-                    ForEach(devices) { Text(verbatim: "\($0.name) · \($0.id)").tag($0.id) }
-                }.labelsHidden()
-                if busy { ProgressView().controlSize(.small) }
-                DeviceButton("Refresh", "arrow.clockwise") { Task { await load() } }
+            DeviceToolbar(selection: $serial, ids: devices.map(\.id),
+                          titles: Dictionary(uniqueKeysWithValues: devices.map { ($0.id, MobileDeviceLabel.android($0.name)) }),
+                          running: Set(devices.map(\.id)), allowsDeselection: true,
+                          details: device.map { "\($0.name) · \($0.id)" } ?? "", busy: busy,
+                          refresh: { Task { await load() } }) {
+                if let device, device.virtual {
+                    DeviceButton("Shut Down", "power") { confirmStop = true }.foregroundStyle(.red)
+                        .confirmationDialog("Shut Down", isPresented: $confirmStop) {
+                            Button("Shut Down", role: .destructive) { send(.stop, to: device) }
+                        }
+                }
                 Menu("Start", systemImage: "play.fill") {
                     Picker("Back camera", selection: $camera) {
                         Text("AVD default").tag(AndroidDisplay.Camera.configured)
@@ -121,10 +160,10 @@ private struct AndroidPanel: View {
                     }
                     Divider()
                     ForEach(available, id: \.self) { name in
-                        Button(name) { Task { await load(start: name) } }
+                        Button(MobileDeviceLabel.android(name)) { Task { await load(start: name) } }.help(Text(verbatim: name))
                     }
-                }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().help("Start").disabled(available.isEmpty)
-            }.disabled(busy).padding(.horizontal)
+                }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().foregroundStyle(.green).help("Start").disabled(available.isEmpty)
+            }
             if camera != .configured {
                 Text("Camera override applies to the next emulator launch.").font(.caption)
             }
@@ -139,7 +178,7 @@ private struct AndroidPanel: View {
                     DeviceButton("Return", "return") { send(.enter, to: device) }
                     DeviceButton("Home", "house") { send(.home, to: device) }
                     DeviceButton("Use for Flutter", "target") { select(device.id) }.foregroundStyle(Color.accentColor)
-                }.padding(.horizontal)
+                }.controlSize(.small).padding(.horizontal, 10)
                 if device.virtual {
                     HStack {
                         Menu("Rotation", systemImage: "rotate.right") {
@@ -151,10 +190,6 @@ private struct AndroidPanel: View {
                         DeviceButton("Set GPS", "location.fill") {
                             if let lat = Double(latitude), let lon = Double(longitude) { send(.gps(lat, lon), to: device) }
                         }.disabled(Double(latitude) == nil || Double(longitude) == nil)
-                        DeviceButton("Shut Down", "power") { confirmStop = true }.foregroundStyle(.red)
-                            .confirmationDialog("Shut Down", isPresented: $confirmStop) {
-                                Button("Shut Down", role: .destructive) { send(.stop, to: device) }
-                            }
                     }.padding(.horizontal)
                 }
             } else {

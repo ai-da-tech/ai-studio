@@ -69,35 +69,20 @@ struct SimulatorWindow: View {
     private var selected: SimulatorStream.Device? { devices.first { $0.udid == udid } }
 
     private var toolbar: some View {
-        HStack(spacing: 4) {
-            Picker("Simulator", selection: $udid) {
-                if devices.isEmpty { Text("No simulators").tag("") }
-                ForEach(devices) { device in
-                    Text(verbatim: "\(device.isBooted ? "● " : "")\(device.name) (\(device.runtime))").tag(device.udid)
-                }
+        DeviceToolbar(selection: $udid, ids: devices.map(\.id),
+                      titles: Dictionary(uniqueKeysWithValues: devices.map {
+                          ($0.id, MobileDeviceLabel.simulator(name: $0.name, type: $0.deviceType, runtime: $0.runtime))
+                      }),
+                      running: Set(devices.filter(\.isBooted).map(\.id)), allowsDeselection: false,
+                      details: selected.map { "\($0.name) · \($0.udid)" } ?? "", busy: busy,
+                      refresh: { Task { await loadDevices() } }) {
+            if selected?.isBooted == true {
+                DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
+            } else {
+                DeviceButton("Start", "play.fill") { Task { await power(on: true) } }
+                    .foregroundStyle(.green).disabled(selected == nil)
             }
-            .labelsHidden()
-            .frame(maxWidth: 260)
-            if busy { ProgressView().controlSize(.small) }
-            Spacer()
-            if let selected {
-                if selected.isBooted {
-                    DeviceButton("Home", "house") { press("home") }
-                    DeviceButton("Lock", "lock") { press("lock") }
-                    DeviceButton("Scroll Down", "arrow.up") { swipe(up: true) }
-                    DeviceButton("Scroll Up", "arrow.down") { swipe(up: false) }
-                    DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
-                } else {
-                    DeviceButton("Start", "play.fill") { Task { await power(on: true) } }.foregroundStyle(.green)
-                }
-            }
-            DeviceButton("Refresh", "arrow.clockwise") { Task { await loadDevices() } }
         }
-        .controlSize(.small)
-        .buttonStyle(.glass)
-        .disabled(busy)
-        .padding(.horizontal, 12)
-        .frame(height: 40)
     }
 
     @ViewBuilder private var screenView: some View {
@@ -144,7 +129,13 @@ struct SimulatorWindow: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { send(text) }
             DeviceButton("Return", "return") { press("return") }
-            DeviceButton("Delete Backward", "delete.left") { press("backspace") }
+            DeviceButton("Home", "house") { press("home") }
+            Menu("Simulator", systemImage: "ellipsis") {
+                Button("Delete Backward") { press("backspace") }
+                Button("Lock") { press("lock") }
+                Button("Scroll Down") { swipe(up: true) }
+                Button("Scroll Up") { swipe(up: false) }
+            }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().help("Simulator")
             if let useForFlutter {
                 DeviceButton("Use for Flutter", "target") { useForFlutter(udid) }.foregroundStyle(Color.accentColor)
             }
