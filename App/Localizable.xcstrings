@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "No devices available.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Нет доступных устройств."}}}},
+    "Press ▶ to start the device.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Нажмите ▶, чтобы запустить устройство."}}}},
+    "Close Mobile Devices": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Закрыть панель мобильных устройств"}}}},
     "Characteristic UUID": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "UUID характеристики"}}}},
     "Service UUID": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "UUID сервиса"}}}},
     "Peripheral UUID": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "UUID устройства"}}}},

@@ -26,21 +26,22 @@ struct DeviceButton: View {
     }
 }
 
-struct DeviceToolbar<Actions: View>: View {
+struct DeviceToolbar<Actions: View, Settings: View>: View {
     @Binding var selection: String
     let ids: [String]
     let titles: [String: String]
     let running: Set<String>
-    let allowsDeselection: Bool
     let details: String
     let busy: Bool
     let refresh: () -> Void
     @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let settings: () -> Settings
+    @State private var expanded = false
 
     var body: some View {
         HStack(spacing: 4) {
             Picker("Devices", selection: $selection) {
-                if allowsDeselection || selection.isEmpty { Text("Select a device").tag("") }
+                if !ids.contains(selection) { Text("Select a device").tag(selection) }
                 ForEach(ids, id: \.self) { id in
                     let label = MobileDeviceLabel.unique(titles[id] ?? id, id: id, titles: titles)
                     Text(verbatim: running.contains(id) ? "● " + label : label).tag(id)
@@ -49,9 +50,13 @@ struct DeviceToolbar<Actions: View>: View {
             .labelsHidden()
             .frame(maxWidth: .infinity)
             .help(Text(verbatim: details))
-            if busy { ProgressView().controlSize(.small) }
             actions()
             DeviceButton("Refresh", "arrow.clockwise", action: refresh)
+            DeviceButton("Settings", "gearshape") { expanded.toggle() }
+                .popover(isPresented: $expanded) {
+                    VStack(alignment: .leading, spacing: 10) { settings() }
+                        .frame(width: 290).padding()
+                }
         }
         .controlSize(.small)
         .buttonStyle(.glass)
@@ -61,19 +66,74 @@ struct DeviceToolbar<Actions: View>: View {
     }
 }
 
+struct DeviceScreen<Content: View>: View {
+    let selected: Bool
+    let running: Bool
+    let busy: Bool
+    let problem: String?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.85)
+            if busy {
+                ProgressView().controlSize(.small)
+            } else if running {
+                content()
+            } else if problem == nil {
+                VStack(spacing: 8) {
+                    Image(systemName: "iphone").font(.system(size: 40))
+                    Text(selected ? "Press ▶ to start the device." : "No devices available.")
+                }.foregroundStyle(.secondary)
+            }
+            if let problem {
+                Text(verbatim: problem).font(.caption).textSelection(.enabled).padding(8)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8)).padding(10)
+                    .frame(maxHeight: .infinity, alignment: running ? .bottom : .center)
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct DeviceInput: View {
+    @Binding var text: String
+    let submit: () -> Void
+    let enter: () -> Void
+    let home: () -> Void
+    let flutter: (() -> Void)?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("Type into the focused field", text: $text)
+                .textFieldStyle(.roundedBorder).onSubmit(submit)
+            DeviceButton("Return", "return", action: enter)
+            DeviceButton("Home", "house", action: home)
+            if let flutter {
+                DeviceButton("Use for Flutter", "target", action: flutter).foregroundStyle(Color.accentColor)
+            }
+        }.controlSize(.small).padding(10)
+    }
+}
+
 struct MobileDevices: View {
     let debugger: ProjectDebugger
     let targets: FlutterTargets
     let local: Bool
+    let close: () -> Void
     @State private var android = false
     @State private var logs = false
 
     var body: some View {
         VStack(spacing: 8) {
-            Picker("Mobile Devices", selection: $android) {
-                Text(verbatim: "iOS").tag(false)
-                Text(verbatim: "Android").tag(true)
-            }.pickerStyle(.segmented).padding(.horizontal)
+            HStack {
+                Picker("Mobile Devices", selection: $android) {
+                    Text(verbatim: "iOS").tag(false)
+                    Text(verbatim: "Android").tag(true)
+                }.pickerStyle(.segmented)
+                DeviceButton("Close Mobile Devices", "xmark", action: close)
+            }.padding(.horizontal)
             if android {
                 AndroidPanel(select: select)
             } else {
@@ -125,9 +185,8 @@ struct MobileDevices: View {
 
 private struct AndroidPanel: View {
     let select: (String) -> Void
-    @State private var devices: [AndroidDisplay] = []
-    @State private var available: [String] = []
-    @State private var serial = ""
+    @State private var choices: [AndroidChoice] = []
+    @AppStorage("mobile.android.device") private var selection = ""
     @State private var camera = AndroidDisplay.Camera.configured
     @State private var busy = false
     @State private var problem: String?
@@ -136,83 +195,101 @@ private struct AndroidPanel: View {
     @State private var longitude = ""
     @State private var confirmStop = false
     @State private var refresh = UUID()
-    private var device: AndroidDisplay? { devices.first { $0.id == serial } }
+    private var choice: AndroidChoice? { choices.first { $0.id == selection } }
+    private var device: AndroidDisplay? { choice?.online }
 
     var body: some View {
-        VStack(spacing: 8) {
-            DeviceToolbar(selection: $serial, ids: devices.map(\.id),
-                          titles: Dictionary(uniqueKeysWithValues: devices.map { ($0.id, MobileDeviceLabel.android($0.name)) }),
-                          running: Set(devices.map(\.id)), allowsDeselection: true,
-                          details: device.map { "\($0.name) · \($0.id)" } ?? "", busy: busy,
+        VStack(spacing: 0) {
+            DeviceToolbar(selection: $selection, ids: choices.map(\.id),
+                          titles: Dictionary(uniqueKeysWithValues: choices.map { ($0.id, MobileDeviceLabel.android($0.name)) }),
+                          running: Set(choices.filter { $0.online != nil }.map(\.id)),
+                          details: device.map { "\($0.name) · \($0.id)" } ?? choice?.name ?? "", busy: busy,
                           refresh: { Task { await load() } }) {
-                if let device, device.virtual {
-                    DeviceButton("Shut Down", "power") { confirmStop = true }.foregroundStyle(.red)
-                        .confirmationDialog("Shut Down", isPresented: $confirmStop) {
-                            Button("Shut Down", role: .destructive) { send(.stop, to: device) }
-                        }
+                if let device {
+                    if device.virtual {
+                        DeviceButton("Shut Down", "power") { confirmStop = true }.foregroundStyle(.red)
+                            .confirmationDialog("Shut Down", isPresented: $confirmStop) {
+                                Button("Shut Down", role: .destructive) { Task { await load(stop: device) } }
+                            }
+                    }
+                } else {
+                    DeviceButton("Start", "play.fill") {
+                        if let choice { Task { await load(start: choice.name) } }
+                    }.foregroundStyle(.green).disabled(choice == nil)
                 }
-                Menu("Start", systemImage: "play.fill") {
-                    Picker("Back camera", selection: $camera) {
-                        Text("AVD default").tag(AndroidDisplay.Camera.configured)
-                        Text("Mac camera (webcam0)").tag(AndroidDisplay.Camera.webcam0)
-                        Text("Emulated camera").tag(AndroidDisplay.Camera.emulated)
-                        Text("Off").tag(AndroidDisplay.Camera.none)
-                    }
-                    Divider()
-                    ForEach(available, id: \.self) { name in
-                        Button(MobileDeviceLabel.android(name)) { Task { await load(start: name) } }.help(Text(verbatim: name))
-                    }
-                }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().foregroundStyle(.green).help("Start").disabled(available.isEmpty)
-            }
-            if camera != .configured {
-                Text("Camera override applies to the next emulator launch.").font(.caption)
-            }
-            if let problem { Text(verbatim: problem).foregroundStyle(.red).textSelection(.enabled).lineLimit(3) }
-            if let device {
-                AndroidScreen(device: device, send: { send($0, to: device) }).id(refresh).id(device.id)
-                HStack {
-                    TextField("Type into the focused field", text: $text).onSubmit {
-                        send(.type(text), to: device)
-                        text = ""
-                    }
-                    DeviceButton("Return", "return") { send(.enter, to: device) }
-                    DeviceButton("Home", "house") { send(.home, to: device) }
-                    DeviceButton("Use for Flutter", "target") { select(device.id) }.foregroundStyle(Color.accentColor)
-                }.controlSize(.small).padding(.horizontal, 10)
-                if device.virtual {
-                    HStack {
-                        Menu("Rotation", systemImage: "rotate.right") {
-                            Button("Automatic") { send(.rotate(nil), to: device) }
-                            ForEach(0..<4) { n in Button { send(.rotate(n), to: device) } label: { Text(verbatim: "\(n * 90)°") } }
-                        }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().help("Rotation")
-                        TextField("Latitude", text: $latitude)
-                        TextField("Longitude", text: $longitude)
-                        DeviceButton("Set GPS", "location.fill") {
-                            if let lat = Double(latitude), let lon = Double(longitude) { send(.gps(lat, lon), to: device) }
-                        }.disabled(Double(latitude) == nil || Double(longitude) == nil)
-                    }.padding(.horizontal)
+            } settings: { settings }
+            Divider()
+            DeviceScreen(selected: choice != nil, running: device != nil, busy: busy, problem: problem) {
+                if let device {
+                    AndroidScreen(device: device, send: { send($0, to: device) }).id(refresh).id(device.id)
                 }
-            } else {
-                ContentUnavailableView("Select a device", systemImage: "candybarphone",
-                    description: Text("Start an emulator or connect an Android phone with USB debugging."))
             }
-            Text("For real Bluetooth accessories, select a physical phone.").font(.caption).foregroundStyle(.secondary)
-        }.task { await load() }
+            Divider()
+            DeviceInput(text: $text, submit: {
+                if let device {
+                    send(.type(text), to: device)
+                    text = ""
+                }
+            }, enter: {
+                if let device { send(.enter, to: device) }
+            }, home: {
+                if let device { send(.home, to: device) }
+            }, flutter: {
+                if let device { select(device.id) }
+            }).disabled(device == nil || busy)
+        }
+        .task { await load() }
+        .onChange(of: selection) { problem = nil }
     }
 
-    private func load(start: String? = nil) async {
+    @ViewBuilder private var settings: some View {
+        Picker("Back camera", selection: $camera) {
+            Text("AVD default").tag(AndroidDisplay.Camera.configured)
+            Text("Mac camera (webcam0)").tag(AndroidDisplay.Camera.webcam0)
+            Text("Emulated camera").tag(AndroidDisplay.Camera.emulated)
+            Text("Off").tag(AndroidDisplay.Camera.none)
+        }
+        Text("Camera override applies to the next emulator launch.").font(.caption)
+        if let device, device.virtual {
+            HStack {
+                Menu("Rotation", systemImage: "rotate.right") {
+                    Button("Automatic") { send(.rotate(nil), to: device) }
+                    ForEach(0..<4) { n in Button { send(.rotate(n), to: device) } label: { Text(verbatim: "\(n * 90)°") } }
+                }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().help("Rotation")
+                TextField("Latitude", text: $latitude)
+                TextField("Longitude", text: $longitude)
+                DeviceButton("Set GPS", "location.fill") {
+                    if let lat = Double(latitude), let lon = Double(longitude) { send(.gps(lat, lon), to: device) }
+                }.disabled(Double(latitude) == nil || Double(longitude) == nil)
+            }
+        }
+        Text("For real Bluetooth accessories, select a physical phone.").font(.caption).foregroundStyle(.secondary)
+    }
+
+    private func load(start: String? = nil, stop: AndroidDisplay? = nil) async {
+        guard !busy else { return }
         busy = true
+        problem = nil
         defer { busy = false }
         do {
             if let start {
                 let choice = camera
                 camera = .configured
-                serial = try await AndroidDisplay.start(start, camera: choice).id
+                _ = try await AndroidDisplay.start(start, camera: choice)
             }
-            (devices, available) = try await AndroidDisplay.list()
-            if device == nil { serial = "" }
+            if let stop { try await stop.send(.stop) }
+            var (online, available) = try await AndroidDisplay.list()
+            // adb may still list the emulator briefly after acknowledging emu kill.
+            if let stop {
+                for _ in 0..<10 {
+                    guard online.contains(where: { $0.id == stop.id }) else { break }
+                    try await Task.sleep(for: .milliseconds(300))
+                    (online, available) = try await AndroidDisplay.list()
+                }
+            }
+            choices = AndroidChoice.choices(online, available: available)
+            selection = AndroidChoice.selection(selection, in: choices)
             refresh = UUID()
-            problem = nil
         } catch { problem = error.localizedDescription }
     }
 
@@ -220,10 +297,8 @@ private struct AndroidPanel: View {
         Task {
             do {
                 try await target.send(action)
-                guard serial == target.id else { return }
-                problem = nil
-                if case .stop = action { serial = ""; await load() }
-            } catch { if serial == target.id { problem = error.localizedDescription } }
+                if device?.id == target.id { problem = nil }
+            } catch { if device?.id == target.id { problem = error.localizedDescription } }
         }
     }
 }
@@ -236,7 +311,6 @@ private struct AndroidScreen: View {
 
     var body: some View {
         ZStack {
-            Color.black
             if let failure {
                 Text(verbatim: failure).foregroundStyle(.white).padding()
             } else if let image {
@@ -255,7 +329,7 @@ private struct AndroidScreen: View {
                             })
                         }
                     }
-            } else { ProgressView() }
+            } else { Text("Waiting for its screen…").foregroundStyle(.secondary) }
         }.task {
             do {
                 while !Task.isCancelled {

@@ -1,6 +1,5 @@
 import AppKit
 import BuiltinTools
-import StudioArt
 import SwiftUI
 
 /// Window → Simulator: a simulator's screen as it changes, to watch what an agent does there and take over — a click
@@ -18,6 +17,7 @@ struct SimulatorWindow: View {
     @State private var devices: [SimulatorStream.Device] = []
     @State private var frame: NSImage?
     @State private var stream: SimulatorStream?
+    @State private var streamID = UUID()
     @State private var screen: CGSize?
     @State private var problem: String?
     @State private var busy = false
@@ -53,16 +53,16 @@ struct SimulatorWindow: View {
             } else {
                 VStack(spacing: 0) {
                     toolbar
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    Divider()
                     screenView
-                    Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                    Divider()
                     typingBar
                 }
             }
         }
         .frame(minWidth: 380, idealWidth: 460, minHeight: useForFlutter == nil ? 640 : 240, idealHeight: useForFlutter == nil ? 900 : 480)
         .task { await loadDevices() }
-        .onChange(of: udid) { restart() }
+        .onChange(of: udid) { problem = nil; restart() }
         .onDisappear { stopStream() }
     }
 
@@ -73,7 +73,7 @@ struct SimulatorWindow: View {
                       titles: Dictionary(uniqueKeysWithValues: devices.map {
                           ($0.id, MobileDeviceLabel.simulator(name: $0.name, type: $0.deviceType, runtime: $0.runtime))
                       }),
-                      running: Set(devices.filter(\.isBooted).map(\.id)), allowsDeselection: false,
+                      running: Set(devices.filter(\.isBooted).map(\.id)),
                       details: selected.map { "\($0.name) · \($0.udid)" } ?? "", busy: busy,
                       refresh: { Task { await loadDevices() } }) {
             if selected?.isBooted == true {
@@ -82,12 +82,18 @@ struct SimulatorWindow: View {
                 DeviceButton("Start", "play.fill") { Task { await power(on: true) } }
                     .foregroundStyle(.green).disabled(selected == nil)
             }
+        } settings: {
+            Group {
+                Button("Delete Backward") { press("backspace") }
+                Button("Lock") { press("lock") }
+                Button("Scroll Down") { swipe(up: true) }
+                Button("Scroll Up") { swipe(up: false) }
+            }.disabled(selected?.isBooted != true)
         }
     }
 
-    @ViewBuilder private var screenView: some View {
-        ZStack {
-            Color.black.opacity(0.85)
+    private var screenView: some View {
+        DeviceScreen(selected: selected != nil, running: selected?.isBooted == true, busy: busy, problem: problem) {
             if let frame, selected?.isBooted == true {
                 GeometryReader { geometry in
                     let fitted = fit(frame.size, in: geometry.size)
@@ -101,48 +107,19 @@ struct SimulatorWindow: View {
                         })
                 }
             } else {
-                VStack(spacing: 8) {
-                    Image(systemName: "iphone").font(.system(size: 40)).foregroundStyle(.secondary)
-                    Text(selected == nil ? "Pick a simulator." : selected?.isBooted == true ? "Waiting for its screen…" : "It isn’t running.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if let problem {
-                VStack {
-                    Spacer()
-                    Text(verbatim: problem)
-                        .font(.caption)
-                        .padding(8)
-                        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8))
-                        .textSelection(.enabled)
-                        .padding(10)
-                }
+                Text("Waiting for its screen…").foregroundStyle(.secondary)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var typingBar: some View {
-        HStack(spacing: 8) {
-            if selected?.isBooted == true { SimulatorSharing(device: udid).id(udid) }
-            TextField("Type into the focused field", text: $text)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit { send(text) }
-            DeviceButton("Return", "return") { press("return") }
-            DeviceButton("Home", "house") { press("home") }
-            Menu("Simulator", systemImage: "ellipsis") {
-                Button("Delete Backward") { press("backspace") }
-                Button("Lock") { press("lock") }
-                Button("Scroll Down") { swipe(up: true) }
-                Button("Scroll Up") { swipe(up: false) }
-            }.labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.glass).fixedSize().help("Simulator")
-            if let useForFlutter {
-                DeviceButton("Use for Flutter", "target") { useForFlutter(udid) }.foregroundStyle(Color.accentColor)
-            }
+        HStack(spacing: 0) {
+            if selected?.isBooted == true { SimulatorSharing(device: udid).id(udid).padding(.leading, 10) }
+            DeviceInput(text: $text, submit: { send(text) }, enter: { press("return") },
+                        home: { press("home") }, flutter: useForFlutter.map { select in { select(udid) } })
         }
         .controlSize(.small)
-        .disabled(selected?.isBooted != true)
-        .padding(10)
+        .disabled(selected?.isBooted != true || busy)
     }
 
     // MARK: Doing
@@ -187,12 +164,14 @@ struct SimulatorWindow: View {
     private func power(on: Bool) async {
         guard let selected else { return }
         busy = true
+        if !on { stopStream() }
         problem = on ? await SimulatorHands.boot(selected.udid) : await SimulatorHands.shutDown(selected.udid)
-        busy = false
         await loadDevices()
     }
 
     private func loadDevices() async {
+        busy = true
+        defer { busy = false }
         let all = await SimulatorStream.devices()
         devices = useForFlutter == nil ? all : all.filter { $0.runtime.hasPrefix("iOS") }
         if selected == nil {
@@ -209,19 +188,20 @@ struct SimulatorWindow: View {
         screen = nil
         guard let axe, let selected, selected.isBooted else { return }
         let udid = selected.udid
+        let session = streamID
         Task {
             let size = await SimulatorHands(axe: axe, udid: udid).screenSize()
-            if self.udid == udid { screen = size }
+            if streamID == session { screen = size }
         }
         do {
             stream = try SimulatorStream(axe: axe, udid: udid) { data in
                 Task { @MainActor in
-                    guard self.udid == udid, let image = NSImage(data: data) else { return }
+                    guard streamID == session, self.udid == udid, let image = NSImage(data: data) else { return }
                     frame = image
                 }
             } onEnd: { message in
                 Task { @MainActor in
-                    guard self.udid == udid else { return }
+                    guard streamID == session, self.udid == udid else { return }
                     if !message.isEmpty { problem = message }
                 }
             }
@@ -232,6 +212,8 @@ struct SimulatorWindow: View {
     }
 
     private func stopStream() {
+        // Ignore late frames and AXe diagnostics from an intentionally stopped stream.
+        streamID = UUID()
         stream?.stop()
         stream = nil
     }

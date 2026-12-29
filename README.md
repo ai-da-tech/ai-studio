@@ -66,7 +66,7 @@ Click the phone icon beside Run and Debug to open **Mobile Devices** alongside t
 
 | [![iOS Simulator alongside Swift code](docs/images/mobile-ios.png)](docs/images/mobile-ios.png) | [![Android screen and device controls in the editor](docs/images/mobile-android.png)](docs/images/mobile-android.png) |
 | --- | --- |
-| **iOS.** Install a simulator runtime in Xcode and AXe through AI Studio’s Components window. Pick an iPhone or iPad and press ▶. | **Android.** Create an AVD in Android Studio or connect a phone with USB debugging. In the ▶ menu, choose the back camera and then the emulator. |
+| **iOS.** Install a simulator runtime in Xcode and AXe through AI Studio’s Components window. Pick an iPhone or iPad and press ▶. | **Android.** Create an AVD in Android Studio or connect a phone with USB debugging. Select the emulator in the device list, optionally choose the back camera under ⚙, then press ▶. Close the panel with × from any tab. |
 
 - Android emulators support rotation, automatic orientation and GPS coordinates. A camera override applies to one launch. The panel refreshes the screen periodically through adb. Closing the panel leaves the device running. Use the power icon to shut it down.
 - For the Mac webcam, select **Mac camera (webcam0)** before starting the AVD. Open Camera and finish the first-run location prompt. Preview starts after this step. Run `bash scripts/check-flutter-emulator.sh --webcam` to check frame delivery on a disposable Android 36.1 emulator without saving photos.

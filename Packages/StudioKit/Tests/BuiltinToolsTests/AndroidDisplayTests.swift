@@ -22,3 +22,20 @@ import Testing
         #expect(throws: ToolFailure.self) { try phone.arguments(.type("x\ny")) }
     }
 }
+
+extension AndroidDisplayTests {
+    @Test func selectionTracksAVDAcrossPowerChanges() {
+        let offline = AndroidChoice.choices([], available: ["Pixel_8", "Pixel_9"])
+        let selected = offline[1].id
+        let phone = AndroidDisplay(id: "Pixel_9", name: "Pixel_9", virtual: false)
+        let emulator = AndroidDisplay(id: "emulator-5554", name: "Pixel_9", virtual: true)
+        let live = AndroidChoice.choices([phone, emulator], available: ["Pixel_8", "Pixel_9"])
+        #expect(live.count == 3)
+        #expect(AndroidChoice.selection("", in: live) == live[0].id)
+        #expect(AndroidChoice.selection(selected, in: live) == selected)
+        #expect(live.first { $0.id == selected }?.online == emulator)
+        #expect(AndroidChoice.selection(selected, in: offline) == selected)
+        #expect(AndroidChoice.selection("missing", in: offline) == offline[0].id)
+        #expect(AndroidChoice.selection(selected, in: []) == "")
+    }
+}

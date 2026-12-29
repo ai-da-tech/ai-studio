@@ -88,3 +88,27 @@ public struct AndroidDisplay: Sendable, Identifiable, Hashable {
         return data
     }
 }
+
+/// An AVD keeps its identity across launches even when adb assigns a new serial.
+public struct AndroidChoice: Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let online: AndroidDisplay?
+
+    public static func choices(_ devices: [AndroidDisplay], available: [String]) -> [Self] {
+        var seen = Set<String>()
+        var result = devices.map { device in
+            let key = "avd:" + device.name
+            let useName = device.virtual && seen.insert(key).inserted
+            return Self(id: useName ? key : "adb:" + device.id, name: device.name, online: device)
+        }
+        for name in available where seen.insert("avd:" + name).inserted {
+            result.append(Self(id: "avd:" + name, name: name, online: nil))
+        }
+        return result
+    }
+
+    public static func selection(_ current: String, in choices: [Self]) -> String {
+        choices.first { $0.id == current }?.id ?? choices.first?.id ?? ""
+    }
+}

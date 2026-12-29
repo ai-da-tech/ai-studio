@@ -241,8 +241,10 @@ struct ProjectView: View {
         page
         .toolbar { projectToolbar }
         .inspector(isPresented: $showsMobileDevices) {
-            MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local)
-                .inspectorColumnWidth(min: 400, ideal: 460, max: 680)
+            MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local) {
+                showsMobileDevices = false
+            }
+            .inspectorColumnWidth(min: 400, ideal: 460, max: 680)
         }
         .onAppear {
             workspace.languages.appeared(in: languageWindowID)
