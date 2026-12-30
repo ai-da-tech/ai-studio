@@ -682,7 +682,7 @@ extension ProjectView {
                         .accessibilityLabel("Kanban")
                     }
                     Button {
-                        withAnimation(.snappy) { workspace.runs.showsPanel.toggle() }
+                        withAnimation(.snappy) { workspace.runs.togglePanel(debugger: workspace.debugger) }
                     } label: {
                         Image(systemName: "rectangle.bottomthird.inset.filled")
                             .foregroundStyle(workspace.runs.showsPanel ? StudioColor.accent : .secondary)
@@ -781,7 +781,7 @@ extension ProjectView {
 
     @ViewBuilder var filesPanel: some View {
         if !fileRoots.isEmpty {
-            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: treeSelection, openFromTree: openFromTree,
+            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: treeSelection, openFromTree: openFromTree, closeFile: forceClose,
                      focused: $focusedRoot,
                      summaries: workspace.git.summaries,
                      changes: changeCounts,

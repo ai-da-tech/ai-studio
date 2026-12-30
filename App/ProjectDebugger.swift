@@ -368,6 +368,10 @@ final class ProjectDebugger {
             let configuration = await onDevice(member)
             started.append(begin(verbose ? configuration.verbose() : configuration))
         }
+        if reveal, first != nil, runs.showsPanel, runs.panelTab == .run,
+           runs.shownSession?.configuration.name == first {
+            runs.panelTab = .debug
+        }
         return started[0]
     }
 
@@ -549,7 +553,10 @@ final class ProjectDebugger {
     func close(_ run: DebugRun) {
         run.stop()
         sessions.removeAll { $0.id == run.id }
-        if shownSessionID == run.id { shownSessionID = sessions.last?.id }
+        if shownSessionID == run.id {
+            shownSessionID = sessions.last { $0.isLive && !$0.isStopping }?.id ?? sessions.last?.id
+            selectConfiguration(of: shownSession)
+        }
         locationChanged()
     }
 
@@ -563,7 +570,14 @@ final class ProjectDebugger {
 
     func show(_ run: DebugRun) {
         shownSessionID = run.id
+        selectConfiguration(of: run)
         locationChanged()
+    }
+
+    private func selectConfiguration(of run: DebugRun?) {
+        guard let name = run?.configuration?.name,
+              shownConfigurations.contains(where: { $0.name == name }) else { return }
+        chosenName = name
     }
 }
 

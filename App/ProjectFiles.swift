@@ -6,6 +6,7 @@ import Observation
 import Running
 import StudioArt
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The project's files as a tree, read lazily: a folder's contents load when it is opened. A project with
 /// several repositories shows each at the top with its branch and changes — open from the start when there are a
@@ -18,6 +19,9 @@ struct FileTree: View {
     let isLocal: Bool
     let selection: URL?
     let openFromTree: (URL) -> Void
+    let closeFile: (URL) -> Void
+    @State private var trashTarget: URL?
+    @State private var fileError: String?
     /// The one repository shown alone; nil for all. The page keeps it: Run and Debug offer that repository's.
     @Binding var focused: URL?
     /// Each repository's branch and ahead/behind, by its path.
@@ -88,19 +92,103 @@ struct FileTree: View {
     }
 
     /// At the navigator's foot, as Xcode has it.
-    /// The repository of the row picked in the tree.
     private var chosenRoot: URL? {
-        guard let highlight else { return focused }
-        let path = Self.key(highlight)
-        return roots.first { path == Self.key($0) || path.hasPrefix(Self.key($0) + "/") } ?? focused
+        highlight.flatMap { roots.contains($0) ? $0 : nil }
+    }
+
+    private var selectedEntry: FileEntry? {
+        rows.first { $0.entry.url == highlight }?.entry
+    }
+
+    private var selectedFile: URL? {
+        guard isLocal, let entry = selectedEntry, !entry.isFolder else { return nil }
+        return entry.url
+    }
+
+    private func destination(_ entry: FileEntry?) -> URL? {
+        if let entry { return entry.isFolder ? entry.url : entry.url.deletingLastPathComponent() }
+        return focused ?? (roots.count == 1 ? roots.first : nil)
+    }
+
+    private func copyToClipboard(_ url: URL) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.writeObjects([url as NSURL])
+    }
+
+    private func paste(into folder: URL) {
+        let items = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        guard let items, items.count == 1, let url = items.first, !url.hasDirectoryPath else {
+            fileError = String(localized: "Copy a single file to paste it here.")
+            return
+        }
+        copyFile(url, into: folder)
+    }
+
+    private func copyFile(_ source: URL, into folder: URL) {
+        Task {
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try LocalFileCopy.copy(source, into: folder)
+                }.value
+                expanded.insert(folder)
+                load(folder)
+            } catch { fileError = error.localizedDescription }
+        }
+    }
+
+    private func trash(_ url: URL) {
+        guard !files.isDirty(url) else {
+            fileError = String(localized: "Save your changes before moving this file to the Trash.")
+            return
+        }
+        do {
+            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+            closeFile(url)
+            if highlight == url { highlight = nil }
+            load(url.deletingLastPathComponent())
+        } catch { fileError = error.localizedDescription }
+    }
+
+    @ViewBuilder private func fileActions(_ entry: FileEntry?) -> some View {
+        if let entry {
+            let url = entry.url
+            if isLocal, !entry.isFolder {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    copyToClipboard(url)
+                }
+                Button("Duplicate", systemImage: "plus.square.on.square") {
+                    copyFile(url, into: url.deletingLastPathComponent())
+                }
+            }
+            Button("Copy Path", systemImage: "link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(Self.key(url), forType: .string)
+            }
+        }
+        if isLocal, let folder = destination(entry) {
+            Button("Paste", systemImage: "doc.on.clipboard") {
+                paste(into: folder)
+            }
+        }
+        if isLocal, let entry, !entry.isFolder {
+            Divider()
+            Button("Move to Trash…", systemImage: "trash", role: .destructive) { trashTarget = entry.url }
+        }
     }
 
     private var filterRow: some View {
         HStack(spacing: 5) {
+            Menu { fileActions(selectedEntry) } label: {
+                Label("File Actions", systemImage: "ellipsis.circle")
+            }
+            .labelStyle(.iconOnly).menuIndicator(.hidden).menuStyle(.borderlessButton)
+            .fixedSize().help("File Actions")
+            .disabled(selectedEntry == nil && (!isLocal || destination(nil) == nil))
             Image(systemName: "line.3.horizontal.decrease.circle")
                 .foregroundStyle(filter.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
             TextField("Filter", text: $filter, prompt: Text("Filter"))
                 .textFieldStyle(.plain)
+                .accessibilityLabel("Filter")
             if !filter.isEmpty {
                 Button { filter = "" } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless)
@@ -314,6 +402,10 @@ struct FileTree: View {
                 if isLocal {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 }
+                Divider()
+                fileActions(entry)
+            } else if isLocal, destination(nil) != nil {
+                fileActions(nil)
             }
         } primaryAction: { urls in
             // Return or a double click: a folder opens or closes.
@@ -351,7 +443,41 @@ struct FileTree: View {
             }
             return true
         })
-        .navigatorFocusTarget()
+        .navigatorFocusTarget { keyCode in
+            guard isLocal else { return false }
+            switch keyCode {
+            case 8: // ⌘C
+                guard let selectedFile else { return false }
+                copyToClipboard(selectedFile)
+            case 9: // ⌘V
+                guard let folder = destination(selectedEntry) else { return false }
+                paste(into: folder)
+            case 51: // ⌘Delete
+                guard let selectedFile else { return false }
+                trashTarget = selectedFile
+            default: return false
+            }
+            return true
+        }
+        .onCopyCommand {
+            guard let url = selectedFile else { return [] }
+            return [NSItemProvider(object: url as NSURL)]
+        }
+        .onPasteCommand(of: [.fileURL]) { _ in
+            if isLocal, let folder = destination(selectedEntry) {
+                paste(into: folder)
+            }
+        }
+        .onDeleteCommand(perform: selectedFile.map { url in { trashTarget = url } })
+        .confirmationDialog(Text("Move “\(trashTarget?.lastPathComponent ?? "")” to the Trash?"),
+                            isPresented: Binding(get: { trashTarget != nil }, set: { if !$0 { trashTarget = nil } }),
+                            presenting: trashTarget) { url in
+            Button("Move to Trash", role: .destructive) { trash(url) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("File Actions", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+            Button("OK") { fileError = nil }
+        } message: { Text(verbatim: fileError ?? "") }
         .onChange(of: highlight) { _, url in
             if let url, !isFolder(url), url != selection {
                 openFromTree(url)

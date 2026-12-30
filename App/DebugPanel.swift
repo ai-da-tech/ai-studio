@@ -38,6 +38,7 @@ struct DebugControls: View {
                             }
                         }
                 }
+                .disabled(debugger.chosen == nil)
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .help(debugger.chosen.map { Text("Debug “\($0)” (⇧⌘D)") } ?? Text("Debug (⇧⌘D)"))
                 .accessibilityLabel("Debug")
@@ -74,7 +75,7 @@ struct DebugControls: View {
                         Button("Remove All Breakpoints", systemImage: "circle.slash") { debugger.clearBreakpoints() }
                     }
                 } label: {
-                    Image(systemName: "list.bullet").toolbarIcon()
+                    Label("Choose what to debug", systemImage: "list.bullet").labelStyle(.iconOnly).toolbarIcon()
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.visible)
@@ -159,6 +160,8 @@ private struct DebugToolbar: View {
                 HStack(spacing: 6) {
                     SessionDot(color: color(session.state), pulses: session.state == .starting || session.state == .running || session.isStopping)
                     Text(verbatim: session.name).font(.caption).lineLimit(1)
+                        .accessibilityAddTraits(session.id == run.id ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { debugger.show(session) }
                     Button { debugger.close(session) } label: {
                         Image(systemName: "xmark").font(.caption2).frame(width: 24, height: 24).contentShape(Rectangle())
                     }

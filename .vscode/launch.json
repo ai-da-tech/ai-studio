@@ -21,9 +21,13 @@
         {
             "type": "swift",
             "request": "launch",
-            "args": [],
+            "args": [
+                "${workspaceFolder:ai-studio}/../brand/icon-1024.png",
+                "${workspaceFolder:ai-studio}/build/Debug/AppIcon.appiconset"
+            ],
             "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit",
             "name": "Debug studio-render-icons (Packages/StudioKit)",
+            "program": "${workspaceFolder:ai-studio}/Packages/StudioKit/.build/debug/studio-render-icons",
             "target": "studio-render-icons",
             "configuration": "debug",
             "preLaunchTask": "swift: Build Debug studio-render-icons (Packages/StudioKit)"
@@ -31,9 +35,13 @@
         {
             "type": "swift",
             "request": "launch",
-            "args": [],
+            "args": [
+                "${workspaceFolder:ai-studio}/../brand/icon-1024.png",
+                "${workspaceFolder:ai-studio}/build/Release/AppIcon.appiconset"
+            ],
             "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit",
             "name": "Release studio-render-icons (Packages/StudioKit)",
+            "program": "${workspaceFolder:ai-studio}/Packages/StudioKit/.build/release/studio-render-icons",
             "target": "studio-render-icons",
             "configuration": "release",
             "preLaunchTask": "swift: Build Release studio-render-icons (Packages/StudioKit)"

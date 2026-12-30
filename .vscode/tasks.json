@@ -2,6 +2,22 @@
     "version": "2.0.0",
     "tasks": [
         {
+            "label": "swift: Build Debug studio-render-icons (Packages/StudioKit)",
+            "type": "shell",
+            "command": "swift build -c debug --product studio-render-icons",
+            "options": { "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit" },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "swift: Build Release studio-render-icons (Packages/StudioKit)",
+            "type": "shell",
+            "command": "swift build -c release --product studio-render-icons",
+            "options": { "cwd": "${workspaceFolder:ai-studio}/Packages/StudioKit" },
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
             "label": "Test StudioKit",
             "type": "shell",
             "command": "bash scripts/test-studiokit.sh",

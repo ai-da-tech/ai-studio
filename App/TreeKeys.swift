@@ -55,8 +55,8 @@ extension View {
     }
 
     /// Marks the list ⌘⇧E puts the keys in: a page's navigator, or (`sidebar`) the window's sidebar.
-    func navigatorFocusTarget(sidebar: Bool = false) -> some View {
-        background(NavigatorFocusProbe(isSidebar: sidebar))
+    func navigatorFocusTarget(sidebar: Bool = false, command: ((UInt16) -> Bool)? = nil) -> some View {
+        background(NavigatorFocusProbe(isSidebar: sidebar, command: command))
     }
 }
 
@@ -77,6 +77,7 @@ private struct TreeAllWatcher: ViewModifier {
 /// A view behind a list, finding the list's table in the window when ⌘⇧E asks for it.
 private struct NavigatorFocusProbe: NSViewRepresentable {
     let isSidebar: Bool
+    let command: ((UInt16) -> Bool)?
 
     func makeNSView(context: Context) -> ProbeView {
         let view = ProbeView()
@@ -86,14 +87,37 @@ private struct NavigatorFocusProbe: NSViewRepresentable {
 
     func updateNSView(_ view: ProbeView, context: Context) {
         view.isSidebar = isSidebar
+        view.command = command
     }
 
     final class ProbeView: NSView {
         var isSidebar = false
+        var command: ((UInt16) -> Bool)? {
+            didSet { if (oldValue == nil) != (command == nil) { updateMonitor() } }
+        }
+        private var monitor: Any?
+
+        private func updateMonitor() {
+            if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+            guard window != nil, command != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.modifierFlags.intersection([.command, .option, .shift, .control]) == .command,
+                      [8, 9, 51].contains(event.keyCode) else { return event }
+                let number = event.windowNumber
+                let key = event.keyCode
+                let handled = MainActor.assumeIsolated {
+                    guard let self, let window = self.window, window.windowNumber == number,
+                          self.isShown, let table = self.table, window.firstResponder === table else { return false }
+                    return self.command?(key) == true
+                }
+                return handled ? nil : event
+            }
+        }
         nonisolated(unsafe) private static var probes = NSHashTable<ProbeView>.weakObjects()
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            updateMonitor()
             if window != nil { Self.probes.add(self) } else { Self.probes.remove(self) }
         }
 

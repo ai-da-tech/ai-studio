@@ -12,18 +12,18 @@ struct RunControls: View {
     var body: some View {
         ControlGroupBox(spacing: 0) {
             Button {
-                if let chosen = runs.chosen { runs.run(chosen) }
+                if let chosen = toolbarConfiguration { runs.run(chosen) }
             } label: {
                 Image(systemName: isChosenRunning ? "arrow.clockwise" : "play.fill")
-                    .foregroundStyle(runs.chosen == nil ? Color.secondary : StudioColor.success)
+                    .foregroundStyle(toolbarConfiguration == nil ? Color.secondary : StudioColor.success)
                     .toolbarIcon()
             }
-            .disabled(runs.chosen == nil)
+            .disabled(toolbarConfiguration == nil)
             .keyboardShortcut("r")
-            .help(runs.chosen.map { isChosenRunning ? Text("Restart “\($0.title)” (⌘R)") : Text("Run “\($0.title)” (⌘R)") } ?? Text("Run (⌘R)"))
+            .help(toolbarConfiguration.map { isChosenRunning ? Text("Restart “\($0.title)” (⌘R)") : Text("Run “\($0.title)” (⌘R)") } ?? Text("Run (⌘R)"))
             .accessibilityLabel(isChosenRunning ? Text("Restart") : Text("Run"))
             Button {
-                if let chosen = runs.chosen { runs.session(for: chosen)?.stop() }
+                toolbarSession?.stop()
             } label: {
                 Image(systemName: "stop.fill")
                     .foregroundStyle(isChosenRunning ? StudioColor.failure : Color.secondary)
@@ -43,7 +43,7 @@ struct RunControls: View {
                             Button {
                                 runs.run(configuration)
                             } label: {
-                                if configuration.id == runs.chosen?.id { Image(systemName: "checkmark") }
+                                if configuration.id == toolbarConfiguration?.id { Image(systemName: "checkmark") }
                                 Text(verbatim: configuration.name)
                                 Text(verbatim: configuration.command)
                             }
@@ -62,13 +62,13 @@ struct RunControls: View {
                 if runs.isLoading {
                     ProgressView().controlSize(.mini).toolbarIcon()
                 } else {
-                    Image(systemName: symbol(runs.chosen?.source)).toolbarIcon()
+                    Label("Choose what to run", systemImage: symbol(toolbarConfiguration?.source)).labelStyle(.iconOnly).toolbarIcon()
                 }
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.visible)
             .fixedSize()
-            .help(runs.chosen.map { Text("Choose what to run — now “\($0.title)”") } ?? Text("Choose what to run"))
+            .help(toolbarConfiguration.map { Text("Choose what to run — now “\($0.title)”") } ?? Text("Choose what to run"))
             .accessibilityLabel("Choose what to run")
         }
         #if DEBUG
@@ -92,8 +92,20 @@ struct RunControls: View {
         }
     }
 
+    private var toolbarSession: RunSession? {
+        if runs.shownSessionID != nil { return runs.shownSession }
+        return runs.chosen.flatMap(runs.session(for:))
+    }
+
+    private var toolbarConfiguration: RunConfiguration? {
+        if let session = toolbarSession {
+            return runs.configurations.first { $0.id == session.configuration.id }
+        }
+        return runs.chosen
+    }
+
     private var isChosenRunning: Bool {
-        runs.chosen.flatMap(runs.session(for:))?.state == .running
+        toolbarSession?.state == .running
     }
 
     private struct Group {
@@ -239,6 +251,8 @@ struct RunPanel: View {
             Text(verbatim: session.configuration.title)
                 .font(.caption)
                 .lineLimit(1)
+                .accessibilityAddTraits(shown ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { runs.shownSessionID = session.id }
             Button { runs.close(session) } label: {
                 Image(systemName: "xmark").font(.caption2)
             }
@@ -352,6 +366,7 @@ struct ControlGroupBox<Content: View>: View {
         .padding(.horizontal, spacing < 10 ? 3 : 9)
         .frame(height: 24)
         .background(.quaternary.opacity(insideBar ? 0 : 0.35), in: Capsule())
+        .accessibilityElement(children: .contain)
     }
 }
 

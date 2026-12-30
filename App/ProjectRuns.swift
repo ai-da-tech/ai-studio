@@ -22,8 +22,31 @@ final class ProjectRuns {
     /// The panel filling the page, over the task and the files.
     var isMaximized = false
     /// What the bottom panel shows: runs, the debugger or terminals.
-    enum PanelTab: Hashable { case run, debug, terminal }
-    var panelTab = PanelTab.run
+    typealias PanelTab = BottomPanelTab
+    private var lastSessionTab: PanelTab?
+    var panelTab = PanelTab.terminal {
+        didSet { if panelTab != .terminal { lastSessionTab = panelTab } }
+    }
+
+    func togglePanel(debugger: ProjectDebugger) {
+        guard !showsPanel else { showsPanel = false; return }
+        let runID = PanelTab.active(selected: shownSessionID, live: sessions.filter { $0.state == .running }.map(\.id))
+        let debugID = PanelTab.active(selected: debugger.shownSessionID, live: debugger.sessions.filter { $0.isLive && !$0.isStopping }.map(\.id))
+        switch PanelTab.opening(previous: lastSessionTab, running: runID != nil, debugging: debugID != nil) {
+        case .terminal:
+            showTerminal()
+        case .run:
+            shownSessionID = runID
+            panelTab = .run
+            showsPanel = true
+        case .debug:
+            if let session = debugger.sessions.first(where: { $0.id == debugID }), debugger.shownSessionID != debugID {
+                debugger.show(session)
+            }
+            panelTab = .debug
+            showsPanel = true
+        }
+    }
     /// The configuration the Run button runs, remembered per project.
     var chosenID: String? {
         didSet { UserDefaults.standard.set(chosenID, forKey: "ChosenRun.\(projectKey)") }
@@ -325,7 +348,9 @@ final class ProjectRuns {
         session.stop()
         session.finishHistory?(.stopped)
         sessions.removeAll { $0.id == session.id }
-        if shownSessionID == session.id { shownSessionID = sessions.last?.id }
+        if shownSessionID == session.id {
+            shownSessionID = sessions.last { $0.state == .running }?.id ?? sessions.last?.id
+        }
         if sessions.isEmpty { showsPanel = false }
     }
 

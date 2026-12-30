@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Copy a single file to paste it here.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Скопируйте один файл, чтобы вставить его сюда."}}}},
+    "Save your changes before moving this file to the Trash.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сохраните изменения перед перемещением файла в Корзину."}}}},
+    "Paste": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Вставить"}}}},
+    "File Actions": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Действия с файлом"}}}},
     "Connect an iPhone or iPad, unlock it, then refresh.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Подключите iPhone или iPad, разблокируйте устройство и обновите список."}}}},
     "Open in separate window": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Открыть в отдельном окне"}}}},
     "Return to sidebar": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Вернуть в боковую панель"}}}},
