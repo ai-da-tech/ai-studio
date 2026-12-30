@@ -196,6 +196,9 @@ final class TaskWorkspace {
         self.debugger = ProjectDebugger(projectID: project.id)
         self.flutter = FlutterTargets(projectID: project.id)
         debugger.flutterDevice = { [flutter] in flutter.chosen }
+        debugger.revealFlutterDevice = { [flutter] id in
+            Task { await flutter.reveal(id) }
+        }
         // A project elsewhere: what only the Mac runs is debugged on a copy of its working copy here.
         if project.environment.kind != .local {
             let project = project

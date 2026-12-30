@@ -10,6 +10,17 @@ import Testing
         #expect(MobileDeviceLabel.simulator(name: "QA", type: type, runtime: "iOS 27") == "QA · iOS 27")
     }
 
+    @Test func flutterTitlesIncludeStoppedDuplicates() {
+        let devices = ["B", "A"].map {
+            SimulatorStream.Device(udid: $0, name: "AI Studio 6A917808 — Проанализируй проект",
+                                   runtime: "iOS 27.0", isBooted: $0 == "B",
+                                   deviceType: "com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro")
+        }
+        let titles = MobileDeviceLabel.iosTitles(devices)
+        #expect(MobileDeviceLabel.flutterSimulator("b", titles: titles) == "iPhone 18 Pro · iOS 27.0 · #2")
+        #expect(MobileDeviceLabel.flutterSimulator("12345678-ABCD", titles: [:]) == "iOS · 12345678")
+    }
+
     @Test func matchingModels() {
         let titles = ["b": "Pixel 9", "a": "Pixel 9", "c": "Pixel 8"]
         #expect(MobileDeviceLabel.android("Pixel_9_API_36") == "Pixel 9 API 36")

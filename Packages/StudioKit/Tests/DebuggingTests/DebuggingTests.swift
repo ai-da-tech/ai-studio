@@ -1558,13 +1558,16 @@ extension FlutterAppDebugTests {
             .on(flutterDevice: FlutterMacDevice.named(device)).onMacCopy(copy, of: project)
         #expect(configuration.arguments["deviceId"]?.stringValue == device)
         let session = try await DebugSession.start(configuration, on: LocalHost(), onMac: true, breakpoints: [project + "/lib/main.dart": [7]])
+        var launchedDevice: String?
         var thread: Int?
         var console = ""
         for await event in session.events {
+            if event.name == "flutter.appStart" { launchedDevice = event.body["deviceId"]?.stringValue }
             if event.name == "output" { console += event.body["output"]?.stringValue ?? "" }
             if event.name == "stopped", event.body["reason"]?.stringValue != "entry" { thread = event.body["threadId"]?.intValue; break }
             if event.name == "terminated" { break }
         }
+        if platform != "macos" { #expect(launchedDevice == device) }
         let stopped = try #require(thread, "never stopped: \(console.suffix(3000))")
         let top = try #require(try await session.stackTrace(thread: stopped).first)
         #expect(top.line == 7 && top.path == project + "/lib/main.dart", "stopped at \(top.line) in \(top.path ?? "?")")

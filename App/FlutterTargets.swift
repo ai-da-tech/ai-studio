@@ -1,4 +1,5 @@
 import AppKit
+import BuiltinTools
 import Environments
 import Observation
 import Running
@@ -20,6 +21,53 @@ final class FlutterTargets {
         didSet { UserDefaults.standard.set(chosen, forKey: key) }
     }
 
+    private(set) var simulators: [SimulatorStream.Device] = []
+    private(set) var titles: [String: String] = [:]
+    private(set) var panelRequest: (id: UUID, android: Bool)?
+
+    func title(_ device: FlutterDevices.Device) -> String {
+        let id = FlutterMacDevice.id(device.id) ?? device.id
+        guard device.isEmulator, device.platform == "ios" else { return device.name }
+        return MobileDeviceLabel.flutterSimulator(id, titles: titles)
+    }
+
+    var chosenTitle: String? {
+        guard let chosen else { return nil }
+        if let chosenDevice { return title(chosenDevice) }
+        let id = FlutterMacDevice.id(chosen) ?? chosen
+        return titles[id] ?? titles[id.uppercased()] ?? chosen
+    }
+
+    func reveal(_ id: String) async {
+        if id.hasPrefix("emulator-") {
+            guard let (online, available) = try? await AndroidDisplay.list(),
+                  let match = AndroidChoice.choices(online, available: available).first(where: {
+                      $0.online?.virtual == true && $0.online?.id == id
+                  }) else { return }
+            UserDefaults.standard.set(match.id, forKey: "mobile.android.device")
+            panelRequest = (UUID(), true)
+        } else if UUID(uuidString: id) != nil {
+            let all = await SimulatorStream.devices()
+            guard let match = all.first(where: { $0.runtime.hasPrefix("iOS") && $0.udid.caseInsensitiveCompare(id) == .orderedSame }) else { return }
+            simulators = all.filter { $0.runtime.hasPrefix("iOS") }
+            titles = MobileDeviceLabel.iosTitles(simulators)
+            UserDefaults.standard.set(match.udid, forKey: "mobile.ios.device")
+            panelRequest = (UUID(), false)
+        }
+    }
+
+    func boot(_ simulator: SimulatorStream.Device, in folder: String, on host: any ProjectHost) async {
+        launching = simulator.udid
+        defer { launching = nil }
+        if let error = await SimulatorHands.boot(simulator.udid) {
+            errorMessage = error
+            return
+        }
+        chosen = host is LocalHost ? simulator.udid : FlutterMacDevice.named(simulator.udid)
+        await reveal(simulator.udid)
+        await refresh(in: folder, on: host)
+    }
+
     private let key: String
 
     init(projectID: UUID) {
@@ -34,9 +82,16 @@ final class FlutterTargets {
         loading = true
         defer { loading = false }
         do {
+            async let inventory = SimulatorStream.devices()
             async let devices = FlutterDevices.devices(in: folder, on: host)
             async let emulators = FlutterDevices.emulators(in: folder, on: host)
-            (self.devices, self.emulators) = try await (devices, emulators)
+            let (found, starters, all) = try await (devices, emulators, inventory)
+            simulators = all.filter { $0.runtime.hasPrefix("iOS") }
+            titles = MobileDeviceLabel.iosTitles(simulators)
+            self.devices = found
+            self.emulators = starters.filter {
+                $0.platform.lowercased() != "ios" || (!(host is LocalHost) && FlutterMacDevice.id($0.id) == nil)
+            }
             errorMessage = nil
         } catch {
             errorMessage = error.localizedDescription
@@ -107,14 +162,23 @@ struct FlutterDeviceMenu: View {
                         Button {
                             targets.chosen = device.id
                         } label: {
-                            Label(device.name + (device.isEmulator ? String(localized: " (simulator)") : ""),
+                            Label(targets.title(device) + (device.isEmulator ? String(localized: " (simulator)") : ""),
                                   systemImage: targets.chosen == device.id ? "checkmark" : device.symbol)
                         }
                     }
                 }
             }
-            if !targets.emulators.isEmpty {
+            let stopped = targets.simulators.filter { !$0.isBooted }
+            if !targets.emulators.isEmpty || !stopped.isEmpty {
                 Section("Start") {
+                    ForEach(stopped) { simulator in
+                        Button {
+                            Task { await targets.boot(simulator, in: folder, on: host) }
+                        } label: {
+                            Label(targets.titles[simulator.id] ?? simulator.runtime, systemImage: "iphone")
+                        }
+                        .disabled(targets.launching != nil)
+                    }
                     ForEach(targets.emulators) { emulator in
                         Button {
                             Task { await targets.launch(emulator, in: folder, on: host) }
@@ -147,7 +211,7 @@ struct FlutterDeviceMenu: View {
                 } else {
                     Image(systemName: targets.chosenDevice?.symbol ?? "sparkles")
                 }
-                Text(verbatim: targets.launching.map { _ in String(localized: "Starting…") } ?? targets.chosenDevice?.name ?? targets.chosen ?? String(localized: "Automatic"))
+                Text(verbatim: targets.launching.map { _ in String(localized: "Starting…") } ?? targets.chosenTitle ?? String(localized: "Automatic"))
             }
         }
         .menuStyle(.button)

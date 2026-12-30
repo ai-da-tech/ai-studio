@@ -9,6 +9,19 @@ public enum MobileDeviceLabel {
         return [title, runtime].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    public static func flutterSimulator(_ id: String, titles: [String: String]) -> String {
+        titles[id] ?? titles[id.uppercased()] ?? "iOS · " + String(id.prefix(8))
+    }
+
+    public static func iosTitles(_ devices: [SimulatorStream.Device]) -> [String: String] {
+        let titles = Dictionary(uniqueKeysWithValues: devices.filter { $0.runtime.hasPrefix("iOS") }.map {
+            ($0.udid, simulator(name: $0.name, type: $0.deviceType, runtime: $0.runtime))
+        })
+        return titles.reduce(into: [:]) { result, pair in
+            result[pair.key] = unique(pair.value, id: pair.key, titles: titles)
+        }
+    }
+
     public static func android(_ name: String) -> String {
         name.replacingOccurrences(of: "_", with: " ")
     }

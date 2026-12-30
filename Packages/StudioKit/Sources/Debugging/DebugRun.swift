@@ -82,6 +82,7 @@ public final class DebugRun: Identifiable {
     private var devToolsPort: Int?
     /// Called when the place shown — the selected frame — changes.
     public var changed: () -> Void = {}
+    public var flutterAppStart: (String) -> Void = { _ in }
 
     public init(configuration: DebugConfiguration?, name: String) {
         self.configuration = configuration
@@ -271,6 +272,8 @@ public final class DebugRun: Identifiable {
             clearStop()
         case "dart.debuggerUris":
             vmServiceURI = event.body["vmServiceUri"]?.stringValue
+        case "flutter.appStart":
+            if isLocal, let id = event.body["deviceId"]?.stringValue { flutterAppStart(id) }
         case "flutter.appStarted":
             isFlutterApp = true
         case "terminated", "exited":

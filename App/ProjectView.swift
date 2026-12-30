@@ -257,6 +257,11 @@ struct ProjectView: View {
     private var arranged: some View {
         page
         .toolbar { projectToolbar }
+        .onChange(of: workspace.flutter.panelRequest?.id) {
+            guard let request = workspace.flutter.panelRequest else { return }
+            mobileAndroid = request.android
+            if !deviceWindow.focus() { showsMobileDevices = true }
+        }
         .inspector(isPresented: $showsMobileDevices) {
             devicePanel(detached: false)
             .inspectorColumnWidth(min: 400, ideal: 460, max: 680)

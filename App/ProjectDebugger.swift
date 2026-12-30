@@ -99,6 +99,7 @@ final class ProjectDebugger {
 
     /// The Flutter device chosen over the project's Dart files, for a Flutter app launched without one.
     var flutterDevice: () -> String? = { nil }
+    var revealFlutterDevice: (String) -> Void = { _ in }
 
     /// The configuration or compound the Debug button starts.
     var chosen: String? {
@@ -518,6 +519,10 @@ final class ProjectDebugger {
             sessions.removeAll { $0.id == old.id }
         }
         let run = DebugRun(configuration: configuration, name: configuration.name)
+        run.flutterAppStart = { [weak self, weak run] id in
+            guard let self, let run, self.shownSessionID == run.id else { return }
+            self.revealFlutterDevice(id)
+        }
         run.verbose = verbose
         run.changed = { [weak self] in self?.locationChanged() }
         run.watches = watches

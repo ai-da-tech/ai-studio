@@ -170,12 +170,12 @@ struct MobileDevices: View {
                 if !detached { DeviceButton("Close Mobile Devices", "xmark", action: close) }
             }.padding(.horizontal)
             if android {
-                AndroidPanel(select: select)
+                AndroidPanel(select: select).id(targets.panelRequest?.id)
             } else {
-                SimulatorWindow(useForFlutter: select)
+                SimulatorWindow(useForFlutter: select).id(targets.panelRequest?.id)
             }
-            if let chosen = targets.chosen {
-                Text(verbatim: "Flutter · " + (targets.chosenDevice?.name ?? chosen))
+            if let chosen = targets.chosenTitle {
+                Text(verbatim: "Flutter · " + chosen)
                     .font(.caption).lineLimit(1).help("Target for the next Flutter launch")
             }
             if let run = debugger.shownSession, run.isFlutterApp, run.isLive {
