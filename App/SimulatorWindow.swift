@@ -17,6 +17,7 @@ struct SimulatorWindow: View {
     @State private var devices: [SimulatorStream.Device] = []
     @State private var frame: NSImage?
     @State private var stream: SimulatorStream?
+    @State private var visible = false
     @State private var streamID = UUID()
     @State private var screen: CGSize?
     @State private var problem: String?
@@ -59,9 +60,9 @@ struct SimulatorWindow: View {
             }
         }
         .frame(minWidth: 380, idealWidth: 460, minHeight: useForFlutter == nil ? 640 : 240, idealHeight: useForFlutter == nil ? 900 : 480)
-        .task { await loadDevices() }
-        .onChange(of: udid) { problem = nil; restart() }
-        .onDisappear { stopStream() }
+        .task { visible = true; await loadDevices() }
+        .onChange(of: udid) { problem = nil; text = ""; restart() }
+        .onDisappear { visible = false; stopStream() }
     }
 
     private var selected: SimulatorStream.Device? { devices.first { $0.udid == udid } }
@@ -78,7 +79,7 @@ struct SimulatorWindow: View {
                 DeviceInspectorButton(target: .simulator(udid))
                 DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
             } else {
-                DeviceButton("Start", "play.fill") { Task { await power(on: true) } }
+                Button("Start", systemImage: "play.fill") { Task { await power(on: true) } }
                     .foregroundStyle(.green).disabled(selected == nil)
             }
         } settings: {
@@ -174,9 +175,14 @@ struct SimulatorWindow: View {
         busy = true
         defer { busy = false }
         let all = await SimulatorStream.devices()
+        guard visible, !Task.isCancelled else { return }
         devices = useForFlutter == nil ? all : all.filter { $0.runtime.hasPrefix("iOS") }
         if selected == nil {
-            udid = devices.first(where: { $0.isBooted })?.udid ?? devices.first?.udid ?? ""
+            let next = devices.first(where: { $0.isBooted })?.udid ?? devices.first?.udid ?? ""
+            if udid != next {
+                udid = next
+                return // onChange starts the stream once for the new selection.
+            }
         }
         restart()
     }
@@ -187,7 +193,7 @@ struct SimulatorWindow: View {
         stopStream()
         frame = nil
         screen = nil
-        guard let axe, let selected, selected.isBooted else { return }
+        guard visible, let axe, let selected, selected.isBooted else { return }
         let udid = selected.udid
         let session = streamID
         Task {

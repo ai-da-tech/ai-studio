@@ -8,8 +8,14 @@ struct DeviceInspectorButton: View {
     @State private var shown = false
 
     var body: some View {
-        DeviceButton(target == nil ? "Connected iPhones and iPads" : "Files and processes",
-                     target == nil ? "iphone.gen3" : "folder") { shown = true }
+        Group {
+            if target == nil {
+                Button("iPhone / iPad", systemImage: "iphone.gen3") { shown = true }
+                    .buttonStyle(.glass).help("Connected iPhones and iPads")
+            } else {
+                DeviceButton("Files and processes", "folder") { shown = true }
+            }
+        }
             .sheet(isPresented: $shown) { DeviceInspectorView(target: target) }
     }
 }
@@ -67,13 +73,23 @@ private struct DeviceInspectorView: View {
                 if busy { ProgressView().controlSize(.small) }
             }.disabled(device == nil)
             ScrollView([.vertical, .horizontal]) {
-                Text(verbatim: output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                if target == nil && phones.isEmpty && !busy && output.isEmpty {
+                    ContentUnavailableView("No devices available.", systemImage: "iphone.gen3",
+                                           description: Text("Connect an iPhone or iPad, unlock it, then refresh."))
+                } else {
+                    Text(verbatim: output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding().frame(minWidth: 620, minHeight: 420)
         .disabled(busy).interactiveDismissDisabled(busy)
         .onAppear { if android { path = "/sdcard/Download" }; if target == nil { refreshPhones() } }
-        .onChange(of: phone) { output = ""; bundle = ""; path = "" }
+        .onChange(of: phone) {
+            output = ""
+            bundle = ""
+            path = ""
+            if processes && device != nil { run(.processes) }
+        }
         .onChange(of: processes) { output = ""; if processes { run(.processes) } }
         .onChange(of: bundle) { output = "" }
         .onChange(of: path) { output = "" }
@@ -84,13 +100,14 @@ private struct DeviceInspectorView: View {
 
     private func refreshPhones() {
         busy = true
-        phones = [:]
-        phone = ""
         Task {
             defer { busy = false }
             do {
                 phones = try await DeviceInspector.phones()
-                output = phones.isEmpty ? String(localized: "No devices available.") : ""
+                if phones[phone] == nil {
+                    phone = ""
+                    output = ""
+                }
             } catch { output = error.localizedDescription }
         }
     }

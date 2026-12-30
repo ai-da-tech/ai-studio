@@ -67,6 +67,7 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
 }
 
 struct DeviceScreen<Content: View>: View {
+    var symbol = "iphone"
     let selected: Bool
     let running: Bool
     let busy: Bool
@@ -82,7 +83,7 @@ struct DeviceScreen<Content: View>: View {
                 content()
             } else if problem == nil {
                 VStack(spacing: 8) {
-                    Image(systemName: "iphone").font(.system(size: 40))
+                    Image(systemName: symbol).font(.system(size: 40))
                     Text(selected ? "Press ▶ to start the device." : "No devices available.")
                 }.foregroundStyle(.secondary)
             }
@@ -117,12 +118,43 @@ struct DeviceInput: View {
     }
 }
 
+@MainActor
+final class MobileDeviceWindow: NSObject, NSWindowDelegate {
+    private var window: NSWindow?
+
+    func focus() -> Bool {
+        guard let window else { return false }
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    func show(title: String, panel: MobileDevices) {
+        guard !focus() else { return }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: panel))
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.title = String(localized: "Mobile Devices") + " — " + title
+        window.setContentSize(NSSize(width: 460, height: 760))
+        window.center()
+        self.window = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func close() { window?.close() }
+
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+    }
+}
+
 struct MobileDevices: View {
     let debugger: ProjectDebugger
     let targets: FlutterTargets
     let local: Bool
+    @Binding var android: Bool
+    let detached: Bool
+    let move: () -> Void
     let close: () -> Void
-    @State private var android = false
     @State private var logs = false
 
     var body: some View {
@@ -131,9 +163,11 @@ struct MobileDevices: View {
                 Picker("Mobile Devices", selection: $android) {
                     Text(verbatim: "iOS").tag(false)
                     Text(verbatim: "Android").tag(true)
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.segmented).labelsHidden()
                 if !android { DeviceInspectorButton(target: nil) }
-                DeviceButton("Close Mobile Devices", "xmark", action: close)
+                DeviceButton(detached ? "Return to sidebar" : "Open in separate window",
+                             detached ? "sidebar.right" : "macwindow.on.rectangle", action: move)
+                if !detached { DeviceButton("Close Mobile Devices", "xmark", action: close) }
             }.padding(.horizontal)
             if android {
                 AndroidPanel(select: select)
@@ -176,7 +210,7 @@ struct MobileDevices: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .controlSize(.small).padding(.vertical, 8)
-        .onAppear { android = targets.chosenDevice?.platform.hasPrefix("android") == true }
+        .frame(minWidth: 400, minHeight: detached ? 440 : nil)
     }
 
     private func select(_ id: String) {
@@ -215,13 +249,13 @@ private struct AndroidPanel: View {
                             }
                     }
                 } else {
-                    DeviceButton("Start", "play.fill") {
+                    Button("Start", systemImage: "play.fill") {
                         if let choice { Task { await load(start: choice.name) } }
                     }.foregroundStyle(.green).disabled(choice == nil)
                 }
             } settings: { settings }
             Divider()
-            DeviceScreen(selected: choice != nil, running: device != nil, busy: busy, problem: problem) {
+            DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil, running: device != nil, busy: busy, problem: problem) {
                 if let device {
                     AndroidScreen(device: device, send: { send($0, to: device) }).id(refresh).id(device.id)
                 }
@@ -241,7 +275,7 @@ private struct AndroidPanel: View {
             }).disabled(device == nil || busy)
         }
         .task { await load() }
-        .onChange(of: selection) { problem = nil }
+        .onChange(of: selection) { problem = nil; text = "" }
     }
 
     @ViewBuilder private var settings: some View {

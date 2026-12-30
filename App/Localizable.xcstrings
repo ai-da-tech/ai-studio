@@ -1,6 +1,10 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Connect an iPhone or iPad, unlock it, then refresh.": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Подключите iPhone или iPad, разблокируйте устройство и обновите список."}}}},
+    "Open in separate window": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Открыть в отдельном окне"}}}},
+    "Return to sidebar": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Вернуть в боковую панель"}}}},
+    "iPhone / iPad": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "iPhone / iPad"}}}},
     "Prerequisites completed": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Выполнено предварительных задач"}}}},
     "Save screenshot…": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Сохранить снимок экрана…"}}}},
     "Rotate preview": {"localizations": {"ru": {"stringUnit": {"state": "translated", "value": "Повернуть изображение"}}}},

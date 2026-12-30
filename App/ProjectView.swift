@@ -85,6 +85,8 @@ struct ProjectView: View {
     @State var flutterRoot: URL?
     /// A preview next to the editor, independent of the selected debug session.
     @State var showsMobileDevices = false
+    @State var deviceWindow = MobileDeviceWindow()
+    @State var mobileAndroid = false
     @State var showsGoToFile = false
     @State var showsFindInFiles = false
     /// Find Usages, Go to Implementations, Go to Symbol: the list shown over the code.
@@ -236,14 +238,27 @@ struct ProjectView: View {
         }
     }
 
+    private func devicePanel(detached: Bool) -> MobileDevices {
+        MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local,
+                      android: $mobileAndroid, detached: detached, move: {
+            if detached {
+                deviceWindow.close()
+                showsMobileDevices = true
+            } else {
+                showsMobileDevices = false
+                deviceWindow.show(title: project.name, panel: devicePanel(detached: true))
+            }
+        }, close: {
+            if detached { deviceWindow.close() } else { showsMobileDevices = false }
+        })
+    }
+
     /// The page with its toolbar and what it does as the mode, the project or the task changes.
     private var arranged: some View {
         page
         .toolbar { projectToolbar }
         .inspector(isPresented: $showsMobileDevices) {
-            MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local) {
-                showsMobileDevices = false
-            }
+            devicePanel(detached: false)
             .inspectorColumnWidth(min: 400, ideal: 460, max: 680)
         }
         .onAppear {
@@ -512,6 +527,7 @@ struct ProjectView: View {
         .background(DoubleShift { if codeVisible && navigationSheet == nil { navigationSheet = .init(kind: .palette(.everywhere)) } })
         .onChange(of: tabSnapshot) { _, snapshot in saveEditorSession(snapshot) }
         .onDisappear {
+            deviceWindow.close()
             files.session.flush()
             workspace.languages.disappeared(in: languageWindowID)
         }

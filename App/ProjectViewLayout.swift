@@ -640,16 +640,27 @@ extension ProjectView {
         // it as wide as before when a database or cluster page hid them, the panels' buttons adrift in its middle
         // (the user, 2026-12-15: «опять уехало»). NSToolbar keeps an item's width; it adds and removes items cleanly.
         if showsRunning {
+            if let flutterRoot {
+                ToolbarItem(placement: .primaryAction) {
+                    FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    if !deviceWindow.focus() {
+                        if !showsMobileDevices, let platform = workspace.flutter.chosenDevice?.platform {
+                            mobileAndroid = platform.hasPrefix("android")
+                        }
+                        showsMobileDevices.toggle()
+                    }
+                } label: {
+                    Image(systemName: "iphone.gen3").toolbarIcon()
+                }.accessibilityLabel("Mobile Devices").help("Mobile Devices")
+            }
+            .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
                 HStack(spacing: 8) {
-                    // Where a Flutter app runs and debugs, beside Run and Debug as in VS Code's status bar.
-                    // Running and debugging belong to the code: the Tasks side has none of it (docs/DESIGN.md).
-                    if let flutterRoot {
-                        FlutterDeviceMenu(targets: workspace.flutter, folder: flutterRoot.path(percentEncoded: false), host: files.host, localRoot: flutterRoot)
-                    }
-                    Button { showsMobileDevices.toggle() } label: {
-                        Image(systemName: "iphone.gen3").toolbarIcon().accessibilityLabel("Mobile Devices")
-                    }.help("Mobile Devices")
                     RunControls(runs: workspace.runs)
                     DebugControls(debugger: workspace.debugger, runs: workspace.runs)
                 }
