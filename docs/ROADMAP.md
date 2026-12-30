@@ -295,6 +295,8 @@ One environment per project; files, shell and git tools run through it, so agent
 - [x] Show Flutter reload and restart status in the toolbar, offer Dart widget actions and edit Flutter ARGB literals with a color picker.
 - [x] Add a Mobile Devices inspector to both editors. Reuse AXe for iOS, preview Android through adb, select the next Flutter target and show elapsed update time for the active debug session.
 - [x] Verify Flutter hot reload and hot restart after a Dart edit on iOS Simulator and Android Emulator. The live debugger test checks the breakpoint path, retained state after reload and fresh state after restart.
+- [x] Add preview zoom, rotation and PNG export, device file transfers, process lists and APK, .app and physical-device IPA installation. Scope iOS files to app data containers.
+- [ ] Verify file transfers, installation and process lists on physical iOS and Android devices.
 - [ ] Verify device input, Android camera overrides, location and rotation on hardware and emulators.
 - [x] Verify Android webcam0 frame delivery on a disposable API 36.1 AVD after Camera2 first-run setup. Preview was slow on the test Mac.
 - [x] Add an opt-in simulator debug client for the selected app container with latest JPEG, BLE discovery and GATT notification samples.

@@ -32,7 +32,9 @@ struct SimulatorWindow: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
+            toolbar
+            Divider()
             if axe == nil {
                 ContentUnavailableView {
                     Label("AXe isn’t installed", systemImage: "iphone")
@@ -51,13 +53,9 @@ struct SimulatorWindow: View {
                     #endif
                 }
             } else {
-                VStack(spacing: 0) {
-                    toolbar
-                    Divider()
-                    screenView
-                    Divider()
-                    typingBar
-                }
+                screenView
+                Divider()
+                typingBar
             }
         }
         .frame(minWidth: 380, idealWidth: 460, minHeight: useForFlutter == nil ? 640 : 240, idealHeight: useForFlutter == nil ? 900 : 480)
@@ -77,6 +75,7 @@ struct SimulatorWindow: View {
                       details: selected.map { "\($0.name) · \($0.udid)" } ?? "", busy: busy,
                       refresh: { Task { await loadDevices() } }) {
             if selected?.isBooted == true {
+                DeviceInspectorButton(target: .simulator(udid))
                 DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
             } else {
                 DeviceButton("Start", "play.fill") { Task { await power(on: true) } }
@@ -95,16 +94,18 @@ struct SimulatorWindow: View {
     private var screenView: some View {
         DeviceScreen(selected: selected != nil, running: selected?.isBooted == true, busy: busy, problem: problem) {
             if let frame, selected?.isBooted == true {
-                GeometryReader { geometry in
-                    let fitted = fit(frame.size, in: geometry.size)
-                    Image(nsImage: frame)
-                        .resizable()
-                        .frame(width: fitted.width, height: fitted.height)
-                        .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
-                        .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
-                            let origin = CGPoint(x: (geometry.size.width - fitted.width) / 2, y: (geometry.size.height - fitted.height) / 2)
-                            touched(from: drag.startLocation, to: drag.location, origin: origin, fitted: fitted)
-                        })
+                DevicePreview(image: frame) {
+                    GeometryReader { geometry in
+                        let fitted = fit(frame.size, in: geometry.size)
+                        Image(nsImage: frame)
+                            .resizable()
+                            .frame(width: fitted.width, height: fitted.height)
+                            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                            .gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                                let origin = CGPoint(x: (geometry.size.width - fitted.width) / 2, y: (geometry.size.height - fitted.height) / 2)
+                                touched(from: drag.startLocation, to: drag.location, origin: origin, fitted: fitted)
+                            })
+                    }
                 }
             } else {
                 Text("Waiting for its screen…").foregroundStyle(.secondary)

@@ -202,12 +202,14 @@ struct SplitTabBar: View {
             Button("Close") { close([url]) }
             let tabs = files.ordered(split.urls).filter { !files.pinned.contains($0) || $0 == url }
             let index = tabs.firstIndex(of: url) ?? 0
+            Button("Close Saved Tabs") { close(tabs.filter { !files.isDirty($0) && !files.pinned.contains($0) }) }
+                .disabled(tabs.allSatisfy { files.isDirty($0) || files.pinned.contains($0) })
             Button("Close Others") { close(tabs.filter { $0 != url }) }.disabled(tabs.count < 2)
             Button("Close Tabs to the Left") { close(Array(tabs.prefix(index))) }.disabled(index == 0)
             Button("Close Tabs to the Right") { close(Array(tabs.dropFirst(index + 1))) }.disabled(index + 1 >= tabs.count)
-            Button("Close Saved Tabs") { close(tabs.filter { !files.isDirty($0) && !files.pinned.contains($0) }) }
-                .disabled(split.urls.allSatisfy(files.isDirty))
+            Divider()
             Button("Move to the Main Half") { split.moveToMain(url) }
+            Divider()
             if let showDiff = diffAction(url) {
                 Button("Show the Diff") { showDiff() }
             }

@@ -132,6 +132,7 @@ struct MobileDevices: View {
                     Text(verbatim: "iOS").tag(false)
                     Text(verbatim: "Android").tag(true)
                 }.pickerStyle(.segmented)
+                if !android { DeviceInspectorButton(target: nil) }
                 DeviceButton("Close Mobile Devices", "xmark", action: close)
             }.padding(.horizontal)
             if android {
@@ -206,6 +207,7 @@ private struct AndroidPanel: View {
                           details: device.map { "\($0.name) · \($0.id)" } ?? choice?.name ?? "", busy: busy,
                           refresh: { Task { await load() } }) {
                 if let device {
+                    DeviceInspectorButton(target: .android(device.id))
                     if device.virtual {
                         DeviceButton("Shut Down", "power") { confirmStop = true }.foregroundStyle(.red)
                             .confirmationDialog("Shut Down", isPresented: $confirmStop) {
@@ -314,21 +316,23 @@ private struct AndroidScreen: View {
             if let failure {
                 Text(verbatim: failure).foregroundStyle(.white).padding()
             } else if let image {
-                Image(nsImage: image).resizable().scaledToFit()
-                    .overlay {
-                        GeometryReader { box in
-                            Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onEnded { drag in
-                                guard box.size.width > 0, box.size.height > 0 else { return }
-                                func point(_ p: CGPoint) -> (Int, Int) {
-                                    (Int(max(0, min(image.size.width - 1, p.x * image.size.width / box.size.width))),
-                                     Int(max(0, min(image.size.height - 1, p.y * image.size.height / box.size.height))))
-                                }
-                                let (x, y) = point(drag.startLocation)
-                                let (a, b) = point(drag.location)
-                                send(hypot(drag.translation.width, drag.translation.height) < 6 ? .tap(x, y) : .swipe(x, y, a, b))
-                            })
+                DevicePreview(image: image) {
+                    Image(nsImage: image).resizable().scaledToFit()
+                        .overlay {
+                            GeometryReader { box in
+                                Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0).onEnded { drag in
+                                    guard box.size.width > 0, box.size.height > 0 else { return }
+                                    func point(_ p: CGPoint) -> (Int, Int) {
+                                        (Int(max(0, min(image.size.width - 1, p.x * image.size.width / box.size.width))),
+                                         Int(max(0, min(image.size.height - 1, p.y * image.size.height / box.size.height))))
+                                    }
+                                    let (x, y) = point(drag.startLocation)
+                                    let (a, b) = point(drag.location)
+                                    send(hypot(drag.translation.width, drag.translation.height) < 6 ? .tap(x, y) : .swipe(x, y, a, b))
+                                })
+                            }
                         }
-                    }
+                }
             } else { Text("Waiting for its screen…").foregroundStyle(.secondary) }
         }.task {
             do {

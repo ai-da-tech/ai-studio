@@ -56,3 +56,25 @@ import Testing
         #expect(paths == ["repo/.gitignore", "repo/src/a.swift", "repo/src/b c.swift", "repo/new.txt", "plain/docs/x.md", "plain/z.txt"])
     }
 }
+
+extension FileIndexTests {
+    @Test func listingBeyondDefaultCommandLimit() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let prefix = String(repeating: "a", count: 160)
+        for i in 0..<700 {
+            try Data().write(to: folder.appending(path: "\(prefix)\(i).swift"))
+        }
+        let index = try await FileIndex.files(in: folder.path, on: LocalHost())
+        #expect(index.count == 700)
+    }
+
+    @Test func navigationAcrossLargeProject() {
+        let listing = (0..<50_000).map { "file:Sources/Module\($0 % 100)/Controller\($0).swift" }.joined(separator: "\n")
+        let index = FileIndex.decodeFiles(listing, root: "/repo")
+        #expect(index.count == 50_000)
+        #expect(FileIndex.search("Controller49999.swift", in: index).first == index.last)
+        #expect(FileIndex.search("ctrl", in: index, count: 25).count == 25)
+    }
+}

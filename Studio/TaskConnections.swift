@@ -19,6 +19,15 @@ struct TaskConnections: View {
         if let origin = TaskOrigin(task, sources: workspace.project.taskSources) {
             TrackerComparison(workspace: workspace, task: task, origin: origin)
         }
+        let required = links.filter { $0.task == task.id }
+        if !required.isEmpty {
+            let completed = required.count { workspace.task($0.prerequisite)?.status == .done }
+            ProgressView(value: Double(completed), total: Double(required.count)) {
+                Text("Prerequisites completed")
+            } currentValueLabel: {
+                Text(verbatim: "\(completed)/\(required.count)").monospacedDigit()
+            }
+        }
         DisclosureGroup("Task dependencies", isExpanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
                 if let failure { Text(verbatim: failure).foregroundStyle(.red) }
@@ -57,7 +66,8 @@ struct TaskConnections: View {
                 }
             }
         }
-        .onChange(of: expanded, initial: true) { if expanded { change { _ in } } }
+        .onChange(of: task.id, initial: true) { links = []; change { _ in } }
+        .onChange(of: expanded) { if expanded { change { _ in } } }
         if let entries = workspace.entries[task.id] {
             if entries.contains(where: { if case .checkpoint = $0.kind { true } else { false } }) {
                 Button("Review task changes", systemImage: "doc.text.magnifyingglass") { showingDiff = true }

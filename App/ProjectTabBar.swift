@@ -174,7 +174,7 @@ struct TabBar: View {
                 Divider()
                 Button("Close") { close([closable]) }
                 Button("Close Saved Tabs") { close(urls.filter { !files.isDirty($0) && !files.pinned.contains($0) }) }
-                    .disabled(urls.allSatisfy(files.isDirty))
+                    .disabled(urls.allSatisfy { files.isDirty($0) || files.pinned.contains($0) })
                 Button("Close Others") { close(urls.filter { $0 != closable }) }
                     .disabled(urls.count < 2)
                 Button("Close Tabs to the Left") { close(Array(urls.prefix(index))) }.disabled(index == 0)

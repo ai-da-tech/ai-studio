@@ -1,0 +1,181 @@
+import AppKit
+import BuiltinTools
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct DeviceInspectorButton: View {
+    let target: DeviceInspector?
+    @State private var shown = false
+
+    var body: some View {
+        DeviceButton(target == nil ? "Connected iPhones and iPads" : "Files and processes",
+                     target == nil ? "iphone.gen3" : "folder") { shown = true }
+            .sheet(isPresented: $shown) { DeviceInspectorView(target: target) }
+    }
+}
+
+private struct DeviceInspectorView: View {
+    let target: DeviceInspector?
+    @Environment(\.dismiss) private var dismiss
+    @State private var phones: [String: String] = [:]
+    @State private var phone = ""
+    @State private var processes = false
+    @State private var path = ""
+    @State private var bundle = ""
+    @State private var output = ""
+    @State private var busy = false
+    @State private var pending: DeviceInspector.Operation?
+    @State private var confirmation = ""
+
+    private var device: DeviceInspector? { target ?? (phones[phone] == nil ? nil : .phone(phone)) }
+    private var android: Bool { if case .android = target { true } else { false } }
+    private var needsBundle: Bool { !android && bundle.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                if target == nil {
+                    Picker("Device", selection: $phone) {
+                        Text("Select a device").tag("")
+                        ForEach(phones.keys.sorted(), id: \.self) { id in
+                            Text(verbatim: (phones[id] ?? id) + " · " + id.suffix(6)).tag(id)
+                        }
+                    }
+                    DeviceButton("Refresh", "arrow.clockwise") { refreshPhones() }
+                } else if let target {
+                    Text(verbatim: target.identifier).font(.headline).textSelection(.enabled)
+                }
+                Spacer()
+                Button(android ? "Install APK…" : target == nil ? "Install .app or IPA…" : "Install .app…") { choose(install: true) }.disabled(device == nil)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            Picker("View", selection: $processes) {
+                Text("Files").tag(false)
+                Text("Processes").tag(true)
+            }.pickerStyle(.segmented)
+            if !processes {
+                if !android { TextField("App bundle ID", text: $bundle) }
+                TextField("Device path", text: $path).onSubmit { if !needsBundle { run(.files) } }
+                Text("Enter a folder to list or upload, or a full file path to download.").font(.caption)
+            }
+            HStack {
+                Button("Refresh") { run(processes ? .processes : .files) }.disabled(!processes && needsBundle)
+                if !processes {
+                    Button("Upload…") { choose(install: false) }.disabled(needsBundle)
+                    Button("Download…") { download() }.disabled(needsBundle || path.split(separator: "/").isEmpty)
+                }
+                if busy { ProgressView().controlSize(.small) }
+            }.disabled(device == nil)
+            ScrollView([.vertical, .horizontal]) {
+                Text(verbatim: output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding().frame(minWidth: 620, minHeight: 420)
+        .disabled(busy).interactiveDismissDisabled(busy)
+        .onAppear { if android { path = "/sdcard/Download" }; if target == nil { refreshPhones() } }
+        .onChange(of: phone) { output = ""; bundle = ""; path = "" }
+        .onChange(of: processes) { output = ""; if processes { run(.processes) } }
+        .onChange(of: bundle) { output = "" }
+        .onChange(of: path) { output = "" }
+        .confirmationDialog("Confirm device change", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            Button("Continue") { if let pending { run(pending) } }
+        } message: { Text(verbatim: confirmation) }
+    }
+
+    private func refreshPhones() {
+        busy = true
+        phones = [:]
+        phone = ""
+        Task {
+            defer { busy = false }
+            do {
+                phones = try await DeviceInspector.phones()
+                output = phones.isEmpty ? String(localized: "No devices available.") : ""
+            } catch { output = error.localizedDescription }
+        }
+    }
+
+    private func choose(install: Bool) {
+        guard let device else { return }
+        let panel = NSOpenPanel()
+        if install {
+            panel.allowedContentTypes = android ? [UTType(filenameExtension: "apk") ?? .data] : [.applicationBundle]
+            if target == nil, let ipa = UTType(filenameExtension: "ipa") { panel.allowedContentTypes.append(ipa) }
+        }
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        confirmation = [file.path, "→ " + device.identifier, install ? "" : bundle + " / " + path,
+                        String(localized: "An existing file or app may be replaced.")].joined(separator: "\n")
+        pending = install ? .install(file) : .upload(file)
+    }
+
+    private func download() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = URL(fileURLWithPath: path).lastPathComponent
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        run(.download(url))
+    }
+
+    private func run(_ action: DeviceInspector.Operation) {
+        guard let device, !busy else { return }
+        busy = true
+        output = ""
+        Task {
+            defer { busy = false }
+            do {
+                output = try await device.perform(action, bundle: bundle, path: path)
+                if output.isEmpty { output = String(localized: "Done") }
+            } catch { output = error.localizedDescription }
+        }
+    }
+}
+
+private extension DeviceInspector {
+    var identifier: String {
+        switch self { case .android(let id), .simulator(let id), .phone(let id): id }
+    }
+}
+
+struct DevicePreview<Content: View>: View {
+    let image: NSImage
+    @ViewBuilder let content: () -> Content
+    @State private var zoom = 1.0
+    @State private var turns = 0
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            GeometryReader { box in
+                let swapped = !turns.isMultiple(of: 2)
+                let width = box.size.width * zoom
+                let height = box.size.height * zoom
+                ScrollView([.horizontal, .vertical]) {
+                    content()
+                        .frame(width: swapped ? height : width, height: swapped ? width : height)
+                        .rotationEffect(.degrees(Double(turns) * 90))
+                        .frame(width: width, height: height)
+                }
+            }
+            HStack {
+                DeviceButton("Zoom out", "minus.magnifyingglass") { zoom -= 0.25 }.disabled(zoom <= 1)
+                Button(zoom.formatted(.percent)) { zoom = 1 }.buttonStyle(.plain)
+                DeviceButton("Zoom in", "plus.magnifyingglass") { zoom += 0.25 }.disabled(zoom >= 3)
+                DeviceButton("Rotate preview", "rotate.right") { turns = (turns + 1) % 4 }
+                DeviceButton("Save screenshot…", "camera") { save() }
+            }
+            if let failure { Text(verbatim: failure).font(.caption) }
+        }
+    }
+
+    private func save() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png]
+        panel.nameFieldStringValue = "Screenshot.png"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            guard let data = image.tiffRepresentation, let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+            else { throw CocoaError(.fileWriteUnknown) }
+            try png.write(to: url, options: .atomic)
+            failure = nil
+        } catch { failure = error.localizedDescription }
+    }
+}

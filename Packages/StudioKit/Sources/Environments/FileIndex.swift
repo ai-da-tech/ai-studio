@@ -29,7 +29,8 @@ public enum FileIndex {
             else find . -type d \\( -name .git -o -name node_modules -o -name .build -o -name build -o -name .dart_tool \\) -prune \
             -o -type f -print 2>/dev/null | sed 's|^\\./||'; fi | head -n \(limit) | sed 's|^|file:|'
             """
-        let output = try await host.run(command, in: root, timeout: .seconds(60)).output
+        // The default 100 KB command limit cuts off even moderately sized projects.
+        let output = try await host.run(command, in: root, timeout: .seconds(60), limit: 32_000_000).output
         return decodeFiles(output, root: root)
     }
 
