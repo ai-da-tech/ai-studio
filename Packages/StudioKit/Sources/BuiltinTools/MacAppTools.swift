@@ -10,7 +10,7 @@ import Synchronization
 /// `app`. The first use needs AI Studio allowed in System Settings → Privacy & Security → Accessibility.
 public enum MacAppTools {
     /// A role that only reads gets the ones that act asking the user each time (`ReadingShell.askingEveryTime`).
-    public static var all: [any Tool] { [AppWindowsTool(), AppUITool(), AppPressTool(), AppSetValueTool(), AppKeysTool()] }
+    public static var all: [any Tool] { [InspectAppTool(), AppBundleTool(), AppMachOTool(), AppUsageTool(), AppWindowsTool(), AppUITool(), AppPressTool(), AppSetValueTool(), AppKeysTool()] }
 }
 
 // MARK: Finding apps and windows
@@ -128,6 +128,38 @@ final class UIRefs: Sendable {
     }
 }
 
+struct AXPage {
+    let offset: Int
+    let size: Int
+    let query: String
+    private(set) var returned = 0
+
+    init(_ arguments: JSONValue = .object([:])) throws {
+        func integer(_ key: String, default fallback: Int, range: ClosedRange<Int>) throws -> Int {
+            guard let value = arguments[key] else { return fallback }
+            guard let n = value.numberValue.flatMap({ Int(exactly: $0) }), range.contains(n) else {
+                throw ToolFailure("Invalid \(key), expected an integer in \(range).")
+            }
+            return n
+        }
+        offset = try integer("offset", default: 0, range: 0...100_000)
+        size = try integer("limit", default: AXTree.limit, range: 1...AXTree.limit)
+        query = arguments["query"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    func finished(_ count: Int) -> Bool {
+        returned >= size || count >= offset + 3500
+    }
+
+    mutating func include(_ node: UINode, index: Int) -> Bool {
+        guard index > offset, returned < size else { return false }
+        guard query.isEmpty || [node.role, node.subrole, node.title, node.label, node.value, node.identifier]
+            .contains(where: { $0?.localizedCaseInsensitiveContains(query) == true }) else { return false }
+        returned += 1
+        return true
+    }
+}
+
 enum AXTree {
     static func geometry(_ frame: CGRect, sizeOnly: Bool = false) -> String {
         guard !frame.isNull, !frame.isInfinite,
@@ -149,7 +181,7 @@ enum AXTree {
     static let limit = 700
 
     /// Reads the element and what is under it, giving each shown control a number; `refs` keeps the elements.
-    static func read(_ element: AXUIElement, depth: Int = 0, maxDepth: Int = 40, count: inout Int, refs: inout [Int: AXUIElement]) -> UINode {
+    static func read(_ element: AXUIElement, page: inout AXPage, depth: Int = 0, maxDepth: Int = 40, count: inout Int, refs: inout [Int: AXUIElement]) -> UINode {
         let names = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute,
                      kAXIdentifierAttribute, kAXEnabledAttribute, kAXFocusedAttribute, kAXSelectedAttribute, kAXChildrenAttribute] as CFArray
         var values: CFArray?
@@ -171,14 +203,19 @@ enum AXTree {
         node.enabled = value(6) as? Bool ?? true
         node.focused = value(7) as? Bool ?? false
         node.selected = value(8) as? Bool ?? false
-        node.frame = AppWindows.frame(element)
-        if shows(node), count < limit {
+        if shows(node) {
             count += 1
-            node.ref = count
-            refs[count] = element
+            if page.include(node, index: count) {
+                node.frame = AppWindows.frame(element)
+                node.ref = count
+                refs[count] = element
+            }
         }
-        if depth < maxDepth, count < limit, let children = value(9) as? [AXUIElement] {
-            node.children = children.map { read($0, depth: depth + 1, maxDepth: maxDepth, count: &count, refs: &refs) }
+        if depth < maxDepth, let children = value(9) as? [AXUIElement] {
+            for child in children {
+                if page.finished(count) { break }
+                node.children.append(read(child, page: &page, depth: depth + 1, maxDepth: maxDepth, count: &count, refs: &refs))
+            }
         }
         return node
     }
@@ -279,7 +316,10 @@ struct AppUITool: Tool {
             menu_bar: true gives the app's menus instead — their items are pressed the same way. Cheaper and more \
             exact than a screenshot for finding what to press; a screenshot shows how it looks.
             """,
-        inputSchema: schema([AppWindows.appProperty, AppWindows.windowProperty, ("menu_bar", "boolean", "The app's menu bar and its menus, not a window.")], required: ["app"]),
+        inputSchema: schema([AppWindows.appProperty, AppWindows.windowProperty, ("menu_bar", "boolean", "The app's menu bar and its menus, not a window."),
+            ("query", "string", "Case-insensitive substring in role, title, label, value or identifier. Scans up to 3500 controls per page."),
+            ("offset", "integer", "Skip this many controls before filtering (0–100000). Use the next offset returned with the same query."),
+            ("limit", "integer", "Maximum results, 1–700 (default 700).")], required: ["app"]),
         risk: .read,
         alwaysAsks: true,
         grantable: true
@@ -302,11 +342,12 @@ struct AppUITool: Tool {
         }
         var count = 0
         var refs: [Int: AXUIElement] = [:]
-        let tree = AXTree.read(root, count: &count, refs: &refs)
+        var page = try AXPage(arguments)
+        let tree = AXTree.read(root, page: &page, count: &count, refs: &refs)
         UIRefs.shared.keep(refs, for: app.processIdentifier)
         let lines = AXTree.lines(tree)
-        guard !lines.isEmpty else { return ToolResult("\(app.localizedName ?? "The app") shows no controls there.") }
-        let more = count >= AXTree.limit ? "\n… cut at \(AXTree.limit) controls; name a window, or look at a part with a screenshot." : ""
+        let more = page.finished(count) ? (count <= 100_000 ? "\n… continue with offset \(count) and the same filters." : "\n… scan limit reached.") : ""
+        guard !lines.isEmpty else { return ToolResult("\(app.localizedName ?? "The app") shows no matching controls on this page." + more) }
         return ToolResult("\(app.localizedName ?? "") (pid \(app.processIdentifier)):\n" + lines.joined(separator: "\n") + more)
     }
 }

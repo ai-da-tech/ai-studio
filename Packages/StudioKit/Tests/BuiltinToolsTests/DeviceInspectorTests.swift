@@ -40,3 +40,19 @@ import Testing
         #expect(try DeviceInspector.confined("Documents/test", to: root).lastPathComponent == "test")
     }
 }
+
+extension DeviceInspectorTests {
+    @Test func compareIOSProcesses() {
+        let first = "PID   Executable\n12  /App A\n13  /App B\n- 0 inactive"
+        let second = "12:00:00 Connected\n13    /App B\n14  /App C"
+        #expect(DeviceInspector.processChanges(from: first, to: second) == ["+ 14  /App C", "− 12  /App A"])
+        #expect(DeviceInspector.processChanges(from: first, to: first) == [])
+        #expect(DeviceInspector.processChanges(from: first, to: "Disconnected") == nil)
+    }
+
+    @Test func rejectsInvalidPhoneTargets() async {
+        for target in [DeviceInspector.phone(""), .simulator("test"), .android("test")] {
+            await #expect(throws: CocoaError.self) { try await target.phoneDiagnostics() }
+        }
+    }
+}

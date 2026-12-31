@@ -57,6 +57,44 @@ public enum DeviceInspector: Sendable, Hashable {
         return app
     }
 
+    /// Both launchctl and devicectl put the PID first. Ignore inactive services and progress messages.
+    public static func processChanges(from previous: String, to current: String) -> [String]? {
+        func rows(_ text: String) -> Set<String> {
+            Set(text.split(separator: "\n").compactMap { line -> String? in
+                let fields = line.split(maxSplits: 1, whereSeparator: \.isWhitespace)
+                guard fields.count == 2, let pid = Int32(fields[0]), pid > 0 else { return nil }
+                return String(pid) + "  " + fields[1].trimmingCharacters(in: .whitespaces)
+            })
+        }
+        let before = rows(previous), after = rows(current)
+        guard !before.isEmpty, !after.isEmpty else { return nil }
+        return after.subtracting(before).sorted().map { "+ " + $0 }
+            + before.subtracting(after).sorted().map { "− " + $0 }
+    }
+
+    public func phoneDiagnostics() async throws -> String {
+        guard case .phone(let id) = self, !id.isEmpty else { throw CocoaError(.featureUnsupported) }
+        guard let device = try await Devicectl.devices().first(where: { $0.identifier == id }),
+              ["ios", "ipados"].contains(device.platform.lowercased()) else { throw CocoaError(.fileNoSuchFile) }
+        guard device.isReachable else { return device.line }
+        let lock = try await ProcessRunner.run("/usr/bin/xcrun", ["devicectl", "device", "info", "lockState", "--device", id],
+                                               timeout: .seconds(15))
+        if lock.timedOut { throw URLError(.timedOut) }
+        guard lock.status == 0 else { throw ToolFailure(lock.output) }
+        return device.line + "\n\n" + lock.output
+    }
+
+    public func processSnapshot(resources: Bool) async throws -> String {
+        guard resources, case .android(let serial) = self else {
+            return try await perform(.processes, bundle: "", path: "")
+        }
+        guard !serial.isEmpty, let sdk = AndroidSDK.find() else { throw ToolFailure(String(localized: "Android SDK not found.")) }
+        let result = try await sdk.adb(["shell", "top -b -n 1"], serial: serial, timeout: .seconds(15), limit: 500_000)
+        if result.timedOut { throw URLError(.timedOut) }
+        guard result.status == 0 else { throw ToolFailure(result.output) }
+        return result.output
+    }
+
     public func perform(_ action: Operation, bundle: String, path: String) async throws -> String {
         let result: ProcessOutput
         switch self {

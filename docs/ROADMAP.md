@@ -4,6 +4,23 @@ AI Studio is built so that it is useful as early as possible: after stage 3 it r
 
 Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
+## Application inspection
+- [x] Translate a subset of straight-line ARM64 integer functions in macOS bundles to pseudocode.
+- [x] Show local ARM64 branches, loop back edges and fixed-offset integer loads and stores.
+- [x] Structure isolated ARM64 branches and loops, translate simple x86_64 Mach-O arithmetic and read standalone WebAssembly v1 integer functions.
+- [x] Translate nested ARM64 guards, shifts and framed calls, WebAssembly i32 conditionals and direct calls, and named ELF64 functions on ARM64 and x86-64.
+- [x] Decode Android manifest trees and iOS property lists on demand. Check connection and lock status for a selected iPhone or iPad.
+- [x] Show selected IPA Info.plist fields and Android SDK manifest metadata, filter device processes and request Android CPU and memory snapshots.
+- [x] Inventory APK libraries and DEX files and IPA frameworks and extensions in both inspectors. Show parent PID and elapsed time for macOS processes.
+- [x] Read JavaScript package metadata from loose files and Electron ASAR archives and .NET runtime configurations in macOS bundles.
+- [x] Inspect Mach-O segments and sections and search global symbols in both apps and through app_macho.
+
+- [x] Show bundle metadata, embedded frameworks, plug-ins and XPC services in both inspectors and expose app_bundle to Studio agents.
+- [x] Search and page through app_ui results and show Accessibility settings when window access is missing.
+
+- [x] Inspect local macOS app architectures, signing metadata and linked libraries in both apps and expose the report to Studio agents.
+- [x] Show window trees, process CPU and resident memory, session history and JSON reports that can be copied or saved in both apps.
+
 ## December 29 update
 
 - [x] Show project workload in the handoff menu and combine prerequisites, journal overlap, quiet sessions, advisory time and token thresholds and per-model usage in the goal overview.

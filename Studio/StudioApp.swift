@@ -79,6 +79,11 @@ struct StudioApp: App {
         }
         .defaultSize(width: 1100, height: 760)
         .windowResizability(.contentMinSize)
+        Window("Application Inspector", id: "app-inspector") {
+            AppInspectionView()
+        }
+        .defaultSize(width: 940, height: 620)
+
         Window("About", id: "about") {
             AboutView()
         }

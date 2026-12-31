@@ -79,6 +79,7 @@ package struct ProcessOutput: Sendable {
     package let status: Int32
     package let output: String
     package let timedOut: Bool
+    var completeData: Data? = nil
 }
 
 /// Output kept while a program runs: up to half the limit from the start and the latest half,
@@ -106,6 +107,8 @@ struct OutputBuffer {
             tail = Data(tail.suffix(keep))
         }
     }
+
+    var completeData: Data? { dropped == 0 ? head + tail : nil }
 
     var text: String {
         guard dropped > 0 else { return String(decoding: head + tail, as: UTF8.self) }
@@ -162,7 +165,8 @@ package enum ProcessRunner {
         environment: [String: String]? = nil,
         timeout: Duration = .seconds(120),
         limit: Int = 100_000,
-        input: Data? = nil
+        input: Data? = nil,
+        retainData: Bool = false
     ) async throws -> ProcessOutput {
         try Task.checkCancellation()
         let box = ProcessBox()
@@ -198,12 +202,12 @@ package enum ProcessRunner {
                     timer.withLock { $0?.cancel() }
                     pipe.fileHandleForReading.readabilityHandler = nil
                     // A chunk being read now finishes first; the rest comes after it, in order.
-                    let text = buffer.withLock { buffer in
+                    let (text, data) = buffer.withLock { buffer in
                         buffer.append((try? pipe.fileHandleForReading.readToEnd()) ?? Data())
-                        return buffer.text
+                        return (buffer.text, retainData ? buffer.completeData : nil)
                     }
                     continuation.resume(returning: ProcessOutput(
-                        status: finished.terminationStatus, output: text, timedOut: box.timedOut.withLock { $0 }
+                        status: finished.terminationStatus, output: text, timedOut: box.timedOut.withLock { $0 }, completeData: data
                     ))
                 }
                 do {

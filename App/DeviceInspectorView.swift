@@ -26,6 +26,21 @@ private struct DeviceInspectorView: View {
     @State private var phones: [String: String] = [:]
     @State private var phone = ""
     @State private var processes = false
+    @State private var processFilter = ""
+    @State private var resources = false
+    @State private var snapshot = false
+    @State private var previousProcesses = ""
+    @State private var changes: [String]?
+    @State private var changesOnly = false
+
+    private var displayedOutput: String {
+        guard snapshot else { return output }
+        let text = changesOnly ? changes?.joined(separator: "\n") ?? output : output
+        if text.isEmpty { return String(localized: "No process changes") }
+        guard !processFilter.isEmpty else { return text }
+        return text.split(separator: "\n").filter { $0.localizedCaseInsensitiveContains(processFilter) }
+            .joined(separator: "\n")
+    }
     @State private var path = ""
     @State private var bundle = ""
     @State private var output = ""
@@ -59,7 +74,18 @@ private struct DeviceInspectorView: View {
                 Text("Files").tag(false)
                 Text("Processes").tag(true)
             }.pickerStyle(.segmented)
-            if !processes {
+            if processes {
+                HStack {
+                    TextField("Filter processes by name or PID", text: $processFilter)
+                    if !android {
+                        Toggle("Changes only", isOn: $changesOnly).disabled(changes == nil || !snapshot)
+                    }
+                    if android {
+                        Toggle("CPU and memory", isOn: $resources)
+                            .onChange(of: resources) { run(.processes) }
+                    }
+                }
+            } else {
                 if !android { TextField("App bundle ID", text: $bundle) }
                 TextField("Device path", text: $path).onSubmit { if !needsBundle { run(.files) } }
                 Text("Enter a folder to list or upload, or a full file path to download.").font(.caption)
@@ -70,6 +96,19 @@ private struct DeviceInspectorView: View {
                     Button("Upload…") { choose(install: false) }.disabled(needsBundle)
                     Button("Download…") { download() }.disabled(needsBundle || path.split(separator: "/").isEmpty)
                 }
+                if target == nil {
+                    Button("Connection and lock status") {
+                        guard let device else { return }
+                        busy = true
+                        snapshot = false
+                        output = ""
+                        Task {
+                            defer { busy = false }
+                            do { output = try await device.phoneDiagnostics() }
+                            catch { output = error.localizedDescription }
+                        }
+                    }
+                }
                 if busy { ProgressView().controlSize(.small) }
             }.disabled(device == nil)
             ScrollView([.vertical, .horizontal]) {
@@ -77,7 +116,7 @@ private struct DeviceInspectorView: View {
                     ContentUnavailableView("No devices available.", systemImage: "iphone.gen3",
                                            description: Text("Connect an iPhone or iPad, unlock it, then refresh."))
                 } else {
-                    Text(verbatim: output).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(verbatim: displayedOutput).font(.system(.body, design: .monospaced)).textSelection(.enabled)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -85,6 +124,10 @@ private struct DeviceInspectorView: View {
         .disabled(busy).interactiveDismissDisabled(busy)
         .onAppear { if android { path = "/sdcard/Download" }; if target == nil { refreshPhones() } }
         .onChange(of: phone) {
+            previousProcesses = ""
+            changes = nil
+            changesOnly = false
+            processFilter = ""
             output = ""
             bundle = ""
             path = ""
@@ -139,7 +182,18 @@ private struct DeviceInspectorView: View {
         Task {
             defer { busy = false }
             do {
-                output = try await device.perform(action, bundle: bundle, path: path)
+                snapshot = false
+                if case .processes = action {
+                    output = try await device.processSnapshot(resources: resources)
+                    if !android {
+                        changes = DeviceInspector.processChanges(from: previousProcesses, to: output)
+                        if changes == nil { changesOnly = false }
+                        previousProcesses = output
+                    }
+                    snapshot = true
+                } else {
+                    output = try await device.perform(action, bundle: bundle, path: path)
+                }
                 if output.isEmpty { output = String(localized: "Done") }
             } catch { output = error.localizedDescription }
         }
