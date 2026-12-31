@@ -451,7 +451,9 @@ extension ProjectView {
     var chatColumn: some View {
         VStack(spacing: 0) {
             if let task = chosenTask {
-                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, closeChat: {
+                TaskDetail(task: task, workspace: workspace, open: { taskID = $0 }, collapseChat: {
+                    withAnimation(.snappy) { showsChat = false }
+                }, closeChat: {
                     taskID = nil
                     codeTask = nil
                 })

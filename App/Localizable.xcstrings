@@ -15802,6 +15802,16 @@
         }
       }
     },
+    "Collapse task chat (⌃⌘0)": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свернуть чат задачи (⌃⌘0)"
+          }
+        }
+      }
+    },
     "Close the task’s chat": {
       "localizations": {
         "ru": {

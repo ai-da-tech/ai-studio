@@ -95,6 +95,7 @@ struct TaskDetail: View {
     var open: (ProjectTask.ID) -> Void = { _ in }
     /// Whether the task's panel — who took part, what it spent — stands at the right (Tasks | Code, ⌥⌘0).
     var showsPanel = false
+    var collapseChat: (() -> Void)?
     var closeChat: (() -> Void)?
     @State private var ratesAnswers = false
     @State private var selectingConversation = false
@@ -371,6 +372,12 @@ struct TaskDetail: View {
     }
 
     @ViewBuilder private var closeButton: some View {
+        if let collapseChat {
+            Button(action: collapseChat) { Image(systemName: "minus").toolbarIcon() }
+                .buttonStyle(.borderless)
+                .help("Collapse task chat (⌃⌘0)")
+                .accessibilityLabel("Collapse task chat (⌃⌘0)")
+        }
         if let closeChat {
             Button(action: closeChat) { Image(systemName: "xmark").toolbarIcon() }
                 .buttonStyle(.borderless)
