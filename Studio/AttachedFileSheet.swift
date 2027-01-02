@@ -45,9 +45,7 @@ struct AttachedFileSheet: View {
                         Text("Preview").tag(Mode.preview)
                         Text("Edit").tag(Mode.edit)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                 }
             }
             .padding(20)

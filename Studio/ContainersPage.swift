@@ -221,9 +221,7 @@ struct ContainersPage: View {
             Picker("Show", selection: Binding(get: { showsEngine ? nil : kind }, set: { if let chosen = $0 { kind = chosen; showsEngine = false } })) {
                 ForEach(Kind.allCases) { Text($0.title).tag(Optional($0)) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             // Settings only for an engine AI Studio runs: Colima's or Docker Desktop's are theirs (the user, 2026-12-13:
             // the gear stayed with Colima chosen).
             if engine?.isStudio == true || engine?.isIntel == true || showsEngine {

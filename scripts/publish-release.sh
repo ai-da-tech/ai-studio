@@ -51,7 +51,7 @@ else
     # skips them, for a release whose tests have just run.
     if [ "${STUDIO_RELEASE_SKIP_TESTS:-0}" != 1 ]; then
         echo "Running the core tests…"
-        swift test --package-path Packages/StudioKit >"${TMPDIR:-/tmp}/ai-studio-release-tests.log" 2>&1 \
+        bash scripts/test-studiokit.sh >"${TMPDIR:-/tmp}/ai-studio-release-tests.log" 2>&1 \
             || fail "The core tests failed; see ${TMPDIR:-/tmp}/ai-studio-release-tests.log."
     fi
 

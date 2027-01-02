@@ -158,9 +158,7 @@ struct RedisUsersPage: View {
                 Text("Users").tag(RedisUsersState.Part.users)
                 Text("Refused (\(state.acl?.denials.count ?? 0))").tag(RedisUsersState.Part.refused)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             if let signedIn = state.acl?.signedIn, !signedIn.isEmpty {
                 Text("Signed in as \(signedIn)")
                     .foregroundStyle(.secondary)

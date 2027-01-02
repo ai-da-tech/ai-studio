@@ -1269,10 +1269,8 @@ private struct KubeObjectView: View {
                     Text("Events").tag(KubeListState.Tab.events)
                     Text(verbatim: "YAML").tag(KubeListState.Tab.object)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .adaptiveSegmentedPicker()
                 .controlSize(.small)
-                .fixedSize()
                 if state.kind == .pods || state.kind == .services {
                     Button {
                         forwarding = true

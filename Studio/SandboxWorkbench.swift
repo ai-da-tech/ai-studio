@@ -249,9 +249,7 @@ struct SandboxWorkbenchTabs: View {
             Text("Processes").tag(SandboxWorkbench.Tab.processes)
             Text(waiting > 0 ? "Network (\(waiting) waiting)" : "Network").tag(SandboxWorkbench.Tab.network)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        .adaptiveSegmentedPicker()
     }
 }
 

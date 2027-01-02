@@ -96,9 +96,7 @@ struct CollectionView: View {
                     Text("Find").tag(false)
                     Text("Aggregate").tag(true)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .adaptiveSegmentedPicker()
             }
             if target.aggregating {
                 HStack(alignment: .top) {

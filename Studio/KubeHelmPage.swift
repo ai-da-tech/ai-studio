@@ -264,10 +264,8 @@ private struct KubeHelmReleaseView: View {
                     Text("Notes").tag(KubeHelmState.Tab.notes)
                     Text("History").tag(KubeHelmState.Tab.history)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .adaptiveSegmentedPicker()
                 .controlSize(.small)
-                .fixedSize()
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -290,9 +288,7 @@ private struct KubeHelmReleaseView: View {
                             Text("Given").tag(false)
                             Text("All, with the Chart’s").tag(true)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        .adaptiveSegmentedPicker()
                         Spacer()
                         Button {
                             NSPasteboard.general.clearContents()

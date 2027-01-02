@@ -25,23 +25,9 @@ struct EditorStart: View {
                         Text("Edit, run and debug code — with Git and a terminal.").font(.title3).foregroundStyle(.secondary)
                     }
                 }
-                HStack(alignment: .top, spacing: 56) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        heading("Get Started")
-                        action("New File…", symbol: "doc.badge.plus", shortcut: "⌘N", run: newFile)
-                        action("Open…", symbol: "doc", shortcut: "⌘O", run: chooseAnything)
-                        action("Open Folder…", symbol: "folder", shortcut: nil, run: chooseFolder)
-                        action("Clone Git Repository…", symbol: "arrow.down.circle", shortcut: nil, run: clone)
-                    }
-                    .frame(width: 260, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 10) {
-                        heading("Recent")
-                        if recent.folders.isEmpty {
-                            Text("Folders and files you open show here.").foregroundStyle(.secondary)
-                        }
-                        ForEach(recent.folders.prefix(12), id: \.self) { url in recentRow(url) }
-                    }
-                    .frame(maxWidth: 460, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 56) { startSections }
+                    VStack(alignment: .leading, spacing: 24) { startSections }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     heading("Tips")
@@ -61,6 +47,25 @@ struct EditorStart: View {
             for other in urls.dropFirst() { openWindow(value: other) }
             return true
         }
+    }
+
+    @ViewBuilder private var startSections: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Get Started")
+            action("New File…", symbol: "doc.badge.plus", shortcut: "⌘N", run: newFile)
+            action("Open…", symbol: "doc", shortcut: "⌘O", run: chooseAnything)
+            action("Open Folder…", symbol: "folder", shortcut: nil, run: chooseFolder)
+            action("Clone Git Repository…", symbol: "arrow.down.circle", shortcut: nil, run: clone)
+        }
+        .frame(maxWidth: 260, alignment: .leading)
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Recent")
+            if recent.folders.isEmpty {
+                Text("Folders and files you open show here.").foregroundStyle(.secondary)
+            }
+            ForEach(recent.folders.prefix(12), id: \.self) { url in recentRow(url) }
+        }
+        .frame(maxWidth: 460, alignment: .leading)
     }
 
     private func heading(_ title: LocalizedStringKey) -> some View {
@@ -90,6 +95,7 @@ struct EditorStart: View {
             HStack(spacing: 8) {
                 Image(systemName: isFolder ? "folder" : "doc.text").foregroundStyle(StudioColor.accent).frame(width: 18)
                 Text(verbatim: url.lastPathComponent).foregroundStyle(StudioColor.accent)
+                    .lineLimit(1).truncationMode(.middle)
                 Text(verbatim: (url.deletingLastPathComponent().path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
@@ -97,6 +103,7 @@ struct EditorStart: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(Text(verbatim: url.path(percentEncoded: false)))
         .contextMenu {
             Button("Open in New Window") { openWindow(value: url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }

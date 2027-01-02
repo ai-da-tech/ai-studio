@@ -138,9 +138,7 @@ struct SandboxNetworkPanel: View {
                 Text("Requests").tag(Page.requests)
                 Text("Rules").tag(Page.rules)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             switch page {
             case .requests: requestList
             case .rules: ruleList

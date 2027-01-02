@@ -520,9 +520,7 @@ private struct KafkaTopicPage: View {
                     Text("Partitions").tag(KafkaTopicState.Tab.partitions)
                     Text("Configuration").tag(KafkaTopicState.Tab.configuration)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .adaptiveSegmentedPicker()
                 Spacer()
                 if state.browser.entry.allowsWrites {
                     Button(action: produce) { Image(systemName: "paperplane") }

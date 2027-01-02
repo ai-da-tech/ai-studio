@@ -514,8 +514,6 @@ struct MongoCollectionPage: View {
             Text("Indexes").tag(MongoCollectionState.Section.indexes)
             Text("Stats").tag(MongoCollectionState.Section.stats)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        .adaptiveSegmentedPicker()
     }
 }

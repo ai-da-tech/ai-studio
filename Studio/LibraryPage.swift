@@ -31,9 +31,7 @@ struct LibraryPage: View {
                         Text("Templates").tag(Part.templates)
                         Text("Memory").tag(Part.memory)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     Spacer()
                 }
                 .font(.callout)

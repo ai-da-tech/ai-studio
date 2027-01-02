@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import Secrets
+import Synchronization
 
 /// Adds, lists and removes projects. Removing a project forgets it; its files stay where they are.
 /// MCP servers' secrets are kept in the vault, not the database (see `MCPSecrets`).
@@ -21,6 +22,7 @@ public struct ProjectStore: Sendable {
             if let existing = try Project.fetchAll(db).first(where: { $0.environment == project.environment && $0.repositories.map { [$0.path, "\($0.source)"] } == key }) {
                 return existing
             }
+            let vault = bufferedVault(db)
             var project = project
             project.mcpServers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
             // Returned as stored, so it equals what a later read gives (SQLite keeps milliseconds).
@@ -91,8 +93,10 @@ public struct ProjectStore: Sendable {
             stored.packs = project.packs
             stored.worktrees = project.worktrees
             stored.peopleTeams = project.peopleTeams
+            let vault = bufferedVault(db)
             let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
-            forget(secretsOf: stored.mcpServers, keptBy: servers)
+            let old = stored.mcpServers
+            db.afterNextTransaction(onCommit: { _ in forget(secretsOf: old, keptBy: servers) })
             stored.mcpServers = servers
             try stored.update(db)
         }
@@ -103,6 +107,7 @@ public struct ProjectStore: Sendable {
     @discardableResult
     public func moveSecretsToVault() throws -> Int {
         try writer.write { db in
+            let vault = bufferedVault(db)
             var moved = 0
             for var project in try Project.fetchAll(db) {
                 let servers = try project.mcpServers.map { try MCPSecrets.store($0, of: project.id, in: vault) }
@@ -122,6 +127,12 @@ public struct ProjectStore: Sendable {
             project.mcpServers = servers
             try project.update(db)
         }
+    }
+
+    private func bufferedVault(_ db: Database) -> any SecretVault {
+        let changes = ProjectSecretChanges(base: vault)
+        db.afterNextTransaction(onCommit: { _ in }, onRollback: { _ in changes.restore() })
+        return changes
     }
 
     /// Deletes the vault's secrets the old servers referred to and the new ones don't.
@@ -145,7 +156,9 @@ public struct ProjectStore: Sendable {
     /// Forgets the project and deletes its secrets from the vault.
     public func remove(_ id: Project.ID) throws {
         try writer.write { db in
-            if let project = try Project.fetchOne(db, key: id) { forget(secretsOf: project.mcpServers, keptBy: []) }
+            if let project = try Project.fetchOne(db, key: id) {
+                db.afterNextTransaction(onCommit: { _ in forget(secretsOf: project.mcpServers, keptBy: []) })
+            }
             _ = try Project.deleteOne(db, key: id)
         }
     }
@@ -163,5 +176,35 @@ public struct ProjectStore: Sendable {
 private extension String {
     func trimmingSuffix(_ suffix: String) -> String {
         count > 1 && hasSuffix(suffix) ? String(dropLast(suffix.count)) : self
+    }
+}
+
+/// Keep undo information only for the lifetime of the existing database write.
+private final class ProjectSecretChanges: SecretVault {
+    let base: any SecretVault
+    private let previous = Mutex<[(String, String?)]>([])
+
+    init(base: any SecretVault) { self.base = base }
+
+    func read(_ account: String) throws -> String? { try base.read(account) }
+
+    func save(_ value: String, as account: String) throws {
+        let old = try read(account)
+        guard old != value else { return }
+        try base.save(value, as: account)
+        previous.withLock { $0.append((account, old)) }
+    }
+
+    func delete(_ account: String) throws {
+        let old = try read(account)
+        try base.delete(account)
+        previous.withLock { $0.append((account, old)) }
+    }
+
+    func restore() {
+        for (account, value) in previous.withLock({ $0 }).reversed() {
+            if let value { try? base.save(value, as: account) }
+            else { try? base.delete(account) }
+        }
     }
 }

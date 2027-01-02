@@ -182,9 +182,7 @@ struct MongoShardingPage: View {
                 Text("Shards").tag(MongoShardingState.Part.shards)
                 Text("Databases").tag(MongoShardingState.Part.databases)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             if let balancer = state.sharding?.balancer {
                 balancerView(balancer)
             }

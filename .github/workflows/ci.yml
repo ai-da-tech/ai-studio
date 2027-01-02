@@ -1,8 +1,7 @@
 name: CI
 
-# Run by hand only (Actions → CI → Run workflow): AI Studio is built, tested and released on the Mac
-# (scripts/publish-release.sh), and pushes to main don't start a macOS runner each time.
 on:
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -21,17 +20,18 @@ jobs:
       # xcodebuild, not `swift test`: the runner's SwiftPM leaves CodeEditSymbols' asset catalog uncompiled, so
       # its Bundle.module is missing; xcodebuild compiles it.
       - name: Core tests
-        working-directory: Packages/StudioKit
         # xcodebuild hands TEST_RUNNER_* to the tests without the prefix: the live suites that need this Mac's
         # toolchains and speech models skip themselves on the runner.
         env:
           TEST_RUNNER_STUDIO_CI: "1"
         run: |
           status=0
-          xcodebuild test -scheme StudioKit-Package -destination 'platform=macOS' \
-            -skipPackagePluginValidation -skipMacroValidation > test.log 2>&1 || status=$?
+          bash scripts/test-studiokit.sh > test.log 2>&1 || status=$?
           grep -E '✘|error:|Test run with|\*\* TEST' test.log || tail -50 test.log
           exit $status
+
+      - name: Device layout checks
+        run: bash scripts/test-device-layout.sh
 
       - name: Build the app
         run: bash scripts/build.sh

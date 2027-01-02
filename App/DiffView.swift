@@ -112,9 +112,7 @@ struct DiffView: View {
                         Image(systemName: "rectangle").tag(false).help("Unified")
                         Image(systemName: "rectangle.split.2x1").tag(true).help("Side by Side")
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     if let editorProblem {
                         Text(verbatim: editorProblem)
                             .font(.caption)

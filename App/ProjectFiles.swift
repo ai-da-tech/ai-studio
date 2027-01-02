@@ -1284,9 +1284,7 @@ struct FileViewer: View {
                         Image(systemName: "eye").tag(false).help("Preview")
                         Image(systemName: "pencil").tag(true).help("Edit the source")
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     .controlSize(.small)
                 }
                 if let showDiff {

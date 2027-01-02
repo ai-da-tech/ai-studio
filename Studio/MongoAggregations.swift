@@ -26,9 +26,7 @@ struct MongoAggregationView: View {
                         Text("Text").tag(false)
                         Text("Stages").tag(true)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     .help("Write the pipeline as mongosh text, or build it stage by stage with each stage's output")
                     if state.stages == nil {
                         Text("An array of stages, as in mongosh").font(.caption).foregroundStyle(.secondary)
@@ -93,9 +91,7 @@ struct MongoAggregationView: View {
                             Image(systemName: "tablecells").tag(MongoCollectionState.Look.table)
                             Image(systemName: "curlybraces").tag(MongoCollectionState.Look.json)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        .adaptiveSegmentedPicker()
                     }
                     .controlSize(.small)
                     .padding(.horizontal, 12)

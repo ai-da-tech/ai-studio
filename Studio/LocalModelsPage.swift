@@ -134,9 +134,7 @@ struct LocalModelsSettings: View {
                 Text(verbatim: "llama.cpp").tag(Tab.engines)
                 Text("Hugging Face").tag(Tab.discover)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             Spacer()
             if tab == .mine, !jobs.isEmpty {
                 Text("Downloading \(jobs.count)").foregroundStyle(.secondary)

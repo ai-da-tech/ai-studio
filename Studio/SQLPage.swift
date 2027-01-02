@@ -373,9 +373,7 @@ struct SQLTablePage: View {
                 Text("Data").tag(SQLTableState.Section.data)
                 Text("Structure").tag(SQLTableState.Section.structure)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
         }
         .font(.callout)
         .controlSize(.small)

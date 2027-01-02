@@ -97,9 +97,7 @@ struct MongoDocumentsView: View {
                 Image(systemName: "tablecells").help("Table").tag(MongoCollectionState.Look.table)
                 Image(systemName: "curlybraces").help("JSON").tag(MongoCollectionState.Look.json)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             MongoExportMenu(state: state, pipeline: false, session: session, uri: browser.connection.uri)
             Spacer()
             status

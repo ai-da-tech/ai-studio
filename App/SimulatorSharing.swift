@@ -28,7 +28,8 @@ struct SimulatorSharing: View {
                     if sensors == nil { ProgressView().controlSize(.small) }
                     if camera { Image(systemName: "camera.fill") }
                     if bluetooth { Image(systemName: "antenna.radiowaves.left.and.right") }
-                    Text(verbatim: bundle).lineLimit(1)
+                    Text(verbatim: bundle).lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: 88).help(Text(verbatim: bundle))
                     DeviceButton("Stop sharing", "stop.circle.fill") { stop() }.foregroundStyle(.red)
                 }
             } else {

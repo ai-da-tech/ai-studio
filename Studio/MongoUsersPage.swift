@@ -166,9 +166,7 @@ struct MongoUsersPage: View {
                 Text("Users").tag(MongoUsersState.Part.users)
                 Text("Roles").tag(MongoUsersState.Part.roles)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             if !state.signedIn.isEmpty {
                 Text("Signed in as \(state.signedIn.joined(separator: ", "))")
                     .foregroundStyle(.secondary)

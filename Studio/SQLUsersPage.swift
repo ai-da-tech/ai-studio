@@ -155,9 +155,7 @@ struct SQLUsersPage: View {
                 Text("Users").tag(SQLUsersState.Part.users)
                 Text("Roles").tag(SQLUsersState.Part.roles)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             if let signedIn = state.access?.signedIn, !signedIn.isEmpty {
                 Text("Signed in as \(signedIn)")
                     .foregroundStyle(.secondary)

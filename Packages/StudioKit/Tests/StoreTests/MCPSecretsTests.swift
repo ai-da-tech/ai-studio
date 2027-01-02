@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 import Secrets
-import Store
+@testable import Store
 import Testing
 
 private let postgres = MCPServerConfig(name: "db", transport: .stdio(command: "npx", args: [], env: [
@@ -137,4 +137,22 @@ private let github = MCPServerConfig(name: "github", transport: .http(url: "http
     #expect(MCPServerConfig.servers(inSnippet: bare).first?.transport == .http(url: "https://x.example/mcp", headers: ["Authorization": "Bearer t"]))
     #expect(MCPServerConfig.servers(inSnippet: one, name: "z").map(\.name) == ["z"])
     #expect(MCPServerConfig.servers(inSnippet: "not json").isEmpty)
+}
+
+@Test func failedProjectUpdateRestoresSecrets() throws {
+    let vault = MemoryVault()
+    let database = try StudioDatabase(vault: vault)
+    var project = Project(name: "p", repositories: [], environment: .local)
+    project.mcpServers = [postgres, github]
+    let stored = try database.projects.add(project)
+    try database.writer.write { db in
+        try db.execute(sql: "CREATE TRIGGER reject_update BEFORE UPDATE ON project BEGIN SELECT RAISE(ABORT, 'test'); END")
+    }
+    project.mcpServers = [MCPServerConfig(name: "db", transport: .stdio(
+        command: "npx", args: [], env: ["POSTGRES_PASSWORD": "changed", "NEW_PASSWORD": "new"]
+    ))]
+    #expect(throws: DatabaseError.self) { try database.projects.update(project) }
+    #expect(vault.accounts.count == 2)
+    #expect(try MCPSecrets.resolve(stored.mcpServers[0], from: vault) == postgres)
+    #expect(try MCPSecrets.resolve(stored.mcpServers[1], from: vault) == github)
 }

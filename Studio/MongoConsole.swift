@@ -277,9 +277,7 @@ struct MongoQueryPage: View {
                         Image(systemName: "curlybraces").tag(MongoCollectionState.Look.json)
                         Image(systemName: "tablecells").tag(MongoCollectionState.Look.table)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     .controlSize(.small)
                 }
                 .padding(.horizontal, 12)

@@ -492,9 +492,7 @@ struct MongoProfilerPage: View {
                 Text("Slow").tag(1)
                 Text("All").tag(2)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             .disabled(!writes)
             .help(writes ? Text("Off; operations slower than the threshold; every operation (heavy, for short debugging)")
                          : Text("The project's MongoDB server is read-only, so the profiler isn't changed from here."))

@@ -10,8 +10,7 @@ struct DeviceInspectorButton: View {
     var body: some View {
         Group {
             if target == nil {
-                Button("iPhone / iPad", systemImage: "iphone.gen3") { shown = true }
-                    .buttonStyle(.glass).help("Connected iPhones and iPads")
+                DeviceButton("Connected iPhones and iPads", "iphone.gen3") { shown = true }
             } else {
                 DeviceButton("Files and processes", "folder") { shown = true }
             }
@@ -64,7 +63,8 @@ private struct DeviceInspectorView: View {
                     }
                     DeviceButton("Refresh", "arrow.clockwise") { refreshPhones() }
                 } else if let target {
-                    Text(verbatim: target.identifier).font(.headline).textSelection(.enabled)
+                    Text(verbatim: target.identifier).font(.headline).lineLimit(1)
+                        .truncationMode(.middle).textSelection(.enabled).help(Text(verbatim: target.identifier))
                 }
                 Spacer()
                 Button(android ? "Install APK…" : target == nil ? "Install .app or IPA…" : "Install .app…") { choose(install: true) }.disabled(device == nil)
@@ -91,13 +91,13 @@ private struct DeviceInspectorView: View {
                 Text("Enter a folder to list or upload, or a full file path to download.").font(.caption)
             }
             HStack {
-                Button("Refresh") { run(processes ? .processes : .files) }.disabled(!processes && needsBundle)
+                DeviceButton("Refresh", "arrow.clockwise") { run(processes ? .processes : .files) }.disabled(!processes && needsBundle)
                 if !processes {
-                    Button("Upload…") { choose(install: false) }.disabled(needsBundle)
-                    Button("Download…") { download() }.disabled(needsBundle || path.split(separator: "/").isEmpty)
+                    DeviceButton("Upload…", "arrow.up.doc") { choose(install: false) }.disabled(needsBundle)
+                    DeviceButton("Download…", "arrow.down.doc") { download() }.disabled(needsBundle || path.split(separator: "/").isEmpty)
                 }
                 if target == nil {
-                    Button("Connection and lock status") {
+                    DeviceButton("Connection and lock status", "lock.iphone") {
                         guard let device else { return }
                         busy = true
                         snapshot = false

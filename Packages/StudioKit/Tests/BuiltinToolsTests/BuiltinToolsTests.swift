@@ -240,3 +240,12 @@ final class FakeCalendarStore: CalendarStore, @unchecked Sendable {
     #expect(seen.joined() == "first\nsecond\n")
     #expect(result.content.hasSuffix("first\nsecond\n"))
 }
+
+@Test func liveOutputPreservesSplitUTF8() {
+    var buffer = OutputBuffer(limit: 100)
+    let sample = "Я€🚀\r\n"
+    let output = sample.utf8.map { buffer.liveText(Data([$0])) }.joined()
+    #expect(output == sample)
+    #expect(buffer.liveText(Data([0xF0])) == "")
+    #expect(buffer.liveText(Data(), final: true) == "�")
+}

@@ -85,6 +85,25 @@ package struct ProcessOutput: Sendable {
 /// Output kept while a program runs: up to half the limit from the start and the latest half,
 /// so a long log keeps both its beginning and its end.
 struct OutputBuffer {
+    private var pending = Data()
+
+    mutating func liveText(_ data: Data, final: Bool = false) -> String {
+        pending.append(data)
+        var end = pending.endIndex
+        if !final {
+            for index in pending.indices.reversed().prefix(3) {
+                let byte = pending[index]
+                if byte & 0xC0 == 0x80 { continue }
+                let width = byte >= 0xF0 ? 4 : byte >= 0xE0 ? 3 : byte >= 0xC2 ? 2 : 1
+                if end - index < width { end = index }
+                break
+            }
+        }
+        let text = String(decoding: pending[..<end], as: UTF8.self)
+        pending = Data(pending[end...])
+        return text
+    }
+
     let limit: Int
     private var head = Data()
     private var tail = Data()
@@ -191,7 +210,10 @@ package enum ProcessRunner {
             buffer.withLock { buffer in
                 let data = handle.availableData
                 buffer.append(data)
-                if let live, !data.isEmpty { live(String(decoding: data, as: UTF8.self)) }
+                if let live {
+                    let chunk = buffer.liveText(data)
+                    if !chunk.isEmpty { live(chunk) }
+                }
             }
         }
         let result: ProcessOutput = try await withTaskCancellationHandler {
@@ -204,7 +226,10 @@ package enum ProcessRunner {
                     let (text, data) = buffer.withLock { buffer in
                         let tail = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
                         buffer.append(tail)
-                        if let live, !tail.isEmpty { live(String(decoding: tail, as: UTF8.self)) }
+                        if let live {
+                            let chunk = buffer.liveText(tail, final: true)
+                            if !chunk.isEmpty { live(chunk) }
+                        }
                         return (buffer.text, retainData ? buffer.completeData : nil)
                     }
                     continuation.resume(returning: ProcessOutput(

@@ -49,9 +49,7 @@ struct KubeMetricsView: View {
                         Picker("Span", selection: $span) {
                             ForEach(Span.allCases) { Text($0.title).tag($0) }
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        .adaptiveSegmentedPicker()
                     case .none:
                         Text(kind.id == "pods" || kind.id == "nodes"
                              ? "No Prometheus or VictoriaMetrics in the cluster: the metrics server's figures, since this opened."

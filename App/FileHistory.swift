@@ -103,9 +103,7 @@ struct FileHistoryView: View {
                         Text("Changes").tag(Shown.changes)
                         Text("Whole File").tag(Shown.wholeFile)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    .adaptiveSegmentedPicker()
                     if let diff, !diff.isBinary {
                         Text(verbatim: "+\(diff.added)").foregroundStyle(StudioColor.success)
                         Text(verbatim: "−\(diff.removed)").foregroundStyle(StudioColor.failure)

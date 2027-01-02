@@ -154,10 +154,8 @@ struct RunPanel: View {
                     Text("Debug").tag(ProjectRuns.PanelTab.debug)
                     Text("Terminal").tag(ProjectRuns.PanelTab.terminal)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .adaptiveSegmentedPicker()
                 .controlSize(.small)
-                .fixedSize()
                 .padding(.horizontal, 8)
                 if runs.panelTab == .debug {
                     Spacer()

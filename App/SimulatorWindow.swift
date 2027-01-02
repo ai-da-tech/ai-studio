@@ -29,6 +29,7 @@ struct SimulatorWindow: View {
     @State private var operation: LocalizedStringKey?
     private var busy: Bool { operation != nil }
     @State private var text = ""
+    @State private var submission: UUID?
     @Environment(\.openWindow) private var openWindow
     private var axe: URL? {
         #if DEBUG
@@ -61,15 +62,17 @@ struct SimulatorWindow: View {
                 }
             } else {
                 screenView
-                Divider()
-                typingBar
+                if selected?.isBooted == true {
+                    Divider()
+                    typingBar
+                }
             }
         }
         .frame(minWidth: 380, idealWidth: 460, minHeight: useForFlutter == nil ? 640 : 240, idealHeight: useForFlutter == nil ? 900 : 480)
         .task { visible = true; await loadDevices() }
         .onAppear { text = preview.restoreInput(for: udid) }
         .onChange(of: text) { preview.updateInput(text, for: udid) }
-        .onChange(of: udid) { problem = nil; text = ""; preview.clearInput(); restart() }
+        .onChange(of: udid) { problem = nil; submission = nil; text = ""; preview.clearInput(); restart() }
         .onDisappear { visible = false; stopStream() }
     }
 
@@ -87,7 +90,7 @@ struct SimulatorWindow: View {
                 DeviceInspectorButton(target: .simulator(udid))
                 DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
             } else {
-                Button("Start", systemImage: "play.fill") { Task { await power(on: true) } }
+                DeviceButton("Start", "play.fill") { Task { await power(on: true) } }
                     .foregroundStyle(.green).disabled(selected == nil)
             }
         } settings: {
@@ -101,7 +104,7 @@ struct SimulatorWindow: View {
     }
 
     private var screenView: some View {
-        DeviceScreen(selected: selected != nil, start: { Task { await power(on: true) } },
+        DeviceScreen(selected: selected != nil,
                      refresh: reloadDevices, running: selected?.isBooted == true && streamFailure == nil,
                      busy: busy, problem: streamFailure ?? problem) {
             if let frame, selected?.isBooted == true {
@@ -169,8 +172,16 @@ struct SimulatorWindow: View {
 
     private func send(_ typed: String) {
         guard let hands = hands(), !typed.isEmpty else { return }
-        text = ""
-        Task { problem = await hands.type(typed) }
+        guard submission == nil else { return }
+        let id = UUID()
+        submission = id
+        Task {
+            let failure = await hands.type(typed)
+            guard submission == id else { return }
+            submission = nil
+            problem = failure
+            if failure == nil, text == typed { text = "" }
+        }
     }
 
     private func power(on: Bool) async {

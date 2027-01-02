@@ -601,9 +601,7 @@ private struct ConflictSheet: View {
                     Text("Theirs, then Yours").tag(ConflictText.Choice?.some(.theirsThenYours))
                     Text("Edited").tag(ConflictText.Choice?.some(.custom(result(index, block))))
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .adaptiveSegmentedPicker()
             }
             HStack(alignment: .top, spacing: 8) {
                 side("Yours", block.yours, chosen: choices[index] == .yours)

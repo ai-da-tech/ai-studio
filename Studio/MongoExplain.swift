@@ -22,9 +22,7 @@ struct MongoExplainView: View {
                     Text("Documents Query").tag(false)
                     Text("Pipeline").tag(true)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .adaptiveSegmentedPicker()
                 .help("What to explain: the filter of Documents, or the pipeline of Aggregations")
                 Text(verbatim: shown)
                     .font(.code())

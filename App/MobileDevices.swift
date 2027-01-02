@@ -42,12 +42,21 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
     private func deviceRows(_ devices: [String]) -> some View {
         ForEach(devices, id: \.self) { id in
             let label = MobileDeviceLabel.unique(titles[id] ?? id, id: id, titles: titles)
-            Text(verbatim: running.contains(id) ? "● " + label : label).tag(id)
+            Text(verbatim: id != selection && running.contains(id) ? "● " + label : label).tag(id)
         }
     }
 
     var body: some View {
         HStack(spacing: 4) {
+            if let operation {
+                Image(systemName: "hourglass").help(Text(operation)).accessibilityLabel(Text(operation))
+            } else if !details.isEmpty {
+                let active = running.contains(selection)
+                let status: LocalizedStringKey = active ? (physical ? "Connected" : "Running") : "Stopped"
+                Image(systemName: active ? "checkmark.circle.fill" : "stop.circle")
+                    .foregroundStyle(active ? Color.green : Color.secondary)
+                    .help(Text(status)).accessibilityLabel(Text(status))
+            }
             Picker("Devices", selection: $selection) {
                 if !ids.contains(selection) { Text("Select a device").tag(selection) }
                 let online = ids.filter { running.contains($0) }
@@ -56,51 +65,34 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
                 if !online.isEmpty && !stopped.isEmpty { Divider() }
                 deviceRows(stopped)
             }
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
+            .labelsHidden().lineLimit(1).truncationMode(.middle)
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             .help(Text(verbatim: details))
             actions()
             DeviceButton("Refresh", "arrow.clockwise", action: refresh)
             DeviceButton("Settings", "gearshape") { expanded.toggle() }
                 .popover(isPresented: $expanded) {
-                    VStack(alignment: .leading, spacing: 10) { settings() }
-                        .frame(width: 290).padding()
+                    VStack(alignment: .leading, spacing: 10) {
+                        if !details.isEmpty {
+                            Text(verbatim: details).font(.caption).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Divider()
+                        }
+                        settings()
+                    }.frame(width: 290).padding()
                 }
         }
         .controlSize(.small)
         .buttonStyle(.glass)
         .disabled(operation != nil)
         .padding(.horizontal, 12)
-        .frame(height: 40)
-        if !details.isEmpty {
-            HStack(spacing: 6) {
-                if let operation {
-                    Label(operation, systemImage: "hourglass")
-                } else if running.contains(selection) {
-                    Label(physical ? "Connected" : "Running", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                } else {
-                    Label("Stopped", systemImage: "stop.circle")
-                }
-                Text(verbatim: details)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                    .help(Text(verbatim: details))
-            }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
-        }
+        .frame(minHeight: 36)
     }
 }
 
 struct DeviceScreen<Content: View>: View {
     var symbol = "iphone"
     let selected: Bool
-    let start: () -> Void
     let refresh: () -> Void
     let running: Bool
     let busy: Bool
@@ -117,22 +109,19 @@ struct DeviceScreen<Content: View>: View {
             } else if problem == nil {
                 VStack(spacing: 8) {
                     Image(systemName: symbol).font(.system(size: 40))
-                    if selected {
-                        Button("Start", systemImage: "play.fill", action: start)
-                            .buttonStyle(.glassProminent)
-                            .controlSize(.regular)
-                    } else {
+                    if !selected {
                         Text("No devices available.")
-                        Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                            .buttonStyle(.glass)
+                        DeviceButton("Refresh", "arrow.clockwise", action: refresh)
                     }
                 }.foregroundStyle(.secondary)
             }
             if let problem, !busy {
                 VStack(spacing: 8) {
-                    Text(verbatim: problem).font(.caption).textSelection(.enabled)
-                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                        .buttonStyle(.glass)
+                    ScrollView {
+                        Text(verbatim: problem).font(.caption).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }.frame(maxHeight: 100)
+                    DeviceButton("Refresh", "arrow.clockwise", action: refresh)
                 }
                     .padding(8)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8)).padding(10)
@@ -217,27 +206,17 @@ struct MobileDevices: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 Picker("Mobile Devices", selection: $android) {
                     Text(verbatim: "iOS").tag(false)
                     Text(verbatim: "Android").tag(true)
-                }.pickerStyle(.segmented).labelsHidden()
-                if !detached { DeviceButton("Close Mobile Devices", "xmark", action: close) }
-            }.padding(.horizontal)
-            HStack {
-                if !android { DeviceInspectorButton(target: nil) }
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 Spacer(minLength: 0)
-                let title: LocalizedStringKey = detached ? "Return to sidebar" : "Open in separate window"
-                let symbol = detached ? "sidebar.right" : "macwindow.on.rectangle"
-                ViewThatFits(in: .horizontal) {
-                    Button(action: move) {
-                        Label(title, systemImage: symbol).fixedSize()
-                    }
-                    .buttonStyle(.glass)
-                    .controlSize(.small)
-                    DeviceButton(title, symbol, action: move)
-                }
-            }.padding(.horizontal)
+                if !android { DeviceInspectorButton(target: nil) }
+                DeviceButton(detached ? "Return to sidebar" : "Open in separate window",
+                             detached ? "sidebar.right" : "macwindow.on.rectangle", action: move)
+                if !detached { DeviceButton("Close Mobile Devices", "xmark", action: close) }
+            }.padding(.horizontal, 12)
             if android {
                 AndroidPanel(select: select, preview: androidPreview).id(targets.panelRequest?.id)
             } else {
@@ -249,7 +228,7 @@ struct MobileDevices: View {
             }
             if let run = debugger.shownSession, run.isFlutterApp, run.isLive {
                 Divider()
-                VStack(alignment: .leading, spacing: 6) {
+                let controls = VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text(verbatim: run.name).lineLimit(1).font(.headline)
                         Spacer()
@@ -266,15 +245,19 @@ struct MobileDevices: View {
                         DeviceButton("Inspector", "scope") { run.openDevTools() }.disabled(!run.isLocal || run.vmServiceURI == nil)
                     }.disabled(run.flutterUpdate == .pending)
                     if case .failed(let reason) = run.flutterUpdate {
-                        Text(verbatim: reason).foregroundStyle(.red).lineLimit(2)
+                        Text(verbatim: reason).foregroundStyle(.red).lineLimit(2).help(Text(verbatim: reason))
                     }
                     DisclosureGroup("Debug Console", isExpanded: $logs) {
                         if logs {
                             ScrollView { Text(verbatim: String(run.console.text.suffix(4000))).textSelection(.enabled) }
-                                .font(.system(.caption, design: .monospaced)).frame(height: 110)
+                                .font(.system(.caption, design: .monospaced)).frame(minHeight: 44, idealHeight: 110, maxHeight: 110)
                         }
                     }
                 }.padding(.horizontal)
+                ViewThatFits(in: .vertical) {
+                    controls.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { controls }.frame(minHeight: 76, maxHeight: 220)
+                }
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)
@@ -297,6 +280,7 @@ private struct AndroidPanel: View {
     private var busy: Bool { operation != nil }
     @State private var problem: String?
     @State private var text = ""
+    @State private var submission: UUID?
     @State private var latitude = ""
     @State private var longitude = ""
     @State private var confirmStop = false
@@ -321,36 +305,49 @@ private struct AndroidPanel: View {
                             }
                     }
                 } else {
-                    Button("Start", systemImage: "play.fill", action: start)
+                    DeviceButton("Start", "play.fill", action: start)
                         .foregroundStyle(.green).disabled(choice == nil)
                 }
             } settings: { settings }
             Divider()
-            DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil, start: start,
+            DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil,
                          refresh: reloadDevices, running: device != nil, busy: busy, problem: problem) {
                 if let device {
                     AndroidScreen(device: device, preview: preview, refresh: reloadDevices, send: { send($0, to: device) })
                         .id(refresh).id(device.id)
                 }
             }
-            Divider()
-            DeviceInput(text: $text, submit: {
-                if let device {
-                    send(.type(text), to: device)
-                    text = ""
-                }
-            }, enter: {
-                if let device { send(.enter, to: device) }
-            }, home: {
-                if let device { send(.home, to: device) }
-            }, flutter: {
-                if let device { select(device.id) }
-            }).disabled(device == nil || busy)
+            if device != nil {
+                Divider()
+                DeviceInput(text: $text, submit: {
+                    guard let device, submission == nil, !text.isEmpty else { return }
+                    let typed = text
+                    let id = UUID()
+                    submission = id
+                    Task {
+                        let failure: String?
+                        do {
+                            try await device.send(.type(typed))
+                            failure = nil
+                        } catch { failure = error.localizedDescription }
+                        guard submission == id else { return }
+                        submission = nil
+                        problem = failure
+                        if failure == nil, text == typed { text = "" }
+                    }
+                }, enter: {
+                    if let device { send(.enter, to: device) }
+                }, home: {
+                    if let device { send(.home, to: device) }
+                }, flutter: {
+                    if let device { select(device.id) }
+                }).disabled(busy)
+            }
         }
         .task { await load() }
         .onAppear { text = preview.restoreInput(for: selection) }
         .onChange(of: text) { preview.updateInput(text, for: selection) }
-        .onChange(of: selection) { problem = nil; text = ""; preview.clearInput() }
+        .onChange(of: selection) { problem = nil; submission = nil; text = ""; preview.clearInput() }
     }
 
     @ViewBuilder private var settings: some View {
@@ -448,9 +445,10 @@ private struct AndroidScreen: View {
         ZStack {
             if let failure {
                 VStack(spacing: 8) {
-                    Text(verbatim: failure).textSelection(.enabled)
-                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                        .buttonStyle(.glass)
+                    ScrollView {
+                        Text(verbatim: failure).textSelection(.enabled)
+                    }.frame(maxHeight: 120)
+                    DeviceButton("Refresh", "arrow.clockwise", action: refresh)
                 }.padding()
             } else if let image {
                 DevicePreview(image: image, settings: preview, deviceID: device.id) {

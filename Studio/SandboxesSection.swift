@@ -43,9 +43,7 @@ struct SandboxKindPicker: View {
                 // Named for what it is: what new ones are made with, not "Defaults" of nothing said (the user, 2026-12-13).
                 Text("For New Sandboxes").tag(SandboxKind.defaults)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            .adaptiveSegmentedPicker()
             Spacer()
         }
         .font(.callout)

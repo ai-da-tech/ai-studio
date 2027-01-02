@@ -509,9 +509,7 @@ struct MongoReplicaSetPage: View {
                     Text("Status").tag(MongoReplicaSetState.Detail.status)
                     Text("Log").tag(MongoReplicaSetState.Detail.log)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+                .adaptiveSegmentedPicker()
                 Spacer()
                 if state.memberLoading { ProgressView().controlSize(.mini) }
                 Button { Task { await state.loadMember(control) } } label: { Image(systemName: "arrow.clockwise") }
