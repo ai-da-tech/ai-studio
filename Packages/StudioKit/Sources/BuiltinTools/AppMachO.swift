@@ -2,8 +2,8 @@ import AgentKit
 import Foundation
 
 /// A read-only inventory of the main executable. Symbol names are evidence of linkage, not calls.
-public struct AppMachO: Sendable, Encodable {
-    public struct Symbol: Sendable, Encodable {
+public struct AppMachO: Sendable, Codable {
+    public struct Symbol: Sendable, Codable {
         public let architecture: String
         public let entry: String
     }
@@ -11,6 +11,8 @@ public struct AppMachO: Sendable, Encodable {
     public let layout: String
     public let symbols: [Symbol]
     public let incomplete: Bool
+    /// Go 1.18+ function table rows (see `GoFunctionTable`), nil when the executable has none.
+    public var goFunctions: [String]? = nil
 
     public static func inspect(_ url: URL) async throws -> Self {
         let path = try AppInspection.executableURL(url).path
@@ -28,7 +30,11 @@ public struct AppMachO: Sendable, Encodable {
             let names = slices.output.split(whereSeparator: \.isWhitespace)
             if slices.status == 0, names.count == 1 { singleArchitecture = String(names[0]) }
         }
-        return parse(layout: layout.output, output: result.output, singleArchitecture: singleArchitecture)
+        var report = parse(layout: layout.output, output: result.output, singleArchitecture: singleArchitecture)
+        if let go = try? GoFunctionTable.machORows(URL(fileURLWithPath: path)) {
+            report.goFunctions = go.rows + (go.incomplete ? ["incomplete = true"] : [])
+        }
+        return report
     }
 
     static func parse(layout: String, output: String, singleArchitecture: String = "") -> Self {
@@ -76,6 +82,7 @@ struct AppMachOTool: Tool {
             let count: Int
             let symbols: [AppMachO.Symbol]
             let incomplete: Bool
+            let goFunctions: [String]?
         }
         let offset: Int
         if let value = arguments["offset"] {
@@ -88,7 +95,8 @@ struct AppMachOTool: Tool {
         let query = arguments["query"]?.stringValue
         let matches = report.matching(query ?? "")
         let page = Page(layout: query == nil ? report.layout : nil, count: matches.count,
-                        symbols: query == nil ? [] : Array(matches.dropFirst(offset).prefix(100)), incomplete: report.incomplete)
+                        symbols: query == nil ? [] : Array(matches.dropFirst(offset).prefix(100)), incomplete: report.incomplete,
+                        goFunctions: query == nil ? report.goFunctions.map { Array($0.prefix(300)) + ($0.count > 300 ? ["rowsLeftOut = \($0.count - 300)"] : []) } : nil)
         return ToolResult(String(decoding: try JSONEncoder().encode(page), as: UTF8.self))
     }
 }

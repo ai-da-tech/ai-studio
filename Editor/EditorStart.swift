@@ -12,6 +12,7 @@ struct EditorStart: View {
     let newFile: () -> Void
     let clone: () -> Void
     @Environment(\.openWindow) private var openWindow
+    @State private var trashTarget: URL?
     private var recent: RecentFolders { RecentFolders.shared }
 
     var body: some View {
@@ -53,6 +54,7 @@ struct EditorStart: View {
             .frame(maxWidth: 880, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .modifier(EditorTrashDialog(target: $trashTarget) { _ in })
         .dropDestination(for: URL.self) { urls, _ in
             guard let first = urls.first else { return false }
             open(first)
@@ -98,6 +100,7 @@ struct EditorStart: View {
         .contextMenu {
             Button("Open in New Window") { openWindow(value: url) }
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+            Button("Move to Trash…", systemImage: "trash", role: .destructive) { trashTarget = url }
             Divider()
             Button("Remove from Recent") { recent.forget(url) }
         }

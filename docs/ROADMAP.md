@@ -5,6 +5,39 @@ AI Studio is built so that it is useful as early as possible: after stage 3 it r
 Design mockups: <https://claude.ai/artifact/Accgsm8K5vaS3uxnehQQjd>
 
 ## Application inspection
+- [x] Offer optional .NET 10 SDK, OpenJDK 21, Go and Android SDK installation from Components and editor settings.
+- [ ] Verify live SDK downloads, installer prompts and detection on clean Macs.
+- [x] Complete the [REA coverage plan](REA.md) against the 92 target categories reviewed on 2026-12-31.
+- [x] Read IPS frames, privacy declarations and archive member lists in both inspectors and the permission-gated app_artifact tool.
+- [x] Read embedded IPA bundle declarations and Flutter indicators in both inspectors and app_artifact.
+- [x] List Android manifest components and compiled resource names with aapt2.
+- [x] Read selected JAR, WAR, EAR, VSIX, NuGet and wheel metadata without writing members to disk.
+- [x] Read wheel build tags and entry points and check up to eight members against the wheel's own RECORD.
+- [x] Resolve GNU ar long-name references in physical headers for archives accepted by macOS tar.
+- [x] Open saved REA text resources and revision 2 Evidence bundles offline with bounded normalized output.
+- [x] Show APK resource counts, Flutter indicators, DEX header tables and Android SDK signature verification status.
+- [x] Read classic ZIP central directory sizes and compression methods by entry number.
+- [x] Report offline ELF layout, notes, declared dependencies and hardening indicators in the inspector and app_artifact.
+- [x] List DWARF compile units (version, producer, language, source names) in ELF reports.
+- [x] List .NET assembly identity and manifest resources (embedded length and SHA-256, linked files) from PE metadata offline.
+- [x] List Ren'Py RPA archive files from the index with a data-only pickle reader, without extracting.
+- [x] Read WPF BAML name tables and record counts in .baml files, resource sets and .NET assemblies, without showing values.
+- [x] Disassemble EVM bytecode offline with dispatcher selectors and Solidity metadata.
+- [x] Read Linux kernel module symbol CRCs (__versions) and appended module signatures offline, without verifying them.
+- [x] Report AMDGPU and CUDA GPU code object targets, modes and kernel names offline, without decoding ISA or metadata.
+- [x] Read Linux core dumps offline: threads with signals and registers, process info, fault address and mapped files.
+- [x] Read EventPipe .nettrace traces offline: events by provider and event and lost events, without payloads.
+- [x] Inventory UEFI firmware images: flash regions, volumes, FFS files, PE32/TE ranges and variable names without values.
+- [x] Show signed entitlements and CarPlay scenes and entitlements in IPA reports.
+- [x] List C++ classes and UniFFI exports from defined ELF symbols.
+- [x] Detect deno compile payloads and list metadata key names.
+- [x] List ELF symbol version definitions and requirements and kernel module info.
+- [x] Report Go build info, .comment producers and Rust markers in ELF files.
+- [x] Report PE headers, sections, imports, certificate table and hardening flags for .exe, .dll and .sys.
+- [x] Infer basic IPS categories and collect nested privacy declarations in macOS bundles and IPA archives.
+- [ ] Verify on-demand embedded profile inspection against signed macOS apps and IPAs.
+- [x] Reopen AI Studio inspection reports offline and compare exported Mach-O function names by architecture.
+- [ ] Match the broader [REA workflows](https://github.com/morluto/rea/blob/main/docs/reference/mcp-contracts.md), including evidence sessions, provider selection and function-level comparisons.
 - [x] Translate a subset of straight-line ARM64 integer functions in macOS bundles to pseudocode.
 - [x] Show local ARM64 branches, loop back edges and fixed-offset integer loads and stores.
 - [x] Structure isolated ARM64 branches and loops, translate simple x86_64 Mach-O arithmetic and read standalone WebAssembly v1 integer functions.
@@ -273,6 +306,7 @@ One environment per project; files, shell and git tools run through it, so agent
 
 ## Stage 3.7 — Run and debug (2–3 weeks)
 
+- [x] Both editors offer Move to Trash for local files and folders regardless of Git status. Check open buffers for pending edits and refresh loaded folders after changes in Finder.
 - [x] Both editors keep undo history per open file, mark unsaved changes in tabs and the file tree, and offer Save All and Close Saved Tabs. Settings → Editor supports manual saving, saving on focus loss, or saving after 1–60 seconds without edits.
 - [x] Both editors support single-cursor shortcuts to duplicate a selection or line (⌘D), delete lines (⌘⌫), move lines (⇧⌥↑/↓) and insert an indented line above (⌥⌘Return) or below (⇧Return).
 - [x] Settings → Editor offers AI Studio and JetBrains (macOS) profiles with 58 configurable actions. Search, record, clear and reset bindings per profile. Reject duplicates and reserved shortcuts.

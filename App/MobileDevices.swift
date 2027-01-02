@@ -31,21 +31,30 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
     let ids: [String]
     let titles: [String: String]
     let running: Set<String>
+    var physical = false
     let details: String
-    let busy: Bool
+    let operation: LocalizedStringKey?
     let refresh: () -> Void
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let settings: () -> Settings
     @State private var expanded = false
 
+    private func deviceRows(_ devices: [String]) -> some View {
+        ForEach(devices, id: \.self) { id in
+            let label = MobileDeviceLabel.unique(titles[id] ?? id, id: id, titles: titles)
+            Text(verbatim: running.contains(id) ? "● " + label : label).tag(id)
+        }
+    }
+
     var body: some View {
         HStack(spacing: 4) {
             Picker("Devices", selection: $selection) {
                 if !ids.contains(selection) { Text("Select a device").tag(selection) }
-                ForEach(ids, id: \.self) { id in
-                    let label = MobileDeviceLabel.unique(titles[id] ?? id, id: id, titles: titles)
-                    Text(verbatim: running.contains(id) ? "● " + label : label).tag(id)
-                }
+                let online = ids.filter { running.contains($0) }
+                let stopped = ids.filter { !running.contains($0) }
+                deviceRows(online)
+                if !online.isEmpty && !stopped.isEmpty { Divider() }
+                deviceRows(stopped)
             }
             .labelsHidden()
             .frame(maxWidth: .infinity)
@@ -60,15 +69,39 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
         }
         .controlSize(.small)
         .buttonStyle(.glass)
-        .disabled(busy)
+        .disabled(operation != nil)
         .padding(.horizontal, 12)
         .frame(height: 40)
+        if !details.isEmpty {
+            HStack(spacing: 6) {
+                if let operation {
+                    Label(operation, systemImage: "hourglass")
+                } else if running.contains(selection) {
+                    Label(physical ? "Connected" : "Running", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    Label("Stopped", systemImage: "stop.circle")
+                }
+                Text(verbatim: details)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(Text(verbatim: details))
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
     }
 }
 
 struct DeviceScreen<Content: View>: View {
     var symbol = "iphone"
     let selected: Bool
+    let start: () -> Void
+    let refresh: () -> Void
     let running: Bool
     let busy: Bool
     let problem: String?
@@ -84,11 +117,24 @@ struct DeviceScreen<Content: View>: View {
             } else if problem == nil {
                 VStack(spacing: 8) {
                     Image(systemName: symbol).font(.system(size: 40))
-                    Text(selected ? "Press ▶ to start the device." : "No devices available.")
+                    if selected {
+                        Button("Start", systemImage: "play.fill", action: start)
+                            .buttonStyle(.glassProminent)
+                            .controlSize(.regular)
+                    } else {
+                        Text("No devices available.")
+                        Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                            .buttonStyle(.glass)
+                    }
                 }.foregroundStyle(.secondary)
             }
-            if let problem {
-                Text(verbatim: problem).font(.caption).textSelection(.enabled).padding(8)
+            if let problem, !busy {
+                VStack(spacing: 8) {
+                    Text(verbatim: problem).font(.caption).textSelection(.enabled)
+                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                        .buttonStyle(.glass)
+                }
+                    .padding(8)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8)).padding(10)
                     .frame(maxHeight: .infinity, alignment: running ? .bottom : .center)
             }
@@ -121,29 +167,39 @@ struct DeviceInput: View {
 @MainActor
 final class MobileDeviceWindow: NSObject, NSWindowDelegate {
     private var window: NSWindow?
+    private var onClose: (() -> Void)?
+    private let frameName = "MobileDevices"
 
     func focus() -> Bool {
         guard let window else { return false }
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         return true
     }
 
-    func show(title: String, panel: MobileDevices) {
+    func show(title: String, panel: MobileDevices, onClose: @escaping () -> Void) {
         guard !focus() else { return }
         let window = NSWindow(contentViewController: NSHostingController(rootView: panel))
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.title = String(localized: "Mobile Devices") + " — " + title
-        window.setContentSize(NSSize(width: 460, height: 760))
-        window.center()
+        if !window.setFrameUsingName(frameName) {
+            window.setContentSize(NSSize(width: 460, height: 760))
+            window.center()
+        }
         self.window = window
+        self.onClose = onClose
         window.makeKeyAndOrderFront(nil)
     }
 
     func close() { window?.close() }
 
     func windowWillClose(_ notification: Notification) {
+        window?.saveFrame(usingName: frameName)
         window = nil
+        let closed = onClose
+        onClose = nil
+        closed?()
     }
 }
 
@@ -155,7 +211,9 @@ struct MobileDevices: View {
     let detached: Bool
     let move: () -> Void
     let close: () -> Void
-    @State private var logs = false
+    @Binding var logs: Bool
+    let iosPreview: DevicePreviewSettings
+    let androidPreview: DevicePreviewSettings
 
     var body: some View {
         VStack(spacing: 8) {
@@ -164,15 +222,26 @@ struct MobileDevices: View {
                     Text(verbatim: "iOS").tag(false)
                     Text(verbatim: "Android").tag(true)
                 }.pickerStyle(.segmented).labelsHidden()
-                if !android { DeviceInspectorButton(target: nil) }
-                DeviceButton(detached ? "Return to sidebar" : "Open in separate window",
-                             detached ? "sidebar.right" : "macwindow.on.rectangle", action: move)
                 if !detached { DeviceButton("Close Mobile Devices", "xmark", action: close) }
             }.padding(.horizontal)
+            HStack {
+                if !android { DeviceInspectorButton(target: nil) }
+                Spacer(minLength: 0)
+                let title: LocalizedStringKey = detached ? "Return to sidebar" : "Open in separate window"
+                let symbol = detached ? "sidebar.right" : "macwindow.on.rectangle"
+                ViewThatFits(in: .horizontal) {
+                    Button(action: move) {
+                        Label(title, systemImage: symbol).fixedSize()
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    DeviceButton(title, symbol, action: move)
+                }
+            }.padding(.horizontal)
             if android {
-                AndroidPanel(select: select).id(targets.panelRequest?.id)
+                AndroidPanel(select: select, preview: androidPreview).id(targets.panelRequest?.id)
             } else {
-                SimulatorWindow(useForFlutter: select).id(targets.panelRequest?.id)
+                SimulatorWindow(useForFlutter: select, preview: iosPreview).id(targets.panelRequest?.id)
             }
             if let chosen = targets.chosenTitle {
                 Text(verbatim: "Flutter · " + chosen)
@@ -220,10 +289,12 @@ struct MobileDevices: View {
 
 private struct AndroidPanel: View {
     let select: (String) -> Void
+    let preview: DevicePreviewSettings
     @State private var choices: [AndroidChoice] = []
     @AppStorage("mobile.android.device") private var selection = ""
     @State private var camera = AndroidDisplay.Camera.configured
-    @State private var busy = false
+    @State private var operation: LocalizedStringKey?
+    private var busy: Bool { operation != nil }
     @State private var problem: String?
     @State private var text = ""
     @State private var latitude = ""
@@ -238,8 +309,9 @@ private struct AndroidPanel: View {
             DeviceToolbar(selection: $selection, ids: choices.map(\.id),
                           titles: Dictionary(uniqueKeysWithValues: choices.map { ($0.id, MobileDeviceLabel.android($0.name)) }),
                           running: Set(choices.filter { $0.online != nil }.map(\.id)),
-                          details: device.map { "\($0.name) · \($0.id)" } ?? choice?.name ?? "", busy: busy,
-                          refresh: { Task { await load() } }) {
+                          physical: device?.virtual == false,
+                          details: device.map { "\($0.name) · \($0.id)" } ?? choice?.name ?? "", operation: operation,
+                          refresh: reloadDevices) {
                 if let device {
                     DeviceInspectorButton(target: .android(device.id))
                     if device.virtual {
@@ -249,15 +321,16 @@ private struct AndroidPanel: View {
                             }
                     }
                 } else {
-                    Button("Start", systemImage: "play.fill") {
-                        if let choice { Task { await load(start: choice.name) } }
-                    }.foregroundStyle(.green).disabled(choice == nil)
+                    Button("Start", systemImage: "play.fill", action: start)
+                        .foregroundStyle(.green).disabled(choice == nil)
                 }
             } settings: { settings }
             Divider()
-            DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil, running: device != nil, busy: busy, problem: problem) {
+            DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil, start: start,
+                         refresh: reloadDevices, running: device != nil, busy: busy, problem: problem) {
                 if let device {
-                    AndroidScreen(device: device, send: { send($0, to: device) }).id(refresh).id(device.id)
+                    AndroidScreen(device: device, preview: preview, refresh: reloadDevices, send: { send($0, to: device) })
+                        .id(refresh).id(device.id)
                 }
             }
             Divider()
@@ -275,7 +348,9 @@ private struct AndroidPanel: View {
             }).disabled(device == nil || busy)
         }
         .task { await load() }
-        .onChange(of: selection) { problem = nil; text = "" }
+        .onAppear { text = preview.restoreInput(for: selection) }
+        .onChange(of: text) { preview.updateInput(text, for: selection) }
+        .onChange(of: selection) { problem = nil; text = ""; preview.clearInput() }
     }
 
     @ViewBuilder private var settings: some View {
@@ -302,11 +377,20 @@ private struct AndroidPanel: View {
         Text("For real Bluetooth accessories, select a physical phone.").font(.caption).foregroundStyle(.secondary)
     }
 
+    private func start() {
+        guard !busy, let choice, choice.online == nil else { return }
+        Task { await load(start: choice.name) }
+    }
+
+    private func reloadDevices() {
+        Task { await load() }
+    }
+
     private func load(start: String? = nil, stop: AndroidDisplay? = nil) async {
         guard !busy else { return }
-        busy = true
+        operation = start != nil ? "Starting…" : stop != nil ? "Stopping…" : "Loading…"
         problem = nil
-        defer { busy = false }
+        defer { operation = nil }
         do {
             if let start {
                 let choice = camera
@@ -339,8 +423,23 @@ private struct AndroidPanel: View {
     }
 }
 
+actor DeviceFrame {
+    private var previous: Data?
+
+    func decode(_ data: Data) throws -> CGImage? {
+        guard previous != data else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        previous = data
+        return image
+    }
+}
+
 private struct AndroidScreen: View {
     let device: AndroidDisplay
+    let preview: DevicePreviewSettings
+    let refresh: () -> Void
     let send: (AndroidDisplay.Action) -> Void
     @State private var image: NSImage?
     @State private var failure: String?
@@ -348,9 +447,13 @@ private struct AndroidScreen: View {
     var body: some View {
         ZStack {
             if let failure {
-                Text(verbatim: failure).foregroundStyle(.white).padding()
+                VStack(spacing: 8) {
+                    Text(verbatim: failure).textSelection(.enabled)
+                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                        .buttonStyle(.glass)
+                }.padding()
             } else if let image {
-                DevicePreview(image: image) {
+                DevicePreview(image: image, settings: preview, deviceID: device.id) {
                     Image(nsImage: image).resizable().scaledToFit()
                         .overlay {
                             GeometryReader { box in
@@ -370,15 +473,15 @@ private struct AndroidScreen: View {
             } else { Text("Waiting for its screen…").foregroundStyle(.secondary) }
         }.task {
             do {
+                let decoder = DeviceFrame()
                 while !Task.isCancelled {
                     let nextCapture = ContinuousClock.now + .milliseconds(200)
                     let data = try await device.capture()
                     try Task.checkCancellation()
-                    guard let frame = NSImage(data: data), let rep = frame.representations.first else {
-                        throw CocoaError(.fileReadCorruptFile)
+                    if let frame = try await decoder.decode(data) {
+                        try Task.checkCancellation()
+                        image = NSImage(cgImage: frame, size: CGSize(width: frame.width, height: frame.height))
                     }
-                    frame.size = CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
-                    image = frame
                     try await Task.sleep(until: nextCapture, clock: .continuous)
                 }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }

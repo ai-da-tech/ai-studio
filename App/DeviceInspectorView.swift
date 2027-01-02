@@ -206,11 +206,57 @@ private extension DeviceInspector {
     }
 }
 
+@MainActor @Observable
+final class DevicePreviewSettings {
+    // Only the destination of an explicit move can consume this draft.
+    @ObservationIgnored private var input: (id: String, text: String)?
+    @ObservationIgnored private var pending: (id: String, text: String)?
+
+    func restoreInput(for id: String) -> String {
+        input = pending?.id == id ? pending : nil
+        pending = nil
+        return input?.text ?? ""
+    }
+
+    func updateInput(_ text: String, for id: String) {
+        input = text.isEmpty ? nil : (id, text)
+    }
+
+    func prepareMove() {
+        pending = input
+        input = nil
+    }
+
+    func clearInput() {
+        input = nil
+        pending = nil
+    }
+
+    private var deviceID: String?
+    var zoom = 1.0
+    var turns = 0
+
+    func select(_ id: String) {
+        guard deviceID != id else { return }
+        deviceID = id
+        zoom = 1
+        turns = 0
+    }
+}
+
 struct DevicePreview<Content: View>: View {
     let image: NSImage
+    let settings: DevicePreviewSettings
+    let deviceID: String
     @ViewBuilder let content: () -> Content
-    @State private var zoom = 1.0
-    @State private var turns = 0
+    private var zoom: Double {
+        get { settings.zoom }
+        nonmutating set { settings.zoom = newValue }
+    }
+    private var turns: Int {
+        get { settings.turns }
+        nonmutating set { settings.turns = newValue }
+    }
     @State private var failure: String?
 
     var body: some View {
@@ -235,6 +281,7 @@ struct DevicePreview<Content: View>: View {
             }
             if let failure { Text(verbatim: failure).font(.caption) }
         }
+        .onChange(of: deviceID, initial: true) { settings.select(deviceID) }
     }
 
     private func save() {

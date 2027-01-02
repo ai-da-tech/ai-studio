@@ -9,7 +9,10 @@ struct SimulatorWindow: View {
     let useForFlutter: ((String) -> Void)?
     @AppStorage private var udid: String
 
-    init(useForFlutter: ((String) -> Void)? = nil) {
+    @State private var preview: DevicePreviewSettings
+
+    init(useForFlutter: ((String) -> Void)? = nil, preview: DevicePreviewSettings = DevicePreviewSettings()) {
+        _preview = State(initialValue: preview)
         self.useForFlutter = useForFlutter
         _udid = AppStorage(wrappedValue: "", useForFlutter == nil ? "simulator.device" : "mobile.ios.device")
     }
@@ -17,11 +20,14 @@ struct SimulatorWindow: View {
     @State private var devices: [SimulatorStream.Device] = []
     @State private var frame: NSImage?
     @State private var stream: SimulatorStream?
+    @State private var decoder: Task<Void, Never>?
     @State private var visible = false
     @State private var streamID = UUID()
     @State private var screen: CGSize?
+    @State private var streamFailure: String?
     @State private var problem: String?
-    @State private var busy = false
+    @State private var operation: LocalizedStringKey?
+    private var busy: Bool { operation != nil }
     @State private var text = ""
     @Environment(\.openWindow) private var openWindow
     private var axe: URL? {
@@ -61,7 +67,9 @@ struct SimulatorWindow: View {
         }
         .frame(minWidth: 380, idealWidth: 460, minHeight: useForFlutter == nil ? 640 : 240, idealHeight: useForFlutter == nil ? 900 : 480)
         .task { visible = true; await loadDevices() }
-        .onChange(of: udid) { problem = nil; text = ""; restart() }
+        .onAppear { text = preview.restoreInput(for: udid) }
+        .onChange(of: text) { preview.updateInput(text, for: udid) }
+        .onChange(of: udid) { problem = nil; text = ""; preview.clearInput(); restart() }
         .onDisappear { visible = false; stopStream() }
     }
 
@@ -73,8 +81,8 @@ struct SimulatorWindow: View {
                           ($0.id, MobileDeviceLabel.simulator(name: $0.name, type: $0.deviceType, runtime: $0.runtime))
                       }),
                       running: Set(devices.filter(\.isBooted).map(\.id)),
-                      details: selected.map { "\($0.name) · \($0.udid)" } ?? "", busy: busy,
-                      refresh: { Task { await loadDevices() } }) {
+                      details: selected.map { "\($0.name) · \($0.udid)" } ?? "", operation: operation,
+                      refresh: reloadDevices) {
             if selected?.isBooted == true {
                 DeviceInspectorButton(target: .simulator(udid))
                 DeviceButton("Shut Down", "power") { Task { await power(on: false) } }.foregroundStyle(.red)
@@ -93,9 +101,11 @@ struct SimulatorWindow: View {
     }
 
     private var screenView: some View {
-        DeviceScreen(selected: selected != nil, running: selected?.isBooted == true, busy: busy, problem: problem) {
+        DeviceScreen(selected: selected != nil, start: { Task { await power(on: true) } },
+                     refresh: reloadDevices, running: selected?.isBooted == true && streamFailure == nil,
+                     busy: busy, problem: streamFailure ?? problem) {
             if let frame, selected?.isBooted == true {
-                DevicePreview(image: frame) {
+                DevicePreview(image: frame, settings: preview, deviceID: udid) {
                     GeometryReader { geometry in
                         let fitted = fit(frame.size, in: geometry.size)
                         Image(nsImage: frame)
@@ -164,16 +174,22 @@ struct SimulatorWindow: View {
     }
 
     private func power(on: Bool) async {
-        guard let selected else { return }
-        busy = true
+        guard let selected, !busy else { return }
+        operation = on ? "Starting…" : "Stopping…"
         if !on { stopStream() }
         problem = on ? await SimulatorHands.boot(selected.udid) : await SimulatorHands.shutDown(selected.udid)
         await loadDevices()
     }
 
+    private func reloadDevices() {
+        guard !busy else { return }
+        problem = nil
+        Task { await loadDevices() }
+    }
+
     private func loadDevices() async {
-        busy = true
-        defer { busy = false }
+        if !busy { operation = "Loading…" }
+        defer { operation = nil }
         let all = await SimulatorStream.devices()
         guard visible, !Task.isCancelled else { return }
         devices = useForFlutter == nil ? all : all.filter { $0.runtime.hasPrefix("iOS") }
@@ -191,8 +207,6 @@ struct SimulatorWindow: View {
 
     private func restart() {
         stopStream()
-        frame = nil
-        screen = nil
         guard visible, let axe, let selected, selected.isBooted else { return }
         let udid = selected.udid
         let session = streamID
@@ -201,26 +215,42 @@ struct SimulatorWindow: View {
             if streamID == session { screen = size }
         }
         do {
+            // Drop stale frames when decoding or drawing falls behind the simulator.
+            let (frames, input) = AsyncStream<Data>.makeStream(bufferingPolicy: .bufferingNewest(1))
             stream = try SimulatorStream(axe: axe, udid: udid) { data in
-                Task { @MainActor in
-                    guard streamID == session, self.udid == udid, let image = NSImage(data: data) else { return }
-                    frame = image
-                }
+                input.yield(data)
             } onEnd: { message in
+                input.finish()
                 Task { @MainActor in
                     guard streamID == session, self.udid == udid else { return }
-                    if !message.isEmpty { problem = message }
+                    stopStream()
+                    streamFailure = message.isEmpty ? String(localized: "Simulator screen stream ended.") : message
+                }
+            }
+            decoder = Task {
+                let framesDecoder = DeviceFrame()
+                for await data in frames {
+                    guard !Task.isCancelled else { return }
+                    guard let image = try? await framesDecoder.decode(data) else { continue }
+                    guard !Task.isCancelled, streamID == session, self.udid == udid else { return }
+                    frame = NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
                 }
             }
             problem = nil
         } catch {
-            problem = error.localizedDescription
+            stopStream()
+            streamFailure = error.localizedDescription
         }
     }
 
     private func stopStream() {
         // Ignore late frames and AXe diagnostics from an intentionally stopped stream.
         streamID = UUID()
+        decoder?.cancel()
+        decoder = nil
+        frame = nil
+        screen = nil
+        streamFailure = nil
         stream?.stop()
         stream = nil
     }

@@ -14,6 +14,7 @@ struct SingleFileEditor: View {
     @State private var marks = DebugMarks()
     @Environment(\.dismiss) private var dismiss
     @State private var buffer: FileBuffer?
+    @State private var trashTarget: URL?
     @State private var confirmingFolder = false
     @State private var problem: String?
 
@@ -48,6 +49,10 @@ struct SingleFileEditor: View {
                 Button("Save") { Task { await buffer?.save() } }
                     .keyboardShortcut("s")
                     .disabled(!isChanged || buffer?.savingFile == true || buffer?.externalChange != nil)
+            }
+            .contextMenu {
+                Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                Button("Move to Trash…", systemImage: "trash", role: .destructive) { trashTarget = url }
             }
             .font(.callout)
             .padding(.horizontal, 14)
@@ -90,6 +95,10 @@ struct SingleFileEditor: View {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .modifier(EditorTrashDialog(target: $trashTarget) { _ in
+            buffer?.stopAutoSave()
+            if let close { close() } else { dismiss() }
+        })
         .task(id: url) {
             if buffer?.url != url { load() }
             await buffer?.watchDisk()

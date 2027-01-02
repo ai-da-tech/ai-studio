@@ -73,6 +73,11 @@ struct AndroidBuildTool: Tool {
         for version in ["21", "17"] {
             candidates += ["/opt/homebrew/opt/openjdk@\(version)/libexec/openjdk.jdk/Contents/Home", "/usr/local/opt/openjdk@\(version)/libexec/openjdk.jdk/Contents/Home"]
         }
+        let folder = "/Library/Java/JavaVirtualMachines"
+        let jdks = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+        candidates += jdks.filter { $0.hasPrefix("microsoft-21") && $0.hasSuffix(".jdk") }
+            .sorted { $0.localizedStandardCompare($1) == .orderedDescending }
+            .map { folder + "/" + $0 + "/Contents/Home" }
         return candidates.first { FileManager.default.isExecutableFile(atPath: "\($0)/bin/java") }
     }
 

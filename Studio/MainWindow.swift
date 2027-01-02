@@ -656,7 +656,7 @@ private struct Sidebar: View {
             .treeKeys(all: { open in withAnimation(.snappy) { collapsed = open ? [] : Set(projects.projects.map(\.id)) } })
             .focused($projectListFocused)
             .navigatorFocusTarget(sidebar: true)
-            // Move the highlight on every key press. Only open a conversation once key repeat settles.
+            // A single arrow press opens immediately. Coalesce only auto-repeated moves.
             .task(id: keyboardTarget) {
                 guard let target = keyboardTarget, case .task(let project, let id) = target else { return }
                 let previous = selection
@@ -737,7 +737,7 @@ private struct Sidebar: View {
                     return
                 }
                 if case .task = new, let event = NSApp.currentEvent, event.type == .keyDown,
-                   [125, 126].contains(event.keyCode) {
+                   event.isARepeat, [125, 126].contains(event.keyCode) {
                     keyboardTarget = new
                     return
                 }

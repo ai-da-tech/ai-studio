@@ -1095,7 +1095,7 @@ struct KeptTurn: View {
                     }
                     if !answer.isEmpty {
                         if answer.utf8.count > 6_000 {
-                            LongReplyLayout { ChatAnswer(source: answer, finished: true) }
+                            LongReplyLayout { SavedLongAnswer(source: answer).id(answer) }
                         } else {
                             let text = AnswerText.finished(answer)
                             SelectableAnswer(text: text).answerLinks(text)

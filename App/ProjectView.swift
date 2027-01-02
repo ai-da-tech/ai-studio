@@ -81,10 +81,16 @@ struct ProjectView: View {
         static func key(_ project: Project.ID) -> String { "ProjectMode.\(project.uuidString)" }
     }
     @State var treeSelection: URL?
+    @State var trashTarget: URL?
+    @State var trashed: LocalTrashTarget?
     /// The project's Flutter app on this Mac, whose device the toolbar picks; nil without one.
     @State var flutterRoot: URL?
     /// A preview next to the editor, independent of the selected debug session.
     @State var showsMobileDevices = false
+    @State private var devicePanelID = UUID()
+    @State private var deviceLogs = false
+    @State private var iosPreview = DevicePreviewSettings()
+    @State private var androidPreview = DevicePreviewSettings()
     @State var deviceWindow = MobileDeviceWindow()
     @State var mobileAndroid = false
     @State var showsGoToFile = false
@@ -146,6 +152,12 @@ struct ProjectView: View {
 
     var body: some View {
         watching(arranged)
+            .modifier(EditorTrashDialog(target: $trashTarget, enabled: project.environment == .local) { target in
+                for file in files.urls.filter(target.includes) { forceClose(file) }
+                files.closed.removeAll(where: target.includes)
+                if let focusedRoot, target.includes(focusedRoot) { self.focusedRoot = nil }
+                trashed = target
+            })
     }
 
     /// The page itself, with its sheets.
@@ -238,19 +250,32 @@ struct ProjectView: View {
         }
     }
 
+    func openDeviceWindow() {
+        guard !deviceWindow.focus() else { return }
+        if !showsMobileDevices, let platform = workspace.flutter.chosenDevice?.platform {
+            mobileAndroid = platform.hasPrefix("android")
+        }
+        if showsMobileDevices { (mobileAndroid ? androidPreview : iosPreview).prepareMove() }
+        showsMobileDevices = false
+        deviceWindow.show(title: project.name, panel: devicePanel(detached: true)) {
+            // Refresh the retained inspector even when the window was closed directly.
+            devicePanelID = UUID()
+        }
+    }
+
     private func devicePanel(detached: Bool) -> MobileDevices {
         MobileDevices(debugger: workspace.debugger, targets: workspace.flutter, local: project.environment == .local,
                       android: $mobileAndroid, detached: detached, move: {
             if detached {
+                (mobileAndroid ? androidPreview : iosPreview).prepareMove()
                 deviceWindow.close()
                 showsMobileDevices = true
             } else {
-                showsMobileDevices = false
-                deviceWindow.show(title: project.name, panel: devicePanel(detached: true))
+                openDeviceWindow()
             }
         }, close: {
             if detached { deviceWindow.close() } else { showsMobileDevices = false }
-        })
+        }, logs: $deviceLogs, iosPreview: iosPreview, androidPreview: androidPreview)
     }
 
     /// The page with its toolbar and what it does as the mode, the project or the task changes.
@@ -264,6 +289,7 @@ struct ProjectView: View {
         }
         .inspector(isPresented: $showsMobileDevices) {
             devicePanel(detached: false)
+            .id(devicePanelID)
             .inspectorColumnWidth(min: 400, ideal: 460, max: 680)
         }
         .onAppear {

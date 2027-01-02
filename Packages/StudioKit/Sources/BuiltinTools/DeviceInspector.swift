@@ -106,7 +106,7 @@ public enum DeviceInspector: Sendable, Hashable {
             case .install(let app):
                 guard app.pathExtension.lowercased() == "apk" else { throw CocoaError(.fileReadUnsupportedScheme) }
                 args = ["install", "-r", app.path]
-            case .files: args = ["shell", "ls -la " + Self.shellPath("/" + (try Self.relative(path)))]
+            case .files: args = ["shell", "ls -laH " + Self.shellPath("/" + (try Self.relative(path)))]
             case .upload(let file): args = ["push", file.path, "/" + (try Self.relative(path + "/" + file.lastPathComponent))]
             case .download(let file):
                 let remote = try Self.relative(path)

@@ -57,6 +57,15 @@ extension AppMachO.Symbol {
             let expression: String
             if tokens[1] == "mov", tokens.count == 4 {
                 expression = lhs
+            } else if ["neg", "mvn"].contains(tokens[1]), tokens.count == 4, tokens[3].first == prefix {
+                expression = (tokens[1] == "neg" ? "0U - " : "~") + lhs
+            } else if tokens[1] == "udiv", tokens.count == 5, tokens[3].first == prefix,
+                      tokens[4].first == prefix, let rhs = operand(tokens[4]) {
+                expression = rhs == "0" ? "0" : "\(rhs) == 0 ? 0 : \(lhs) / \(rhs)"
+            } else if ["madd", "msub"].contains(tokens[1]), tokens.count == 6,
+                      tokens[3...5].allSatisfy({ $0.first == prefix }),
+                      let rhs = operand(tokens[4]), let accumulator = operand(tokens[5]) {
+                expression = accumulator + (tokens[1] == "madd" ? " + " : " - ") + lhs + " * " + rhs
             } else {
                 let operations = ["add": "+", "sub": "-", "mul": "*", "and": "&", "orr": "|", "eor": "^"]
                 guard tokens.count == 5, let op = operations[tokens[1]], let rhs = operand(tokens[4]) else { return nil }
@@ -177,6 +186,10 @@ extension AppMachO.Symbol {
                       (0..<bits).contains(shift) {
                 body.append("\(dest) = \(value) \(op == "lsl" ? "<<" : ">>") \(shift);")
                 extended = true
+            } else if (op == "madd" || op == "msub"), t.count == 6,
+                      t[3...5].allSatisfy({ $0.first == prefix }),
+                      let a = operand(t[3]), let b = operand(t[4]), let c = operand(t[5]) {
+                body.append("\(dest) = \(c) \(op == "madd" ? "+" : "-") \(a) * \(b);")
             } else if op == "cmp", t.count == 4, let rhs = operand(t[3]) {
                 body.append("cmp = signed_compare\(bits)(\(dest), \(rhs));")
                 hasFlags = true

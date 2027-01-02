@@ -285,6 +285,41 @@ struct ChatAnswer: View {
     }
 }
 
+/// A saved reply can reopen with its final height without replaying the streaming parser.
+struct SavedLongAnswer: View {
+    private static let cache: NSCache<NSString, NSArray> = {
+        let cache = NSCache<NSString, NSArray>()
+        cache.countLimit = 64
+        cache.totalCostLimit = 512 * 1024
+        return cache
+    }()
+
+    let source: String
+    @State private var blocks: [AnswerText.Block]?
+
+    init(source: String) {
+        self.source = source
+        _blocks = State(initialValue: Self.cache.object(forKey: source as NSString) as? [AnswerText.Block])
+    }
+
+    var body: some View {
+        let parts = blocks ?? []
+        let tail = parts.last?.text ?? AttributedString()
+        SelectableAnswer(text: tail, completed: parts.dropLast())
+            .modifier(AnswerLinkHandler(text: tail, controls: true, blocks: parts))
+            .task {
+                guard blocks == nil else { return }
+                let result = await AnswerText.Stream().blocks(source)
+                guard !Task.isCancelled else { return }
+                let cost = source.utf8.count
+                if cost <= Self.cache.totalCostLimit {
+                    Self.cache.setObject(result as NSArray, forKey: source as NSString, cost: cost)
+                }
+                blocks = result
+            }
+    }
+}
+
 /// Steps that went well, as one line — how many, which tools, how long — opened to each step's own row.
 private struct QuietStepsRow: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.steps == rhs.steps && lhs.edits == rhs.edits }

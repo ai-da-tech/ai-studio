@@ -14,10 +14,10 @@ enum AppManifests {
             rows.append(path)
             if let name = manifest.name { rows.append(name + (manifest.version.map { "@" + $0 } ?? "")) }
             if let main = manifest.main { rows.append("main = " + main) }
-            for (name, version) in (manifest.dependencies ?? [:]).sorted(by: { $0.key < $1.key }).prefix(200) {
-                rows.append(name + " " + version)
-            }
-            if (manifest.dependencies?.count ?? 0) > 200 { rows.append("…") }
+            let declared = (manifest.dependencies ?? [:]).sorted(by: { $0.key < $1.key }).map { $0.key + " " + $0.value }
+                + (manifest.optionalDependencies ?? [:]).sorted(by: { $0.key < $1.key }).map { $0.key + " " + $0.value + " (optional)" }
+            rows += declared.prefix(200)
+            if declared.count > 200 { rows.append("…") }
             break
         }
         for folder in ["MacOS", "Resources", "MonoBundle"] {
@@ -49,7 +49,7 @@ enum AppManifests {
 
     private struct Package: Decodable {
         let name, version, main: String?
-        let dependencies: [String: String]?
+        let dependencies, optionalDependencies: [String: String]?
     }
 
     private struct Config: Decodable {

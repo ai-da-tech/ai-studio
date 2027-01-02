@@ -93,6 +93,7 @@ struct ComponentsView: View {
             .scrollDisabled(true)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
+                InspectionTools()
                 if setup.isRunning {
                     ProgressView().controlSize(.small)
                     Text("Installing…").foregroundStyle(.secondary)

@@ -10,7 +10,7 @@ import Synchronization
 /// `app`. The first use needs AI Studio allowed in System Settings → Privacy & Security → Accessibility.
 public enum MacAppTools {
     /// A role that only reads gets the ones that act asking the user each time (`ReadingShell.askingEveryTime`).
-    public static var all: [any Tool] { [InspectAppTool(), AppBundleTool(), AppMachOTool(), AppUsageTool(), AppWindowsTool(), AppUITool(), AppPressTool(), AppSetValueTool(), AppKeysTool()] }
+    public static var all: [any Tool] { [InspectAppTool(), InspectArtifactTool(), YARAScanTool(), AppBundleTool(), AppMachOTool(), AppUsageTool(), AppWindowsTool(), AppUITool(), AppPressTool(), AppSetValueTool(), AppKeysTool()] }
 }
 
 // MARK: Finding apps and windows

@@ -149,7 +149,7 @@ package enum ProcessRunner {
         let personal = ["go/bin", ".go/bin", ".cargo/bin", ".local/bin", ".dotnet/tools", ".pub-cache/bin", "flutter/bin", "development/flutter/bin", "fvm/default/bin"].map { "\(home)/\($0)" }
         // Homebrew's OpenJDK stays in its keg too, and /usr/bin/java is only a stub until a JDK is registered.
         let brew = ["/opt/homebrew/bin", "/opt/homebrew/opt/rustup/bin", "/opt/homebrew/opt/openjdk/bin", "/usr/local/bin", "/usr/local/opt/rustup/bin", "/usr/local/opt/openjdk/bin"]
-        return (personal + brew + ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]).joined(separator: ":")
+        return (personal + brew + ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/share/dotnet", "/usr/local/go/bin"]).joined(separator: ":")
     }()
 
     /// Runs `executable` to its end. At `timeout` it and what it started are stopped and `timedOut` is set;

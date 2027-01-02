@@ -1,12 +1,20 @@
 import Foundation
 
 /// Archive members never become filesystem paths.
-public struct MobilePackage: Sendable, Encodable {
+public struct MobilePackage: Sendable, Codable {
     public let platform: String
     public let manifest: String
     public let libraries: [String]
     public let modules: [String]
+    public private(set) var ipa: IPAInspection?
+    public private(set) var apk: APKInspection?
+    public private(set) var privacy: [String]?
+    public private(set) var privacyIncomplete: Bool?
     public private(set) var manifestDetails: [String] = []
+    /// Shared report fields, as in ArtifactInspection. Absent in reports saved before they existed.
+    public private(set) var sourceName: String?
+    public private(set) var scope: String?
+    public private(set) var limitations: [String]?
 
     public static func inspect(_ url: URL) async throws -> Self {
         guard url.isFileURL, ["apk", "ipa"].contains(url.pathExtension.lowercased()),
@@ -21,9 +29,25 @@ public struct MobilePackage: Sendable, Encodable {
         }
         let android = url.pathExtension.lowercased() == "apk"
         var report = try inventory(result.output, android: android)
+        let directory = android ? nil : try? ZIPInventory.directory(at: url)
         // Missing SDK tools or malformed metadata must not hide the package inventory.
-        report.manifestDetails = (try? await report.details(url, android: android)) ?? []
+        report.manifestDetails = (try? await report.details(url, android: android, directory: directory)) ?? []
+        if android {
+            report.apk = try await APKInspection.inspect(url, listing: result.output, modules: report.modules)
+        } else {
+            report.ipa = try await IPAInspection.inspect(url, listing: result.output, manifest: report.manifest, directory: directory)
+            let prefix = String(report.manifest.dropLast("Info.plist".count))
+            let scan = try await BundlePrivacy.archive(url, listing: result.output, prefix: prefix, directory: directory)
+            report.privacy = scan.rows.isEmpty ? nil : scan.rows
+            report.privacyIncomplete = scan.incomplete ? true : nil
+        }
         try Task.checkCancellation()
+        report.sourceName = url.lastPathComponent
+        report.scope = "archiveListing"
+        var limitations = report.privacyIncomplete == true ? ["partialReport"] : []
+        if report.manifestDetails.isEmpty { limitations.append("manifestDetailsUnavailable") }
+        if !android { limitations.append("signatureAndTrustUnverified") }
+        report.limitations = limitations
         return report
     }
 
@@ -32,20 +56,17 @@ public struct MobilePackage: Sendable, Encodable {
               url.pathExtension.lowercased() == (platform == "Android" ? "apk" : "ipa") else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
-        let lines = try await details(url, android: platform == "Android", full: true)
+        let android = platform == "Android"
+        let directory = android ? nil : try? ZIPInventory.directory(at: url)
+        let lines = try await details(url, android: android, directory: directory, full: true)
         guard let text = lines.first, !text.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         return text
     }
 
-    private func details(_ url: URL, android: Bool, full: Bool = false) async throws -> [String] {
+    private func details(_ url: URL, android: Bool, directory: ZIPInventory.Directory?, full: Bool = false) async throws -> [String] {
         let limit = 2 * 1024 * 1024
         if android {
-            guard let root = AndroidSDK.find()?.root else { return [] }
-            let folder = URL(filePath: root).appending(path: "build-tools")
-            let versions = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-                .sorted { $0.localizedStandardCompare($1) == .orderedDescending }
-            guard let tool = versions.map({ folder.appending(path: $0 + "/aapt2").path })
-                .first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else { return [] }
+            guard let tool = APKInspection.buildTool("aapt2") else { return [] }
             let arguments = full ? ["dump", "xmltree", "--file", manifest, url.path] : ["dump", "badging", url.path]
             let dump = try await ProcessRunner.run(tool, arguments, timeout: .seconds(15), limit: limit)
             guard !dump.timedOut, dump.status == 0, dump.output.utf8.count < limit else { return [] }
@@ -54,12 +75,9 @@ public struct MobilePackage: Sendable, Encodable {
                         "uses-permission:", "uses-feature:", "launchable-activity:"]
             return dump.output.split(separator: "\n").filter { line in keys.contains { line.hasPrefix($0) } }.map(String.init)
         }
-        // unzip interprets patterns even when invoked without a shell.
-        guard !manifest.contains(where: { "*?[]\\".contains($0) }) else { return [] }
-        let plist = try await ProcessRunner.run("/usr/bin/unzip", ["-p", url.path, manifest],
-                                                timeout: .seconds(10), limit: limit, retainData: true)
-        guard !plist.timedOut, plist.status == 0, let data = plist.completeData,
-              let info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [] }
+        let data = try await ZIPInventory.readMetadata(manifest, from: url, directory: directory,
+                                                       timeout: .seconds(10), limit: limit)
+        guard let info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return [] }
         if full {
             let xml = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
             guard xml.count <= limit else { return [] }

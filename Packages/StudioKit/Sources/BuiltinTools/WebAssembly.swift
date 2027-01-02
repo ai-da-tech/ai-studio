@@ -2,13 +2,60 @@ import Foundation
 
 /// Read-only subset of WebAssembly v1. No imports or module instantiation.
 public enum WebAssembly {
-    public static func pseudocode(in url: URL) throws -> String {
+    /// Pseudocode when the module fits the decoded subset, otherwise its section layout.
+    public static func inspect(in url: URL) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        let limit = 8 * 1024 * 1024
-        guard let data = try handle.read(upToCount: limit + 1), data.count <= limit,
-              let result = decode(data) else { throw CocoaError(.fileReadCorruptFile) }
-        return result
+        let limit = 256 * 1024 * 1024
+        guard let data = try handle.read(upToCount: limit + 1), data.count <= limit else {
+            throw CocoaError(.fileReadTooLarge)
+        }
+        if data.count <= 8 * 1024 * 1024, let code = decode(data) { return code }
+        guard let text = layout(data) else { throw CocoaError(.fileReadCorruptFile) }
+        return text
+    }
+
+    private static let sectionNames = [1: "type", 2: "import", 3: "function", 4: "table", 5: "memory", 6: "global",
+                                       7: "export", 8: "start", 9: "element", 10: "code", 11: "data", 12: "dataCount", 13: "tag"]
+
+    /// Section sizes, counts and import/export names. Function bodies are not decoded.
+    static func layout(_ data: Data, nameLimit: Int = 200) -> String? {
+        guard data.starts(with: [0, 97, 115, 109, 1, 0, 0, 0]) else { return nil }
+        var input = Reader(bytes: data.dropFirst(8))
+        var rows = ["Function bodies not decoded: outside the supported subset.", "bytes = \(data.count)"]
+        var names = [String]()
+        var truncated = 0
+        let kinds = ["func", "table", "memory", "global", "tag"]
+        while let id = input.bytes.popFirst() {
+            let offset = data.count - input.bytes.count - 1
+            guard var section = input.chunk() else { return nil }
+            let size = section.bytes.count
+            if id == 0 {
+                guard let name = section.name() else { return nil }
+                rows.append("custom \"\(name)\" offset=\(offset) bytes=\(size)")
+                continue
+            }
+            guard let label = sectionNames[Int(id)] else { return nil }
+            var row = "\(label) offset=\(offset) bytes=\(size)"
+            if id != 8, let count = section.number() {
+                row += " count=\(count)"
+                if id == 2 || id == 7 {
+                    for _ in 0..<count {
+                        guard let first = section.name() else { return nil }
+                        var entry = first
+                        if id == 2 { guard let field = section.name() else { return nil }; entry += "." + field }
+                        guard let kind = section.bytes.popFirst() else { return nil }
+                        let kindName = Int(kind) < kinds.count ? kinds[Int(kind)] : "kind\(kind)"
+                        guard section.skipDescriptor(kind, imported: id == 2) else { return nil }
+                        if names.count < nameLimit { names.append("\(label) \(kindName) \(entry)") } else { truncated += 1 }
+                    }
+                }
+            }
+            rows.append(row)
+        }
+        rows += names
+        if truncated > 0 { rows.append("… \(truncated) more names not shown") }
+        return rows.joined(separator: "\n")
     }
 
     private struct Reader {
@@ -21,6 +68,27 @@ public enum WebAssembly {
                 if b < 128 { return n }
             }
             return nil
+        }
+
+        mutating func name() -> String? {
+            guard let part = chunk() else { return nil }
+            return String(decoding: part.bytes, as: UTF8.self)
+        }
+
+        /// Export entries hold an index; imports hold the type of the imported kind.
+        mutating func skipDescriptor(_ kind: UInt8, imported: Bool) -> Bool {
+            guard imported, kind != 0 else { return number() != nil }
+            func limits() -> Bool {
+                guard let flags = bytes.popFirst(), number() != nil else { return false }
+                return flags & 1 == 0 || number() != nil
+            }
+            switch kind {
+            case 1: return bytes.popFirst() != nil && limits()
+            case 2: return limits()
+            case 3: return bytes.popFirst() != nil && bytes.popFirst() != nil
+            case 4: return bytes.popFirst() != nil && number() != nil
+            default: return false
+            }
         }
 
         mutating func chunk() -> Reader? {

@@ -2,12 +2,15 @@ import AgentKit
 import AppKit
 import ApplicationServices
 
-public struct AppRuntime: Sendable, Encodable {
+public struct AppRuntime: Sendable, Codable {
     public let pid: Int32
     public let cpuPercent: Double
     public let residentBytes: Int64
     public let parentPID: Int32
     public let elapsed: String
+    /// Shared report fields, as in ArtifactInspection. Absent in reports saved before they existed.
+    public private(set) var scope: String?
+    public private(set) var limitations: [String]?
 
     public static func sample(pid: Int32) async throws -> Self {
         guard pid > 0 else { throw ToolFailure("Expected a positive process ID.") }
@@ -19,7 +22,8 @@ public struct AppRuntime: Sendable, Encodable {
             throw ToolFailure("Process statistics unavailable.")
         }
         return Self(pid: pid, cpuPercent: cpu, residentBytes: kb * 1024,
-                    parentPID: parent, elapsed: String(fields[3]))
+                    parentPID: parent, elapsed: String(fields[3]),
+                    scope: "liveProcess", limitations: ["pointInTimeSample"])
     }
 
     /// Keep inspector references local so a snapshot cannot redirect a pending agent action.
@@ -49,7 +53,7 @@ public struct AppRuntime: Sendable, Encodable {
     }
 }
 
-public struct AppWindowSnapshot: Sendable, Encodable {
+public struct AppWindowSnapshot: Sendable, Codable {
     public let title: String
     public let tree: String
 }

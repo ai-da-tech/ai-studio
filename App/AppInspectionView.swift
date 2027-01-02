@@ -5,8 +5,9 @@ import UniformTypeIdentifiers
 
 private struct InspectionRecord: Identifiable, Encodable {
     let id = UUID()
-    let date = Date()
+    var date = Date()
     let name: String
+    var artifact: ArtifactInspection?
     var mobile: MobilePackage?
     var binary: AppInspection?
     var bundle: AppBundleReport?
@@ -19,9 +20,10 @@ private struct InspectionRecord: Identifiable, Encodable {
     var elf: String?
     var wasm: String?
     var machO: AppMachO?
+    var functions: [String: String]?
 
     private enum CodingKeys: String, CodingKey {
-        case id, date, name, mobile, binary, bundle, usage, windows, elf, wasm, machO
+        case id, date, name, artifact, mobile, binary, bundle, usage, windows, decodedManifest, elf, wasm, machO, functions
     }
 
     var json: String? {
@@ -30,6 +32,21 @@ private struct InspectionRecord: Identifiable, Encodable {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(self) else { return nil }
         return String(decoding: data, as: UTF8.self)
+    }
+}
+
+private struct SavedInspectionSession: Encodable {
+    let version = 1
+    let records: [InspectionRecord]
+    let selected: UUID?
+}
+
+private extension InspectionRecord {
+    init(saved: InspectionSnapshot) {
+        self.init(date: saved.date, name: saved.name, artifact: saved.artifact, mobile: saved.mobile,
+                  binary: saved.binary, bundle: saved.bundle, usage: saved.usage, windows: saved.windows,
+                  decodedManifest: saved.decodedManifest, elf: saved.elf, wasm: saved.wasm, machO: saved.machO,
+                  functions: saved.functions)
     }
 }
 
@@ -129,7 +146,7 @@ struct AppInspectionView: View {
                                         in: RoundedRectangle(cornerRadius: 14))
                         VStack(alignment: .leading, spacing: 5) {
                             Text("Choose Application…").font(.title2.bold())
-                            Text("Inspect a macOS app, Android APK, iOS IPA, ELF file or WebAssembly module without launching it.")
+                            Text("Inspect apps, binaries, archives, Apple crash reports and privacy manifests offline.")
                                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
@@ -139,6 +156,24 @@ struct AppInspectionView: View {
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.accentColor.opacity(0.2)))
                     .contentShape(Rectangle())
                 }.buttonStyle(.plain)
+                Button(action: chooseUnityMetadata) {
+                    Label("Inspect IL2CPP Metadata…", systemImage: "doc.text.magnifyingglass")
+                }.disabled(loading)
+                Button(action: chooseJavaImage) {
+                    Label("Inspect Java Runtime Image…", systemImage: "shippingbox")
+                }.disabled(loading)
+                Button(action: chooseTensorIndex) {
+                    Label("Inspect Safetensors Index…", systemImage: "doc.text.magnifyingglass")
+                }.disabled(loading)
+                Button(action: chooseOCI) {
+                    Label("Inspect OCI Image Folder…", systemImage: "folder")
+                }
+                Button(action: restoreSession) {
+                    Label("Restore Inspection Session…", systemImage: "clock.arrow.circlepath")
+                }.disabled(loading)
+                Button(action: openReport) {
+                    Label("Open JSON Report…", systemImage: "doc.badge.arrow.up")
+                }
                 HStack {
                     Text("Running Applications").font(.title3.bold())
                     Spacer()
@@ -189,6 +224,9 @@ struct AppInspectionView: View {
             HStack {
                 Text("Inspection History").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                Button(action: saveSession) {
+                    Label("Save Inspection Session…", systemImage: "square.and.arrow.down")
+                }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Save Inspection Session…").disabled(loading)
                 Button {
                     search = ""
                     history.removeAll()
@@ -244,9 +282,65 @@ struct AppInspectionView: View {
 
     private func details(_ item: InspectionRecord) -> some View {
         VStack(alignment: .leading, spacing: 16) {
+            if item.artifact == nil, let url = item.source, item.bundle != nil || item.mobile?.platform == "iOS" {
+                Button("Inspect embedded provisioning profile") {
+                    loading = true
+                    failure = nil
+                    Task {
+                        defer { loading = false }
+                        do {
+                            let profile = try await ArtifactInspection.embeddedProfile(in: url)
+                            guard let index = history.firstIndex(where: { $0.id == item.id }) else { return }
+                            history[index].artifact = profile
+                            copied = false
+                        } catch {
+                            failure = "Embedded provisioning profile missing or unreadable."
+                        }
+                    }
+                }.disabled(loading)
+            }
+            if let artifact = item.artifact {
+                Text(verbatim: artifact.format).font(.title2.bold())
+                if artifact.format == "Apple provisioning" {
+                    Text("Profile signature and trust have not been verified.").foregroundStyle(.secondary)
+                }
+                if artifact.incomplete {
+                    Label("Only part of this report is shown.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                Text(verbatim: ([artifact.sourceName, artifact.scope].compactMap { $0 } + artifact.limitations)
+                    .joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                if !artifact.assetRegions.isEmpty {
+                    AssetRegionExport(regions: artifact.assetRegions).id(item.id)
+                }
+                if !artifact.ociFiles.isEmpty {
+                    OCIFileBrowser(files: artifact.ociFiles).id(item.id)
+                }
+                ForEach(Array(artifact.groups.enumerated()), id: \.offset) { index, group in
+                    DisclosureGroup {
+                        Text(verbatim: artifact.reference(forGroup: index) + " · " + artifact.groupID(at: index))
+                            .font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+                        Text(verbatim: group.rows.joined(separator: "\n")).font(.body.monospaced())
+                            .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    } label: {
+                        Text(verbatim: group.key + " · " + String(group.rows.count))
+                    }
+                }
+            }
             if let code = item.wasm ?? item.elf { section("Function pseudocode", code) }
+            if item.mobile?.privacyIncomplete == true || item.bundle?.privacyIncomplete == true {
+                Label("Only part of this report is shown.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+            if let privacy = item.mobile?.privacy ?? item.bundle?.privacy {
+                components("Privacy declarations", privacy)
+            }
             if let mobile = item.mobile {
                 Label(mobile.platform, systemImage: "smartphone").font(.title2.bold())
+                if mobile.platform == "Android", !InspectionSDK().installed {
+                    InspectionTools()
+                }
                 Text(verbatim: mobile.manifest).font(.body.monospaced()).textSelection(.enabled)
                 if mobile.manifestDetails.isEmpty {
                     Text("Manifest details unavailable. APK inspection requires Android SDK Build Tools.")
@@ -280,6 +374,34 @@ struct AppInspectionView: View {
                 if let failure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 components("Native libraries and frameworks", mobile.libraries)
                 components("DEX files and app extensions", mobile.modules)
+                if let ipa = mobile.ipa {
+                    components("iOS bundle declarations", ipa.bundles)
+                    components("Flutter indicators", ipa.flutter)
+                    components("Signed entitlements", ipa.entitlements ?? [])
+                    components("CarPlay", ipa.carPlay ?? [])
+                    if ipa.incomplete {
+                        Label("Only part of this report is shown.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                }
+                if let apk = mobile.apk {
+                    switch apk.verification {
+                    case .verified: Label("APK signature verified", systemImage: "checkmark.seal")
+                    case .rejected: Label("APK signature verification failed", systemImage: "exclamationmark.triangle")
+                    case .unavailable: Text("APK signature verification unavailable.").foregroundStyle(.secondary)
+                    }
+                    components("APK signing details", apk.signing)
+                    components("DEX header tables", apk.dex)
+                    components("Android resource files", apk.resources)
+                    components("Android application settings", apk.application ?? [])
+                    components("Android components", apk.components ?? [])
+                    components("Compiled resource names", apk.resourceTable ?? [])
+                    components("Flutter indicators", apk.flutter)
+                    if apk.incomplete {
+                        Label("Only part of this report is shown.", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                }
             }
             if let bundle = item.bundle {
                 Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
@@ -292,6 +414,12 @@ struct AppInspectionView: View {
                 .padding(14).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
                 components("JavaScript and .NET manifests", bundle.manifests)
+                components("macOS bundle declarations", bundle.declarations ?? [])
+                components("Embedded macOS bundles", bundle.helperDeclarations ?? [])
+                if bundle.declarationsIncomplete == true {
+                    Label("Only part of this report is shown.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
                 components("Embedded frameworks", bundle.frameworks)
                 components("Bundle plug-ins", bundle.plugins)
                 components("XPC services", bundle.services)
@@ -299,7 +427,21 @@ struct AppInspectionView: View {
             if let report = item.binary {
                 Text(verbatim: report.executable)
                 if let analysis = item.machO {
-                    MachOInventoryView(report: analysis, source: item.source)
+                    if !analysis.incomplete {
+                        SymbolComparison(report: analysis, candidates: history.filter {
+                            $0.id != item.id && $0.machO?.incomplete == false
+                        }).id(item.id)
+                    }
+                    if let functions = item.functions, !functions.isEmpty {
+                        SavedFunctionComparison(functions: functions, candidates: history.filter {
+                            $0.id != item.id && $0.functions != nil
+                        }).id(item.id)
+                    }
+                    MachOInventoryView(report: analysis, source: item.source) { key, text in
+                        guard let index = history.firstIndex(where: { $0.id == item.id }) else { return }
+                        if history[index].functions == nil { history[index].functions = [:] }
+                        history[index].functions?[key] = text
+                    }.id(item.id)
                 } else if let url = item.source {
                     Button {
                         analyze(url, id: item.id)
@@ -307,10 +449,21 @@ struct AppInspectionView: View {
                         Label("Analyze Mach-O Symbols", systemImage: "list.bullet.rectangle")
                     }.buttonStyle(.borderedProminent).disabled(loading)
                     if loading { ProgressView().controlSize(.small) }
-                    if let failure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    if let failure {
+                        Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        InspectionTools()
+                    }
                 }
                 section("Executable format", report.binary)
                 section("Signing details", report.signing)
+                if let check = report.signatureCheck {
+                    switch check {
+                    case .passed: Text("Recursive code signature check passed. Publisher trust was not assessed.")
+                    case .failed: Text("Recursive code signature check failed.").foregroundStyle(.orange)
+                    case .unavailable: Text("Recursive code signature check unavailable.").foregroundStyle(.secondary)
+                    }
+                    if let details = report.signatureDiagnostics { Text(verbatim: details).textSelection(.enabled) }
+                }
                 section("Linked libraries", report.libraries)
             }
             if let usage = item.usage {
@@ -436,9 +589,110 @@ struct AppInspectionView: View {
         }
     }
 
+    private func saveSession() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "InspectionSession.json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        do {
+            let data = try encoder.encode(SavedInspectionSession(records: history, selected: selected))
+            guard data.count <= 64 * 1024 * 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: url, options: .atomic)
+        } catch { reportError = true }
+    }
+
+    private func restoreSession() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        loading = true
+        failure = nil
+        Task {
+            defer { loading = false }
+            do {
+                let session = try await Task.detached { try InspectionSnapshot.readSession(url) }.value
+                guard history.count + session.records.count <= 20 else {
+                    failure = "Not enough space in inspection history. Save and clear history before restoring."
+                    return
+                }
+                let restored = session.records.map { InspectionRecord(saved: $0) }
+                history.insert(contentsOf: restored, at: 0)
+                selected = session.records.firstIndex { $0.id == session.selected }.map { restored[$0].id }
+            } catch {
+                failure = "Couldn’t restore the inspection session."
+            }
+        }
+    }
+
+    private func openReport() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        capture {
+            let imported = try await Task.detached { try InspectionSnapshot.openReport(url) }.value
+            let saved: InspectionSnapshot
+            switch imported {
+            case .snapshot(let snapshot): saved = snapshot
+            case .artifact(let report):
+                return InspectionRecord(name: url.lastPathComponent, artifact: report)
+            }
+            return InspectionRecord(saved: saved)
+        }
+    }
+
+    private func chooseUnityMetadata() {
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose the Unity global-metadata.dat file.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        capture {
+            guard url.lastPathComponent.lowercased() == "global-metadata.dat" else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            let report = try await ArtifactInspection.inspect(url)
+            return InspectionRecord(name: url.lastPathComponent, artifact: report)
+        }
+    }
+
+    private func chooseJavaImage() {
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose a JDK lib/modules file or a .jimage file.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        capture {
+            guard url.lastPathComponent == "modules" || url.pathExtension.lowercased() == "jimage" else {
+                throw CocoaError(.fileReadUnsupportedScheme)
+            }
+            let report = try await ArtifactInspection.inspect(url)
+            return InspectionRecord(name: url.lastPathComponent, artifact: report)
+        }
+    }
+
+    private func chooseTensorIndex() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.message = String(localized: "Choose a .safetensors.index.json file.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        capture {
+            let report = try await ArtifactInspection.inspect(url)
+            return InspectionRecord(name: url.lastPathComponent, artifact: report)
+        }
+    }
+
+    private func chooseOCI() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        capture {
+            let report = try await ArtifactInspection.inspect(url)
+            return InspectionRecord(name: url.lastPathComponent, artifact: report)
+        }
+    }
+
     private func choose() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle] + ["apk", "ipa", "wasm", "elf", "so", "o"].compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = [.applicationBundle] + (["apk", "ipa", "wasm", "elf", "so", "o"] + ArtifactInspection.extensions).compactMap { UTType(filenameExtension: $0) }
         panel.directoryURL = URL(filePath: "/Applications")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         inspect(url)
@@ -462,12 +716,18 @@ struct AppInspectionView: View {
 
     private func inspect(_ url: URL) {
         capture {
-            if ["elf", "so", "o"].contains(url.pathExtension.lowercased()) {
-                let code = try await ELFInspection.pseudocode(in: url)
+            // Pseudocode stays first for ELF files; the layout report covers what it can't translate.
+            if ["elf", "so", "o"].contains(url.pathExtension.lowercased()),
+               let code = try? await ELFInspection.pseudocode(in: url) {
                 return InspectionRecord(name: url.lastPathComponent, source: url, elf: code)
             }
+            if ArtifactInspection.extensions.contains(url.pathExtension.lowercased()) || ArtifactInspection.isAppPackCandidate(url)
+                || url.pathExtension.lowercased() == "o" || url.lastPathComponent.lowercased().contains(".so.") {
+                let report = try await ArtifactInspection.inspect(url)
+                return InspectionRecord(name: url.lastPathComponent, artifact: report)
+            }
             if url.pathExtension.lowercased() == "wasm" {
-                let code = try await Task.detached { try WebAssembly.pseudocode(in: url) }.value
+                let code = try await Task.detached { try WebAssembly.inspect(in: url) }.value
                 return InspectionRecord(name: url.lastPathComponent, source: url, wasm: code)
             }
             if ["ipa", "apk"].contains(url.pathExtension.lowercased()) {
@@ -484,6 +744,7 @@ struct AppInspectionView: View {
 private struct MachOInventoryView: View {
     let report: AppMachO
     let source: URL?
+    let retainFunction: (String, String) -> Void
     @State private var function: String?
     @State private var pseudocode: String?
     @State private var decoding = false
@@ -541,13 +802,17 @@ private struct MachOInventoryView: View {
                         if let source, let name = symbol.functionName {
                             Spacer()
                             Button("Decompile") {
-                                function = symbol.architecture + "  " + name
+                                let key = symbol.architecture + "  " + name
+                                function = key
                                 decoding = true
                                 readFailed = false
                                 pseudocode = nil
                                 Task {
                                     defer { decoding = false }
-                                    do { pseudocode = try await symbol.pseudocode(in: source) }
+                                    do {
+                                        pseudocode = try await symbol.pseudocode(in: source)
+                                        if let pseudocode { retainFunction(key, pseudocode) }
+                                    }
                                     catch { readFailed = true }
                                 }
                             }.controlSize(.small).disabled(decoding)
@@ -567,5 +832,113 @@ private struct MachOInventoryView: View {
             }
         }
         .padding(14).background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct SymbolComparison: View {
+    let report: AppMachO
+    let candidates: [InspectionRecord]
+    @State private var baseline: UUID?
+    @State private var changes: [String]?
+
+    var body: some View {
+        if !candidates.isEmpty {
+            Picker("Compare exported functions with", selection: $baseline) {
+                Text("No comparison").tag(UUID?.none)
+                ForEach(candidates) { item in
+                    Text(verbatim: item.name + " · " + item.date.formatted(date: .numeric, time: .standard))
+                        .tag(Optional(item.id))
+                }
+            }
+            .task(id: baseline) {
+                changes = nil
+                guard let previous = candidates.first(where: { $0.id == baseline })?.machO else { return }
+                let current = report
+                let result = await Task.detached { current.functionChanges(from: previous) }.value
+                if !Task.isCancelled { changes = result }
+            }
+            if let changes {
+                if changes.isEmpty {
+                    Text("No exported function names changed.")
+                } else {
+                    ScrollView([.vertical, .horizontal]) {
+                        Text(verbatim: changes.joined(separator: "\n"))
+                            .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }.frame(maxHeight: 220)
+                }
+            }
+        }
+    }
+}
+
+private struct SavedFunctionComparison: View {
+    let functions: [String: String]
+    let candidates: [InspectionRecord]
+    @State private var key: String?
+    @State private var baseline: UUID?
+
+    var body: some View {
+        DisclosureGroup("Saved function pseudocode") {
+            Picker("Function", selection: $key) {
+                Text("Select a function").tag(String?.none)
+                ForEach(functions.keys.sorted(), id: \.self) { name in
+                    Text(verbatim: name).tag(Optional(name))
+                }
+            }
+            if let key, let current = functions[key] {
+                Picker("Compare pseudocode with", selection: $baseline) {
+                    Text("No comparison").tag(UUID?.none)
+                    ForEach(candidates.filter { $0.functions?[key] != nil }) { item in
+                        Text(verbatim: item.name + " · " + item.date.formatted(date: .numeric, time: .standard))
+                            .tag(Optional(item.id))
+                    }
+                }
+                let previous = candidates.first { $0.id == baseline }?.functions?[key]
+                if let previous {
+                    if previous.utf8.elementsEqual(current.utf8) {
+                        Text("Identical pseudocode")
+                    } else {
+                        Text("Pseudocode differs. This does not establish a behavior change.")
+                    }
+                }
+                ScrollView([.vertical, .horizontal]) {
+                    Text(verbatim: previous.map { AppMachO.pseudocodeDifference(from: $0, to: current) } ?? current)
+                        .font(.body.monospaced()).textSelection(.enabled)
+                }.frame(maxHeight: 260)
+            }
+        }.onChange(of: key) { baseline = nil }
+    }
+}
+
+private struct AssetRegionExport: View {
+    let regions: [GPUAssetRegion]
+    @State private var selection: Int? = 0
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        DisclosureGroup("Extract region") {
+            List(selection: $selection) {
+                ForEach(regions.indices, id: \.self) { index in
+                    Text(verbatim: regions[index].label).font(.body.monospaced()).tag(index)
+                }
+            }.frame(height: 160)
+            Button("Save region…") {
+                guard let selection, regions.indices.contains(selection) else { return }
+                let region = regions[selection]
+                let panel = NSSavePanel()
+                panel.nameFieldStringValue = region.suggestedFilename ?? "region-\(selection + 1).bin"
+                guard panel.runModal() == .OK, let destination = panel.url else { return }
+                saving = true
+                failed = false
+                Task {
+                    defer { saving = false }
+                    do { try await region.export(to: destination) }
+                    catch { failed = true }
+                }
+            }.disabled(saving || selection == nil)
+            if saving { ProgressView().controlSize(.small) }
+            if failed { Text("Couldn’t save the region. Check the source file and destination.") }
+        }
     }
 }

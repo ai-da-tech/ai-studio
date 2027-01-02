@@ -32,12 +32,23 @@ public enum FileSynchronization: Equatable, Sendable {
         let nanos: Int
 
         public static func read(_ url: URL) async -> Self? {
+            await Task.detached(priority: .utility) { stamp(url) }.value
+        }
+
+        /// One background pass over cached folders, without enumerating their contents.
+        public static func folders(_ urls: [URL]) async -> [URL: Self] {
             await Task.detached(priority: .utility) {
-                var info = stat()
-                guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil as Self? }
-                return Self(inode: info.st_ino, size: info.st_size,
-                            seconds: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec)
+                var result = [URL: Self]()
+                for url in urls { result[url] = stamp(url) }
+                return result
             }.value
+        }
+
+        private static func stamp(_ url: URL) -> Self? {
+            var info = stat()
+            guard stat(url.path(percentEncoded: false), &info) == 0 else { return nil }
+            return Self(inode: info.st_ino, size: info.st_size,
+                        seconds: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec)
         }
     }
 }

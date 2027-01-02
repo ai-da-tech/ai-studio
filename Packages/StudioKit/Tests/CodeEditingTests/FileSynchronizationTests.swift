@@ -43,3 +43,26 @@ import Testing
     #expect(FileSynchronization.sameBytes("", ""))
     #expect(!FileSynchronization.sameBytes("", "a"))
 }
+
+@Test func folderStampsTrackExternalDeletesAndRestores() async throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+    let child = root.appending(path: "No Git", directoryHint: .isDirectory)
+    let file = child.appending(path: "untracked.txt")
+    try manager.createDirectory(at: child, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: root) }
+    try Data("test".utf8).write(to: file)
+    let folders = [root, child]
+    let before = await FileSynchronization.Stamp.folders(folders)
+    try manager.removeItem(at: file)
+    let removed = await FileSynchronization.Stamp.folders(folders)
+    #expect(removed[child] != before[child])
+    #expect(removed[root] == before[root])
+    try manager.removeItem(at: child)
+    let missing = await FileSynchronization.Stamp.folders(folders)
+    #expect(missing[child] == nil)
+    #expect(missing[root] != removed[root])
+    try manager.createDirectory(at: child, withIntermediateDirectories: false)
+    let restored = await FileSynchronization.Stamp.folders(folders)
+    #expect(restored[child] != nil)
+}

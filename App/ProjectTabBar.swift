@@ -30,6 +30,7 @@ struct TabBar: View {
     var splitAction: ((URL, EditorSplit.Action) -> Void)?
     /// A changed file's way to its diff, nil for one with no change: "Show the Diff" in its tab's menu.
     var diffAction: (URL) -> (() -> Void)? = { _ in nil }
+    let trash: ((URL) -> Void)?
     let close: ([URL]) -> Void
     let closeGit: () -> Void
 
@@ -197,6 +198,9 @@ struct TabBar: View {
                     Button("Show the Diff") { showDiff() }
                 }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([closable]) }
+                if let trash {
+                    Button("Move to Trash…", systemImage: "trash", role: .destructive) { trash(closable) }
+                }
             } else if !files.urls.isEmpty {
                 Button("Close All Files") { close(files.urls.filter { !files.pinned.contains($0) }) }
             }

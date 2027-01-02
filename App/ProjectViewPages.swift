@@ -177,7 +177,8 @@ extension ProjectView {
     var tabBar: some View {
         VStack(spacing: 0) {
             TabBar(files: files, task: layout == .unified ? chosenTask : nil, showsTasks: showsTasksTab, git: hasGit && workspace.git.showsPage && codeLayout == .compact ? changedFiles : nil, active: $activeTab,
-                   hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, diffAction: diffAction, close: close) {
+                   hidden: split.hiddenInMain, isSplit: split.isOn, splitAction: splitAction, diffAction: diffAction,
+                   trash: project.environment == .local ? { trashTarget = $0 } : nil, close: close) {
                 workspace.git.showsPage = false
                 if activeTab == .git { activeTab = showsTasksTab ? .tasks : fallbackTab }
             }

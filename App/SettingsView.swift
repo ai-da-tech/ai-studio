@@ -436,8 +436,18 @@ private struct AgentWorkSettings: View {
     @AppStorage(MCPPreference.key) private var preferMCP = true
     @AppStorage(WhileWorking.key) private var whileWorking = WhileWorking.add
     @AppStorage(ApprovalStyle.key) private var approvals = ApprovalStyle.notification
+    @AppStorage(YARAScan.pathKey) private var yaraPath = ""
 
     var body: some View {
+        Section {
+            TextField(text: $yaraPath, prompt: Text(verbatim: "/opt/homebrew/bin/yara")) {
+                Text("YARA program")
+                Text("yara 4.x or YARA-X yr for the app_yara tool. AI Studio installs nothing; without a path the tool is unavailable.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("Inspection")
+        }
         Section {
             Picker("Send while an agent works", selection: $whileWorking) {
                 ForEach(WhileWorking.allCases) { Text($0.title).tag($0) }
@@ -924,6 +934,7 @@ private struct LanguageSettings: View {
     var body: some View {
         Form {
             Section {
+                InspectionTools()
                 Toggle("Format on save", isOn: $formatOnSave)
             } header: {
                 Text("Language servers")

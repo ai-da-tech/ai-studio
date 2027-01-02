@@ -659,6 +659,11 @@ extension ProjectView {
                 } label: {
                     Image(systemName: "iphone.gen3").toolbarIcon()
                 }.accessibilityLabel("Mobile Devices").help("Mobile Devices")
+                .contextMenu {
+                    Button("Open in separate window", systemImage: "macwindow.on.rectangle") {
+                        openDeviceWindow()
+                    }
+                }
             }
             .sharedBackgroundVisibility(.hidden)
             ToolbarItem(placement: .primaryAction) {
@@ -783,7 +788,7 @@ extension ProjectView {
 
     @ViewBuilder var filesPanel: some View {
         if !fileRoots.isEmpty {
-            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: treeSelection, openFromTree: openFromTree, closeFile: forceClose,
+            FileTree(files: files, roots: fileRoots, host: files.host, isLocal: project.environment == .local, selection: treeSelection, openFromTree: openFromTree, trashTarget: $trashTarget, trashed: trashed,
                      focused: $focusedRoot,
                      summaries: workspace.git.summaries,
                      changes: changeCounts,

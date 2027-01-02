@@ -19,8 +19,8 @@ struct FileTree: View {
     let isLocal: Bool
     let selection: URL?
     let openFromTree: (URL) -> Void
-    let closeFile: (URL) -> Void
-    @State private var trashTarget: URL?
+    @Binding var trashTarget: URL?
+    let trashed: LocalTrashTarget?
     @State private var fileError: String?
     /// The one repository shown alone; nil for all. The page keeps it: Run and Debug offer that repository's.
     @Binding var focused: URL?
@@ -44,6 +44,7 @@ struct FileTree: View {
     /// The row the list has selected, by click or arrow keys; a file there is opened.
     @State private var highlight: URL?
     @State private var expanded: Set<URL> = []
+    @State private var missingRoots: Set<URL> = []
     @State private var children: [URL: [FileEntry]] = [:]
     /// The file whose git history is shown.
     @State private var history: URL?
@@ -56,6 +57,7 @@ struct FileTree: View {
     /// Folders that are tools' output rather than the project's own files.
     static let skipped: Set<String> = [".git", ".DS_Store", "node_modules", ".build", "DerivedData", ".swiftpm", "build", "dist", "target", ".gradle", ".idea", "Pods", "__pycache__", ".venv"]
 
+    private var visibleRoots: [URL] { roots.filter { !missingRoots.contains($0) } }
     private var isMultiRoot: Bool { roots.count > 1 }
 
     static func key(_ url: URL) -> String {
@@ -136,19 +138,6 @@ struct FileTree: View {
         }
     }
 
-    private func trash(_ url: URL) {
-        guard !files.isDirty(url) else {
-            fileError = String(localized: "Save your changes before moving this file to the Trash.")
-            return
-        }
-        do {
-            try FileManager.default.trashItem(at: url, resultingItemURL: nil)
-            closeFile(url)
-            if highlight == url { highlight = nil }
-            load(url.deletingLastPathComponent())
-        } catch { fileError = error.localizedDescription }
-    }
-
     @ViewBuilder private func fileActions(_ entry: FileEntry?) -> some View {
         if let entry {
             let url = entry.url
@@ -170,7 +159,7 @@ struct FileTree: View {
                 paste(into: folder)
             }
         }
-        if isLocal, let entry, !entry.isFolder {
+        if isLocal, let entry {
             Divider()
             Button("Move to Trash…", systemImage: "trash", role: .destructive) { trashTarget = entry.url }
         }
@@ -207,10 +196,10 @@ struct FileTree: View {
                 Button {
                     focused = nil
                 } label: {
-                    checked(String(localized: "All Repositories (\(roots.count))"), focused == nil)
+                    checked(String(localized: "All Repositories (\(visibleRoots.count))"), focused == nil)
                 }
                 Divider()
-                ForEach(roots, id: \.self) { root in
+                ForEach(visibleRoots, id: \.self) { root in
                     Button {
                         focus(root)
                     } label: {
@@ -222,7 +211,7 @@ struct FileTree: View {
                 }
             } label: {
                 Label {
-                    Text(verbatim: focused?.lastPathComponent ?? String(localized: "All Repositories (\(roots.count))"))
+                    Text(verbatim: focused?.lastPathComponent ?? String(localized: "All Repositories (\(visibleRoots.count))"))
                 } icon: {
                     Image(systemName: "square.stack.3d.up")
                 }
@@ -469,11 +458,14 @@ struct FileTree: View {
             }
         }
         .onDeleteCommand(perform: selectedFile.map { url in { trashTarget = url } })
-        .confirmationDialog(Text("Move “\(trashTarget?.lastPathComponent ?? "")” to the Trash?"),
-                            isPresented: Binding(get: { trashTarget != nil }, set: { if !$0 { trashTarget = nil } }),
-                            presenting: trashTarget) { url in
-            Button("Move to Trash", role: .destructive) { trash(url) }
-            Button("Cancel", role: .cancel) {}
+        .onChange(of: trashed?.id) {
+            guard let trashed else { return }
+            if let highlight, trashed.includes(highlight) { self.highlight = nil }
+            missingRoots.formUnion(roots.filter(trashed.includes))
+            expanded = expanded.filter { !trashed.includes($0) }
+            children = children.filter { !trashed.includes($0.key) }
+            let parent = trashed.url.deletingLastPathComponent()
+            if let folder = children.keys.first(where: { Self.key($0) == Self.key(parent) }) { load(folder) }
         }
         .alert("File Actions", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
             Button("OK") { fileError = nil }
@@ -518,12 +510,42 @@ struct FileTree: View {
             expanded = roots.count > 1 && roots.count <= 3 ? Set(roots) : []
             if let focused, !roots.contains(focused) { self.focused = nil }
             children = [:]
+            missingRoots = []
             for root in roots { load(root) }
             #if DEBUG
             // `-StudioSheet fileHistory|annotate` opens README.md's history or annotations, for screenshots.
             if let root = roots.first, DebugSheet.wants("fileHistory") { history = root.appending(path: "README.md") }
             if let root = roots.first, DebugSheet.wants("annotate") { annotated = root.appending(path: "README.md") }
             #endif
+            if isLocal { await watchFolders() }
+        }
+    }
+
+    private func watchFolders() async {
+        var previous = [URL: FileSynchronization.Stamp]()
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard NSApp.isActive else { continue }
+            let folders = Set(children.keys).union(roots)
+            let current = await FileSynchronization.Stamp.folders(Array(folders))
+            guard !Task.isCancelled else { return }
+            let missing = folders.subtracting(current.keys)
+            let absentRoots = missing.intersection(roots)
+            if missingRoots != absentRoots { missingRoots = absentRoots }
+            if let focused, absentRoots.contains(focused) { self.focused = nil }
+            if let highlight, missing.contains(highlight) { self.highlight = nil }
+            for folder in missing where children[folder] != nil || expanded.contains(folder) {
+                children[folder] = nil
+                expanded.remove(folder)
+            }
+            for (folder, stamp) in current where previous[folder] != stamp {
+                let entries = await read(folder)
+                guard !Task.isCancelled else { return }
+                if let highlight, highlight.deletingLastPathComponent().pathComponents == folder.pathComponents,
+                   !entries.contains(where: { $0.url == highlight }) { self.highlight = nil }
+                if children[folder] != entries { children[folder] = entries }
+            }
+            previous = current
         }
     }
 
@@ -555,7 +577,7 @@ struct FileTree: View {
         if roots.count == 1, let root = roots.first {
             add(root, depth: 0)
         } else {
-            for root in roots where focused == nil || focused == root {
+            for root in visibleRoots where focused == nil || focused == root {
                 result.append(Row(entry: FileEntry(url: root, isFolder: true), depth: 0))
                 if !wanted.isEmpty || expanded.contains(root) { add(root, depth: 1) }
             }
@@ -796,6 +818,12 @@ final class OpenFiles {
 @Observable
 final class FileBuffer {
     let history = EditorHistory()
+    static func hasPendingEdits(in target: LocalTrashTarget) -> Bool {
+        openBuffers.allObjects.contains { buffer in
+            buffer.host is LocalHost && (buffer.isDirty || buffer.savingFile) && target.includes(buffer.url)
+        }
+    }
+
     private static let openBuffers = NSHashTable<FileBuffer>.weakObjects()
     static func updateAutoSave() {
         for buffer in openBuffers.allObjects { buffer.scheduleAutoSave() }
