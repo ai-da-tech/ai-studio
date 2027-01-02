@@ -260,7 +260,8 @@ open(out, 'wb').write(pe + record)
         let pe = u32(0x3c), sectionCount = Int(binary[pe + 6]) | Int(binary[pe + 7]) << 8
         let optionalSize = Int(binary[pe + 20]) | Int(binary[pe + 21]) << 8
         let end = pe + 24 + optionalSize + sectionCount * 40
-        try #require(binary[end..<end + 0x80].allSatisfy { $0 == 0 })
+        let paddingIsZero = binary[end..<end + 0x80].allSatisfy { $0 == 0 }
+        try #require(paddingIsZero)
         let headers = binary[pe..<end]
         let key: UInt32 = 0x1234_5678, richAt = 0x80
         var rich = le(0x536e_6144 ^ key) + le(key) + le(key) + le(key)

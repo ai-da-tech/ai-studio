@@ -17,10 +17,15 @@ A native macOS workspace for tasks, coding agents, debugging and Git.</p>
   &nbsp; · &nbsp; <a href="#screenshots">View screenshots</a>
 </p>
 
-## What’s new in 0.7.0
+## What’s new in 0.8.0
 
-- **Both apps** now show [iOS and Android beside your code](#mobile-devices-and-flutter). Choose a Flutter target, set a breakpoint and reload Dart changes without losing app state.
-- **AI Studio** adds a [goal overview](#coordinating-agents) with task dependencies, agent workload and model usage. You can queue dependent tasks and set time and token limits for the goal.
+**Mobile devices in both apps.** Click the phone beside Run and Debug. Choose an iOS simulator, an Android emulator or a connected Android phone. Move the screen to its own window to make room for code. Your zoom level and unsent text stay with the device when you dock it again.
+
+![Device screen docked in the editor and in a separate window](docs/images/device-window.svg)
+
+**AI Studio inspectors.** Browse processes on an iOS simulator in Device Inspector. In Application Inspector, choose Open JSON Report to review provider availability or investigate an error from a saved REA report. Reopening a report does not restore access to the original process. [Format coverage and limitations](docs/REA.md).
+
+![Information available from saved REA reports](docs/images/rea-reports.svg)
 
 ## From a failing check to a pull request
 

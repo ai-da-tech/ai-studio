@@ -188,12 +188,11 @@ package enum ProcessRunner {
         // Reading and keeping happen under the lock, so the end below can't take the text while a chunk already
         // read is still on its way into the buffer.
         pipe.fileHandleForReading.readabilityHandler = { handle in
-            let data = buffer.withLock { buffer in
+            buffer.withLock { buffer in
                 let data = handle.availableData
                 buffer.append(data)
-                return data
+                if let live, !data.isEmpty { live(String(decoding: data, as: UTF8.self)) }
             }
-            if let live, !data.isEmpty { live(String(decoding: data, as: UTF8.self)) }
         }
         let result: ProcessOutput = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -203,7 +202,9 @@ package enum ProcessRunner {
                     pipe.fileHandleForReading.readabilityHandler = nil
                     // A chunk being read now finishes first; the rest comes after it, in order.
                     let (text, data) = buffer.withLock { buffer in
-                        buffer.append((try? pipe.fileHandleForReading.readToEnd()) ?? Data())
+                        let tail = (try? pipe.fileHandleForReading.readToEnd()) ?? Data()
+                        buffer.append(tail)
+                        if let live, !tail.isEmpty { live(String(decoding: tail, as: UTF8.self)) }
                         return (buffer.text, retainData ? buffer.completeData : nil)
                     }
                     continuation.resume(returning: ProcessOutput(
