@@ -72,23 +72,30 @@ struct TaskPanel: View {
         let spend = data?.spend ?? []
         let parts = Self.parts(entries: entries, spend: spend, assignee: task.assignee, includeCache: includeCache)
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
-                if task.parentID == nil {
-                    Button("Goal overview", systemImage: "list.bullet.rectangle") { overviewOpen = true }
-                        .buttonStyle(.link)
-                        .sheet(isPresented: $overviewOpen) { GoalOverviewSheet(workspace: workspace, goal: task).id(task.id) }
-                    TaskExecutionControls(id: task.id, workspace: workspace)
-                        .id(task.id)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    if task.parentID == nil {
+                        Button("Goal overview", systemImage: "list.bullet.rectangle") { overviewOpen = true }
+                            .help("Goal overview")
+                            .sheet(isPresented: $overviewOpen) { GoalOverviewSheet(workspace: workspace, goal: task).id(task.id) }
+                    }
+                    Button("Open code with task and terminal", systemImage: "rectangle.split.3x1") {
+                        NotificationCenter.default.post(name: ProjectView.openTaskWorkspace, object: task.id)
+                    }.help("Open code with task and terminal")
+                    Button("Task journal", systemImage: "clock.arrow.circlepath") { journalOpen = true }
+                        .help("Task journal")
+                        .sheet(isPresented: $journalOpen) { TaskJournalView(workspace: workspace, task: task) }
+                    Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
+                        .help("Rate answers")
+                        .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
                 }
-                Button("Open code with task and terminal", systemImage: "rectangle.split.3x1") {
-                    NotificationCenter.default.post(name: ProjectView.openTaskWorkspace, object: task.id)
-                }.buttonStyle(.link)
+                .labelStyle(.iconOnly).controlSize(.small).buttonStyle(.glass)
+                if task.parentID == nil {
+                    TaskExecutionControls(id: task.id, workspace: workspace).id(task.id)
+                }
                 ParallelTaskNotice(workspace: workspace, task: task)
                 SubtaskProgress(workspace: workspace, root: task.id)
                 TaskReviews(workspace: workspace, task: task)
-                Button("Task journal", systemImage: "clock.arrow.circlepath") { journalOpen = true }
-                    .buttonStyle(.link)
-                    .sheet(isPresented: $journalOpen) { TaskJournalView(workspace: workspace, task: task) }
                 Text("Who took part").font(.subheadline.weight(.semibold))
                 if parts.isEmpty {
                     Text("No agent has worked on it yet.")
@@ -100,36 +107,42 @@ struct TaskPanel: View {
                 }
                 Divider()
                 if let data, !data.records.isEmpty {
-                    let tokens = TokenBreakdown(data.records).total(includingCache: includeCache)
-                    LabeledContent(data.tasks.count == 1 ? "Spend on this task" : "Spend on this task and its subtasks") {
-                        Text(verbatim: tokens.formatted()).monospacedDigit()
+                    let counts = TokenBreakdown(data.records)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(data.tasks.count == 1 ? "Spend on this task" : "Spend on this task and its subtasks")
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        GuessedMark(guessed: counts.guessed(includingCache: includeCache))
+                        Text(verbatim: counts.total(includingCache: includeCache).formatted())
+                            .monospacedDigit().fixedSize().textSelection(.enabled)
                     }.font(.subheadline.weight(.semibold))
                     Text(includeCache ? "Tokens including cache reads" : "Tokens excluding cache reads")
                         .font(.caption).foregroundStyle(.secondary)
+                    DisclosureGroup("Token usage") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            let records = data.records.filter { $0.taskID == task.id }
+                            if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Largest input record").fontWeight(.semibold)
+                                    Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
+                                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    if data.tasks.count > 1 { UsageMetric("Usage records", records.count) }
+                                    UsageMetric("Uncached input", peak.inputTokens - peak.cachedTokens)
+                                    UsageMetric("Cache reads", peak.cachedTokens)
+                                    UsageMetric("Generated tokens", peak.outputTokens)
+                                    Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
+                                }.font(.callout)
+                                Divider()
+                            }
+                            TokenReport(tasks: data.tasks, records: data.records, answers: data.answers,
+                                        store: workspace.store, sheet: false, embedded: true)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.id(task.id)
                 } else if case .failure(let error) = snapshot {
                     Label(error.localizedDescription, systemImage: "exclamationmark.triangle")
                 }
-                DisclosureGroup("Token usage") {
-                    let records = (data?.records ?? []).filter { $0.taskID == task.id }
-                    if let peak = records.max(by: { $0.inputTokens < $1.inputTokens }) {
-                        LabeledContent("Usage records", value: records.count.formatted())
-                        Text("Largest input record").font(.headline)
-                        Text(verbatim: "@\(peak.agentID) · \(peak.model) · \(peak.at.formatted())")
-                        LabeledContent("Uncached input", value: (peak.inputTokens - peak.cachedTokens).formatted())
-                        LabeledContent("Cache reads", value: peak.cachedTokens.formatted())
-                        LabeledContent("Generated tokens", value: peak.outputTokens.formatted())
-                        Text("A record may combine multiple requests.").font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let data, !data.records.isEmpty {
-                        TokenReport(tasks: data.tasks, records: data.records, answers: data.answers, store: workspace.store, sheet: false)
-                            .padding(.horizontal, -12)
-                    }
-                }.id(task.id)
                 Divider()
                 TaskActivitySummary(task: task, workspace: workspace, entries: entries).id(task.id)
-                Button("Rate answers", systemImage: "checkmark.bubble") { ratesAnswers = true }
-                    .buttonStyle(.link)
-                    .sheet(isPresented: $ratesAnswers) { AnswerFeedbackSheet(task: task, workspace: workspace) }
                 TaskReplay(entries: entries).id(task.id)
                 TaskConnections(workspace: workspace, task: task).id(task.id)
             }
@@ -177,7 +190,7 @@ struct TaskPanel: View {
                 // Its answers in the conversation — not the model calls under them, which the spend below counts — and
                 // its tokens without the cache's, which only cost a tenth (an audit, 2026-12-16: "Turns 12" beside
                 // "79 model turns", and 5.1M of which 4.9M from the cache, read as the same kind of number).
-                Group {
+                FlowLayout(spacing: 6) {
                     if part.turns > 0 {
                         Text("Answers: \(part.turns)")
                     } else if part.tokens > 0 {
@@ -190,14 +203,10 @@ struct TaskPanel: View {
                     } else if part.tokens > 0 {
                         Text("\(shortTokens(part.tokens)) tokens")
                     }
+                    if let last = part.last { Text(last, format: .relative(presentation: .named)) }
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                if let last = part.last {
-                    Text(last, format: .relative(presentation: .named))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
             }
             Spacer(minLength: 0)
         }

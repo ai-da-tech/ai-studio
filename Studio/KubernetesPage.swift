@@ -943,11 +943,13 @@ private struct KubeListPage: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        ResourceToolbar {
             Image(systemName: state.kind.symbol).foregroundStyle(.secondary)
-            Text(LocalizedStringKey(state.kind.title)).font(.headline)
+            Text(LocalizedStringKey(state.kind.title)).font(.headline).lineLimit(1).layoutPriority(1)
             Text(verbatim: cluster.context.name).foregroundStyle(.tertiary)
-            Spacer()
+                .lineLimit(1).truncationMode(.middle)
+                .help(Text(verbatim: cluster.context.name))
+        } controls: {
             if state.kind.namespaced {
                 Picker("Namespace", selection: $cluster.namespace) {
                     if cluster.namespaceFilter.isEmpty { Text("All namespaces").tag("") } else { Text("All allowed").tag("") }

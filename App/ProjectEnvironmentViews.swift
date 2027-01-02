@@ -237,6 +237,7 @@ final class ActionMenuItem: NSMenuItem {
 /// Views left to right, on as many lines as they need.
 struct FlowLayout: Layout {
     var spacing: CGFloat = 6
+    var centerVertically = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = rows(for: subviews, width: proposal.width ?? .infinity)
@@ -252,7 +253,8 @@ struct FlowLayout: Layout {
             var x = bounds.minX
             let height = row.map(\.height).max() ?? 0
             for size in row {
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                let offset = centerVertically ? (height - size.height) / 2 : 0
+                subviews[index].place(at: CGPoint(x: x, y: y + offset), proposal: ProposedViewSize(size))
                 x += size.width + spacing
                 index += 1
             }
@@ -264,7 +266,10 @@ struct FlowLayout: Layout {
         var rows: [[CGSize]] = [[]]
         var lineWidth: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let ideal = subview.sizeThatFits(.unspecified)
+            let size = ideal.width > width
+                ? subview.sizeThatFits(ProposedViewSize(width: max(0, width), height: nil))
+                : ideal
             if !rows[rows.count - 1].isEmpty, lineWidth + spacing + size.width > width {
                 rows.append([])
                 lineWidth = 0

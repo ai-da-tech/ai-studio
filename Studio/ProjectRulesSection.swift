@@ -103,14 +103,13 @@ struct ProjectRulesSection: View {
                     }
                 }
             }
-            HStack(spacing: 12) {
+            FlowLayout(spacing: 8, centerVertically: true) {
                 Button("Save as Template…", systemImage: "square.and.arrow.down") {
                     templateName = draft.name
                     naming = true
                 }
                 .disabled(draft.rules.isEmpty)
                 Button("Import from File…", systemImage: "doc.badge.plus") { importFile() }
-                Spacer()
                 Button("Show in Finder", systemImage: "folder") { showFolder() }
             }
             .buttonStyle(.borderless)

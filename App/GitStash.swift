@@ -58,19 +58,19 @@ struct GitStashView: View {
             Group {
                 if let stash {
                     VStack(spacing: 0) {
-                        HStack(spacing: 8) {
+                        FlowLayout(spacing: 6, centerVertically: true) {
                             Button("Apply") { apply(stash, pop: false) }
                                 .help("Bring the changes back and keep the stash")
                             Button("Pop") { apply(stash, pop: true) }
                                 .help("Bring the changes back and drop the stash")
                             Button("Branch…") { branch(stash) }
                                 .help("A new branch at the commit the stash was made on, with its changes")
-                            Spacer()
                             Button("Drop…", role: .destructive) { dropping = stash }
                         }
                         .controlSize(.small)
                         .padding(.horizontal, 12)
-                        .frame(height: 34)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                         .studioGlassBar()
                         if !untracked.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {

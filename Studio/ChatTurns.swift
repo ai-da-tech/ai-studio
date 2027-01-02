@@ -187,13 +187,12 @@ struct ApprovalCard: View {
             }
             .frame(maxHeight: 280)
             if isTask { scopeNote }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8, centerVertically: true) {
                 Button("Approve") { resolve(.once) }
                     .buttonStyle(.glassProminent)
                     .help("The agent carries the plan out, editing files without asking; commands still ask")
                 Button("Approve and Switch to Auto") { resolve(.everything) }
                     .help("The agent carries the plan out and asks only before harmful commands")
-                Spacer()
                 Button("Keep Planning", role: .cancel) { resolve(.deny) }
             }
             .controlSize(.small)
@@ -232,7 +231,7 @@ struct ApprovalCard: View {
                 Text("This action requires separate approval.").font(.caption)
             }
             if isTask && !approval.requiresExplicitChoice && !approval.spec.name.hasPrefix("ask_agent.@") { scopeNote }
-            HStack(spacing: 8) {
+            FlowLayout(spacing: 8, centerVertically: true) {
                 Button("Allow once") { resolve(.once) }
                     .buttonStyle(.glassProminent)
                 if approval.spec.canBeGranted && !approval.requiresExplicitChoice {
@@ -242,7 +241,6 @@ struct ApprovalCard: View {
                     Button("Allow and Switch to Auto") { resolve(.everything) }
                         .help("Runs this, and from now on edits and ordinary commands here without asking; harmful commands still ask. The mode is under the message field (⇧Tab).")
                 }
-                Spacer()
                 Button("Deny", role: .cancel) { resolve(.deny) }
             }
             .controlSize(.small)

@@ -13,6 +13,12 @@ import Store
 import StudioArt
 import SwiftUI
 
+/// Pinning can move the selected tab without changing its identity.
+struct TabPosition<ID: Equatable>: Equatable {
+    let selection: ID
+    let index: Int?
+}
+
 /// The chat and the open files, as tabs; ⌘W closes the open file.
 struct TabBar: View {
     let files: OpenFiles
@@ -38,18 +44,27 @@ struct TabBar: View {
     private var shownFiles: [URL] { files.ordered(files.urls.filter { !hidden.contains($0) }) }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                if showsTasks {
-                    tab(.tasks, title: Text("Tasks"), symbol: "checklist", closable: nil)
-                        .help(task.map { Text(verbatim: $0.title) } ?? Text("Tasks"))
+        let tabs = shownFiles
+        let position = TabPosition(selection: active, index: tabs.firstIndex { active == .file($0) })
+        ScrollViewReader { reader in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    if showsTasks {
+                        tab(.tasks, title: Text("Tasks"), symbol: "checklist", closable: nil)
+                            .id(ProjectView.Tab.tasks)
+                            .help(task.map { Text(verbatim: $0.title) } ?? Text("Tasks"))
+                    }
+                    ForEach(tabs, id: \.self) { url in
+                        tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
+                            .id(ProjectView.Tab.file(url))
+                    }
+                    if let git {
+                        gitTab(git).id(ProjectView.Tab.git)
+                    }
                 }
-                ForEach(shownFiles, id: \.self) { url in
-                    tab(.file(url), title: Text(verbatim: url.lastPathComponent), symbol: "", file: url.lastPathComponent, closable: url)
-                }
-                if let git {
-                    gitTab(git)
-                }
+            }
+            .onChange(of: position, initial: true) {
+                reader.scrollTo(active)
             }
         }
         .frame(height: 36)

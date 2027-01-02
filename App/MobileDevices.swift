@@ -70,7 +70,7 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
             .help(Text(verbatim: details))
             actions()
             DeviceButton("Refresh", "arrow.clockwise", action: refresh)
-            DeviceButton("Settings", "gearshape") { expanded.toggle() }
+            DeviceButton("Device actions and settings", "ellipsis.circle") { expanded.toggle() }
                 .popover(isPresented: $expanded) {
                     VStack(alignment: .leading, spacing: 10) {
                         if !details.isEmpty {
@@ -93,7 +93,6 @@ struct DeviceToolbar<Actions: View, Settings: View>: View {
 struct DeviceScreen<Content: View>: View {
     var symbol = "iphone"
     let selected: Bool
-    let refresh: () -> Void
     let running: Bool
     let busy: Bool
     let problem: String?
@@ -111,18 +110,15 @@ struct DeviceScreen<Content: View>: View {
                     Image(systemName: symbol).font(.system(size: 40))
                     if !selected {
                         Text("No devices available.")
-                        DeviceButton("Refresh", "arrow.clockwise", action: refresh)
                     }
                 }.foregroundStyle(.secondary)
             }
             if let problem, !busy {
-                VStack(spacing: 8) {
-                    ScrollView {
-                        Text(verbatim: problem).font(.caption).textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }.frame(maxHeight: 100)
-                    DeviceButton("Refresh", "arrow.clockwise", action: refresh)
+                ScrollView {
+                    Text(verbatim: problem).font(.caption).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                    .frame(maxHeight: 100)
                     .padding(8)
                     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 8)).padding(10)
                     .frame(maxHeight: .infinity, alignment: running ? .bottom : .center)
@@ -135,6 +131,7 @@ struct DeviceScreen<Content: View>: View {
 
 struct DeviceInput: View {
     @Binding var text: String
+    let submitting: Bool
     let submit: () -> Void
     let enter: () -> Void
     let home: () -> Void
@@ -144,6 +141,8 @@ struct DeviceInput: View {
         HStack(spacing: 8) {
             TextField("Type into the focused field", text: $text)
                 .textFieldStyle(.roundedBorder).onSubmit(submit)
+            DeviceButton("Send text to device", "paperplane", action: submit)
+                .disabled(text.isEmpty || submitting)
             DeviceButton("Return", "return", action: enter)
             DeviceButton("Home", "house", action: home)
             if let flutter {
@@ -311,15 +310,15 @@ private struct AndroidPanel: View {
             } settings: { settings }
             Divider()
             DeviceScreen(symbol: "rectangle.portrait", selected: choice != nil,
-                         refresh: reloadDevices, running: device != nil, busy: busy, problem: problem) {
+                         running: device != nil, busy: busy, problem: problem) {
                 if let device {
-                    AndroidScreen(device: device, preview: preview, refresh: reloadDevices, send: { send($0, to: device) })
+                    AndroidScreen(device: device, preview: preview, send: { send($0, to: device) })
                         .id(refresh).id(device.id)
                 }
             }
             if device != nil {
                 Divider()
-                DeviceInput(text: $text, submit: {
+                DeviceInput(text: $text, submitting: submission != nil, submit: {
                     guard let device, submission == nil, !text.isEmpty else { return }
                     let typed = text
                     let id = UUID()
@@ -436,7 +435,6 @@ actor DeviceFrame {
 private struct AndroidScreen: View {
     let device: AndroidDisplay
     let preview: DevicePreviewSettings
-    let refresh: () -> Void
     let send: (AndroidDisplay.Action) -> Void
     @State private var image: NSImage?
     @State private var failure: String?
@@ -444,12 +442,9 @@ private struct AndroidScreen: View {
     var body: some View {
         ZStack {
             if let failure {
-                VStack(spacing: 8) {
-                    ScrollView {
-                        Text(verbatim: failure).textSelection(.enabled)
-                    }.frame(maxHeight: 120)
-                    DeviceButton("Refresh", "arrow.clockwise", action: refresh)
-                }.padding()
+                ScrollView {
+                    Text(verbatim: failure).textSelection(.enabled)
+                }.frame(maxHeight: 120).padding()
             } else if let image {
                 DevicePreview(image: image, settings: preview, deviceID: device.id) {
                     Image(nsImage: image).resizable().scaledToFit()

@@ -392,7 +392,7 @@ struct KafkaPage: View {
     }
 
     private var bar: some View {
-        HStack(spacing: 8) {
+        ResourceToolbar {
             if let cluster = browser.cluster {
                 Text("Brokers: \(cluster.brokers.count) · controller \(cluster.controller)")
                     .foregroundStyle(.secondary)
@@ -401,7 +401,7 @@ struct KafkaPage: View {
                     Text(verbatim: id).foregroundStyle(.tertiary).lineLimit(1).textSelection(.enabled)
                 }
             }
-            Spacer()
+        } controls: {
             if part == .topics {
                 Toggle("Internal topics", isOn: $browser.showsInternal)
                     .toggleStyle(.checkbox)

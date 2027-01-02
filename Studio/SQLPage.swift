@@ -460,12 +460,17 @@ private struct SQLRowsView: View {
             } else if let rows = state.rows {
                 // A plain stack, not HSplitView: AppKit's split view laid the grid out as wide as its rows, and the page
                 // showed it shifted with the first columns out of reach.
-                HStack(spacing: 0) {
-                    QueryTableView(table: rows.table, picked: $picked)
-                    if let picked, rows.rows.indices.contains(picked) {
-                        Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                        SQLRowDetail(columns: rows.columns, row: rows.rows[picked])
-                            .frame(width: 320)
+                GeometryReader { pane in
+                    let stacked = pane.size.width < 640
+                    let layout = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                    layout {
+                        QueryTableView(table: rows.table, picked: $picked)
+                        if let picked, rows.rows.indices.contains(picked) {
+                            Rectangle().fill(StudioColor.hairline)
+                                .frame(width: stacked ? nil : 1, height: stacked ? 1 : nil)
+                            SQLRowDetail(columns: rows.columns, row: rows.rows[picked])
+                                .frame(width: stacked ? nil : 320, height: stacked ? pane.size.height * 0.4 : nil)
+                        }
                     }
                 }
                 .opacity(state.work.isRunning ? 0.5 : 1)
@@ -869,12 +874,14 @@ struct SQLConsolePage: View {
 
     private func editor(_ session: SQLSession) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Image(systemName: "terminal").foregroundStyle(.secondary)
-                Text(verbatim: browser.name).font(.callout.weight(.semibold))
-                Text(verbatim: browser.entry.connection.engine.title).foregroundStyle(.tertiary)
-                if browser.entry.readOnly { ReadOnlyBadge() }
-                Spacer()
+            FlowLayout(spacing: 6, centerVertically: true) {
+                HStack(spacing: 5) {
+                    Image(systemName: "terminal").foregroundStyle(.secondary)
+                    Text(verbatim: browser.name).font(.callout.weight(.semibold))
+                        .lineLimit(1).truncationMode(.middle).help(Text(verbatim: browser.name))
+                    Text(verbatim: browser.entry.connection.engine.title).foregroundStyle(.tertiary)
+                    if browser.entry.readOnly { ReadOnlyBadge() }
+                }
                 if !state.slowQueries.isEmpty {
                     Menu {
                         ForEach(state.slowQueries) { item in
@@ -902,6 +909,7 @@ struct SQLConsolePage: View {
                         .help("Run the statement (⌘↩)")
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .controlSize(.small)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

@@ -274,7 +274,7 @@ struct RabbitPage: View {
     }
 
     private var bar: some View {
-        HStack(spacing: 8) {
+        ResourceToolbar {
             if let overview = browser.overview {
                 Text(verbatim: [overview.cluster, "RabbitMQ \(overview.version)"].filter { !$0.isEmpty }.joined(separator: " · "))
                     .foregroundStyle(.secondary)
@@ -284,7 +284,7 @@ struct RabbitPage: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
-            Spacer()
+        } controls: {
             if let notice = browser.notice {
                 Text(verbatim: notice).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     .task(id: notice) {

@@ -76,6 +76,8 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var proxy: BrowserProxy?
     private var webView: WKWebView?
     private var window: NSWindow?
+    /// Studio hosts the agent's isolated page in its project panel. Standalone clients use a window.
+    public var present: (@MainActor (WKWebView?, CGSize?) -> Void)?
     private var failure: String?
     /// The certificate authority of the host's proxy, which reads HTTPS to apply a sandbox's rules: trusted in this
     /// window alone.
@@ -109,6 +111,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
             return webView
         }
         let configuration = WKWebViewConfiguration()
+        configuration.enableInspectorIfAvailable()
         let store = WKWebsiteDataStore.nonPersistent()
         if let tunnel = try await BrowserTunnel.start(for: host, store: store) {
             proxy = tunnel.proxy
@@ -130,6 +133,11 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isInspectable = true
+        if let present {
+            self.webView = webView
+            present(webView, webView.frame.size)
+            return webView
+        }
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -148,6 +156,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// Closes the window and the proxy.
     public func close() {
+        present?(nil, nil)
         window?.close()
         window = nil
         webView = nil
@@ -162,6 +171,7 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// elsewhere `localhost` becomes `project.localhost`, which goes to the host's own servers through the tunnel.
     public func open(_ address: String) async throws -> String {
         let webView = try await view()
+        present?(webView, nil)
         var url: URL
         if let path = Self.filePath(address) {
             // A file of the project — an HTML page an agent writes — read through the host, with what it loads.
@@ -315,11 +325,12 @@ public final class BrowserPage: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// Sets the window's page area to `width`×`height` points, for checking a layout at a phone's or a desktop's size.
     public func resize(width: Int, height: Int) async throws -> String {
-        _ = try await view()
-        guard let window, (200...4000).contains(width), (200...4000).contains(height) else {
+        let webView = try await view()
+        guard (200...4000).contains(width), (200...4000).contains(height) else {
             throw BrowserFailure("Width and height go from 200 to 4000.")
         }
-        window.setContentSize(NSSize(width: width, height: height))
+        let size = NSSize(width: width, height: height)
+        if let present { present(webView, size) } else { window?.setContentSize(size) }
         return "The page is \(width)×\(height) now."
     }
 

@@ -127,7 +127,7 @@ private struct FeedRow: View {
                     Text(verbatim: String(answer.prefix(350)) + "…").font(.callout).lineLimit(4)
                 }
             }
-            HStack {
+            FlowLayout(spacing: 8, centerVertically: true) {
                 if let answer = result.answer, run.error == nil {
                     if answer.count > 350 {
                         Button(expanded ? String(localized: "Collapse") : String(localized: "Expand")) { expanded.toggle() }
@@ -139,7 +139,6 @@ private struct FeedRow: View {
                         }
                     }
                 }
-                Spacer()
                 if result.task != nil || result.chat != nil {
                     Button("Open", action: open)
                 } else if run.outcome == .started {

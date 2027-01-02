@@ -105,7 +105,7 @@ struct SimulatorWindow: View {
 
     private var screenView: some View {
         DeviceScreen(selected: selected != nil,
-                     refresh: reloadDevices, running: selected?.isBooted == true && streamFailure == nil,
+                     running: selected?.isBooted == true && streamFailure == nil,
                      busy: busy, problem: streamFailure ?? problem) {
             if let frame, selected?.isBooted == true {
                 DevicePreview(image: frame, settings: preview, deviceID: udid) {
@@ -130,7 +130,7 @@ struct SimulatorWindow: View {
     private var typingBar: some View {
         HStack(spacing: 0) {
             if selected?.isBooted == true { SimulatorSharing(device: udid).id(udid).padding(.leading, 10) }
-            DeviceInput(text: $text, submit: { send(text) }, enter: { press("return") },
+            DeviceInput(text: $text, submitting: submission != nil, submit: { send(text) }, enter: { press("return") },
                         home: { press("home") }, flutter: useForFlutter.map { select in { select(udid) } })
         }
         .controlSize(.small)

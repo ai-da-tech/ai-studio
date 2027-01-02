@@ -162,15 +162,19 @@ struct RunPanel: View {
                 } else if runs.panelTab == .terminal {
                     TerminalControls(list: runs.terminals, profiles: runs.terminalProfiles)
                 } else {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 0) {
-                        ForEach(runs.sessions) { session in
-                            tab(session)
+                    ScrollViewReader { reader in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 0) {
+                                ForEach(runs.sessions) { session in
+                                    tab(session)
+                                }
+                            }
+                        }
+                        .onChange(of: runs.shownSession?.id, initial: true) { _, id in
+                            if let id { reader.scrollTo(id) }
                         }
                     }
-                }
-                .scrollIndicators(.never)
-                Spacer(minLength: 8)
+                    Spacer(minLength: 8)
                 }
                 if runs.panelTab == .run {
                     Button { showHistory = true } label: { Label("Run history", systemImage: "clock.arrow.circlepath") }
@@ -249,10 +253,14 @@ struct RunPanel: View {
             Text(verbatim: session.configuration.title)
                 .font(.caption)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 180)
+                .fixedSize(horizontal: true, vertical: false)
                 .accessibilityAddTraits(shown ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { runs.shownSessionID = session.id }
             Button { runs.close(session) } label: {
                 Image(systemName: "xmark").font(.caption2)
+                    .frame(width: 22, height: 22).contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
             .help(session.state == .running ? "Stop and close" : "Close")
@@ -266,7 +274,7 @@ struct RunPanel: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { runs.shownSessionID = session.id }
-        .help(Text(verbatim: session.configuration.command))
+        .help(Text(verbatim: session.configuration.title + "\n" + session.configuration.command))
     }
 
     /// Running but not serving its ports yet: waiting; serving them, or with none to wait for: running.

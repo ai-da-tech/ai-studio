@@ -28,6 +28,7 @@ struct SingleFileEditor: View {
             HStack(spacing: 8) {
                 Image(systemName: "doc.text").foregroundStyle(.secondary)
                 Text(verbatim: url.lastPathComponent).fontWeight(.semibold)
+                    .lineLimit(1).truncationMode(.middle).help(Text(verbatim: url.lastPathComponent))
                 if isChanged { Circle().fill(StudioColor.accent).frame(width: 7, height: 7).help("Not saved") }
                 Text(verbatim: (url.deletingLastPathComponent().path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)

@@ -76,7 +76,7 @@ struct MongoValidationView: View {
     }
 
     private var toolbar: some View {
-        HStack(spacing: 10) {
+        FlowLayout(spacing: 6, centerVertically: true) {
             Picker("Level", selection: $state.validation.level) {
                 Text(verbatim: "strict").tag("strict")
                 Text(verbatim: "moderate").tag("moderate")
@@ -92,7 +92,6 @@ struct MongoValidationView: View {
             .fixedSize()
             .help("error turns a write away; warn lets it in and logs it")
             .disabled(readOnly)
-            Spacer()
             Button("Generate from Schema") { state.generateValidation(session) }
                 .help("Write $jsonSchema rules from a sample of the documents: their fields, types and the fields all of them have")
             Button("Check Documents") { state.countFailing(session) }
@@ -106,6 +105,7 @@ struct MongoValidationView: View {
                     .help("Set these rules on the collection")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .controlSize(.small)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

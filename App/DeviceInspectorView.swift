@@ -19,6 +19,41 @@ struct DeviceInspectorButton: View {
     }
 }
 
+struct DeviceInspectorHeader: View {
+    let target: String?
+    let android: Bool
+    let phones: [String: String]
+    @Binding var phone: String
+    let canInstall: Bool
+    let refreshPhones: () -> Void
+    let install: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack {
+            if target == nil {
+                Picker("Device", selection: $phone) {
+                    Text("Select a device").tag("")
+                    ForEach(phones.keys.sorted(), id: \.self) { id in
+                        Text(verbatim: (phones[id] ?? id) + " · " + id.suffix(6)).tag(id)
+                    }
+                }
+                .lineLimit(1).truncationMode(.middle)
+                .help(Text(verbatim: phones[phone] ?? ""))
+                DeviceButton("Refresh device list", "arrow.clockwise", action: refreshPhones)
+            } else if let target {
+                Text(verbatim: target).font(.headline).lineLimit(1)
+                    .truncationMode(.middle).textSelection(.enabled).help(Text(verbatim: target))
+            }
+            Spacer()
+            DeviceButton(android ? "Install APK…" : target == nil ? "Install .app or IPA…" : "Install .app…",
+                         "square.and.arrow.down", action: install)
+                .disabled(!canInstall)
+            Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+        }
+    }
+}
+
 private struct DeviceInspectorView: View {
     let target: DeviceInspector?
     @Environment(\.dismiss) private var dismiss
@@ -53,23 +88,9 @@ private struct DeviceInspectorView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                if target == nil {
-                    Picker("Device", selection: $phone) {
-                        Text("Select a device").tag("")
-                        ForEach(phones.keys.sorted(), id: \.self) { id in
-                            Text(verbatim: (phones[id] ?? id) + " · " + id.suffix(6)).tag(id)
-                        }
-                    }
-                    DeviceButton("Refresh", "arrow.clockwise") { refreshPhones() }
-                } else if let target {
-                    Text(verbatim: target.identifier).font(.headline).lineLimit(1)
-                        .truncationMode(.middle).textSelection(.enabled).help(Text(verbatim: target.identifier))
-                }
-                Spacer()
-                Button(android ? "Install APK…" : target == nil ? "Install .app or IPA…" : "Install .app…") { choose(install: true) }.disabled(device == nil)
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
+            DeviceInspectorHeader(target: target?.identifier, android: android, phones: phones, phone: $phone,
+                                  canInstall: device != nil, refreshPhones: refreshPhones,
+                                  install: { choose(install: true) }, dismiss: { dismiss() })
             Picker("View", selection: $processes) {
                 Text("Files").tag(false)
                 Text("Processes").tag(true)
@@ -91,7 +112,9 @@ private struct DeviceInspectorView: View {
                 Text("Enter a folder to list or upload, or a full file path to download.").font(.caption)
             }
             HStack {
-                DeviceButton("Refresh", "arrow.clockwise") { run(processes ? .processes : .files) }.disabled(!processes && needsBundle)
+                DeviceButton(processes ? "Refresh processes" : "Refresh files", "arrow.clockwise") {
+                    run(processes ? .processes : .files)
+                }.disabled(!processes && needsBundle)
                 if !processes {
                     DeviceButton("Upload…", "arrow.up.doc") { choose(install: false) }.disabled(needsBundle)
                     DeviceButton("Download…", "arrow.down.doc") { download() }.disabled(needsBundle || path.split(separator: "/").isEmpty)
@@ -274,12 +297,15 @@ struct DevicePreview<Content: View>: View {
             }
             HStack {
                 DeviceButton("Zoom out", "minus.magnifyingglass") { zoom -= 0.25 }.disabled(zoom <= 1)
-                Button(zoom.formatted(.percent)) { zoom = 1 }.buttonStyle(.plain)
+                Button(zoom.formatted(.percent)) { zoom = 1 }
+                    .buttonStyle(.plain).monospacedDigit().help("Reset zoom")
                 DeviceButton("Zoom in", "plus.magnifyingglass") { zoom += 0.25 }.disabled(zoom >= 3)
                 DeviceButton("Rotate preview", "rotate.right") { turns = (turns + 1) % 4 }
                 DeviceButton("Save screenshot…", "camera") { save() }
             }
-            if let failure { Text(verbatim: failure).font(.caption) }
+            if let failure {
+                Text(verbatim: failure).font(.caption).lineLimit(2).help(Text(verbatim: failure))
+            }
         }
         .onChange(of: deviceID, initial: true) { settings.select(deviceID) }
     }

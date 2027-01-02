@@ -123,15 +123,22 @@ struct SplitTabBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(files.ordered(split.urls), id: \.self) { url in tab(url) }
+            let tabs = files.ordered(split.urls)
+            let position = TabPosition(selection: split.active, index: split.active.flatMap { tabs.firstIndex(of: $0) })
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 0) {
+                        ForEach(tabs, id: \.self) { url in tab(url) }
+                    }
+                    .dropDestination(for: URL.self) { urls, _ in
+                        guard let url = urls.first, files.urls.contains(url), !split.hiddenInMain.contains(url) else { return false }
+                        files.keep(url)
+                        moveHere(url)
+                        return true
+                    }
                 }
-                .dropDestination(for: URL.self) { urls, _ in
-                    guard let url = urls.first, files.urls.contains(url), !split.hiddenInMain.contains(url) else { return false }
-                    files.keep(url)
-                    moveHere(url)
-                    return true
+                .onChange(of: position, initial: true) {
+                    if let url = split.active { reader.scrollTo(url) }
                 }
             }
             Spacer(minLength: 4)
@@ -168,6 +175,10 @@ struct SplitTabBar: View {
                 .font(.callout)
                 .foregroundStyle(isActive ? .primary : .secondary)
                 .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: 260, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+                .help(Text(verbatim: url.lastPathComponent))
             // The same as the main half's tabs: one size, one contrast, one hint (an audit, 2026-12-17).
             Button { close([url]) } label: {
                 Image(systemName: files.isDirty(url) ? "circle.fill" : "xmark")

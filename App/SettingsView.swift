@@ -235,21 +235,30 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .agentWork: ["agents", "notifications", "send", "queue", "subtask", "approval", "permission", "floating window",
                           "агенты", "уведомления", "отправка", "очередь", "подзадача", "разрешение", "плавающее окно"]
         case .dictation: ["language", "dictation", "microphone", "glossary", "speech", "язык", "диктовка", "микрофон", "глоссарий", "речь"]
-        case .projects: ["projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
+        case .projects: ["files panel", "панель файлов", "panels", "sidebar", "chat history", "calls", "servers", "containers", "sandbox",
+                         "панели", "боковая панель", "история чатов", "звонки", "серверы", "контейнеры", "песочницы",
+                         "projects", "folders", "repositories", "layout", "kanban", "done tasks", "проекты", "папки", "репозитории", "канбан", "готовые задачи"]
         case .editor: ["editor", "font", "tab", "indent", "minimap", "wrap", "folding", "autosave", "save files", "external editor",
                        "keymap", "shortcuts", "jetbrains", "клавиши", "горячие", "раскладка",
                        "редактор", "шрифт", "отступ", "перенос", "сворачивание", "автосохранение", "внешний редактор"]
         case .completion: ["autocomplete", "autocompletion", "автокомплит", "code completion", "suggestions", "inline", "delay", "подсказки", "автодополнение", "задержка"]
         case .snippets: ["code snippets", "templates", "vs code", "сниппеты", "шаблоны"]
         case .terminal: ["terminal", "shell", "zsh", "bash", "font", "терминал", "оболочка", "шрифт"]
-        case .git: ["git", "fetch", "remotes", "layout", "ide", "compact", "компактная", "раскладка", "гит", "ветки"]
+        case .git: ["diff", "wrap", "files panel", "перенос", "сравнение", "панель файлов", "git", "fetch", "remotes", "layout", "ide", "compact", "компактная", "раскладка", "гит", "ветки"]
         case .languages: ["languages", "language server", "lsp", "debugger", "go", "dart", "flutter", "swift", "python", "rust", "typescript", "java", "kotlin",
                           "format on save", "plantuml", "diagrams", "форматирование", "диаграммы", "языки", "отладчик", "отладка"]
         }
     }
 
+    private var panelKeywords: [String] {
+        #if EDITOR_ONLY
+        if self == .editor { return ["files panel", "панель файлов", "sidebar", "боковая панель"] }
+        #endif
+        return []
+    }
+
     private static let index = Dictionary(uniqueKeysWithValues: shown.map { page in
-        (page, [String(localized: page.titleResource).lowercased(), page.rawValue.lowercased()] + page.keywords)
+        (page, [String(localized: page.titleResource).lowercased(), page.rawValue.lowercased()] + page.keywords + page.panelKeywords)
     })
 
     func matches(_ query: String) -> Bool {
@@ -502,6 +511,32 @@ private struct DictationSettings: View {
 }
 #endif
 
+#if !EDITOR_ONLY
+private struct ProjectPanelSettings: View {
+    @AppStorage("ShowsProjectPanel") private var files = true
+    @AppStorage("ShowsTaskPanel") private var tasks = true
+    @AppStorage("ShowsProjectChat") private var chat = true
+    @AppStorage("ShowsChatHistory") private var history = true
+    @AppStorage("ShowsMeetingList") private var calls = true
+    @AppStorage("ShowsServersPanel") private var hosts = true
+    @AppStorage("ShowsSandboxInspector") private var sandbox = true
+    @AppStorage("ShowsContainerDetails") private var container = true
+
+    var body: some View {
+        Section("Visible panels") {
+            Toggle("Project files panel", isOn: $files)
+            Toggle("Task details panel", isOn: $tasks)
+            Toggle("Project chat in IDE layout", isOn: $chat)
+            Toggle("Chat history panel", isOn: $history)
+            Toggle("Calls list", isOn: $calls)
+            Toggle("Server hosts panel", isOn: $hosts)
+            Toggle("Sandbox details panel", isOn: $sandbox)
+            Toggle("Container details panel", isOn: $container)
+        }
+    }
+}
+#endif
+
 /// How projects' pages are laid out. Their sandboxes' template is on the Sandboxes page; a project's own
 /// settings — repositories, environment, team, task sources, hooks — are in its Edit Project.
 private struct ProjectsSettings: View {
@@ -529,6 +564,7 @@ private struct ProjectsSettings: View {
                 }
             }
             #if !EDITOR_ONLY
+            ProjectPanelSettings()
             KanbanSection()
             #endif
             Section {
@@ -679,6 +715,9 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
 /// The code editor: its font and spacing, indentation, line wrapping and what shows beside the text.
 private struct EditorSettingsView: View {
+    #if EDITOR_ONLY
+    @AppStorage("ShowsProjectPanel") private var showsProjectPanel = true
+    #endif
     @AppStorage(EditorSettings.Key.fontName) private var fontName = ""
     @AppStorage(EditorSettings.Key.fontSize) private var fontSize = EditorSettings.Defaults.fontSize
     @AppStorage(EditorSettings.Key.lineHeight) private var lineHeight = EditorSettings.Defaults.lineHeight
@@ -764,6 +803,7 @@ private struct EditorSettingsView: View {
             // AI Studio has the project page's layout in one place, Settings → Projects; the editor has no such page.
             #if EDITOR_ONLY
             Section("Layout") {
+                Toggle("Project files panel", isOn: $showsProjectPanel)
                 Picker("Code", selection: $filesOnRight) {
                     Text("Left, files on the right").tag(true)
                     Text("Right, files on the left").tag(false)
@@ -903,11 +943,18 @@ private struct TerminalPreferences: View {
 }
 
 private struct GitPreferences: View {
+    @AppStorage("ShowsGitFilesPanel") private var files = false
+    private var wrapping = DiffWrapping()
     @AppStorage(ProjectGit.fetchMinutesKey) private var fetchMinutes = 0
 
     var body: some View {
         Form {
             CodeGitSettings()
+            Section("Git workspace") {
+                Toggle("Git files panel", isOn: $files)
+                Toggle("Wrap long lines in text diffs", isOn: wrapping.$prose)
+                Toggle("Wrap long lines in code diffs", isOn: wrapping.$code)
+            }
             Section {
                 Picker("Fetch remotes", selection: $fetchMinutes) {
                     Text("By hand").tag(0)

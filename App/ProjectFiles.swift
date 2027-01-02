@@ -1467,6 +1467,16 @@ private struct PubspecBar: View {
     private var usesBuildRunner: Bool { text.contains("build_runner:") }
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            commands.fixedSize(horizontal: true, vertical: false)
+            commands.labelStyle(.iconOnly)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+    }
+
+    private var commands: some View {
         HStack(spacing: 6) {
             command("Get Packages", "\(tool) pub get", symbol: "arrow.down.circle", tint: StudioColor.success)
             command("Upgrade", "\(tool) pub upgrade", symbol: "arrow.up.circle")
@@ -1494,10 +1504,7 @@ private struct PubspecBar: View {
             Text(verbatim: isFlutter ? "Flutter" : "Dart")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Spacer()
         }
-        .padding(.horizontal, 12)
-        .frame(height: 32)
     }
 
     private func command(_ title: LocalizedStringKey, _ line: String, symbol: String, tint: Color? = nil) -> some View {

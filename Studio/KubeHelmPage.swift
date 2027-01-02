@@ -111,11 +111,13 @@ struct KubeHelmPage: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        ResourceToolbar {
             Image(systemName: "ferry").foregroundStyle(.secondary)
-            Text("Helm Releases").font(.headline)
+            Text("Helm Releases").font(.headline).lineLimit(1).layoutPriority(1)
             Text(verbatim: cluster.context.name).foregroundStyle(.tertiary)
-            Spacer()
+                .lineLimit(1).truncationMode(.middle)
+                .help(Text(verbatim: cluster.context.name))
+        } controls: {
             Picker("Namespace", selection: $cluster.namespace) {
                 if cluster.namespaceFilter.isEmpty { Text("All namespaces").tag("") } else { Text("All allowed").tag("") }
                 ForEach(cluster.namespaces, id: \.self) { Text(verbatim: $0).tag($0) }

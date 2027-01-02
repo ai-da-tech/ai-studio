@@ -184,7 +184,8 @@ struct GitPanel: View {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StudioColor.failure)
                 Text(verbatim: error).font(.callout).textSelection(.enabled).lineLimit(4)
                 Spacer()
-                Button { git.error = nil } label: { Image(systemName: "xmark") }.buttonStyle(.borderless)
+                Button { git.error = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless).help("Close").accessibilityLabel("Close")
             }
             .padding(8)
             .background(StudioColor.failure.opacity(0.08))
@@ -242,7 +243,7 @@ struct GitPanel: View {
                         if !search.isEmpty {
                             Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("Clear")
+                                .help("Clear").accessibilityLabel("Clear")
                         }
                     }
                     .font(.callout)
@@ -444,11 +445,12 @@ private struct OperationBanner: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Image(systemName: git.state.conflicts.isEmpty ? "pause.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(git.state.conflicts.isEmpty ? StudioColor.accent : StudioColor.failure)
-                Text(verbatim: summary).font(.callout.weight(.medium)).lineLimit(1)
-                Spacer()
+            FlowLayout(spacing: 6, centerVertically: true) {
+                HStack(spacing: 5) {
+                    Image(systemName: git.state.conflicts.isEmpty ? "pause.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(git.state.conflicts.isEmpty ? StudioColor.accent : StudioColor.failure)
+                    Text(verbatim: summary).font(.callout.weight(.medium)).lineLimit(1).help(Text(verbatim: summary))
+                }
                 if !git.state.conflicts.isEmpty, let askAgents {
                     Button("Resolve with Agents", action: askAgents)
                         .help("Start a task for the agents to settle the conflicts")
@@ -468,10 +470,11 @@ private struct OperationBanner: View {
                 }
             }
             ForEach(git.state.conflicts, id: \.self) { path in
-                HStack(spacing: 8) {
-                    FileIcon(fileName: (path as NSString).lastPathComponent)
-                    Text(verbatim: path).font(.callout).lineLimit(1)
-                    Spacer()
+                FlowLayout(spacing: 6, centerVertically: true) {
+                    HStack(spacing: 5) {
+                        FileIcon(fileName: (path as NSString).lastPathComponent)
+                        Text(verbatim: path).font(.callout).lineLimit(1).truncationMode(.middle).help(Text(verbatim: path))
+                    }
                     Button("Mark Resolved") {
                         git.perform(String(localized: "Settling \(path)…")) { try await $0.markSettled([path]) }
                     }
@@ -481,6 +484,7 @@ private struct OperationBanner: View {
                     Button("Merge…") { open(path) }.buttonStyle(.glassProminent)
                 }
                 .padding(.leading, 22)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .controlSize(.small)

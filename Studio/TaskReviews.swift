@@ -84,7 +84,7 @@ private struct ReviewInspector: View {
                     Spacer()
                     Button("Refresh status", systemImage: "arrow.clockwise") { Task { await refresh() } }
                 }.font(.caption)
-                HStack {
+                FlowLayout(spacing: 6, centerVertically: true) {
                     Button("Overview") { read(link.gitLab ? "gitlab_get_merge_request" : "github_get_pull_request") }
                     Button("Changes") { read(link.gitLab ? "gitlab_merge_request_diff" : "github_pull_request_files", diff: true) }
                     Button("Comments") { read(link.gitLab ? "gitlab_get_merge_request" : "github_pull_request_comments") }
@@ -94,7 +94,6 @@ private struct ReviewInspector: View {
                         Stepper("Page \(page)", value: $page, in: 1...100)
                             .onChange(of: page) { reviewedSHA = nil; output = ""; showsCI = false; annotated = nil; runs = [] }
                     }
-                    Spacer()
                     if busy { ProgressView().controlSize(.small) }
                 }
                 if showsCI && !runs.isEmpty {

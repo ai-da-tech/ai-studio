@@ -314,7 +314,7 @@ private struct UsageRecordList: View {
                     } else { Text("No rate") }
                 }
                 if let id = item.taskID, let title = titles[id] { Text(verbatim: title).foregroundStyle(.secondary) }
-                HStack {
+                FlowLayout(spacing: 10) {
                     LabeledContent("Read anew", value: c.fresh.formatted())
                     LabeledContent("Written to the cache", value: c.written.formatted())
                     LabeledContent("From the cache", value: c.cached.formatted())

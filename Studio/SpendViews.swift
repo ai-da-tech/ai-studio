@@ -105,6 +105,7 @@ struct TokenReport: View {
     let answers: Int
     let store: TaskStore?
     let sheet: Bool
+    var embedded = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("usage.includeCache") private var includeCache = false
     @State private var showCalls = false
@@ -145,27 +146,29 @@ struct TokenReport: View {
             }
             .frame(minWidth: 480, idealWidth: 680, maxWidth: .infinity, minHeight: 340, idealHeight: 580, maxHeight: .infinity)
         } else {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: embedded ? 6 : 14) {
                 header(counts)
                 details(counts)
             }
-            .padding(16)
+            .padding(embedded ? 0 : 16)
         }
     }
 
     private func header(_ counts: TokenBreakdown) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(tasks.count == 1 ? "Spend on this task" : "Spend on this task and its subtasks")
-                .font(.headline).fixedSize(horizontal: false, vertical: true)
-            HStack(alignment: .firstTextBaseline) {
-                Text("Total tokens").font(.callout).foregroundStyle(.secondary)
-                amount(counts).font(.title2.weight(.semibold))
+            if !embedded {
+                Text(tasks.count == 1 ? "Spend on this task" : "Spend on this task and its subtasks")
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Total tokens").font(.callout).foregroundStyle(.secondary)
+                    amount(counts).font(.title2.weight(.semibold))
+                }
             }
             if counts.estimated > 0 {
                 let guessed = counts.guessed(includingCache: includeCache)
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 3) {
-                    metric("Reported by agents", total(counts) - guessed)
-                    metric("Estimated usage", guessed)
+                VStack(alignment: .leading, spacing: 3) {
+                    UsageMetric("Reported by agents", total(counts) - guessed)
+                    UsageMetric("Estimated usage", guessed)
                 }.font(.callout)
             }
             Toggle("Include tokens read from cache", isOn: $includeCache)
@@ -182,24 +185,16 @@ struct TokenReport: View {
         .fixedSize()
     }
 
-    private func metric(_ key: LocalizedStringKey, _ number: Int) -> some View {
-        GridRow {
-            Text(key).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text(verbatim: number.formatted()).monospacedDigit().gridColumnAlignment(.trailing)
-                .fixedSize().textSelection(.enabled)
-        }
-    }
-
     private func metrics(_ counts: TokenBreakdown, summary: Bool = false) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             if summary {
-                metric("Agents' answers", answers)
-                metric("Usage records", records.count)
+                UsageMetric("Agents' answers", answers)
+                UsageMetric("Usage records", records.count)
             }
-            metric("Read anew", counts.fresh)
-            metric("Written to the cache", counts.written)
-            metric("Generated", counts.generated)
-            metric(includeCache ? "From the cache" : "Cache reads (excluded)", counts.cached)
+            UsageMetric("Read anew", counts.fresh)
+            UsageMetric("Written to the cache", counts.written)
+            UsageMetric("Generated", counts.generated)
+            UsageMetric(includeCache ? "From the cache" : "Cache reads (excluded)", counts.cached)
         }
         .font(.callout)
         .padding(.vertical, 4)
@@ -381,7 +376,7 @@ struct TokenReport: View {
         let tasksByID = Dictionary(grouping: records, by: \.taskID).mapValues(TokenBreakdown.init)
         let agents = Dictionary(grouping: records, by: \.agentID)
         let ranked = groups(records, by: \.agentID)
-        return VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: embedded ? 7 : 12) {
             UsageAnalysisButton(source: .tasks(tasks, records, store))
             metrics(counts, summary: true)
             if tasks.count > 1 {

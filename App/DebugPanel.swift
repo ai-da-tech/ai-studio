@@ -107,19 +107,25 @@ struct DebugPanel: View {
 
     var body: some View {
         if let run = debugger.shownSession {
-            VStack(spacing: 0) {
-                DebugToolbar(debugger: debugger, run: run)
-                Rectangle().fill(StudioColor.hairline).frame(height: 1)
-                HStack(spacing: 0) {
-                    FramesList(run: run)
-                        .frame(width: 250)
-                    Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                    VariablesList(debugger: debugger, run: run)
-                        .frame(minWidth: 220)
-                    Rectangle().fill(StudioColor.hairline).frame(width: 1)
-                    DebugConsole(run: run)
-                        .frame(minWidth: 240)
+            GeometryReader { area in
+                ScrollView(.horizontal) {
+                    VStack(spacing: 0) {
+                        DebugToolbar(debugger: debugger, run: run)
+                        Rectangle().fill(StudioColor.hairline).frame(height: 1)
+                        HStack(spacing: 0) {
+                            FramesList(run: run)
+                                .frame(width: 250)
+                            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                            VariablesList(debugger: debugger, run: run)
+                                .frame(minWidth: 220)
+                            Rectangle().fill(StudioColor.hairline).frame(width: 1)
+                            DebugConsole(run: run)
+                                .frame(minWidth: 240)
+                        }
+                    }
+                    .frame(width: max(area.size.width, 250 + 220 + 240 + 2), height: area.size.height)
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
         } else {
             VStack(spacing: 8) {
@@ -155,27 +161,34 @@ private struct DebugToolbar: View {
     let run: DebugRun
 
     var body: some View {
-        HStack(spacing: 14) {
-            ForEach(debugger.sessions) { session in
-                HStack(spacing: 6) {
-                    SessionDot(color: color(session.state), pulses: session.state == .starting || session.state == .running || session.isStopping)
-                    Text(verbatim: session.name).font(.caption).lineLimit(1)
-                        .accessibilityAddTraits(session.id == run.id ? [.isButton, .isSelected] : .isButton)
-                        .accessibilityAction { debugger.show(session) }
-                    Button { debugger.close(session) } label: {
-                        Image(systemName: "xmark").font(.caption2).frame(width: 24, height: 24).contentShape(Rectangle())
+        HStack(spacing: 9) {
+            ScrollViewReader { reader in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(debugger.sessions) { session in
+                            HStack(spacing: 6) {
+                                SessionDot(color: color(session.state), pulses: session.state == .starting || session.state == .running || session.isStopping)
+                                Text(verbatim: session.name).font(.caption).lineLimit(1)
+                                    .frame(maxWidth: 180).truncationMode(.middle).help(Text(verbatim: session.name))
+                                    .accessibilityAddTraits(session.id == run.id ? [.isButton, .isSelected] : .isButton)
+                                    .accessibilityAction { debugger.show(session) }
+                                Button { debugger.close(session) } label: {
+                                    Image(systemName: "xmark").font(.caption2).frame(width: 24, height: 24).contentShape(Rectangle())
+                                }
+                                    .buttonStyle(.borderless)
+                                    .help("Stop and close")
+                                    .accessibilityLabel("Close")
+                            }
+                            .padding(.vertical, 2)
+                            .padding(.horizontal, 8)
+                            .background(session.id == run.id ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
+                            .contentShape(Rectangle())
+                            .onTapGesture { debugger.show(session) }
+                        }
                     }
-                        .buttonStyle(.borderless)
-                        .help("Stop and close")
-                        .accessibilityLabel("Close")
                 }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 8)
-                .background(session.id == run.id ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 5))
-                .contentShape(Rectangle())
-                .onTapGesture { debugger.show(session) }
+                .onChange(of: run.id, initial: true) { reader.scrollTo(run.id) }
             }
-            Spacer(minLength: 8)
             if run.state == .starting || run.isStopping { ProgressView().controlSize(.mini) }
             Text(verbatim: stateText).font(.caption).foregroundStyle(stateStyle).lineLimit(1)
                 .help(Text(verbatim: stateText))
@@ -241,7 +254,7 @@ private struct DebugToolbar: View {
                         }
                     } label: {
                         Label("DevTools", systemImage: "wrench.and.screwdriver")
-                            .labelStyle(.titleAndIcon)
+                            .labelStyle(.iconOnly)
                     } primaryAction: {
                         run.openDevTools()
                     }

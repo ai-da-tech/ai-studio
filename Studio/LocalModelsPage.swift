@@ -584,9 +584,8 @@ struct LocalModelsSettings: View {
                             }
                         }
                     }
-                    HStack {
+                    FlowLayout(spacing: 8, centerVertically: true) {
                         Button("Open on Hugging Face") { NSWorkspace.shared.open(ModelHub.site.appending(path: model.id)) }
-                        Spacer()
                         if let job = downloads.jobs[model.id] {
                             ProgressView(value: job.fraction).frame(width: 160)
                             Button("Cancel") { downloads.cancel(model.id) }

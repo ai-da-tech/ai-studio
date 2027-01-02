@@ -8,27 +8,76 @@ import WebKit
 /// The preview beside a conversation: whether it shows, and its page. One per project — switching tasks keeps the
 /// page — and one for the chats outside projects.
 @MainActor @Observable
-final class PreviewModel {
+final class PreviewModel: NSObject, NSWindowDelegate {
+    private(set) var window: NSWindow?
+    private(set) var agent: BrowserSurface?
+    private(set) var viewport = CGSize(width: 1280, height: 800)
+    var personal: BrowserSurface?
+    var showsAgent = false {
+        willSet {
+            if newValue != showsAgent { surface?.inspect("close") }
+        }
+    }
+    var surface: BrowserSurface? { showsAgent ? agent : personal }
+    var address = ""
+
+    func showAgent(_ view: WKWebView?, size: CGSize?) {
+        guard let view else {
+            agent?.inspect("close")
+            agent = nil
+            showsAgent = false
+            return
+        }
+        if agent?.webView !== view { agent = BrowserSurface(view, fixedViewport: true) }
+        if !isOpen, showsAgent, view.window != nil { agent?.inspect("show") }
+        if let size {
+            viewport = size
+            agent?.setFrameSize(size)
+        }
+        showsAgent = true
+        isOpen = true
+    }
+
+    func detach(session: AgentSession) {
+        guard window == nil else { return }
+        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 780),
+                             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.title = String(localized: "Preview")
+        panel.contentMinSize = CGSize(width: 340, height: 240)
+        panel.delegate = self
+        window = panel
+        panel.contentView = NSHostingView(rootView: PreviewPanel(model: self, session: session, detached: true)
+            .focusedSceneValue(\.previewPanel, self))
+        panel.center()
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window?.contentView = nil
+        window = nil
+    }
+
     var isOpen = false
     let page: PreviewPage
-    /// The SSH host the project lives on, whose servers' links open here too.
-    let projectHosts: [String]
     /// Bumped to put the cursor in the address bar.
     var addressFocus = 0
 
-    init(host: (any ProjectHost)?, projectHosts: [String] = []) {
+    init(host: (any ProjectHost)?) {
         page = PreviewPage(host: host)
-        self.projectHosts = projectHosts
     }
 
-    /// Whether a link clicked in the conversation opens here rather than in the browser.
+    /// Web links stay inside Studio. Other schemes retain their system handlers.
     func opens(_ url: URL) -> Bool {
-        PreviewLinks.opensInPanel(url, projectHosts: projectHosts, shown: isOpen ? page.url : nil)
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "") && url.host() != nil
     }
 
     @ObservationIgnored private var pendingOpen: UUID?
 
     func show(_ url: URL) {
+        showsAgent = false
+        if !isOpen, personal?.window != nil { personal?.inspect("show") }
+        window?.makeKeyAndOrderFront(nil)
         pendingOpen = nil
         guard !isOpen, page.webView == nil else {
             isOpen = true
@@ -56,10 +105,16 @@ final class PreviewModel {
 
     /// Shows or hides the panel; shown empty, it waits for an address.
     func toggle() {
+        if let window { window.close(); return }
         pendingOpen = nil
         isOpen.toggle()
-        if isOpen, page.url == nil { addressFocus += 1 }
-        if !isOpen { page.isPicking = false }
+        if isOpen, !showsAgent, page.url == nil { addressFocus += 1 }
+        if !isOpen {
+            page.isPicking = false
+            surface?.inspect("close")
+        } else if surface?.window != nil {
+            surface?.inspect("show")
+        }
     }
 }
 
@@ -71,8 +126,7 @@ final class PreviewModel {
     static func model(for project: Project) -> PreviewModel {
         let key = project.id.uuidString
         if let model = models[key] { return model }
-        let hosts: [String] = if case .ssh(let host, _) = project.environment { [host] } else { [] }
-        let model = PreviewModel(host: Self.isLocal(project) ? nil : ProjectHosts.host(for: project), projectHosts: hosts)
+        let model = PreviewModel(host: Self.isLocal(project) ? nil : ProjectHosts.host(for: project))
         models[key] = model
         return model
     }
@@ -101,7 +155,8 @@ struct PreviewCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .sidebar) {
-            Button(preview?.isOpen == true ? LocalizedStringKey("Hide Preview") : LocalizedStringKey("Show Preview")) { preview?.toggle() }
+            let title: LocalizedStringKey = preview?.window != nil ? "Return to sidebar" : (preview?.isOpen == true ? "Hide Preview" : "Show Preview")
+            Button(title) { preview?.toggle() }
                 .keyboardShortcut("p", modifiers: [.command, .option])
                 .disabled(preview == nil)
         }
@@ -118,7 +173,7 @@ struct PreviewToggle: View {
                 .foregroundStyle(preview.isOpen ? StudioColor.accent : .secondary)
         }
         .help("Preview: a web page beside the conversation, to show the agent its elements (⌥⌘P)")
-        .accessibilityLabel(preview.isOpen ? Text("Hide Preview") : Text("Show Preview"))
+        .accessibilityLabel(preview.window != nil ? Text("Return to sidebar") : (preview.isOpen ? Text("Hide Preview") : Text("Show Preview")))
     }
 }
 
@@ -129,16 +184,17 @@ struct PreviewSplit<Conversation: View>: View {
     @ViewBuilder let conversation: Conversation
 
     var body: some View {
-        RememberedSplit(storageKey: "PreviewPanelShare", minLeading: 360, minTrailing: 340, defaultFraction: 0.5, hidesTrailing: !preview.isOpen, slidesTrailing: true) {
+        RememberedSplit(storageKey: "PreviewPanelShare", minLeading: 360, minTrailing: 340, defaultFraction: 0.5, hidesTrailing: !preview.isOpen || preview.window != nil, slidesTrailing: true) {
             conversation
-                // A link to a server of this Mac or of the project's host opens beside the answer; the rest in the browser.
                 .environment(\.openURL, OpenURLAction { url in
                     guard preview.opens(url) else { return .systemAction }
                     preview.show(url)
                     return .handled
                 })
         } trailing: {
-            PreviewPanel(model: preview, session: session)
+            if preview.window == nil {
+                PreviewPanel(model: preview, session: session)
+            }
         }
         .focusedSceneValue(\.previewPanel, preview)
         #if DEBUG
@@ -180,7 +236,11 @@ struct PreviewPanel: View {
     let session: AgentSession
     /// Whether a picked element goes with a picture of it as well as its description.
     @AppStorage("PreviewAttachesPicture") private var attachesPicture = true
-    @State private var address = ""
+    var detached = false
+    private var address: String {
+        get { model.address }
+        nonmutating set { model.address = newValue }
+    }
     @FocusState private var addressFocused: Bool
 
     private var page: PreviewPage { model.page }
@@ -189,9 +249,22 @@ struct PreviewPanel: View {
         VStack(spacing: 0) {
             bar
             Rectangle().fill(StudioColor.hairline).frame(height: 1)
-            content
+            if model.showsAgent, let agent = model.agent {
+                ScrollView([.horizontal, .vertical]) {
+                    browserHost(agent).frame(width: model.viewport.width, height: model.viewport.height)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            } else {
+                content
+            }
         }
-        .onChange(of: page.url, initial: true) {
+        .onChange(of: page.webView, initial: true) {
+            if model.personal?.webView !== page.webView {
+                model.personal?.inspect("close")
+                model.personal = page.webView.map { BrowserSurface($0, fixedViewport: false) }
+            }
+        }
+        .onChange(of: page.url) {
             if !addressFocused { address = page.url?.absoluteString ?? "" }
         }
         .onChange(of: model.addressFocus) { addressFocused = true }
@@ -205,6 +278,37 @@ struct PreviewPanel: View {
 
     private var bar: some View {
         HStack(spacing: 6) {
+            if model.showsAgent {
+                Label("Agent Browser", systemImage: "globe").lineLimit(1)
+                Spacer(minLength: 0)
+                Button("Show Preview") { model.showsAgent = false }
+            } else {
+                navigation
+            }
+            Button { model.surface?.inspect("show") } label: { Image(systemName: "hammer") }
+                .disabled(model.surface == nil)
+                .help("Web Inspector")
+                .accessibilityLabel("Web Inspector")
+            Button {
+                if detached { model.window?.close() } else { model.detach(session: session) }
+            } label: { Image(systemName: detached ? "sidebar.right" : "macwindow.on.rectangle") }
+                .help(detached ? Text("Return to sidebar") : Text("Open in separate window"))
+                .accessibilityLabel(detached ? Text("Return to sidebar") : Text("Open in separate window"))
+            if !detached {
+                Button { model.toggle() } label: { Image(systemName: "sidebar.right") }
+                    .help("Hide Preview (⌥⌘P)")
+                    .accessibilityLabel("Hide Preview")
+            }
+        }
+        .buttonStyle(.borderless)
+        .controlSize(.small)
+        .padding(.horizontal, 10)
+        .frame(height: 40)
+        .studioGlassBar()
+    }
+
+    @ViewBuilder private var navigation: some View {
+        Group {
             Button(action: page.back) { Image(systemName: "chevron.left") }
                 .disabled(!page.canGoBack)
                 .help("Back")
@@ -223,7 +327,7 @@ struct PreviewPanel: View {
                     .help("Reload")
                     .accessibilityLabel("Reload")
             }
-            TextField("Address", text: $address, prompt: Text(verbatim: "localhost:3000"))
+            TextField("Address", text: Binding(get: { address }, set: { address = $0 }), prompt: Text(verbatim: "localhost:3000"))
                 .textFieldStyle(.roundedBorder)
                 .focused($addressFocused)
                 .onSubmit {
@@ -242,13 +346,13 @@ struct PreviewPanel: View {
             .disabled(page.webView == nil || page.url == nil)
             .help("Pick Element: click one on the page to put it in the message for the agent — Esc cancels")
             .accessibilityLabel("Pick Element")
-            Button {
-                if let url = page.url { NSWorkspace.shared.open(url) }
-            } label: { Image(systemName: "arrow.up.right.square") }
-                .disabled(page.url == nil)
-                .help("Open in Browser")
-                .accessibilityLabel("Open in Browser")
             Menu {
+                if model.agent != nil {
+                    Button("Agent Browser") { model.showsAgent = true }
+                }
+                Button("Open in Browser") {
+                    if let url = page.url { NSWorkspace.shared.open(url) }
+                }.disabled(page.url == nil)
                 Toggle("Attach a Picture of the Element", isOn: $attachesPicture)
                 Divider()
                 Button("Close Page") {
@@ -262,20 +366,18 @@ struct PreviewPanel: View {
                 .fixedSize()
                 .help("More")
                 .accessibilityLabel("More")
-            Button { model.toggle() } label: { Image(systemName: "sidebar.right") }
-                .help("Hide Preview (⌥⌘P)")
-                .accessibilityLabel("Hide Preview")
         }
-        .buttonStyle(.borderless)
-        .controlSize(.small)
-        .padding(.horizontal, 10)
-        .frame(height: 40)
-        .studioGlassBar()
+    }
+
+    private func browserHost(_ surface: BrowserSurface) -> BrowserHost {
+        BrowserHost(surface: surface) { [model, detached] in
+            (model.window != nil) == detached
+        }
     }
 
     @ViewBuilder private var content: some View {
-        if let webView = page.webView, page.url != nil {
-            PreviewWebView(webView: webView)
+        if let surface = model.personal, page.url != nil {
+            browserHost(surface)
                 .overlay(alignment: .top) {
                     if let failure = page.failure { banner(Text(verbatim: failure), symbol: "exclamationmark.triangle", tint: StudioColor.failure) }
                 }
@@ -317,27 +419,5 @@ struct PreviewPanel: View {
         guard attachesPicture, let picture else { return }
         let file = FileManager.default.temporaryDirectory.appending(path: "Element \(UUID().uuidString.prefix(8)).png")
         if (try? picture.write(to: file)) != nil { session.draftFiles.append(file) }
-    }
-}
-
-/// The page's web view, kept by the page: the panel only shows it.
-private struct PreviewWebView: NSViewRepresentable {
-    let webView: WKWebView
-
-    func makeNSView(context: Context) -> NSView {
-        let container = NSView()
-        embed(in: container)
-        return container
-    }
-
-    func updateNSView(_ container: NSView, context: Context) {
-        if webView.superview !== container { embed(in: container) }
-    }
-
-    private func embed(in container: NSView) {
-        webView.removeFromSuperview()
-        webView.frame = container.bounds
-        webView.autoresizingMask = [.width, .height]
-        container.addSubview(webView)
     }
 }

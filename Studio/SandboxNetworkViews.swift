@@ -55,11 +55,11 @@ struct SandboxApprovalBar: View {
 
     var body: some View {
         if let approval = watch.approvals.first {
-            HStack(spacing: 10) {
+            FlowLayout(spacing: 8, centerVertically: true) {
                 Image(systemName: "network.badge.shield.half.filled")
                     .foregroundStyle(StudioColor.waiting)
                 Text("The sandbox wants to reach \(Text(verbatim: approval.host).monospaced().fontWeight(.semibold))")
-                    .lineLimit(1)
+                    .fixedSize(horizontal: false, vertical: true)
                 if watch.approvals.count > 1 {
                     Button("and \(watch.approvals.count - 1) more", action: openNetwork)
                         .buttonStyle(.link)
@@ -67,7 +67,6 @@ struct SandboxApprovalBar: View {
                 if let error = watch.errorMessage {
                     Text(verbatim: error).font(.caption).foregroundStyle(StudioColor.failure).lineLimit(1)
                 }
-                Spacer(minLength: 8)
                 Button("Network…", action: openNetwork)
                     .controlSize(.small)
                 Button("Dismiss") { Task { await watch.answer(approval, with: "dismiss") } }
@@ -76,6 +75,7 @@ struct SandboxApprovalBar: View {
                     .controlSize(.small)
                     .buttonStyle(.glassProminent)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .font(.callout)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)

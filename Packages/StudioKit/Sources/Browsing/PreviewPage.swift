@@ -98,6 +98,7 @@ public final class PreviewPage: NSObject {
         if let preparing { return try await preparing.value }
         let task = Task { @MainActor [host] in
             let configuration = WKWebViewConfiguration()
+            configuration.enableInspectorIfAvailable()
             let store = WKWebsiteDataStore.nonPersistent()
             let tunnel = try await BrowserTunnel.start(for: host, store: store)
             configuration.websiteDataStore = store
@@ -255,6 +256,16 @@ private final class PickerHandler: NSObject, WKScriptMessageHandler {
         MainActor.assumeIsolated {
             guard message.world == PickerScript.world else { return }
             page?.received(message.body, fromMainFrame: message.frameInfo.isMainFrame)
+        }
+    }
+}
+
+// isInspectable permits remote inspection. Local Web Inspector also needs WebKit's
+// developer extras preference, which isn't exposed on every macOS release.
+extension WKWebViewConfiguration {
+    func enableInspectorIfAvailable() {
+        if preferences.responds(to: NSSelectorFromString("_setDeveloperExtrasEnabled:")) {
+            preferences.setValue(true, forKey: "developerExtrasEnabled")
         }
     }
 }
