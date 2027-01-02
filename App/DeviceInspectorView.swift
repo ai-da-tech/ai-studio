@@ -133,7 +133,7 @@ private struct DeviceInspectorView: View {
             path = ""
             if processes && device != nil { run(.processes) }
         }
-        .onChange(of: processes) { output = ""; if processes { run(.processes) } }
+        .onChange(of: processes) { output = ""; snapshot = false; if processes { run(.processes) } }
         .onChange(of: bundle) { output = "" }
         .onChange(of: path) { output = "" }
         .confirmationDialog("Confirm device change", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
